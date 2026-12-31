@@ -8116,8 +8116,7 @@
                   (when (and (= ctx sx/root-context) (nat-read/reified-context-symbol? k)
                              (sequential? e) (symbol? (first e)))
                     [k e]))]
-      {:derived?     true
-       :integrate    (fn [kb sx h]
+      {:integrate    (fn [kb sx h]
                        (when-let [[k e] (slice sx)]
                          (tax/add-extent (reasoning/taxonomy kb) k e h (:context sx))
                          nil))
