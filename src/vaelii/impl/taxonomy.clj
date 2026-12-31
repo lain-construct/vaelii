@@ -4178,19 +4178,21 @@
   "The contexts reader `p` meets through the `gainers` it sees, itself left out: the union of
   their ancestor sets, which can hold `p` where one of them sees it.  It reads every edge of
   `fwd`, the moved ones too, so one settle keeps it beside the ancestor sets it is made of
-  (`*move-ancestors*`), under the exact `gainers`, for each edge that has them.  A set past
-  `held-gain-limit` is not kept.  `after` answers a reader's ancestor set in `fwd`."
+  (`*move-ancestors*`), under the exact `gainers`, for each edge that has them.  The `gainers`
+  count once beside the sets kept under them, and a set past `held-gain-limit` is not kept.  `after` answers a reader's ancestor set in `fwd`."
   [fwd after gainers p]
   (let [mem    *move-ancestors*
         held   (fn [] (let [[prev _ _ unions] (when mem @mem)] (when (identical? prev fwd) (or unions {}))))]
     (or (get-in (held) [:unions gainers p])
         (let [seen  (after p)
-              union (reduce (fn [u c] (if (or (= c p) (contains? u c) (not (contains? seen c)))
+              [few many] (if (< (count seen) (count gainers)) [seen gainers] [gainers seen])
+              union (reduce (fn [u c] (if (or (= c p) (contains? u c) (not (contains? many c)))
                                         u
                                         (into u (after c))))
-                            #{} gainers)]
+                            #{} few)]
           (when-let [now (held)]
-            (let [n (+ (long (:weight now 0)) (count union) 1)]
+            (let [n (+ (long (:weight now 0)) (count union) 1
+                       (if (contains? (:unions now) gainers) 0 (count gainers)))]
               (when (<= n (long held-gain-limit))
                 (vswap! mem assoc 3 (-> now (assoc :weight n) (assoc-in [:unions gainers p] union))))))
           union))))

@@ -998,16 +998,41 @@
     (is (< 200 (count (filter (comp pos? first) rows))) "graphs with a displaced reader")
     (is (< 200 (count (filter (comp pos? second) rows))) "graphs that kept a merged set")))
 
+(defn- star
+  "`n` contexts under CxS, which gains CxX: the forward map, and the readers that gain."
+  [n]
+  (let [leaves (map #(symbol (str "CxLeaf" %)) (range n))]
+    [(into '{CxS #{CxX}} (map (fn [l] [l '#{CxS}])) leaves) (into '#{CxS} leaves)]))
+
 (deftest merged-ancestors-past-the-limit-are-not-kept
-  (let [fwd   '{CxP #{CxQ CxR} CxQ #{CxX CxR}}
-        moves [[fwd '[CxQ CxX] #{}] [fwd '[CxQ CxR] '#{[CxQ CxX]}] [fwd '[CxP CxQ] #{}]]
-        full  (displaced-in-turn moves)
-        kept  #(get-in % [:held 3 :weight])]
-    (is (pos? (kept full)))
-    (with-redefs-fn {#'tax/held-gain-limit 3}
-      #(let [small (displaced-in-turn moves)]
-         (is (= (:got full) (:got small)))
-         (is (>= 3 (or (kept small) 0)))))))
+  (let [[fwd under] (star 40)
+        ask   (fn [limit]
+                (with-redefs-fn {#'tax/held-gain-limit limit}
+                  #(let [{:keys [got held]} (displaced-in-turn [[fwd '[CxS CxX] #{}] [fwd '[CxS CxX] #{}]])
+                         unions (:unions (nth held 3 nil))]
+                     {:got got
+                      :terms (reduce + (for [[gainers by-reader] unions]
+                                         (reduce + (count gainers) (map count (vals by-reader)))))
+                      :readers (reduce + (map count (vals unions)))})))
+        full  (ask 1048576)]
+    (is (= (count under) (:readers full)))
+    (doseq [limit [1 20 41 60 100]
+            :let [small (ask limit)]]
+      (is (= (:got full) (:got small)) (str limit))
+      (is (>= (long limit) (long (:terms small))) (str "gaining readers and merged sets held under " limit)))
+    (is (pos? (long (:readers (ask 100)))) "a limit with room for some keeps those")))
+
+(deftest a-kept-merged-set-is-read-without-a-walk
+  (let [[fwd under] (star 3)
+        again (into #{} (reverse (sort under)))
+        walk  (fn [r] (graph/reach-all [r] #(#'tax/with-root-parents % (get fwd % #{}))))
+        ask   (fn [after gainers p] (#'tax/candidate-union fwd after gainers p))]
+    (binding [tax/*move-ancestors* (volatile! nil)]
+      (#'tax/move-ancestors fwd 'CxS)
+      (doseq [p '[CxS CxLeaf0]
+              :let [want (ask walk under p)]]
+        (is (= want (ask (fn [r] (throw (ex-info "walked again" {:reader r}))) again p)) (str p)))
+      (is (= #{} (ask walk under 'CxS)) "an empty set is kept as one"))))
 
 (deftest contexts-in-a-cycle-share-one-walk-without-the-edge
   (let [ring   (mapv #(symbol (str "CxN" %)) (range 8))
