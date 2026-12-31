@@ -7,6 +7,7 @@
   answers for."
   (:require [clojure.test :refer [is testing use-fixtures]]
             [vaelii.core :as v]
+            [vaelii.impl.kb :as kb]
             [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.types.reasoning :as reasoning]
             [vaelii.test-util :as tu]))
@@ -41,7 +42,7 @@
   [tax keep]
   (let [copy  (tax/detached-copy tax)
         pairs (for [[a b] (:edges (:genlCx @tax))
-                    :when (and (not (contains? keep [a b])) (contains? (tax/slices-around tax a) b))]
+                    :when (and (not (contains? keep [a b])) (contains? (@#'tax/containments @tax :fwd a) b))]
                 [a b])]
     (doseq [[a b] pairs]
       (swap! copy update :genlCx
@@ -177,3 +178,62 @@
         (is (nil? (orders)) "excepted")
         (v/retract! kb ex)
         (is (= #{[2 'subintervalOf]} (orders)) "and back")))))
+
+(defn- without-stored
+  "A copy of `tax` holding only the stated `genlCx` edges `stated`, its slices settled, so
+  each containment is answered by the index."
+  [tax stated]
+  (let [[copy _] (index-only tax (set stated))]
+    (tax/settle-slices! copy)
+    copy))
+
+(tu/deftest-kb a-loop-that-an-order-closes-turns-its-containments-off
+  ;; `outer -> bridge -> inner` is stated while nothing orders the two slices; then an order
+  ;; arrives, or one that was overruled comes back (Syne, Ari).  A stated edge straight from
+  ;; outer to inner is the shortest such loop.
+  (doseq [how [:declared-last :released], direct? [false true]]
+    (tu/with-terms [Rain CxTmpBridge]
+      (let [cxfn  (symbol (str (gensym "CxTmpLoop") "Fn"))
+            _     (doseq [s ['(unreifiable_function YearFn) '(unreifiable_function MonthFn)
+                             (list 'result cxfn 'context)]]
+                    (v/assert kb s 'CxUniverse))
+            order (list 'contextArgSubrelation cxfn 2 'subintervalOf)
+            no    (when (= how :released) (v/assert kb (list 'not order) 'CxUniverse {:strength :monotonic}))
+            _     (when no (v/assert kb order 'CxUniverse))
+            slice #(:context (v/sentex kb (v/assert kb (list 'weather Rain) (list cxfn 'CxMonad %))))
+            outer (slice '(YearFn 2000))
+            mid   (slice '(DatetimeRangeFn "2000-02-01T00:00:00" "2000-08-01T00:00:00"))
+            inner (slice '(MonthFn 2000 5))
+            path  (if direct? [[outer inner]] [[outer CxTmpBridge] [CxTmpBridge inner]])
+            hs    (mapv (fn [[a b]] (v/assert kb (list 'genlCx a b) 'CxUniverse)) path)
+            _     (if no (v/retract! kb no) (v/assert kb order 'CxUniverse))
+            tax   (reasoning/taxonomy kb)
+            state (fn [stated] (let [t (without-stored tax stated)]
+                                 [(tax/sees? t outer inner) (tax/sees? t inner outer)
+                                  (tax/sees? t inner mid) (tax/sees? t mid outer)]))]
+        (testing [how :direct direct?]
+          (is (= [true false false false] (state path)) "the stated path stands and every containment in the loop is off")
+          (v/retract! kb (first hs))
+          (is (= [false true true true] (state (rest path))) "with the path broken they are back on"))))))
+
+(tu/deftest-kb slices-at-equal-bounds-are-one-context-and-no-loop
+  ;; Two slices at one extent, ordered both ways by monotonic facts, are merged, so no pair
+  ;; is left to see each other.  A stated edge from either name holds for both, and the
+  ;; edge that would lead back is refused (Janus).
+  (tu/with-terms [Rain CxTmpThird]
+    (let [cxfn  (symbol (str (gensym "CxTmpEqual") "Fn"))
+          _     (doseq [s ['(unreifiable_function YearFn) (list 'result cxfn 'context)
+                           (list 'contextArgSubrelation cxfn 2 'subintervalOf)]]
+                  (v/assert kb s 'CxUniverse))
+          slice #(:context (v/sentex kb (v/assert kb (list 'weather Rain) (list cxfn 'CxMonad %))))
+          a     (slice '(YearFn 2000))
+          b     (slice '(DatetimeRangeFn "2000-01-01T00:00:00" "2000-12-31T23:59:59"))
+          home  #(or (kb/context-home kb %) %)]
+      (is (= (home a) (home b)) "the two names are one context")
+      (v/assert kb (list 'genlCx b CxTmpThird) 'CxUniverse)
+      (is (= [true true] [(v/sees? kb (home a) CxTmpThird) (v/sees? kb a CxTmpThird)]))
+      (is (= {} (:slice-loops @(reasoning/taxonomy kb))))
+      (is (= ::refused (try (v/assert kb (list 'genlCx CxTmpThird a) 'CxUniverse)
+                            (catch clojure.lang.ExceptionInfo _ ::refused)))
+          "the edge that would close a loop through it is refused")
+      (is (v/sees? kb (home a) CxTmpThird)))))

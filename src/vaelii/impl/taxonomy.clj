@@ -90,7 +90,7 @@
     subintervalOf (not (or (datetime/instant-term? a) (datetime/instant-term? b)))
     false))
 
-(defn- slices-of
+(defn- containments
   "The contexts other than `k` that a declared order places around `k` (`dir-key` `:fwd`) or
   within it (`:rev`) in taxonomy state `t`: the literal times of the two naming expressions
   nest at an ordered position, and the expressions are alike everywhere else."
@@ -112,6 +112,15 @@
                                (orders-times? r time (nth e2 pos))
                                (orders-times? r (nth e2 pos) time)))]
             k2))))
+
+(defn- slices-of
+  "`containments` less the steps `:slice-loops` turns off: each between two members of one
+  loop that a stated edge is part of."
+  [t dir-key k]
+  (let [ks    (containments t dir-key k)
+        loops (:slice-loops t)
+        r     (get loops k)]
+    (if (nil? r) ks (into #{} (remove #(= r (get loops %))) ks))))
 
 (defn- slices-ordered?
   "Does relation `rel-key` of taxonomy state `t` hold steps between slices that no edge
@@ -375,7 +384,7 @@
            :covers {} :cover-parts {} :partitions #{}
            :props {} :compound-targets #{}
            :rewrite-view-consumers {:gen 0 :antecedents #{} :watched #{}}
-           :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {}
+           :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {} :slice-loops {} :slice-loops-owed? false
            :cache-dirty #{} :cache-ctxs {}
            :supporters empty-supporters
            :genl-kind (atom {})
@@ -1295,6 +1304,7 @@
     :distinct  (update-in t [:distinct a] (fnil conj #{}) b)                      ; a = fn, b = n
     :slice-order (-> (update-in t [:slice-decls a] (fnil conj #{}) b)             ; a = fn, b = [pos order]
                      (update-in [:slice-orders a] (fnil conj #{}) b)
+                     (assoc :slice-loops-owed? true)
                      (update-in [:genlCx :gen] inc))
     :extent    (-> (index-extent t te/add a b)                                    ; a = context, b = expression
                    (update-in [:slices a] (fnil conj #{}) b)
@@ -2680,7 +2690,7 @@
          :covers {} :cover-parts {} :partitions #{}
          :props {} :compound-targets #{}
          :rewrite-view-consumers {:gen 0 :antecedents #{} :watched #{}}
-         :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {}
+         :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {} :slice-loops {} :slice-loops-owed? false
          :cache-dirty #{} :cache-ctxs {}
          :supporters empty-supporters
          :cache-moves (journal/restart nil)
@@ -6020,23 +6030,48 @@
   (add-supported tax [:slice-order f [pos r]] handle ctx))
 (defn del-slice-order! [tax f pos r handle] (del-supported! tax [:slice-order f [pos r]] handle))
 
-(defn settle-slice-orders!
-  "Bring the orders slices are placed by (`:slice-orders`) in step with the declarations
-  (`:slice-decls`) a reader at each declaration's own context believes: an `except` or a
-  placed `defeat` hides one with no label moving.  Raises the `genlCx` generation when an
-  order comes or goes, and answers whether one did."
+(defn- loops-through-slices
+  "Each context of a loop that both a stated `genlCx` edge and a containment are part of,
+  mapped to the `term-min` of its component.  A component of containments alone is slices
+  at equal bounds, and is no loop here."
+  [t]
+  (let [fwd   (:fwd (:genlCx t))
+        above (memoize #(containments t :fwd %))
+        out   (volatile! {})]
+    (graph/scc (into (set (keys (:slices t))) (keys fwd))
+               #(into (get fwd % #{}) (above %))
+               (fn [members]
+                 (let [in (set members)]
+                   (when (and (next members)
+                              (some (fn [a] (some #(and (in %) (not (contains? (above a) %))) (get fwd a)))
+                                    members))
+                     (let [r (term-min members)] (vswap! out into (map #(vector % r)) members))))))
+    @out))
+
+(defn settle-slices!
+  "Bring what places slices in step with settled belief, raising the `genlCx` generation
+  when it moves; answers whether it did.  `:slice-orders` is the declarations
+  (`:slice-decls`) a reader at each one's own context believes: an `except` or a placed
+  `defeat` hides one with no label moving.  `:slice-loops` (`loops-through-slices`) is
+  read again when an order arrives or returns, and while any loop stands."
   [tax]
   (let [t @tax]
-    (when (seq (:slice-decls t))
-      (let [vis?  (entry-visibility tax own-reading)
-            now   (into {}
-                        (keep (fn [[f ds]]
-                                (when-let [ds (not-empty (into #{} (filter #(vis? [:slice-order f %])) ds))]
-                                  [f ds])))
-                        (:slice-decls t))]
-        (when (not= now (:slice-orders t))
-          (swap! tax #(-> % (assoc :slice-orders now) (update-in [:genlCx :gen] inc)))
-          true)))))
+    (when (or (seq (:slice-decls t)) (seq (:slice-loops t)))
+      (let [vis?   (entry-visibility tax own-reading)
+            orders (into {}
+                         (keep (fn [[f ds]]
+                                 (when-let [ds (not-empty (into #{} (filter #(vis? [:slice-order f %])) ds))]
+                                   [f ds])))
+                         (:slice-decls t))
+            t2     (assoc t :slice-orders orders)
+            loops  (if (or (:slice-loops-owed? t) (seq (:slice-loops t)) (not= orders (:slice-orders t)))
+                     (loops-through-slices t2)
+                     {})
+            moved? (not= [orders loops] [(:slice-orders t) (:slice-loops t)])]
+        (when (or moved? (:slice-loops-owed? t))
+          (swap! tax #(cond-> (assoc % :slice-orders orders :slice-loops loops :slice-loops-owed? false)
+                        moved? (update-in [:genlCx :gen] inc))))
+        moved?))))
 
 (defn slices-around
   "The contexts whose literal time contains that of the context `k` under a declared order,
@@ -6564,7 +6599,7 @@
   [:disjoint :disjoint-index :diachronic-index
    :disjoint-metatypes :metatype-members :sibling-disjoint
    :sib-exception-index :covers :cover-parts :partitions :props :compound-targets :rewrite-view-consumers :inverse :negates :genl-inverse-down :genl-inverse-up
-   :functional-in-arg :commuting :meet :distinct :extents :slices :slice-decls :slice-orders :cache-dirty :cache-ctxs])
+   :functional-in-arg :commuting :meet :distinct :extents :slices :slice-decls :slice-orders :slice-loops :slice-loops-owed? :cache-dirty :cache-ctxs])
 
 (caches/register-derived
  {:id :T1 :label "genl and genlCx relations" :kind :index :keyed-by :node

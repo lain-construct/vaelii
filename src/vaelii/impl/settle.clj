@@ -920,7 +920,7 @@
               (when sink    (swap! sink into moved))
               (when in-sink (swap! in-sink into (remove #(contains? filed %)) was-in)))
             (when fed?    (feed/note-region! kb moved was-in)))))
-      (tax/settle-slice-orders! (reasoning/taxonomy kb))
+      (tax/settle-slices! (reasoning/taxonomy kb))
       (discovery/note-touched! kb @extra)
       (kb/note-reach-touched! kb)
       (jtms/reset-touched! (reasoning/tms kb))
