@@ -1019,7 +1019,9 @@
     (doseq [limit [1 20 41 60 100]
             :let [small (ask limit)]]
       (is (= (:got full) (:got small)) (str limit))
-      (is (>= (long limit) (long (:terms small))) (str "gaining readers and merged sets held under " limit)))
+      (is (>= (long limit) (+ (long (:terms small)) (long (:readers small))))
+          (str "gaining readers, their keys and merged sets held under " limit)))
+    (is (zero? (long (:readers (ask 41)))) "41 gaining readers fill the limit, so not even an empty set is kept")
     (is (pos? (long (:readers (ask 100)))) "a limit with room for some keeps those")))
 
 (deftest a-kept-merged-set-is-read-without-a-walk
