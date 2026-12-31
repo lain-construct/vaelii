@@ -420,29 +420,31 @@
                            [(plainR Q0 Q1) CxX :monotonic]])
         except [[:except (dec (count base)) 'CxS]]
         edit '[[(genlCx CxR CxX) CxUniverse :monotonic]
-               [(genlCx CxR CxY) CxUniverse :monotonic]
                [(genlCx CxS CxX) CxUniverse :monotonic]
+               [(genlCx CxR CxX) CxS :monotonic]
+               [(genlCx CxR CxY) CxUniverse :monotonic]
                [(genlCx CxS CxY) CxUniverse :monotonic]]
         plan   @#'special/edge-mint-plan
         seen   tax/context-seen
-        in?    (volatile! false)
+        now    (volatile! nil)
         plans  (atom [])
         walked (atom [])]
     (binding [checks/*prune-subsumed-mints?* true]
-      (doseq [[base walks] [[base {}] [(into base except) '{CxR 1 CxS 1}]]]
+      (doseq [[base walks] [[base {}] [(into base except) '{[CxR CxR] 1 [CxS CxS] 1}]]]
         (reset! plans [])
         (reset! walked [])
         (is (= [] (disagreements base edit)))
         (with-redefs-fn {#'special/edge-mint-plan
                          (fn [kb sx & more]
-                           (vreset! in? true)
+                           (vreset! now (second (:sentence sx)))
                            (try (swap! plans conj (second (:sentence sx)))
                                 (apply plan kb sx more)
-                                (finally (vreset! in? false))))
+                                (finally (vreset! now nil))))
                          #'tax/context-seen
-                         (fn [t sub] (when @in? (swap! walked conj sub)) (seen t sub))}
+                         (fn [t sub] (when @now (swap! walked conj [@now sub])) (seen t sub))}
           #(close! (run-world base edit false)))
-        (is (= '{CxR 2 CxS 2} (frequencies @plans)))
+        (is (= '{CxR 3 CxS 2} (frequencies @plans)) "an edge stated twice has a plan for each record")
+        (is (= 2 (count (dedupe @plans))) "one context's edges at a time, so one walk is held at a time")
         (is (= walks (frequencies @walked)) "no except stored, no walk; else one for each lower end")))))
 
 (deftest seeded-worlds-agree

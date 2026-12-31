@@ -2842,7 +2842,7 @@
   with the edges `off`, over its move (`context-move*` with the reader-class contexts
   `move-except-contexts` narrows to `seen`): `{:groups [plan …] :displaced #{context}}`,
   or nil when the move reads no groups (`move-groups`).  `seen` is a delay of
-  `tax/context-seen`, which the edges out of one `sub` share.  A group is
+  `tax/context-seen`, one for all edges out of `sub`, dropped before the next `sub`.  A group is
   `{:readers R}` (ask every mint filed in their contexts) or `{:gain G :readers R}` (ask
   what the facts of the gain meet).  `:displaced` is the contexts under `sub` where a
   placement can lose its place (`displaceable-contexts`)."
@@ -3183,12 +3183,15 @@
         edges   (when (and moved (or (not each?) (any-surplus? kb)))
                   (filter #(context-edge-shaped? (:sentence %)) moved))
         plans   (when (seq edges)
-                  (let [pairs (into #{} (map #(let [s (:sentence %)] [(nth s 1) (nth s 2)])) edges)
-                        off   (tax/move-batch kb pairs :mint-sweep)
-                        tax   (reasoning/taxonomy kb)
-                        seen  (into {} (map (fn [[sub]] [sub (delay (tax/context-seen tax sub))])) pairs)
-                        plan  #(edge-mint-plan kb % off (get seen (nth (:sentence %) 1)))]
-                    (into {} (keep #(some->> (plan %) (vector %))) edges)))
+                  (let [pairs  (into #{} (map #(let [s (:sentence %)] [(nth s 1) (nth s 2)])) edges)
+                        off    (tax/move-batch kb pairs :mint-sweep)
+                        tax    (reasoning/taxonomy kb)
+                        by-sub (group-by #(nth (:sentence %) 1) edges)]
+                    (into {}
+                          (mapcat (fn [[sub out]]
+                                    (let [seen (delay (tax/context-seen tax sub))]
+                                      (keep #(some->> (edge-mint-plan kb % off seen) (vector %)) out))))
+                          by-sub)))
         surplus (into (or (surplus-placements kb edges plans)
                           (sorted-set))
                       (when routes? (descent-surplus-placements kb moved)))]
