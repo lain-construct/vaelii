@@ -4186,6 +4186,23 @@
      :exits   (volatile! nil)
      :mask    (volatile! nil)}))
 
+(defn- every-edge
+  "The `usable?` of a walk that starts while no `genlCx` body is opposed."
+  [_ _]
+  true)
+
+(defn- usable-for-walk
+  "The edge test for one walk under `usable?`, read as the walk starts: `every-edge` when
+  `usable?` is the batch's own and no `genlCx` body is stored in both polarities, else
+  `usable?`.  The two count reads cost what one edge's lookup does, so they are made per
+  walk and not per edge.  Call it where the walk runs, not where its delay is built: a write
+  can come between the two."
+  [batch usable?]
+  (if (and batch (identical? usable? (:usable? batch))
+           (not (reads/stores-opposed-with-functor? (:index batch) 'genlCx)))
+    every-edge
+    usable?))
+
 (defn- note-local-batch!
   "Log once per batch that an opposed genlCx body keeps its walks local to each move.
   The line names the caller and how many edges the batch excludes, not the edges."
@@ -4248,15 +4265,15 @@
                     x))]
       (if (nil? exits)
         (do (hold! ::asked 1)
-            (up-besides t scope sub edge usable?))
+            (up-besides t scope sub edge (usable-for-walk batch usable?)))
         (reached-besides
          (if (not= ::asked exits)
            exits
            (caches/held-if-settled
-            #(start-exits t scope sub usable?)
+            #(start-exits t scope sub (usable-for-walk batch usable?))
             #(hold! % (count (:all %)))))
          sub super)))
-    (up-besides t scope sub edge usable?)))
+    (up-besides t scope sub edge (usable-for-walk batch usable?))))
 
 (defn- move-gains
   "`context-move`'s `:gains` and `:displaced` over the snapshot `t`, as `{:groups
@@ -4277,7 +4294,8 @@
           memo    (fn [f] (let [m (volatile! {})]
                             (fn [r] (or (get @m r) (let [v (f r)] (vswap! m assoc r v) v)))))
           after   (memo (fn [r] (move-ancestors fwd r)))
-          parents (fn [n] (filter #(and (not (contains? mask [n %])) (usable? n %))
+          ok?     (usable-for-walk batch usable?)
+          parents (fn [n] (filter #(and (not (contains? mask [n %])) (ok? n %))
                                   (with-root-parents n (get fwd n #{}))))
           without (memo (batch-walk rel batch edge usable? #(graph/reach-all [%] parents)))
           gain    (fn [r] (into #{} (remove (without r)) (after r)))
@@ -4601,8 +4619,9 @@
         :else
         (delay (let [{:keys [fwd rev]} (:genlCx @tax)
                      off?    (fn [a b] (and (= a sub) (= b super)))
+                     ok?     (usable-for-walk batch usable?)
                      ;; the contexts that reach `super` without the edge, `super` included
-                     kept    (graph/reach-all [super] (fn [n] (filter #(and (not (off? % n)) (usable? % n))
+                     kept    (graph/reach-all [super] (fn [n] (filter #(and (not (off? % n)) (ok? % n))
                                                                       (get rev n #{}))))
                      gainers (remove kept @under)]
                  (into #{} (remove up)

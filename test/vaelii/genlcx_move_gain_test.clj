@@ -42,6 +42,7 @@
             [vaelii.impl.memory :as mem]
             [vaelii.impl.observe :as observe]
             [vaelii.impl.protocols :as p]
+            [vaelii.impl.reads :as reads]
             [vaelii.impl.settle :as settle]
             [vaelii.impl.special :as special]
             [vaelii.impl.taxonomy :as tax]
@@ -675,6 +676,73 @@
           (is (= @(:displaced local) @(:displaced right)))
           (v/retract! kb h)
           (is (= before @(:gains (move 'CxLeft batch))))))
+      (finally (close! world)))))
+
+(def ^:private detour
+  '[[(genlCx CxReader CxLeft) CxUniverse]
+    [(genlCx CxReader CxOther) CxUniverse]
+    [(genlCx CxReader CxRight) CxUniverse]
+    [(genlCx CxOther CxLeft) CxUniverse]])
+
+(defn- detour-moves
+  "The moves of CxReader -> CxLeft and -> CxRight as one batch with a stopped clock, and
+  the first again with its opposition read at every edge."
+  [kb]
+  (let [edges '#{[CxReader CxLeft] [CxReader CxRight]}
+        batch (assoc (tax/move-batch kb edges :test) :clock (observe/new-clock))
+        move  (fn [parent off] (#'special/context-move* kb #{} 'CxReader parent off nil))]
+    {:batch batch :move move :left (move 'CxLeft batch) :right (move 'CxRight batch)
+     :by-edge #(move 'CxLeft edges)}))
+
+(deftest a-walk-reads-opposition-once-and-its-answer-is-the-per-edge-one
+  (let [{:keys [kb] :as world} (run-world [] detour false)
+        lookups (atom 0)
+        lookup  reads/stored-opposed?
+        answers (fn [m] [(:raw m) (:moved m) @(:gains m) @(:displaced m) @(:gained-below m)])
+        counted (fn [f] (reset! lookups 0)
+                  (with-redefs [reads/stored-opposed? (fn [i b] (swap! lookups inc) (lookup i b))]
+                    [(f) @lookups]))]
+    (try
+      (let [{:keys [batch move by-edge]} (detour-moves kb)
+            [per-edge n] (counted #(answers (by-edge)))]
+        (is (pos? n) "the reference looks each edge up")
+        (is (= [per-edge 0] (counted #(answers (move 'CxLeft batch))))))
+      (testing "with an unrelated edge opposed each edge is looked up again"
+        (let [h (v/assert kb '(not (genlCx CxReader CxRight)) 'CxElsewhere)
+              {:keys [batch move by-edge]} (detour-moves kb)
+              [got n] (counted #(answers (move 'CxLeft batch)))]
+          (is (pos? n))
+          (is (= (answers (by-edge)) got))
+          (testing "and a denial of the edge walked blocks it, until retracted"
+            (let [d (v/assert kb '(not (genlCx CxReader CxOther)) 'CxElsewhere)
+                  with-d (answers (move 'CxLeft batch))]
+              (is (= (answers (by-edge)) with-d))
+              (is (not= got with-d))
+              (v/retract! kb d)
+              (is (= got (answers (move 'CxLeft batch))))))
+          (v/retract! kb h)))
+      (finally (close! world)))))
+
+(deftest a-denial-between-the-forces-of-one-move-reaches-its-later-walk
+  (let [{:keys [kb] :as world} (run-world [] detour false)]
+    (try
+      (testing "the reverse walk of a move whose gains were read before the denial"
+        (let [{:keys [left by-edge]} (detour-moves kb)]
+          @(:gains left)
+          (is (= #{} @(:gained-below (by-edge))) "the detour through CxOther keeps the reader")
+          (let [h (v/assert kb '(not (genlCx CxReader CxOther)) 'CxElsewhere)]
+            (is (contains? @(:gained-below left) 'CxReader))
+            (is (= @(:gained-below (by-edge)) @(:gained-below left)))
+            (v/retract! kb h))))
+      (testing "a sibling built with the first move and forced after the denial"
+        (let [{:keys [left right move]} (detour-moves kb)
+              fresh #(move 'CxRight '#{[CxReader CxLeft] [CxReader CxRight]})
+              before @(:gains (fresh))]
+          @(:gains left)
+          (let [h (v/assert kb '(not (genlCx CxReader CxOther)) 'CxElsewhere)]
+            (is (not= before @(:gains right)))
+            (is (= @(:gains (fresh)) @(:gains right)))
+            (v/retract! kb h))))
       (finally (close! world)))))
 
 (defn- displaced-by-pairs
