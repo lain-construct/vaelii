@@ -274,6 +274,75 @@
                                           '[[CxR CxA] [CxR CxB] [CxR CxA]
                                             [CxA CxD] [CxA CxE] [CxA CxD] [CxR CxA]])))))))))
 
+(defn- in-one-settle
+  "`(f)` with the table one settle binds."
+  [f]
+  (binding [tax/*held-gains* (volatile! nil)] (f)))
+
+(deftest one-settle-walks-once-for-every-caller
+  (with-store
+    (fn [kb]
+      (let [fwd   '{CxR #{CxA CxB CxC} CxS #{CxA} CxA #{CxD}}
+            t     {:genlCx {:fwd fwd :gen 1}}
+            edges '[[CxR CxA] [CxR CxB] [CxR CxC] [CxS CxA]]
+            batch #(tax/move-batch kb edges :test)
+            walks (fn [t batch edge]
+                    (let [[x n] (counted-walks #(#'tax/batch-besides t batch nil edge (:usable? batch)))]
+                      (is (= x (walk-besides (get-in t [:genlCx :fwd]) (first edge) (second edge) (constantly true))) (str edge))
+                      n))
+            each  (fn [t asked] (let [b (batch)] (mapv #(walks t b %) asked)))]
+        (testing "a start with one edge walks for the first caller alone"
+          (is (= [[1] [0] [0]] (in-one-settle (fn [] (vec (repeatedly 3 #(each t '[[CxS CxA]])))))))
+          (is (= [[1] [1] [1]] (vec (repeatedly 3 #(each t '[[CxS CxA]])))) "outside a settle each caller walks"))
+        (testing "a second edge labels one walk, which answers the later callers"
+          (is (= [[1 1 0] [0 0 0]]
+                 (in-one-settle (fn [] (vec (repeatedly 2 #(each t '[[CxR CxA] [CxR CxB] [CxR CxC]])))))))
+          (is (= [[1] [1] [0 0]]
+                 (in-one-settle (fn [] (mapv #(each t %) '[[[CxR CxA]] [[CxR CxB]] [[CxR CxA] [CxR CxC]]]))))))
+        (testing "an edge the batch does not move is not shared"
+          (is (= [1 1] (in-one-settle (fn [] (vec (repeatedly 2 #(walks t (batch) '[CxA CxD]))))))))
+        (testing "a new forward map, generation or clock value walks again"
+          (in-one-settle
+           (fn []
+             (is (= [1] (each t '[[CxS CxA]])))
+             (is (= [1] (each (assoc-in t [:genlCx :fwd 'CxA] '#{CxB}) '[[CxS CxA]])))
+             (is (= [1] (each t '[[CxS CxA]])))
+             (is (= [1] (each (assoc-in t [:genlCx :gen] 2) '[[CxS CxA]])))
+             (is (= [1] (each t '[[CxS CxA]])))
+             (observe/note-change (:clock kb))
+             (is (= [1] (each t '[[CxS CxA]]))))))
+        (testing "a first answer past the limit is not held, and the labeled walk after it is"
+          (with-redefs-fn {#'tax/move-ancestor-limit 1}
+            #(is (= [[1] [1] [0]] (in-one-settle (fn [] (vec (repeatedly 3 (fn [] (each t '[[CxS CxA]]))))))))))
+        (testing "a denied genlCx body keeps every walk to its caller"
+          (in-one-settle
+           (fn []
+             (let [on '[CxLow CxMid] h (link! kb on) d (v/assert kb '(not (genlCx CxLow CxMid)) 'CxElsewhere)]
+               (is (= [[1] [1]] (vec (repeatedly 2 #(each t '[[CxS CxA]])))))
+               (v/retract! kb d) (v/retract! kb h)
+               (is (= [[1] [0]] (vec (repeatedly 2 #(each t '[[CxS CxA]])))))))))))))
+
+(deftest callers-of-one-settle-agree-with-a-walk-per-edge-on-random-graphs
+  (with-store
+    (fn [kb]
+      (let [rnd   (Random. graph-seed)
+            kinds (atom {:walked 0 :held 0})]
+        (dotimes [_ 1500]
+          (let [fwd   (:fwd (random-graph rnd))
+                t     {:genlCx {:fwd fwd :gen 1}}
+                edges (sort (for [[a bs] fwd, b bs] [a b]))]
+            (in-one-settle
+             (fn []
+               (doseq [caller (range 3)
+                       :let [batch (tax/move-batch kb edges caller)]
+                       [c p :as edge] (filter (fn [_] (.nextBoolean rnd)) edges)
+                       :let [[x n] (counted-walks #(#'tax/batch-besides t batch nil edge (:usable? batch)))]]
+                 (swap! kinds update (if (zero? (long n)) :held :walked) inc)
+                 (when (not= x (walk-besides fwd c p (constantly true)))
+                   (is (= [] [fwd edge x]) (str "seed " graph-seed))))))))
+        (is (< 5000 (:held @kinds)) (pr-str @kinds))
+        (is (< 5000 (:walked @kinds)) (pr-str @kinds))))))
+
 ;; `held-weight` is `[starts terms]` for what the batch holds: a start asked once weighs one
 ;; term, and a labeled start weighs the contexts it reaches
 (defn- held-weight [batch]

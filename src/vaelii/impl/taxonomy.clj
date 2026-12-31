@@ -4285,33 +4285,76 @@
               seen))))
     walk))
 
+(def ^:dynamic *held-gains*
+  "Each settle binds a volatile with [genlCx forward map, generation, change clock, table],
+  the answers of `move-gains` (`held-gains`) and the walks out of a moved edge's lower end
+  (`batch-besides`) its callers share.  Outside a settle the binding is nil and nothing is
+  shared."
+  nil)
+
+(defn- gains-table
+  "The table of `*held-gains*` for the move of `edge` in `batch`, or nil when the answer is
+  not shared.  Nothing is shared outside a settle, for an edge the batch does not hold,
+  under a predicate not the batch's, or while any genlCx body is opposed (as in
+  `batch-table`).  The held forward map is compared by identity.  A different map, generation or clock starts a fresh table,
+  and only the latest is kept."
+  [{:keys [fwd gen]} batch edge usable?]
+  (when-let [mem *held-gains*]
+    (when (and batch
+               (contains? (:edges batch) edge)
+               (identical? usable? (:usable? batch))
+               (not (reads/stores-opposed-with-functor? (:index batch) 'genlCx)))
+      (let [now (observe/change-clock (:clock batch))
+            [prev g c table] @mem]
+        (if (and (identical? prev fwd) (= gen g) (= now c))
+          table
+          (let [fresh (volatile! {:token (Object.) :weight 0 :sets {} :answers {} :exits (volatile! [{} 0])})]
+            (vreset! mem [fwd gen now fresh])
+            fresh))))))
+
 (defn- batch-besides
   "`up-besides` from the edge's own `sub`.  The first edge of `batch` out of `sub` in a
   scope walks by itself, since most starts have one.  The second labels one walk
-  (`start-exits`, held in `batch-table`), which answers it and every later edge.  Each edge
-  walks by itself when the walk stays local.  A scope map carries its reader, reading and
-  change clock, so equal scopes read one set of edges.  A start asked once weighs one term.
-  A start past `move-ancestor-limit` replaces those held, so the latest is always held."
+  (`start-exits`), which answers it and every later edge.  One settle holds the walks for
+  its callers (`gains-table`), the first edge's answer with them; outside one, a batch
+  holds its labeled walks (`batch-table`).  Each edge walks by itself when the walk stays
+  local.  A scope map carries its reader, reading and change clock, so equal scopes read
+  one set of edges.  A start past `move-ancestor-limit` replaces those held, so the latest
+  labeled walk is always held; a first answer past it leaves its start's marker, of weight one."
   [t batch scope [sub super :as edge] usable?]
-  (if-let [table (batch-table (:genlCx t) batch :exits usable?)]
-    (let [k [scope sub]
-          [held weight] @table
-          exits (get held k)
-          hold! (fn [x size]
-                  (let [n (+ (long weight) (long size) (if exits -1 0))]
-                    (vreset! table (if (<= n (long move-ancestor-limit)) [(assoc held k x) n] [{k x} size]))
-                    x))]
-      (if (nil? exits)
-        (do (hold! ::asked 1)
-            (up-besides t scope sub edge (usable-for-walk batch usable?)))
-        (reached-besides
-         (if (not= ::asked exits)
-           exits
-           (caches/held-if-settled
-            #(start-exits t scope sub (usable-for-walk batch usable?))
-            #(hold! % (count (:all %)))))
-         sub super)))
-    (up-besides t scope sub edge (usable-for-walk batch usable?))))
+  (let [shared (some-> (gains-table (:genlCx t) batch edge usable?) deref :exits)]
+    (if-let [table (or shared (batch-table (:genlCx t) batch :exits usable?))]
+      (let [k      [scope sub]
+            weigh  (fn [x] (cond (nil? x) 0 (= ::asked x) 1 :else (count (or (:answer x) (:all x)))))
+            limit  (long move-ancestor-limit)
+            put!   (fn [x]
+                     (let [[held weight] @table
+                           n (+ (- (long weight) (long (weigh (get held k)))) (long (weigh x)))]
+                       (cond (<= n limit)  (vreset! table [(assoc held k x) n])
+                             (:answer x)   nil
+                             :else         (vreset! table [{k x} (weigh x)]))
+                       x))
+            walked (get (first @table) k)]
+        (cond
+          (nil? walked)
+          (let [walk #(up-besides t scope sub edge (usable-for-walk batch usable?))]
+            (put! ::asked)
+            (if shared
+              (caches/held-if-settled walk #(:answer (put! {:super super :answer %})))
+              (walk)))
+
+          (and (:answer walked) (= super (:super walked)))
+          (:answer walked)
+
+          :else
+          (reached-besides
+           (if (:all walked)
+             walked
+             (caches/held-if-settled
+              #(start-exits t scope sub (usable-for-walk batch usable?))
+              put!))
+           sub super)))
+      (up-besides t scope sub edge (usable-for-walk batch usable?)))))
 
 (defn- move-gains
   "`context-move`'s `:gains` and `:displaced` over the snapshot `t`, as `{:groups
@@ -4364,32 +4407,6 @@
                        vec)
        :displaced (into #{} (filter moves?) under)
        :seen      (into #{} (mapcat after) under)})))
-
-(def ^:dynamic *held-gains*
-  "Each settle binds a volatile with [genlCx forward map, generation, change clock, table],
-  the answers of `move-gains` its callers share (`held-gains`).  Outside a settle the
-  binding is nil and nothing is shared."
-  nil)
-
-(defn- gains-table
-  "The table of `*held-gains*` for the move of `edge` in `batch`, or nil when the answer is
-  not shared.  Nothing is shared outside a settle, for an edge the batch does not hold,
-  under a predicate not the batch's, or while any genlCx body is opposed (as in
-  `batch-table`).  The held forward map is compared by identity.  A different map, generation or clock starts a fresh table,
-  and only the latest is kept."
-  [{:keys [fwd gen]} batch edge usable?]
-  (when-let [mem *held-gains*]
-    (when (and batch
-               (contains? (:edges batch) edge)
-               (identical? usable? (:usable? batch))
-               (not (reads/stores-opposed-with-functor? (:index batch) 'genlCx)))
-      (let [now (observe/change-clock (:clock batch))
-            [prev g c table] @mem]
-        (if (and (identical? prev fwd) (= gen g) (= now c))
-          table
-          (let [fresh (volatile! {:token (Object.) :weight 0 :sets {} :answers {}})]
-            (vreset! mem [fwd gen now fresh])
-            fresh))))))
 
 (defn- held-mask
   "The edges of `batch` as `table` holds them.  The batch keeps the set it found, so the
@@ -6627,7 +6644,7 @@
  {:id :T10 :label "Taxonomy pass caches" :kind :pass :keyed-by :node :reads [:T1 :M1 :index :records]
   :holds-content? false
   :retired-by {} :computed :pass :imaged? false
-  :note "`*move-ancestors*`, the ancestor sets of readers over one genlCx forward map in a settle, and their unions by gaining readers; `move-batch`, masked ancestor sets under one exclusion set and the labeled walks out of a moved edge's lower end by scope, each for one graph and clock with no opposed genlCx bodies; `*held-gains*`, the answers of `move-gains` one settle's callers share, by moved edges and edge, for one graph and clock with no opposed genlCx bodies; `*visible-neighbours-cache*`, bound for one reading pass (`with-neighbours`): the filtered and sorted neighbours and edge supporters the walks read, a reader's scope, the maximal common descendants of a context set, a flat-cache key's believed supporters and whether an except reaches a handle (`pass-held`); `chain/*witnesses*`, the witnesses, supporter classes, sorted neighbours and `genl` route lengths (`reach-support`'s router) one `place-nogoods!` reads, answered while the change clock holds"})
+  :note "`*move-ancestors*`, the ancestor sets of readers over one genlCx forward map in a settle, and their unions by gaining readers; `move-batch`, masked ancestor sets under one exclusion set and the labeled walks out of a moved edge's lower end by scope, each for one graph and clock with no opposed genlCx bodies; `*held-gains*`, the answers of `move-gains` one settle's callers share, by moved edges and edge, and the walks out of a moved edge's lower end by scope, for one graph and clock with no opposed genlCx bodies; `*visible-neighbours-cache*`, bound for one reading pass (`with-neighbours`): the filtered and sorted neighbours and edge supporters the walks read, a reader's scope, the maximal common descendants of a context set, a flat-cache key's believed supporters and whether an except reaches a handle (`pass-held`); `chain/*witnesses*`, the witnesses, supporter classes, sorted neighbours and `genl` route lengths (`reach-support`'s router) one `place-nogoods!` reads, answered while the change clock holds"})
 
 (caches/register-derived
  {:id :J4 :label "Flat context moves" :kind :journal :keyed-by :value :reads [:T2]

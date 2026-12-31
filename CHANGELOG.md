@@ -28,6 +28,11 @@ it — `git show v0.16.0:CHANGELOG.md`.
 
 ### Fix: performance
 
+- **The three sweeps of a `genlCx` move share the walk up from each moved edge's lower end.**
+  The drain, the argument check and the mint sweep each walked up from the same contexts. One
+  settle now holds each answer for all three. The contexts found are unchanged.
+  [contexts.md](docs/contexts.md#one-context-move)
+  *Migration:* none.
 - **Placing a derivation walks no down closure when one of its contexts has nothing below it.**
   When no context of the set sees all the others, one with only itself below it leaves nowhere
   for all of them to meet, so the answer is empty. This holds while no `except` hides a `genlCx`

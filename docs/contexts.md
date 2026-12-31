@@ -917,8 +917,11 @@ through, or with `::several` once two parents lead to it. The answer for one ski
 edge is every context reached, less those labeled with that edge's `super` alone
 (`tax/reached-besides`). The walk does not continue through `sub`. When a route that
 starts through another parent comes back to `sub`, the answer is `sub` alone, as
-`up-besides` answers a cycle. The batch holds these walks by scope and `sub`, and they
-expire with the masked walks: a different map, generation or clock starts a fresh table.
+`up-besides` answers a cycle. These walks are held by scope and `sub`, and they expire with
+the masked walks: a different map, generation or clock starts a fresh table. An answer
+depends on its own edge and not on the other moved ones, so one settle holds the walks for
+all three sweeps, each start's first answer among them. Outside a settle the batch holds its
+labeled walks.
 A move with no batch walks once per edge (`up-besides`), as does every move while a
 `genlCx` body is stored in both polarities. A `sub` past `move-ancestor-limit`, walked
 once or labeled, replaces those held, so the latest `sub` stays held.

@@ -689,8 +689,10 @@
                               "merged ancestors (`candidate-union`); each table is made by "
                               "the settle and serves no later one")
    "move-ancestor-limit" (str "taxonomy.clj — this bounds the ancestor terms shared across "
-                              "readers in `*move-ancestors*` per settle and separately "
-                              "in each `move-batch` (T10). Neither serves a later write.")
+                              "readers in `*move-ancestors*` per settle, separately in "
+                              "each `move-batch`, and the walks out of moved edges' lower "
+                              "ends per settle (`*held-gains*`, T10). None serves a later "
+                              "write.")
    "spec-walk-limit"     (str "checks.clj — how many specializations of a moved type the "
                               "argument-hold refresh walks before reading every stored "
                               "declaration; a walk bound, nothing retained")
