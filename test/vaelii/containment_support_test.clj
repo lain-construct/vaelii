@@ -215,6 +215,30 @@
       (is (= [true true] [(v/sees? kb CxTmpReader CxTmpQ) (v/sees? kb CxTmpReader CxTmpT)]))
       (is (not (v/sees? kb CxTmpT CxTmpReader))))))
 
+(tu/deftest-kb ^:red removing-a-reverse-path-releases-a-suppressed-containment
+  ;; `outer -> Bridge -> inner` is stated before the bound that puts inner in outer, so the
+  ;; containment is held off while that path stands.  It is owed once the path goes, with
+  ;; the same answers as restating the bound gives.
+  (tu/with-terms [gloomyOn Rain Feast Spring CxTmpBridge]
+    (let [at    (declare-slices! kb gloomyOn)
+          _     (v/assert kb (list 'time_interval Spring) U)
+          _     (v/assert kb (list 'startOf Spring (instant 2000 3 1)) U)
+          outer (:context (v/sentex kb (v/assert kb (list 'weather Rain) (at Spring))))
+          inner (:context (v/sentex kb (v/assert kb (list 'holiday Feast) (at '(MonthFn 2000 5)))))
+          _     (v/assert kb (list 'genlCx outer CxTmpBridge) U)
+          path  (v/assert kb (list 'genlCx CxTmpBridge inner) U)
+          end!  #(v/assert kb (list 'endOf Spring (instant 2000 6 1)) U)
+          bound (end!)
+          state #(vector (v/sees? kb outer inner) (v/sees? kb inner outer)
+                         (boolean (v/ask? kb (list gloomyOn Feast Rain) inner)))]
+      (is (= [true false false] (state)) "the reverse path prevents a cycle")
+      (v/retract! kb path)
+      (is (= [false true true] (state)) "the bound still holds, without restating it")
+      (v/retract! kb bound)
+      (is (= [false false false] (state)) "removing the bound withdraws containment and its conclusion")
+      (end!)
+      (is (= [false true true] (state)) "restating just the bound gives the same answer"))))
+
 (defn- edges-of-nested-slices
   "The `genlCx` sentexes that storing one fact in each of `n` slices adds, slice `i` being
   everything after the `i`th day: a chain in which each slice lies in every earlier one.
