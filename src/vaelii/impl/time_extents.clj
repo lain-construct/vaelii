@@ -2,19 +2,10 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.time-extents
   "A persistent index of literal times by their bounds: which held times contain a given
-  one, and which lie in it, each found without visiting the rest.
-
-  A **literal** time carries its bounds in its own term: a calendar term, a
-  `DatetimeRangeFn` range, an `InstantFn` moment, and an `open-functions` application of
-  such a moment.  A named interval's bounds are facts, so `bounds` answers nil for it, as
-  it does for a calendar term with no end the calendar can name, `(YearFn 9999)`.  The
-  index holds neither, so its answers leave both out.
-
-  The index is a search tree ordered by start and then end, each node holding the least and
-  the greatest end below it.  A containing time starts at or before the given one and ends
-  at or after it, so a walk leaves out every branch whose greatest end falls short.  The
-  contained times mirror that with the least end.  The heights of a node's two branches
-  differ by at most one, so no arrival order makes a long walk."
+  one, and which lie in it, each found without visiting the rest.  A literal time carries
+  its bounds in its own term (`bounds`); a named interval, whose bounds are facts, is not
+  held, so no answer names one.  The tree and its walks: docs/taxonomy.md, \"The index of
+  literal times\"."
   (:require [vaelii.impl.datetime :as dt]))
 
 (def ^:private unbounded-start [Long/MIN_VALUE 0 0 0 0 0 0 0])
@@ -51,7 +42,7 @@
 
 (defn- node
   "Node `n` over the trees `left` and `right`, whose heights differ by at most two."
-  [{:keys [start end] :as n} left right]
+  [{:keys [end] :as n} left right]
   (let [ends (fn [k] (keep k [left right]))]
     (assoc n :left left :right right
            :height   (inc (max (height left) (height right)))
@@ -104,7 +95,7 @@
         (neg? c)  (balanced t (alter-at (:left t) n f) (:right t))
         :else     (balanced t (:left t) (alter-at (:right t) n f))))))
 
-(defn- change [index k t f]
+(defn- change [index t f]
   (if-let [[frame start end] (bounds t)]
     (let [tree (alter-at (get index frame) {:start start :end end} f)]
       (if tree (assoc index frame tree) (dissoc index frame)))
@@ -114,12 +105,12 @@
   "`index` (nil when empty) with `k` held at the literal time `t`; `index` for any other
   time."
   [index k t]
-  (change index k t #(conj % k)))
+  (change index t #(conj % k)))
 
 (defn remove-at
   "`index` without `k` at the literal time `t`."
   [index k t]
-  (change index k t #(disj % k)))
+  (change index t #(disj % k)))
 
 (defn- walk
   "Every member of tree `t` whose node `hit?` accepts, entering a branch that `enter?`

@@ -8110,7 +8110,6 @@
                      (when (and (symbol? f) (integer? n) (pos? n))
                        (tax/add-distinct tax f n id ctx)))
      :wff          wff/commutative-in-arg-and-rest-problems}
-    ;; a map naming a `cx/` context holds that context by its literal times
     'natFormula
     (let [slice (fn [{[_ k e] :sentence ctx :context}]
                   (when (and (= ctx sx/root-context) (nat-read/reified-context-symbol? k)
