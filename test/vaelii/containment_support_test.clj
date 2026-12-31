@@ -173,6 +173,48 @@
           (is (= #{inner} (set (tax/maximal-common-descendant-contexts (reasoning/taxonomy kb) [a b]))))
           (is (= [false false] [(v/sees? kb a b) (v/sees? kb b a)])))))))
 
+(tu/deftest-kb the-slice-inside-two-overlapping-ones-is-where-they-meet
+  ;; `meet-closure` answers a set by comparing its pairs or by one labelling pass, whichever
+  ;; is the smaller; a slice inside two others is a meet by both.
+  (tu/with-terms [gloomyOn Rain Feast Fog CxTmpAnchor]
+    (let [at    (declare-slices! kb gloomyOn)
+          put!  (fn [s t] (:context (v/sentex kb (v/assert kb s (at t)))))
+          a     (put! (list 'weather Rain) '(DatetimeRangeFn "2000-01-01T00:00:00" "2000-06-30T23:59:59"))
+          b     (put! (list 'holiday Feast) '(DatetimeRangeFn "2000-04-01T00:00:00" "2000-09-30T23:59:59"))
+          inner (put! (list 'weather Fog) '(MonthFn 2000 5))
+          tax   (reasoning/taxonomy kb)
+          label @#'tax/label-meet-closure
+          meets (fn []
+                  (let [ran (atom 0)]
+                    (with-redefs-fn {#'tax/label-meet-closure (fn [& xs] (swap! ran inc) (apply label xs))}
+                      #(vector (tax/meet-closure tax [a b]) (pos? (long @ran))))))]
+      (is (= #{a b inner} (label tax #{a b})) "the labelling pass alone finds the meet")
+      (let [small (meets)]
+        ;; three contexts are compared pair by pair while the relation has over 96 children
+        (dotimes [i 100]
+          (v/assert kb (list 'genlCx (symbol (str "CxTmpChild" i "Of" (name CxTmpAnchor))) CxTmpAnchor) U))
+        (let [large (meets)]
+          (is (= [#{a b inner} #{a b inner}] [(first small) (first large)]))
+          (is (= [true false] [(second small) (second large)])
+              "a small relation takes the labelling pass and a larger one compares the pairs"))))))
+
+(tu/deftest-kb a-containment-under-a-tall-stated-chain-is-not-pruned
+  ;; The stated chain above the outer slice is in place before the bound that makes the
+  ;; containment, so what the engine knows of each context's height predates it.
+  (tu/with-terms [gloomyOn Rain Feast Spring CxTmpReader CxTmpP CxTmpQ CxTmpT]
+    (let [at    (declare-slices! kb gloomyOn)
+          _     (doseq [s [(list 'time_interval Spring) (list 'startOf Spring (instant 2000 3 1))]]
+                  (v/assert kb s U))
+          outer (:context (v/sentex kb (v/assert kb (list 'weather Rain) (at Spring))))
+          inner (:context (v/sentex kb (v/assert kb (list 'holiday Feast) (at '(MonthFn 2000 5)))))]
+      (doseq [[x y] [[CxTmpReader inner] [outer CxTmpP] [CxTmpP CxTmpQ] [CxTmpQ CxTmpT]]]
+        (v/assert kb (list 'genlCx x y) U))
+      (is (not (v/sees? kb CxTmpReader CxTmpP)) "no containment yet")
+      (v/assert kb (list 'endOf Spring (instant 2000 6 1)) U)
+      (is (v/sees? kb CxTmpReader CxTmpP) "the first question after the bound arrives")
+      (is (= [true true] [(v/sees? kb CxTmpReader CxTmpQ) (v/sees? kb CxTmpReader CxTmpT)]))
+      (is (not (v/sees? kb CxTmpT CxTmpReader))))))
+
 (defn- edges-of-nested-slices
   "The `genlCx` sentexes that storing one fact in each of `n` slices adds, slice `i` being
   everything after the `i`th day: a chain in which each slice lies in every earlier one.
