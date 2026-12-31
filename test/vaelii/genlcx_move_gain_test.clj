@@ -694,7 +694,42 @@
     {:batch batch :move move :left (move 'CxLeft batch) :right (move 'CxRight batch)
      :by-edge #(move 'CxLeft edges)}))
 
-(deftest a-walk-reads-opposition-once-and-its-answer-is-the-per-edge-one
+(defn- held-by
+  "Every object reachable from `root` through collections, delays and the locals that
+  functions close over."
+  [root]
+  (let [seen   (java.util.IdentityHashMap.)
+        fields (fn [o] (for [^java.lang.reflect.Field f (.getDeclaredFields (class o))
+                             :when (not (java.lang.reflect.Modifier/isStatic (.getModifiers f)))]
+                         (do (.setAccessible f true) (.get f o))))]
+    (loop [todo [root]]
+      (if (empty? todo)
+        (vec (.keySet seen))
+        (let [o (peek todo)]
+          (if (.containsKey seen o)
+            (recur (pop todo))
+            (do (.put seen o true)
+                (recur (into (pop todo)
+                             (cond (coll? o)                           (seq o)
+                                   (or (delay? o) (fn? o))             (fields o)
+                                   (instance? clojure.lang.Volatile o) [@o]
+                                   :else                               nil))))))))))
+
+(deftest a-reverse-walk-nobody-ran-does-not-keep-its-batch
+  (let [{:keys [kb] :as world} (run-world [] detour false)]
+    (try
+      (let [{:keys [batch left right]} (detour-moves kb)
+            holds? (fn [m x] (boolean (some #(identical? x %) (held-by m))))]
+        (is (holds? left (:exits batch)) "a move whose gains nobody read holds its batch")
+        (doseq [m [left right]]
+          @(:gains m)
+          @(:displaced m)
+          (is (not (realized? (:gained-below m))) "as when a sweep skips it and the drain keeps the move")
+          (doseq [k [:cache :exits :mask]]
+            (is (not (holds? m (k batch))) (str k)))))
+      (finally (close! world)))))
+
+(deftest a-walk-with-no-edge-opposed-looks-up-no-edge
   (let [{:keys [kb] :as world} (run-world [] detour false)
         lookups (atom 0)
         lookup  reads/stored-opposed?
@@ -703,10 +738,15 @@
                   (with-redefs [reads/stored-opposed? (fn [i b] (swap! lookups inc) (lookup i b))]
                     [(f) @lookups]))]
     (try
-      (let [{:keys [batch move by-edge]} (detour-moves kb)
+      (let [{:keys [by-edge]} (detour-moves kb)
             [per-edge n] (counted #(answers (by-edge)))]
         (is (pos? n) "the reference looks each edge up")
-        (is (= [per-edge 0] (counted #(answers (move 'CxLeft batch))))))
+        (testing "from a fresh batch, whose first build walks alone and second labels the exits"
+          (let [[[batch got] n] (counted #(let [{:keys [batch left right]} (detour-moves kb)]
+                                            (answers right)
+                                            [batch (answers left)]))]
+            (is (= [per-edge 0] [got n]))
+            (is (some map? (vals (first @(peek @(:exits batch))))) "the second build labeled them"))))
       (testing "with an unrelated edge opposed each edge is looked up again"
         (let [h (v/assert kb '(not (genlCx CxReader CxRight)) 'CxElsewhere)
               {:keys [batch move by-edge]} (detour-moves kb)

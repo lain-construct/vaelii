@@ -83,11 +83,11 @@ it — `git show v0.16.0:CHANGELOG.md`.
   them, or a `genlCx` sentence stored in both polarities, has each compute its own. The
   answer is unchanged.
   [contexts.md](docs/contexts.md#one-context-move)
-- **A `genlCx` move asks once per walk whether any `genlCx` edge is stored in both
-  polarities.** Each walk looked up the denial of every edge it crossed. A walk that starts
-  while no `genlCx` edge is denied now crosses them without a lookup. While one is, every edge
-  is looked up as before. The question is asked when the walk runs, so a denial written after
-  a move is built still blocks its edge. The answer is unchanged.
+- **A `genlCx` move looks up no edge's denial while no `genlCx` edge is stored in both
+  polarities.** Each walk looked up the denial of every edge it crossed. A walk now reads two
+  counts as it starts, and looks edges up only while some `genlCx` edge is stored in both
+  polarities. The counts are read when the walk runs, so a denial written after a move is
+  built still blocks its edge. The answer is unchanged.
   [contexts.md](docs/contexts.md#one-context-move)
 
 ## 0.38.0 — 2026-12-23 — "`agent` and `party` in the upper ontology, hosted objects and media causal, `unbounded_arity` and the retirement of `arityMax`, one rule for asymmetric converses and membership nogoods, a fork following its base and `preview`'s `:read` function"

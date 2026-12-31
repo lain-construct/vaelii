@@ -4191,17 +4191,26 @@
   [_ _]
   true)
 
-(defn- usable-for-walk
-  "The edge test for one walk under `usable?`, read as the walk starts: `every-edge` when
-  `usable?` is the batch's own and no `genlCx` body is stored in both polarities, else
-  `usable?`.  The two count reads cost what one edge's lookup does, so they are made per
-  walk and not per edge.  Call it where the walk runs, not where its delay is built: a write
-  can come between the two."
+(defn- shared-index
+  "The index of `batch` when `usable?` is the batch's own test, else nil.  A delay that
+  outlives its batch closes over this and not over the batch, whose tables hold walks."
   [batch usable?]
-  (if (and batch (identical? usable? (:usable? batch))
-           (not (reads/stores-opposed-with-functor? (:index batch) 'genlCx)))
+  (when (and batch (identical? usable? (:usable? batch)))
+    (:index batch)))
+
+(defn- unopposed-or
+  "`every-edge` when `idx` (`shared-index`) stores no `genlCx` body in both polarities, else
+  `usable?`.  The two count reads cost what one edge's lookup does.  Call it where the walk
+  runs, not where its delay is built: a write can come between the two."
+  [idx usable?]
+  (if (and idx (not (reads/stores-opposed-with-functor? idx 'genlCx)))
     every-edge
     usable?))
+
+(defn- usable-for-walk
+  "The edge test for one walk under `usable?` that starts now (`unopposed-or`)."
+  [batch usable?]
+  (unopposed-or (shared-index batch usable?) usable?))
 
 (defn- note-local-batch!
   "Log once per batch that an opposed genlCx body keeps its walks local to each move.
@@ -4574,6 +4583,7 @@
    (let [t       @tax
          edge    [sub super]
          batch   (when (map? off) off)
+         idx     (shared-index batch usable?)
          active? (contains? (get-in t [:genlCx :fwd sub] #{}) super)
          up      (conj (set (context-up-global tax super)) super)
          raw     (into #{} (remove (batch-besides t batch nil edge usable?)) up)
@@ -4619,7 +4629,7 @@
         :else
         (delay (let [{:keys [fwd rev]} (:genlCx @tax)
                      off?    (fn [a b] (and (= a sub) (= b super)))
-                     ok?     (usable-for-walk batch usable?)
+                     ok?     (unopposed-or idx usable?)
                      ;; the contexts that reach `super` without the edge, `super` included
                      kept    (graph/reach-all [super] (fn [n] (filter #(and (not (off? % n)) (ok? % n))
                                                                       (get rev n #{}))))
