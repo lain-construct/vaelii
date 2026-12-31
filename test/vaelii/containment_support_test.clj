@@ -198,6 +198,72 @@
         (is (= {small 1 beside 1} (placed)) "and gives it back when it is collected")
         (is (= [true true] [(sees small) (sees beside)]))))))
 
+(defn- range-of [m1 m2]
+  (list 'DatetimeRangeFn (format "2000-%02d-01T00:00:00" m1) (format "2000-%02d-28T23:59:59" m2)))
+
+(defn- proofs
+  "The proofs the KB holds of the believed `sentence`, by context: each as the set of the
+  sentences of its antecedent facts."
+  [kb sentence]
+  (let [tms (reasoning/tms kb)]
+    (into {} (for [sx    (v/sentexes-matching kb sentence '?ctx)
+                   :when (v/believed? kb (:id sx))]
+               [(:context sx)
+                (into #{} (map (fn [jid]
+                                 (into #{} (comp (keep #(v/sentex kb %)) (map :sentence)
+                                                 (filter #(#{'weather 'holiday 'forecast} (first %))))
+                                       (:antecedents (jtms/justification tms jid)))))
+                      (jtms/supports tms (:id sx)))]))))
+
+(tu/deftest-kb ^:red one-proof-is-held-at-each-widest-slice-it-reaches
+  ;; Two slices that do not contain each other both hold the May slice, so the proof belongs
+  ;; at both.  A slice around the pair takes it from both.
+  (doseq [first-gone [0 1]]
+    (tu/with-terms [gloomyOn Rain Feast Fog Mist Haze Murk]
+      (let [at    (declare-slices! kb gloomyOn)
+            put!  (fn [s t] (v/assert kb s (at t)))
+            place #(:context (v/sentex kb %))
+            _     (put! (list 'weather Rain) (range-of 1 6))
+            _     (put! (list 'holiday Feast) (range-of 4 9))
+            may   (place (put! (list 'weather Fog) (range-of 5 5)))
+            goal  (list gloomyOn Feast Rain)
+            where #(set (keys (proofs kb goal)))
+            sees  #(true? (v/ask? kb goal may))
+            _     (is (= #{may} (where)))
+            hs    [(put! (list 'weather Mist) (range-of 4 5)) (put! (list 'weather Haze) (range-of 5 6))]
+            [s1 s2] (map place hs)]
+        (testing (str "the slice removed first: " first-gone)
+          (is (= [#{s1 s2} true] [(where) (sees)]) "at both, and no longer in May")
+          (let [h (put! (list 'weather Murk) (range-of 4 6))]
+            (is (= [#{(place h)} true] [(where) (sees)]) "a slice around both takes it from both")
+            (v/retract! kb h)
+            (is (= [#{s1 s2} true] [(where) (sees)]) "and gives it back to both"))
+          (v/retract! kb (nth hs first-gone))
+          (is (= [#{(nth [s1 s2] (- 1 (long first-gone)))} true] [(where) (sees)])
+              "May still sees it through the slice that is left")
+          (v/retract! kb (nth hs (- 1 (long first-gone))))
+          (is (= [#{may} true] [(where) (sees)]) "back in May once both are gone"))))))
+
+(tu/deftest-kb ^:red a-proof-moves-up-and-leaves-another-proof-behind
+  ;; May holds the conclusion twice: from the two outer facts, and from a fact of its own that
+  ;; the wider slice cannot see.  Only the first proof moves.
+  (tu/with-terms [gloomyOn Rain Feast Mist]
+    (let [at    (declare-slices! kb gloomyOn)
+          put!  (fn [s t] (v/assert kb s (at t)))
+          place #(:context (v/sentex kb %))
+          _     (v/assert kb (list 'implies (list 'forecast '?h '?w) (list gloomyOn '?h '?w)) U {:direction :forward})
+          _     (put! (list 'weather Rain) (range-of 1 6))
+          feast (put! (list 'holiday Feast) (range-of 4 9))
+          own   (list 'forecast Feast Rain)
+          may   (place (put! own (range-of 5 5)))
+          goal  (list gloomyOn Feast Rain)
+          joint #{(list 'weather Rain) (list 'holiday Feast)}]
+      (is (= {may #{joint #{own}}} (proofs kb goal)))
+      (let [wide (place (put! (list 'weather Mist) (range-of 4 6)))]
+        (is (= {wide #{joint} may #{#{own}}} (proofs kb goal)) "the joint proof moves, the local one stays")
+        (v/retract! kb feast)
+        (is (= {may #{#{own}}} (proofs kb goal)) "the local proof outlives the fact the other one needed")))))
+
 (tu/deftest-kb the-slice-inside-two-overlapping-ones-is-where-they-meet
   ;; `meet-closure` answers a set by comparing its pairs or by one labelling pass, whichever
   ;; is the smaller; a slice inside two others is a meet by both.
