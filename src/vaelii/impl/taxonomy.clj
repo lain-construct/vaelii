@@ -4845,11 +4845,14 @@
           ;; an except on a `genlCx` supporter hides edges the raw adjacency still holds,
           ;; which the walk would pass through
           (max-cxs tax (common-descendant-set tax cs))
-          (let [cs    (into [] (remove root-context?) cs)
-                downs (mapv (fn [c] (context-down tax c)) cs)
-                in?   (fn [k] (every? (fn [d] (contains? d k)) downs))
-                c0    (nth cs (apply min-key (fn [i] (count (nth downs i))) (range (count cs))))]
-            (max-cxs tax (descendant-frontier tax c0 in?) in?)))))))
+          (let [cs  (into [] (remove root-context?) cs)
+                rev (get-in @tax [:genlCx :rev])]
+            (if (some (fn [c] (empty? (get rev c))) cs)
+              #{}
+              (let [downs (mapv (fn [c] (context-down tax c)) cs)
+                    in?   (fn [k] (every? (fn [d] (contains? d k)) downs))
+                    c0    (nth cs (apply min-key (fn [i] (count (nth downs i))) (range (count cs))))]
+                (max-cxs tax (descendant-frontier tax c0 in?) in?)))))))))
 
 (defn maximal-common-descendant-contexts
   "The maximal elements of the common descendants of `ctxs` (the contexts K with each ctx

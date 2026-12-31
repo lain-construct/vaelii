@@ -1145,6 +1145,32 @@
                    (tax/maximal-common-descendant-contexts t cs))
                 (str "trial " trial " " (pr-str cs)))))))))
 
+(deftest a-context-nothing-sees-is-met-nowhere-without-a-walk
+  (let [t     (tax/create-taxonomy)
+        _     (doseq [[i [a b]] (map-indexed vector '[[CxLeaf CxTop] [CxMid CxTop] [CxLow CxMid]
+                                                      [CxLow CxSide] [CxSide CxTop]])]
+                (tax/add-genlCx t a b i))
+        _     (tax/restore-depths t)
+        down  @#'tax/context-down
+        walks (atom 0)
+        ask   (fn [cs]
+                (reset! walks 0)
+                [(with-redefs [tax/context-down (fn [t c] (swap! walks inc) (down t c))]
+                   (tax/maximal-common-descendant-contexts t cs))
+                 @walks])]
+    (testing "a leaf beside contexts that share a descendant"
+      (doseq [cs '[[CxLeaf CxMid] [CxMid CxLeaf] [CxMid CxSide CxLeaf] [CxUniverse CxLeaf CxSide]]]
+        (is (= [#{} 0] (ask cs)) (pr-str cs))))
+    (testing "a leaf that sees the rest is still where they meet"
+      (is (= '#{CxLow} (first (ask '[CxLow CxMid CxSide])))))
+    (testing "with no leaf among them the down closures are read"
+      (is (= '[#{CxLow} 2] (ask '[CxMid CxSide]))))
+    (testing "a leaf that gains a context below it is read again"
+      (tax/add-genlCx t 'CxUnder 'CxLeaf 10)
+      (tax/add-genlCx t 'CxUnder 'CxMid 11)
+      (tax/restore-depths t)
+      (is (= '#{CxUnder} (first (ask '[CxLeaf CxMid])))))))
+
 ;; ---- the contexts a set of contexts meets at -----------------------------
 ;;
 ;; `pairwise-meet-closure` compares every pair to a fixpoint and answers for every

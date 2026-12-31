@@ -28,6 +28,11 @@ it — `git show v0.16.0:CHANGELOG.md`.
 
 ### Fix: performance
 
+- **Placing a derivation walks no down closure when one of its contexts has nothing below it.**
+  No member seeing the rest, such a context is its own only descendant, so the contexts share
+  none and the answer is empty. The placements found are unchanged.
+  [contexts.md](docs/contexts.md#context-placement-of-justifications)
+  *Migration:* none.
 - **A `genlCx` move finds its displaced placements without comparing every pair.** For each
   reader, the sweep asks whether one of the contexts it meets sees all the others. It now
   finds that context in one pass and checks it once, and it skips the ancestors of a context
