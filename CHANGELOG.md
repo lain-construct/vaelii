@@ -101,6 +101,11 @@ it — `git show v0.16.0:CHANGELOG.md`.
   edge's parent. When the lower context reaches the parent by another route, no reader under
   it gains any, and the move already knows that route. The answer is unchanged.
   [contexts.md](docs/contexts.md#one-context-move)
+- **A settle merges a reader's ancestors once for the moved edges that have the same gaining
+  readers.** To tell whether a reader's placement moves, each edge merged the ancestors of
+  every gaining reader it sees. That set reads the whole graph, so the settle now keeps it
+  while the graph stands. What the moved edges carry is still taken out for each edge. The
+  answer is unchanged. [contexts.md](docs/contexts.md#one-context-move)
 
 ## 0.38.0 — 2026-12-23 — "`agent` and `party` in the upper ontology, hosted objects and media causal, `unbounded_arity` and the retirement of `arityMax`, one rule for asymmetric converses and membership nogoods, a fork following its base and `preview`'s `:read` function"
 

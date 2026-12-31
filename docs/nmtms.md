@@ -3078,7 +3078,8 @@ queue holds, and `k` the nogoods whose placement a move can change.
 Each `settle*` binds `tax/*move-ancestors*` (T10) for the
 [`genlCx` moves](contexts.md#one-context-move). It holds up to `move-ancestor-limit`
 terms across the readers' ancestor sets. A set that does not fit serves its own move
-alone. A walk over a different forward map drops all the held sets. Each `settle*` also
+alone. A walk over a different forward map drops all the held sets. Beside them it holds
+each reader's merged ancestors (`tax/candidate-union`), up to `held-gain-limit` terms. Each `settle*` also
 binds `tax/*held-gains*` (T10), which holds each move's gains for the three sweeps that read
 them, up to `held-gain-limit` terms.
 

@@ -685,7 +685,8 @@
                               "it; the memo is dropped with the question or pass, not a "
                               "registered cache")
    "held-gain-limit"     (str "taxonomy.clj — the context terms in the `move-gains` answers "
-                              "one settle shares (`*held-gains*`, T10); the table is made by "
+                              "one settle shares (`*held-gains*`, T10), and as many again in its "
+                              "merged ancestors (`candidate-union`); each table is made by "
                               "the settle and serves no later one")
    "move-ancestor-limit" (str "taxonomy.clj — this bounds the ancestor terms shared across "
                               "readers in `*move-ancestors*` per settle and separately "

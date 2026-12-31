@@ -899,6 +899,14 @@ up to `held-gain-limit` context terms. An answer that does not fit is not held, 
 already held stay. `genlcx_shared_gains_test` compares seeded worlds with worlds that
 recompute each gain.
 
+A reader's placement can move when a more general reader meets the same contexts. The check
+merges the ancestors of the gaining readers the reader sees (`tax/candidate-union`). The
+merged set follows every edge, the moved ones too, so it depends on the graph, the reader
+and the set of gaining readers, and one settle keeps it under those three. The reader is left
+out of the ones merged and stays in the result where another of them sees it. The contexts
+the reader loses with the moved edges are taken out of it for each edge, since two edges can
+have equal gaining readers and different moved edges.
+
 The two strata read `sub`'s ancestor set without the edge, and a batch shares that walk
 across its edges out of one `sub`. The first such edge walks by itself (`up-besides`),
 and the second labels a walk that answers it and the rest. `tax/start-exits` walks up

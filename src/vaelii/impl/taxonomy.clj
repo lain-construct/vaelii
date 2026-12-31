@@ -4142,9 +4142,9 @@
 
 (def ^:dynamic *move-ancestors*
   "Each settle binds a volatile with [genlCx forward map, ancestors by reader, total
-  terms]. Outside a settle the binding is nil. Only the walk with all edges present
-  depends on that map alone. The walk without moved edges reads the move's exclusions
-  and opposition."
+  terms, merged ancestors (`candidate-union`)]. Outside a settle the binding is nil. Only
+  the walk with all edges present depends on that map alone. The walk without moved edges
+  reads the move's exclusions and opposition."
   nil)
 
 (def ^:private move-ancestor-limit
@@ -4156,7 +4156,7 @@
   "Return the contexts reader `r` sees, sharing them while `fwd` stays identical."
   [fwd r]
   (let [mem *move-ancestors*
-        [prev by-reader weight] (when mem @mem)
+        [prev by-reader weight unions] (when mem @mem)
         same? (identical? prev fwd)]
     (or (when same? (get by-reader r))
         (let [seen (graph/reach-all [r] #(with-root-parents % (get fwd % #{})))]
@@ -4164,9 +4164,36 @@
             (let [n (+ (if same? (long (or weight 0)) 0) (count seen))]
               (cond
                 (<= n move-ancestor-limit)
-                (vreset! mem [fwd (assoc (when same? by-reader) r seen) n])
+                (vreset! mem [fwd (assoc (when same? by-reader) r seen) n (when same? unions)])
                 (not same?) (vreset! mem nil))))
           seen))))
+
+(def ^:private held-gain-limit
+  "The context terms the answers one settle shares (`held-gains`) hold in all, each distinct
+  set counted once and each answer as one term more.  The merged ancestors one settle keeps
+  (`candidate-union`) have as many terms again."
+  1048576)
+
+(defn- candidate-union
+  "The contexts reader `p` meets through the `gainers` it sees, itself left out: the union of
+  their ancestor sets, which can hold `p` where one of them sees it.  It reads every edge of
+  `fwd`, the moved ones too, so one settle keeps it beside the ancestor sets it is made of
+  (`*move-ancestors*`), under the exact `gainers`, for each edge that has them.  A set past
+  `held-gain-limit` is not kept.  `after` answers a reader's ancestor set in `fwd`."
+  [fwd after gainers p]
+  (let [mem    *move-ancestors*
+        held   (fn [] (let [[prev _ _ unions] (when mem @mem)] (when (identical? prev fwd) (or unions {}))))]
+    (or (get-in (held) [:unions gainers p])
+        (let [seen  (after p)
+              union (reduce (fn [u c] (if (or (= c p) (contains? u c) (not (contains? seen c)))
+                                        u
+                                        (into u (after c))))
+                            #{} gainers)]
+          (when-let [now (held)]
+            (let [n (+ (long (:weight now 0)) (count union) 1)]
+              (when (<= n (long held-gain-limit))
+                (vswap! mem assoc 3 (-> now (assoc :weight n) (assoc-in [:unions gainers p] union))))))
+          union))))
 
 (defn move-batch
   "One group of moves sharing the same excluded edges and opposition check. Each
@@ -4319,12 +4346,11 @@
                           {} under)
           gainers (into #{} (comp (map (comp :readers val)) cat) by-gain)
           moves?  (fn [p]
-                    (let [ap (after p)
-                          wp (without p)
+                    (let [wp (without p)
                           gp (gain p)
-                          cs (filter #(and (not= % p) (or (contains? gp %) (contains? gainers %))) ap)
                           k  (into #{} (filter wp)
-                                   (reduce #(if (contains? %1 %2) %1 (into %1 (after %2))) #{} cs))
+                                   (reduce #(if (or (= %2 p) (contains? %1 %2)) %1 (into %1 (after %2)))
+                                           (candidate-union fwd after gainers p) gp))
                           low (reduce (fn [m x] (if (and (some? m) (contains? (without m) x)) m x))
                                       nil (disj k p))]
                       (and (seq k)
@@ -4342,11 +4368,6 @@
   the answers of `move-gains` its callers share (`held-gains`).  Outside a settle the
   binding is nil and nothing is shared."
   nil)
-
-(def ^:private held-gain-limit
-  "The context terms the answers one settle shares hold in all (`held-gains`), each distinct
-  set counted once and each answer as one term more."
-  1048576)
 
 (defn- gains-table
   "The table of `*held-gains*` for the move of `edge` in `batch`, or nil when the answer is
@@ -6601,7 +6622,7 @@
  {:id :T10 :label "Taxonomy pass caches" :kind :pass :keyed-by :node :reads [:T1 :M1 :index :records]
   :holds-content? false
   :retired-by {} :computed :pass :imaged? false
-  :note "`*move-ancestors*`, the ancestor sets of readers over one genlCx forward map in a settle; `move-batch`, masked ancestor sets under one exclusion set and the labeled walks out of a moved edge's lower end by scope, each for one graph and clock with no opposed genlCx bodies; `*held-gains*`, the answers of `move-gains` one settle's callers share, by moved edges and edge, for one graph and clock with no opposed genlCx bodies; `*visible-neighbours-cache*`, bound for one reading pass (`with-neighbours`): the filtered and sorted neighbours and edge supporters the walks read, a reader's scope, the maximal common descendants of a context set, a flat-cache key's believed supporters and whether an except reaches a handle (`pass-held`); `chain/*witnesses*`, the witnesses, supporter classes, sorted neighbours and `genl` route lengths (`reach-support`'s router) one `place-nogoods!` reads, answered while the change clock holds"})
+  :note "`*move-ancestors*`, the ancestor sets of readers over one genlCx forward map in a settle, and their unions by gaining readers; `move-batch`, masked ancestor sets under one exclusion set and the labeled walks out of a moved edge's lower end by scope, each for one graph and clock with no opposed genlCx bodies; `*held-gains*`, the answers of `move-gains` one settle's callers share, by moved edges and edge, for one graph and clock with no opposed genlCx bodies; `*visible-neighbours-cache*`, bound for one reading pass (`with-neighbours`): the filtered and sorted neighbours and edge supporters the walks read, a reader's scope, the maximal common descendants of a context set, a flat-cache key's believed supporters and whether an except reaches a handle (`pass-held`); `chain/*witnesses*`, the witnesses, supporter classes, sorted neighbours and `genl` route lengths (`reach-support`'s router) one `place-nogoods!` reads, answered while the change clock holds"})
 
 (caches/register-derived
  {:id :J4 :label "Flat context moves" :kind :journal :keyed-by :value :reads [:T2]

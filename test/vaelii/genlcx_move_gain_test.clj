@@ -908,13 +908,14 @@
       (finally (close! world)))))
 
 (defn- displaced-by-pairs
-  "`move-gains`' `:displaced`, comparing every pair of the contexts a reader meets."
-  [fwd under [sub super]]
+  "`move-gains`' `:displaced` without the edges of `mask`, comparing every pair of the
+  contexts a reader meets."
+  [fwd under mask]
   (let [walk    (fn [skip r]
-                  (graph/reach-all [r] (fn [n] (remove #(= skip [n %])
+                  (graph/reach-all [r] (fn [n] (remove #(contains? skip [n %])
                                                        (#'tax/with-root-parents n (get fwd n #{}))))))
-        after   (memoize (partial walk nil))
-        without (memoize (partial walk [sub super]))
+        after   (memoize (partial walk #{}))
+        without (memoize (partial walk mask))
         gain    (fn [r] (into #{} (remove (without r)) (after r)))
         gainers (into #{} (filter (comp seq gain)) under)]
     (into #{}
@@ -938,12 +939,75 @@
                           sub   (first (keys fwd))
                           edge  [sub (first (fwd sub))]
                           under (into #{} (filter #(contains? (graph/reach-all [%] (fn [n] (get fwd n #{}))) sub)) nodes)
-                          want  (displaced-by-pairs fwd under edge)]]
+                          want  (displaced-by-pairs fwd under #{edge})]]
                 (do (is (= want (:displaced (#'tax/move-gains {:genlCx {:fwd fwd}} under #{} edge #{} (constantly true))))
                         (pr-str fwd edge))
                     [(count want) (- (count under) (count want))]))]
     (is (< 50 (count (filter (comp pos? first) sizes))) "graphs with a displaced reader")
     (is (< 50 (count (filter (comp pos? second) sizes))) "graphs with one that keeps its place")))
+
+(defn- displaced-in-turn
+  "`:displaced` for each `[fwd edge mask]` of `moves`, asked in one settle's table, beside
+  what `displaced-by-pairs` finds, and the table at the end."
+  [moves]
+  (binding [tax/*move-ancestors* (volatile! nil)]
+    (let [rows (vec (for [[fwd [sub :as edge] mask] moves
+                          :let [sees  (fn [r] (graph/reach-all [r] #(#'tax/with-root-parents % (get fwd % #{}))))
+                                under (into #{} (filter #(contains? (sees %) sub)) (keys fwd))]]
+                      [(displaced-by-pairs fwd under (conj mask edge))
+                       (:displaced (#'tax/move-gains {:genlCx {:fwd fwd}} under #{} edge mask (constantly true)))]))]
+      {:want (mapv first rows) :got (mapv second rows) :held @tax/*move-ancestors*})))
+
+(deftest a-readers-merged-ancestors-serve-every-edge-of-one-graph
+  (testing "two contexts that see each other: the reader stays in what the other's walk reaches"
+    (let [ring '{CxP #{CxQ} CxQ #{CxP}}
+          both '#{[CxP CxQ] [CxQ CxP]}]
+      (is (= {:want '[#{CxP CxQ} #{CxP CxQ}] :got '[#{CxP CxQ} #{CxP CxQ}]}
+             (dissoc (displaced-in-turn [[ring '[CxP CxQ] both] [ring '[CxQ CxP] both]]) :held)))))
+  (testing "a cycle whose readers both gain through a third context"
+    (let [fwd '{CxP #{CxQ} CxQ #{CxP CxX}}
+          {:keys [want got]} (displaced-in-turn (for [e '[[CxQ CxX] [CxP CxQ] [CxQ CxP]], m '[#{} #{[CxQ CxP]} #{[CxP CxQ]}]] [fwd e m]))]
+      (is (= want got))))
+  (testing "equal gaining readers and an equal gain under two masks"
+    (let [fwd '{CxP #{CxQ CxR} CxQ #{CxX CxR}}]
+      (is (= '[#{} #{CxP}]
+             (:got (displaced-in-turn [[fwd '[CxQ CxX] #{}] [fwd '[CxQ CxR] '#{[CxQ CxX]}]]))))))
+  (testing "a graph that lost an edge starts again"
+    (let [wide '{CxP #{CxQ CxY} CxQ #{CxX CxY}}
+          less '{CxP #{CxQ CxY} CxQ #{CxX}}
+          {:keys [want got]} (displaced-in-turn [[wide '[CxQ CxX] #{}] [less '[CxQ CxX] #{}] [wide '[CxQ CxX] #{}]])]
+      (is (= want got))
+      (is (not (contains? (second got) 'CxP))))))
+
+(deftest merged-ancestors-match-every-pair-over-any-graph
+  (let [rnd   (Random. 642)
+        nodes '[CxA CxB CxC CxD CxE CxF]
+        graph (fn [] (reduce (fn [m _] (let [a (nodes (.nextInt rnd 6)) b (nodes (.nextInt rnd 6))]
+                                         (cond-> m (not= a b) (update a (fnil conj #{}) b))))
+                             {} (range (+ 5 (.nextInt rnd 9)))))
+        moves (fn [fwd]
+                (let [edges (tu/shuffled rnd (vec (for [[a bs] fwd, b bs] [a b])))]
+                  (for [e edges] [fwd e (into #{} (take (.nextInt rnd 3)) (tu/shuffled rnd edges))])))
+        rows  (vec (for [_ (range 300)
+                         :let [fwd (graph)
+                               [a bs] (first fwd)
+                               less (update fwd a disj (first bs))
+                               {:keys [want got held]} (displaced-in-turn (concat (moves fwd) (moves less) (moves fwd)))]]
+                     (do (is (= want got) (pr-str fwd))
+                         [(count (filter seq want)) (count (:unions (nth held 3 nil)))])))]
+    (is (< 200 (count (filter (comp pos? first) rows))) "graphs with a displaced reader")
+    (is (< 200 (count (filter (comp pos? second) rows))) "graphs that kept a merged set")))
+
+(deftest merged-ancestors-past-the-limit-are-not-kept
+  (let [fwd   '{CxP #{CxQ CxR} CxQ #{CxX CxR}}
+        moves [[fwd '[CxQ CxX] #{}] [fwd '[CxQ CxR] '#{[CxQ CxX]}] [fwd '[CxP CxQ] #{}]]
+        full  (displaced-in-turn moves)
+        kept  #(get-in % [:held 3 :weight])]
+    (is (pos? (kept full)))
+    (with-redefs-fn {#'tax/held-gain-limit 3}
+      #(let [small (displaced-in-turn moves)]
+         (is (= (:got full) (:got small)))
+         (is (>= 3 (or (kept small) 0)))))))
 
 (deftest contexts-in-a-cycle-share-one-walk-without-the-edge
   (let [ring   (mapv #(symbol (str "CxN" %)) (range 8))
