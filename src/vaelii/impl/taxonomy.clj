@@ -4847,7 +4847,7 @@
           (max-cxs tax (common-descendant-set tax cs))
           (let [cs  (into [] (remove root-context?) cs)
                 rev (get-in @tax [:genlCx :rev])]
-            (if (some (fn [c] (empty? (get rev c))) cs)
+            (if (and (next cs) (some (fn [c] (empty? (get rev c))) cs))
               #{}
               (let [downs (mapv (fn [c] (context-down tax c)) cs)
                     in?   (fn [k] (every? (fn [d] (contains? d k)) downs))

@@ -1161,10 +1161,14 @@
     (testing "a leaf beside contexts that share a descendant"
       (doseq [cs '[[CxLeaf CxMid] [CxMid CxLeaf] [CxMid CxSide CxLeaf] [CxUniverse CxLeaf CxSide]]]
         (is (= [#{} 0] (ask cs)) (pr-str cs))))
+    (testing "a query context is all that is left once CxUniverse is dropped"
+      (doseq [c '[CxNothing CxInference CxEverything]]
+        (is (= #{c} (first (ask ['CxUniverse c]))) (str c))))
     (testing "a leaf that sees the rest is still where they meet"
       (is (= '#{CxLow} (first (ask '[CxLow CxMid CxSide])))))
     (testing "with no leaf among them the down closures are read"
-      (is (= '[#{CxLow} 2] (ask '[CxMid CxSide]))))
+      (is (= '[#{CxLow} 2] (ask '[CxMid CxSide])))
+      (is (= '[#{CxLow} 2] (ask '[CxUniverse CxMid CxSide])) "CxUniverse, with no stored edge into it, is no leaf"))
     (testing "a leaf that gains a context below it is read again"
       (tax/add-genlCx t 'CxUnder 'CxLeaf 10)
       (tax/add-genlCx t 'CxUnder 'CxMid 11)

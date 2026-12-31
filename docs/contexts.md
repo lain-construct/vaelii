@@ -72,9 +72,10 @@ The placement reads share these rules:
   answering readers, since a reader below one that answered adds no claim.
 - **`maximal-common-descendant-contexts`** returns the maximal common descendants of
   `ctxs`: possibly empty, possibly several. It exits early when one member sees the rest
-  (`seeing-member`), when a member has no context below it, which none of the others can
-  then meet, and when the intersection empties, which skips the per-survivor
-  `context-up` read. Its callers accumulate contexts in a set, so it builds the distinct
+  (`seeing-member`). When no member sees all the others and one member has only itself
+  below it, there is nowhere all of them can meet, and it answers empty without a walk. It
+  also exits when the intersection empties, which skips the per-survivor `context-up`
+  read. Its callers accumulate contexts in a set, so it builds the distinct
   vector with `into []` and a transducer: `clojure.core/distinct`'s seq arity throws on a
   set.
 - **`meet-closure`** closes `ctxs` under `maximal-common-descendant-contexts` of its
