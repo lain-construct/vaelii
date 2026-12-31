@@ -4176,7 +4176,7 @@
   `note-local-batch!` logs."
   [kb edges caller]
   (let [idx (:index kb)]
-    {:edges   (set edges)
+    {:edges   (into #{} edges)
      :usable? (fn [a b] (not (reads/stored-opposed? idx (list 'genlCx a b))))
      :index   idx
      :clock   (:clock kb)

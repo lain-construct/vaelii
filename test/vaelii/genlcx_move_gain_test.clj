@@ -729,6 +729,21 @@
             (is (not (holds? m (k batch))) (str k)))))
       (finally (close! world)))))
 
+(deftest a-batch-looks-its-edges-up-by-hash
+  (let [{:keys [kb] :as world} (run-world [] detour false)
+        compared (atom 0)
+        ordered  (into (sorted-set-by (fn [a b] (swap! compared inc) (compare a b)))
+                       '#{[CxReader CxLeft] [CxReader CxRight]})]
+    (try
+      (let [move  #(#'special/context-move* kb #{} 'CxReader 'CxLeft (tax/move-batch kb % :test) nil)
+            plain @(:gains (move (into #{} ordered)))
+            m     (move ordered)]
+        (reset! compared 0)
+        (is (= plain @(:gains m)))
+        (is (seq plain))
+        (is (zero? @compared) "the drain's edges come sorted by name, and a walk asks for each edge it meets"))
+      (finally (close! world)))))
+
 (deftest a-walk-with-no-edge-opposed-looks-up-no-edge
   (let [{:keys [kb] :as world} (run-world [] detour false)
         lookups (atom 0)

@@ -89,6 +89,10 @@ it — `git show v0.16.0:CHANGELOG.md`.
   polarities. The counts are read when the walk runs, so a denial written after a move is
   built still blocks its edge. The answer is unchanged.
   [contexts.md](docs/contexts.md#one-context-move)
+- **A `genlCx` move finds a moved edge by hash.** The moved edges came sorted by name, and a
+  walk that asked whether an edge was among them compared names at each step of the search.
+  A batch of moves now holds its edges in a hash set. The answer is unchanged.
+  [contexts.md](docs/contexts.md#one-context-move)
 
 ## 0.38.0 — 2026-12-23 — "`agent` and `party` in the upper ontology, hosted objects and media causal, `unbounded_arity` and the retirement of `arityMax`, one rule for asymmetric converses and membership nogoods, a fork following its base and `preview`'s `:read` function"
 
