@@ -890,7 +890,7 @@
         (is (not raw?) "though the walk up does"))
       (let [rows (vec (for [_ (range 400)
                             :let [edges (set (repeatedly (+ 2 (.nextInt rnd 9)) edge))
-                                  moved (into #{(edge)} (take 2) (shuffle (vec edges)))]
+                                  moved (into #{(edge)} (take 2) (tu/shuffled rnd (vec edges)))]
                             [got want :as row] (below edges moved)]
                         (do (is (= want got) (pr-str edges moved))
                             row)))]

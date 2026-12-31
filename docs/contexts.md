@@ -877,10 +877,10 @@ A batch kept local by a body stored in both polarities logs one `:debug` line,
 `:vaelii.impl.taxonomy/batch-walks-local`, with its caller (`:drain`, `:argument-check`
 or `:mint-sweep`) and how many edges it excludes.
 
-`:gained-below` names what the readers under `sub` with no other route to `super` see beyond
-`super`'s ancestor set. A move whose `:raw` leaves out `super` found another route from
+While no `except` splits the readers, `:gained-below` names what the readers under `sub` with
+no other route to `super` see beyond `super`'s ancestor set. With one, it is `:below`. A move whose `:raw` leaves out `super` found another route from
 `sub` when it was built, and every reader under `sub` has that route too, so the answer is
-empty and no walk runs. The route was found on one graph, so the short answer is given only
+empty and the walk down from `super` is skipped. The route was found on one graph, so the short answer is given only
 while the relation's epoch and generation are the ones the move read and no `genlCx` body is
 stored in both polarities. It is not given when CxUniverse has a stored parent: `:raw` counts
 a route through the implicit edge to CxUniverse, and the walk down follows stored edges
