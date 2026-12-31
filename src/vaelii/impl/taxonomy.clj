@@ -4148,8 +4148,8 @@
   nil)
 
 (def ^:private move-ancestor-limit
-  "The ancestor terms held per settle for full walks, and per batch for masked walks and
-  for the labeled walks of `start-exits`."
+  "The ancestor terms held per settle for full walks, per batch for masked walks, and for
+  the walks of `batch-besides` per settle, or per batch outside one."
   65536)
 
 (defn- move-ancestors
@@ -4200,8 +4200,8 @@
 (defn move-batch
   "One group of moves sharing the same excluded edges and opposition check. Each
   drain, argument check and mint sweep builds its own batch, and no batch reads another's
-  walks. The answers of `move-gains` are shared between batches of equal edges for one
-  settle (`held-gains`).  `caller` names which of the three it is, for the line
+  masked walks. One settle shares the answers of `move-gains` between batches of equal edges
+  (`held-gains`), and the walks that skip one edge between all (`batch-besides`).  `caller` names which of the three it is, for the line
   `note-local-batch!` logs."
   [kb edges caller]
   (let [idx (:index kb)]

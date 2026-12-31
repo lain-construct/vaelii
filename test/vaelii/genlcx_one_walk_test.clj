@@ -13,7 +13,8 @@
             [vaelii.impl.memory :as mem]
             [vaelii.impl.observe :as observe]
             [vaelii.impl.special :as special]
-            [vaelii.impl.taxonomy :as tax])
+            [vaelii.impl.taxonomy :as tax]
+            [vaelii.test-util :as tu])
   (:import [java.util Random]))
 
 (def ^:private M {:strength :monotonic})
@@ -322,6 +323,21 @@
                (v/retract! kb d) (v/retract! kb h)
                (is (= [[1] [0]] (vec (repeatedly 2 #(each t '[[CxS CxA]])))))))))))))
 
+(deftest a-held-walk-does-not-read-the-other-moved-edges
+  (with-store
+    (fn [kb]
+      (let [t   {:genlCx {:fwd '{CxR #{CxA CxB}} :gen 1}}
+            ask (fn [edges edge]
+                  (let [batch (tax/move-batch kb edges :test)]
+                    (counted-walks #(#'tax/batch-besides t batch nil edge (:usable? batch)))))
+            a   '[CxR CxA]
+            b   '[CxR CxB]]
+        (is (= '[[#{CxR CxB CxUniverse} 1]
+                 [#{CxR CxB CxUniverse} 0]
+                 [#{CxR CxA CxUniverse} 1]
+                 [#{CxR CxA CxUniverse} 0]]
+               (in-one-settle #(mapv (partial apply ask) [[[a] a] [[a b] a] [[a b] b] [[b] b]]))))))))
+
 (deftest callers-of-one-settle-agree-with-a-walk-per-edge-on-random-graphs
   (with-store
     (fn [kb]
@@ -333,9 +349,11 @@
                 edges (sort (for [[a bs] fwd, b bs] [a b]))]
             (in-one-settle
              (fn []
+               ;; each caller moves edges of its own, so an edge is asked beside others each time
                (doseq [caller (range 3)
-                       :let [batch (tax/move-batch kb edges caller)]
-                       [c p :as edge] (filter (fn [_] (.nextBoolean rnd)) edges)
+                       :let [mine  (filterv (fn [_] (.nextBoolean rnd)) edges)
+                             batch (tax/move-batch kb mine caller)]
+                       [c p :as edge] (tu/shuffled rnd mine)
                        :let [[x n] (counted-walks #(#'tax/batch-besides t batch nil edge (:usable? batch)))]]
                  (swap! kinds update (if (zero? (long n)) :held :walked) inc)
                  (when (not= x (walk-besides fwd c p (constantly true)))

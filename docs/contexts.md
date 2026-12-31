@@ -921,10 +921,10 @@ starts through another parent comes back to `sub`, the answer is `sub` alone, as
 the masked walks: a different map, generation or clock starts a fresh table. An answer
 depends on its own edge and not on the other moved ones, so one settle holds the walks for
 all three sweeps, each start's first answer among them. Outside a settle the batch holds its
-labeled walks.
-A move with no batch walks once per edge (`up-besides`), as does every move while a
-`genlCx` body is stored in both polarities. A `sub` past `move-ancestor-limit`, walked
-once or labeled, replaces those held, so the latest `sub` stays held.
+labeled walks. A move with no batch walks once per edge (`up-besides`), as does every move while a
+`genlCx` body is stored in both polarities. A `sub`'s first answer past
+`move-ancestor-limit` is not held, and the `sub` is marked as asked. A marker or labeled walk
+past the limit replaces those held, so the latest `sub` stays held.
 
 An except stated in a context a reader sees only through a hidden edge is not in force
 there. With `(genlCx CxSup CxTop)` excepted at CxSup and an except of `(ff Aa)` stated in

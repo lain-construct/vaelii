@@ -69,7 +69,9 @@
 (deftest the-other-moved-edges-are-part-of-the-question
   (with-world [(cx 'CxR 'CxP) (cx 'CxR 'CxA) (cx 'CxA 'CxP)] []
     (fn [kb]
-      (let [edge '[CxR CxP]]
+      (let [edge  '[CxR CxP]
+            walks (atom 0)
+            count-of (fn [g] (fn [& args] (swap! walks inc) (apply g args)))]
         (each-order '[[#{[CxR CxP]} {}]
                       [#{[CxR CxP] [CxR CxA]} {CxR #{CxA CxP}}]]
                     (fn [asks]
@@ -77,7 +79,16 @@
                        #(doseq [[mask want] (concat asks asks)
                                 :let [m (move kb edge (tax/move-batch kb mask :test))]]
                           (is (= want (gained m)))
-                          (is (= (alone kb edge mask) (answer m)))))))))))
+                          (is (= (alone kb edge mask) (answer m)))))
+                      (testing "the walk that skips the one edge is the same under both"
+                        (reset! walks 0)
+                        (with-redefs-fn {#'tax/up-besides  (count-of @#'tax/up-besides)
+                                         #'tax/start-exits (count-of @#'tax/start-exits)}
+                          (fn []
+                            (in-one-settle
+                             #(is (= [[#{} 1] [#{} 1]]
+                                     (mapv (fn [[mask _]] [(:raw (move kb edge (tax/move-batch kb mask :test))) @walks])
+                                           asks)))))))))))))
 
 (deftest a-caller-that-refuses-the-only-other-path-keeps-its-own-answer
   (with-world [(cx 'CxLow 'CxMid) (cx 'CxMid 'CxTop) (cx 'CxLow 'CxTop)] []
