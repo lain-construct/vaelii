@@ -86,6 +86,15 @@
           (is (<= (tree-height (:local half)) limit) (str order ", half removed"))
           (is (nil? (not-empty (reduce (fn [i [k t]] (te/remove-at i k t)) half (drop (quot n 2) ts))))))))))
 
+(deftest a-removed-longest-time-leaves-the-next-one-findable
+  (let [span  (fn [from to] (list 'DatetimeRangeFn (iso 2000 1 from 0) (iso 2000 1 to 0)))
+        times (into {:longest (span 1 28) :next (span 2 27)} (for [k (range 3 14)] [k (span k (+ (long k) 2))]))
+        probe (instant 2000 1 26 0)]
+    (doseq [seed (range 20)]
+      (let [index (reduce (fn [i [k t]] (te/add i k t)) nil (shuffled times (java.util.Random. seed)))]
+        (is (= #{:longest :next} (set (te/containing index probe))))
+        (is (= [:next] (te/containing (te/remove-at index :longest (times :longest)) probe)))))))
+
 (deftest a-named-time-is-not-held
   (is (nil? (te/bounds 'Spring)))
   (is (nil? (te/bounds '(IntervalAfterFn Mar1))))

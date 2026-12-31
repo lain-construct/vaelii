@@ -9,6 +9,7 @@
   rule, so a containment read cannot do the write's work for it."
   (:require [clojure.test :refer [is testing use-fixtures]]
             [vaelii.core :as v]
+            [vaelii.impl.jtms :as jtms]
             [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.types.reasoning :as reasoning]
             [vaelii.test-util :as tu]))
@@ -172,6 +173,30 @@
           (is (= [nil nil] [(drawn a) (drawn b)]) "and in neither outer slice")
           (is (= #{inner} (set (tax/maximal-common-descendant-contexts (reasoning/taxonomy kb) [a b]))))
           (is (= [false false] [(v/sees? kb a b) (v/sees? kb b a)])))))))
+
+(tu/deftest-kb ^:red a-conclusion-moves-up-to-a-new-slice-and-back-when-it-goes
+  ;; The two facts meet first in two small slices.  A slice around both, still inside both
+  ;; outer ones, is a more general place for the one conclusion, and holds it alone.
+  (tu/with-terms [gloomyOn Rain Feast Fog Mist Wide]
+    (let [at     (declare-slices! kb gloomyOn)
+          put!   (fn [s t] (:context (v/sentex kb (v/assert kb s (at t)))))
+          _      (put! (list 'weather Rain) '(DatetimeRangeFn "2000-01-01T00:00:00" "2000-06-30T23:59:59"))
+          _      (put! (list 'holiday Feast) '(DatetimeRangeFn "2000-04-01T00:00:00" "2000-09-30T23:59:59"))
+          small  (put! (list 'weather Fog) (instant 2000 5 3))
+          beside (put! (list 'weather Mist) (instant 2000 5 9))
+          tms    (reasoning/tms kb)
+          placed (fn [] (into {} (map (fn [sx] [(:context sx) (count (jtms/supports tms (:id sx)))]))
+                              (filter #(v/believed? kb (:id %))
+                                      (v/sentexes-matching kb (list gloomyOn Feast Rain) '?ctx))))
+          sees   (fn [k] (true? (v/ask? kb (list gloomyOn Feast Rain) k)))]
+      (is (= {small 1 beside 1} (placed)) "one conclusion in each small slice")
+      (let [h     (v/assert kb (list 'weather Wide) (at '(MonthFn 2000 5)))
+            wide  (:context (v/sentex kb h))]
+        (is (= {wide 1} (placed)) "the wider slice holds it alone")
+        (is (= [true true] [(sees small) (sees beside)]))
+        (v/retract! kb h)
+        (is (= {small 1 beside 1} (placed)) "and gives it back when it is collected")
+        (is (= [true true] [(sees small) (sees beside)]))))))
 
 (tu/deftest-kb the-slice-inside-two-overlapping-ones-is-where-they-meet
   ;; `meet-closure` answers a set by comparing its pairs or by one labelling pass, whichever
