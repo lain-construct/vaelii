@@ -62,16 +62,34 @@
             (is false (str "seed " seed " time " (pr-str t)))))))
     (is true)))
 
-(deftest the-shape-does-not-depend-on-the-arrival-order
-  (let [r     (java.util.Random. 7)
-        times (map-indexed vector (repeatedly 200 #(random-time r)))
-        build #(reduce (fn [i [k t]] (te/add i k t)) nil %)]
-    (is (= (build times) (build (reverse times)) (build (shuffled times r))))
-    (is (nil? (not-empty (reduce (fn [i [k t]] (te/remove-at i k t)) (build times) times))))))
+(defn- tree-height
+  "The height of tree `t`; fails when two branches of a node differ by more than one."
+  [t]
+  (if (nil? t)
+    0
+    (let [l (long (tree-height (:left t))) r (long (tree-height (:right t)))]
+      (when (< 1 (abs (- l r))) (is false (str "branches of height " l " and " r)))
+      (inc (max l r)))))
+
+(deftest no-arrival-order-makes-a-tall-tree
+  (let [n     3000
+        times (mapv (fn [k] [k (list 'IntervalAfterFn (instant (+ 1000 (quot (long k) 28)) 1 (inc (rem (long k) 28)) 0))])
+                    (range n))
+        build #(reduce (fn [i [k t]] (te/add i k t)) nil %)
+        limit (* 1.45 (/ (Math/log (+ n 2)) (Math/log 2)))]
+    (doseq [[order ts] {"earliest first" times "latest first" (rseq times)
+                        "shuffled" (shuffled times (java.util.Random. 3))}]
+      (let [index (build ts)]
+        (is (<= (tree-height (:local index)) limit) order)
+        (is (= #{(dec n)} (set (te/contained index (second (peek times))))) order)
+        (let [half (reduce (fn [i [k t]] (te/remove-at i k t)) index (take (quot n 2) ts))]
+          (is (<= (tree-height (:local half)) limit) (str order ", half removed"))
+          (is (nil? (not-empty (reduce (fn [i [k t]] (te/remove-at i k t)) half (drop (quot n 2) ts))))))))))
 
 (deftest a-named-time-is-not-held
   (is (nil? (te/bounds 'Spring)))
   (is (nil? (te/bounds '(IntervalAfterFn Mar1))))
+  (is (nil? (te/bounds '(YearFn 9999))) "the calendar names no end for it")
   (is (nil? (te/add nil :k 'Spring)))
   (is (nil? (te/containing (te/add nil :k '(YearFn 2000)) 'Spring))))
 

@@ -6,13 +6,15 @@
 
   A **literal** time carries its bounds in its own term: a calendar term, a
   `DatetimeRangeFn` range, an `InstantFn` moment, and an `open-functions` application of
-  such a moment.  A named interval's bounds are facts, so `bounds` answers nil for it.
+  such a moment.  A named interval's bounds are facts, so `bounds` answers nil for it, as
+  it does for a calendar term with no end the calendar can name, `(YearFn 9999)`.  The
+  index holds neither, so its answers leave both out.
 
   The index is a search tree ordered by start and then end, each node holding the least and
   the greatest end below it.  A containing time starts at or before the given one and ends
   at or after it, so a walk leaves out every branch whose greatest end falls short.  The
-  contained times mirror that with the least end.  A node's priority is the hash of its
-  bounds, so the tree's shape is a function of what it holds and not of the arrival order."
+  contained times mirror that with the least end.  The heights of a node's two branches
+  differ by at most one, so no arrival order makes a long walk."
   (:require [vaelii.impl.datetime :as dt]
             [vaelii.impl.timepoint :as tp]))
 
@@ -46,60 +48,66 @@
 
 (defn- at-most? [a b] (<= (compare a b) 0))
 
+(defn- height [t] (long (:height t 0)))
+
 (defn- node
+  "Node `n` over the trees `left` and `right`, whose heights differ by at most two."
   [{:keys [start end] :as n} left right]
   (let [ends (fn [k] (keep k [left right]))]
     (assoc n :left left :right right
+           :height   (inc (max (height left) (height right)))
            :least    (reduce (fn [a b] (if (at-most? a b) a b)) end (ends :least))
            :greatest (reduce (fn [a b] (if (at-most? a b) b a)) end (ends :greatest)))))
 
-(defn- before? [a b] (neg? (compare [(:start a) (:end a)] [(:start b) (:end b)])))
+(defn- balanced
+  "`node`, turned so the heights of its branches differ by at most one."
+  [n left right]
+  (let [tilt (- (height left) (height right))]
+    (cond
+      (< 1 tilt)
+      (let [{l :left r :right} left]
+        (if (<= (height r) (height l))
+          (node left l (node n r right))
+          (node r (node left l (:left r)) (node n (:right r) right))))
 
-(defn- above?
-  "Does node `a` sit above node `b` in the tree?  Two of one priority tie by bounds."
-  [a b]
-  (or (nil? b)
-      (let [c (compare (:priority a) (:priority b))]
-        (or (pos? c) (and (zero? c) (before? a b))))))
+      (< tilt -1)
+      (let [{l :left r :right} right]
+        (if (<= (height l) (height r))
+          (node right (node n left l) r)
+          (node l (node n left (:left l)) (node right (:right l) r))))
 
-(defn- join
-  "The tree of `left` and `right`, every bound of `left` before every one of `right`."
-  [left right]
-  (cond (nil? left)  right
-        (nil? right) left
-        (above? left right) (node left (:left left) (join (:right left) right))
-        :else               (node right (join left (:left right)) (:right right))))
+      :else (node n left right))))
 
-(defn- split
-  "`[less more]`: the nodes of tree `t` before node `n` and those after it."
-  [t n]
-  (cond (nil? t)      [nil nil]
-        (before? t n) (let [[l m] (split (:right t) n)] [(node t (:left t) l) m])
-        :else         (let [[l m] (split (:left t) n)] [l (node t m (:right t))])))
+(defn- order [a b] (compare [(:start a) (:end a)] [(:start b) (:end b)]))
+
+(defn- without-first
+  "`[first rest]`: the first node of tree `t` and the tree of the others."
+  [t]
+  (if (nil? (:left t))
+    [t (:right t)]
+    (let [[f l] (without-first (:left t))] [f (balanced t l (:right t))])))
+
+(defn- without-root [t]
+  (cond (nil? (:left t))  (:right t)
+        (nil? (:right t)) (:left t)
+        :else             (let [[f r] (without-first (:right t))] (balanced f (:left t) r))))
 
 (defn- alter-at
   "Tree `t` with the members at the bounds of `n` changed by `f`, a node with none left
   taken out."
   [t n f]
-  (cond
-    (and t (= (:start t) (:start n)) (= (:end t) (:end n)))
-    (let [ks (f (:members t))]
-      (if (seq ks) (assoc t :members ks) (join (:left t) (:right t))))
-
-    (above? n t)
-    (let [ks (f #{})]
-      (if (seq ks)
-        (let [[l m] (split t n)] (node (assoc n :members ks) l m))
-        t))
-
-    (before? n t) (node t (alter-at (:left t) n f) (:right t))
-    :else         (node t (:left t) (alter-at (:right t) n f))))
+  (if (nil? t)
+    (let [ks (f #{})] (when (seq ks) (node (assoc n :members ks) nil nil)))
+    (let [c (order n t)]
+      (cond
+        (zero? c) (let [ks (f (:members t))]
+                    (if (seq ks) (assoc t :members ks) (without-root t)))
+        (neg? c)  (balanced t (alter-at (:left t) n f) (:right t))
+        :else     (balanced t (:left t) (alter-at (:right t) n f))))))
 
 (defn- change [index k t f]
   (if-let [[frame start end] (bounds t)]
-    (let [tree (alter-at (get index frame)
-                         {:start start :end end :priority (hash [start end])}
-                         f)]
+    (let [tree (alter-at (get index frame) {:start start :end end} f)]
       (if tree (assoc index frame tree) (dissoc index frame)))
     index))
 
