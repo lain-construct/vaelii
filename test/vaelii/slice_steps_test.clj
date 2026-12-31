@@ -94,6 +94,28 @@
                   (take 2 (for [[x y] va :when (not= y (get vb x))] [x :stored y :index (get vb x)]))
                   [:stored va :index vb])])))
 
+(defn- unsupported
+  "The pairs of `ps` where `t`'s witness for the reach is not what `sees?` calls for: one
+  exactly where the reader sees the context, of stored facts alone, each naming a slice,
+  ordering slices or stating a `genlCx` edge.  Asked with and without a class read, and
+  through `reach-supports`."
+  [kb t ps]
+  (let [heads '#{natFormula contextArgSubrelation genlCx}
+        fact? (fn [[h c]] (and (integer? h) (contains? heads (first (:sentence (v/sentex kb h))))
+                               (= c (:context (v/sentex kb h)))))
+        cls   (constantly :monotonic)]
+    (into []
+          (for [[a b] ps
+                :when (not= b 'CxUniverse)
+                :let  [sees? (tax/sees? t a b)
+                       paths [(tax/reach-support t :genlCx a b a)
+                              (tax/reach-support t :genlCx a b a cls)]
+                       every-path (tax/reach-supports t :genlCx a b a cls)]
+                :when (not (and (every? #(= sees? (some? %)) paths)
+                                (= sees? (boolean (seq every-path)))
+                                (every? #(every? fact? %) (concat paths every-path))))]
+            [a b sees? paths]))))
+
 (tu/deftest-kb the-reads-agree-with-and-without-the-stored-containments
   (doseq [s '[(unreifiable_function YearFn) (unreifiable_function MonthFn) (unreifiable_function DayFn)
               (unreifiable_function DatetimeRangeFn)]]
@@ -135,7 +157,8 @@
           (is (< 10 (long n)) "the index answers for enough edges to mean something")
           (is (< 1 (count stated)) "some edges are stated")
           (is (= except? (some? hidden) (boolean (@#'tax/relation-filter-active? @t :genlCx))))
-          (is (= {} (differing before (reads b cs ps es)))))
+          (is (= {} (differing before (reads b cs ps es))))
+          (is (= [] (take 3 (unsupported kb b ps))) "every step has stored facts to rest on"))
         (when hidden (v/retract! kb hidden))))))
 
 (tu/deftest-kb a-declaration-that-is-overruled-or-excepted-orders-no-slice

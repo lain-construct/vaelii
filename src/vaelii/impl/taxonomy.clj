@@ -3561,6 +3561,63 @@
       (if (seq kept) kept cands))
     cands))
 
+(defn- slice-step-supporters
+  "What the step from the slice `a` up to the slice `b` rests on, as `[handle ctx]` pairs:
+  a `natFormula` fact naming each, and one declaration that orders the two.  Each is the
+  least in content order among those `ok?` admits; nil when one has none."
+  [t a b ok?]
+  (let [pick (fn [k]
+               (first (nm/sort-by-content-key (fn [[_ c]] (nm/print-key c)) compare
+                                              (filterv (fn [[h c]] (ok? h c)) (supporters-of t k)))))]
+    (first
+     (for [ea      (nm/sort-by-content-key nm/print-key compare (get-in t [:slices a]))
+           [pos r] (nm/sort-by-content-key nm/print-key compare (get-in t [:slice-orders (first ea)]))
+           :when   (< (long pos) (count ea))
+           eb      (nm/sort-by-content-key nm/print-key compare (get-in t [:slices b]))
+           :when   (and (= (extent-key ea pos) (extent-key eb pos))
+                        (te/bounds (nth ea pos)) (te/bounds (nth eb pos))
+                        (contains? (set (te/containing (te/add nil b (nth eb pos)) (nth ea pos))) b)
+                        (orders-times? r (nth ea pos) (nth eb pos)))
+           :let    [hs [(pick [:extent a ea]) (pick [:extent b eb]) (pick [:slice-order (first ea) [pos r]])]]
+           :when   (every? some? hs)]
+       hs))))
+
+(defn- slice-step
+  "The supporter standing for the step from slice `a` up to slice `b` among an edge's
+  `[handle ctx]` supporters: `[[::step hs] CxUniverse]`, `hs` the `slice-step-supporters`
+  a reader with `scope` can use, or nil."
+  [t a b scope]
+  (when (contains? (slice-steps t :fwd a) b)
+    (when-let [hs (slice-step-supporters t a b
+                                         (cond (map? scope)   #(scope-admits-supporter? scope %1 %2)
+                                               (nil? scope)   (constantly true)
+                                               :else          (fn [_ c] (or (nil? c) (scope c)))))]
+      (clojure.lang.MapEntry/create [::step hs] root-cx))))
+
+(defn- step-handles
+  "The `[handle ctx]` pairs `h` stands for when it is a `slice-step`, else nil."
+  [h]
+  (when (and (vector? h) (= ::step (nth h 0))) (nth h 1)))
+
+(defn- expand-steps
+  "The witness path `path` with each `slice-step` replaced by what it rests on."
+  [path]
+  (when path
+    (if (some #(step-handles (nth % 0)) path)
+      (into [] (mapcat #(or (step-handles (nth % 0)) [%])) path)
+      path)))
+
+(defn- of-steps
+  "`f`, a read of one supporter handle, answering for a `slice-step` too: `join` over what
+  it answers for each handle the step rests on.  nil for a nil `f`."
+  [f join]
+  (when f (fn [h] (if-let [hs (step-handles h)] (join (map (comp f first) hs)) (f h)))))
+
+(defn- weakest-class
+  "The weakest of defeat classes `cs`, or nil when one is unknown."
+  [cs]
+  (when (every? some? cs) (reduce strength/min cs)))
+
 (defn- visible-edge-supporters
   "The believed supporters of active edge `e` a reader with `scope` (`relation-scope`, nil
   unscoped) can use, as a vector of `[handle ctx]`: under a map `scope` each
@@ -3577,11 +3634,13 @@
                                          (conj acc (clojure.lang.MapEntry/create h c))
                                          acc))
                                      [] (supporters-of t [rel-key a b]))]
+                (if-let [step (when (slices-ordered? t rel-key) (slice-step t a b scope))]
+                  (conj cands step)
                 (if (map? scope)
                   cands
                   (let [shared (into #{} (keep (fn [[c n]] (when (> n 1) c)))
                                      (frequencies (map second cands)))]
-                    (if (seq shared) (drop-out-supporters t rel-key cands shared) cands))))]
+                    (if (seq shared) (drop-out-supporters t rel-key cands shared) cands)))))]
     (if *visible-neighbours-cache* (pass-held [::supporters rel-key e scope] read) (read))))
 
 (defn genl-edge-supporters
@@ -3599,8 +3658,8 @@
   context's printed name, then the printed sentence (`:supporter-sentence`) for two in one
   context (docs/taxonomy.md, \"What the pure reads of the hierarchy promise\")."
   [tax cands]
-  (if (nil? (next cands))
-    (nth cands 0)
+  (if (or (nil? (next cands)) (step-handles (nth (peek cands) 0)))
+    (peek cands)
     ;; keyed through the guarded printer because a context may be a NAT
     (let [sentence (when-not (apply distinct? (map second cands)) (:supporter-sentence @tax))
           ordered  (nm/sort-by-content-key
@@ -3776,9 +3835,8 @@
     (reach-support* tax rel-key root-cx super context supporter-class thresholds router)
     :else
     (let [t   @tax
-          rel (get t rel-key)
           scope (relation-scope tax rel-key context)
-          adj (if (nil? scope) #(get (:fwd rel) %) #(visible-neighbours t rel-key :fwd scope %))
+          adj (if (nil? scope) #(neighbours t rel-key :fwd %) #(visible-neighbours t rel-key :fwd scope %))
           held    (fn [k make] (or (.get router k) (let [v (make)] (.put router k v) v)))
           ;; `nm/print-key` sorts a NAT node and ignores an ambient `*print-length*`
           sorted #(nm/sort-by-content-key nm/print-key compare (adj %))
@@ -3842,11 +3900,14 @@
   reads for one `supporter-class` (docs/taxonomy.md, \"Strength of a subsumption path\")."
   ([tax rel-key sub super context] (reach-support tax rel-key sub super context nil))
   ([tax rel-key sub super context supporter-class]
-   (reach-support* tax rel-key sub super context supporter-class [:monotonic :default] nil))
+   (reach-support tax rel-key sub super context supporter-class [:monotonic :default] nil))
   ([tax rel-key sub super context supporter-class thresholds]
-   (reach-support* tax rel-key sub super context supporter-class thresholds nil))
+   (reach-support tax rel-key sub super context supporter-class thresholds nil))
   ([tax rel-key sub super context supporter-class thresholds router]
-   (reach-support* tax rel-key sub super context supporter-class thresholds router)))
+   (if (= rel-key :genlCx)
+     (expand-steps (reach-support* tax rel-key sub super context (of-steps supporter-class weakest-class)
+                                   thresholds router))
+     (reach-support* tax rel-key sub super context supporter-class thresholds router))))
 
 (defn context-specificity
   "The size of context `c`'s `genlCx` ancestor set, 0 for a nil `c`: a context strictly
@@ -4051,9 +4112,10 @@
    (edge-steps tax rel-key context supporter-class hidable dir-key floor nil))
   ([tax rel-key context supporter-class hidable dir-key floor ^java.util.HashMap router]
    (let [t     @tax
-         rel   (get t rel-key)
          scope (relation-scope tax rel-key context)
-         adj   (if (nil? scope) #(get (dir-key rel) %) #(visible-neighbours t rel-key dir-key scope %))
+         adj   (if (nil? scope) #(neighbours t rel-key dir-key %) #(visible-neighbours t rel-key dir-key scope %))
+         supporter-class (of-steps supporter-class weakest-class)
+         hidable (of-steps hidable #(boolean (some identity %)))
          e-of  (if (= :fwd dir-key) (fn [n n2] [n n2]) (fn [n n2] [n2 n]))
          rank  (when supporter-class
                  #(strength/rank-of (or (supporter-class %) :default)))
@@ -4107,7 +4169,7 @@
   one path, `super` end first.  `[[]]` for `sub` = `super`; `[]` when `context` sees no
   path."
   [tax rel-key sub super context]
-  (every-uncovered-route tax rel-key sub super (edge-steps tax rel-key context nil nil)))
+  (mapv expand-steps (every-uncovered-route tax rel-key sub super (edge-steps tax rel-key context nil nil))))
 
 (defn reach-supports
   "`general-reach-supports` with each supporter's defeat class (`supporter-class`) in the
@@ -4122,8 +4184,9 @@
   ([tax rel-key sub super context supporter-class hidable floor]
    (reach-supports tax rel-key sub super context supporter-class hidable floor nil))
   ([tax rel-key sub super context supporter-class hidable floor router]
-   (every-uncovered-route tax rel-key sub super
-                          (edge-steps tax rel-key context supporter-class hidable :fwd floor router))))
+   (mapv expand-steps
+         (every-uncovered-route tax rel-key sub super
+                                (edge-steps tax rel-key context supporter-class hidable :fwd floor router)))))
 
 (defn reach-strength
   "The defeat class of the strongest route `sub ->* super` in `rel-key` that `context`
