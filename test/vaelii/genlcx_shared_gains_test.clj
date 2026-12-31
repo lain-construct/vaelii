@@ -186,6 +186,45 @@
            (v/assert kb '(genlCx CxLow CxR) 'CxUniverse {:strength M})
            (is (= '#{CxR CxLow CxP CxUniverse} (:seen @(:displaced b))))))))))
 
+(deftest each-move-keeps-the-readers-it-first-saw
+  ;; `:under` is a delay of its own: the first move forces it before the write and the second
+  ;; after it.  Both hold the old graph and force their gains at the same later clock value
+  (doseq [order [[0 1] [1 0]]]
+    (with-world [(cx 'CxR 'CxP)] []
+      (fn [kb]
+        (let [built #(move kb '[CxR CxP] (tax/move-batch kb '#{[CxR CxP]} :test))
+              moves [(built) (built)]]
+          (in-one-settle
+           (fn []
+             (is (= '#{CxR} @(:under (moves 0))))
+             (v/assert kb '(genlCx CxLow CxR) 'CxUniverse {:strength M})
+             (let [seen (into {} (map (fn [i] [i (:seen @(:displaced (moves i)))])) order)]
+               (is (= '{0 #{CxR CxP CxUniverse} 1 #{CxR CxLow CxP CxUniverse}} seen)
+                   (pr-str order))))))))))
+
+(deftest a-batch-does-not-keep-a-retired-table
+  ;; a drain builds its shown and hidden moves together and keeps them for its report, so a
+  ;; move nobody forced can outlive the table its batch last read
+  (with-world [(cx 'CxR 'CxP) (cx 'CxR 'CxQ)] []
+    (fn [kb]
+      (let [batch (tax/move-batch kb '#{[CxR CxP] [CxR CxQ]} :test)
+            shown (move kb '[CxR CxP] batch)
+            cold  (move kb '[CxR CxQ] batch)
+            own   (move kb '[CxR CxQ] '#{[CxR CxP] [CxR CxQ]})]
+        (in-one-settle
+         (fn []
+           (answer shown)
+           (let [table (peek @tax/*held-gains*)
+                 kept  (tree-seq coll? seq @(:mask batch))]
+             (is (= 1 (count (:answers @table))) "the table was read")
+             (is (= (:token @table) (first @(:mask batch))) "the batch knows which table it read")
+             (is (not-any? #(identical? table %) kept))
+             (is (not-any? #(instance? clojure.lang.IDeref %) kept))
+             (v/assert kb '(genlCx CxLow CxR) 'CxUniverse {:strength M})
+             (is (= (answer own) (answer cold)) "as one built beside it that shares nothing")
+             (is (not (identical? table (peek @tax/*held-gains*))) "a fresh table")
+             (is (= (:token @(peek @tax/*held-gains*)) (first @(:mask batch)))))))))))
+
 ;; ---- how often the answer is computed ----------------------------------
 
 (defn- runs

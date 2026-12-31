@@ -882,13 +882,13 @@ and one settle holds each answer for all three (`tax/held-gains`). An answer is 
 the batch's whole set of moved edges and the edge, since a second moved edge can carry the
 only other route to a context. The table stands for one forward map, compared by identity,
 one generation and one change clock value. The clock is read when the gain is forced, so
-a write in the middle of a drain empties the table. The contexts under `sub` are also
-read at that point, while the graph is read when the move is built, so an answer is given
-only for an equal set of them. Each caller computes its own answer in the cases that keep
+a write in the middle of a drain empties the table. The graph is read when the move is
+built. Each move uses the readers it saw when its `:under` was first forced, which can be
+before the write or after it, so an answer is given only for an equal set of them. Each caller computes its own answer in the cases that keep
 a walk local, outside a settle, and while an `except` splits the readers. The table holds
 up to `held-gain-limit` context terms. An answer that does not fit is not held, and those
-already held stay. `genlcx_shared_gains_test` compares seeded worlds with worlds that share
-nothing.
+already held stay. `genlcx_shared_gains_test` compares seeded worlds with worlds that
+recompute each gain.
 
 The two strata read `sub`'s ancestor set without the edge, and a batch shares that walk
 across its edges out of one `sub`. The first such edge walks by itself (`up-besides`),

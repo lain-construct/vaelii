@@ -4337,19 +4337,21 @@
             [prev g c table] @mem]
         (if (and (identical? prev fwd) (= gen g) (= now c))
           table
-          (let [fresh (volatile! {:weight 0 :sets {} :answers {}})]
+          (let [fresh (volatile! {:token (Object.) :weight 0 :sets {} :answers {}})]
             (vreset! mem [fwd gen now fresh])
             fresh))))))
 
 (defn- held-mask
   "The edges of `batch` as `table` holds them.  The batch keeps the set it found, so the
-  whole set is compared once per batch and not once per edge."
+  whole set is compared once per batch and not once per edge.  It names the table by its
+  `:token` and never refers to the table, which a move kept for later would hold in memory."
   [table {:keys [edges mask]}]
-  (let [[from held] @mask]
-    (if (identical? from table)
+  (let [[from held] @mask
+        {:keys [token sets]} @table]
+    (if (identical? from token)
       held
-      (let [held (get-in @table [:sets edges] edges)]
-        (vreset! mask [table held])
+      (let [held (get sets edges edges)]
+        (vreset! mask [token held])
         held))))
 
 (defn- hold-gains!
@@ -4374,15 +4376,15 @@
                         (update :seen share))]
         weight (+ (long weight) (long @added))]
     (if (<= weight (long held-gain-limit))
-      (do (vreset! table {:weight weight :sets @pool :answers (assoc-in answers [mask edge] entry)})
+      (do (vswap! table assoc :weight weight :sets @pool :answers (assoc-in answers [mask edge] entry))
           (peek entry))
       answer)))
 
 (defn- held-gains
   "`move-gains`, computed once per settle for the moves that ask it alike (`gains-table`):
   the same edge beside the same moved edges, over one forward map, generation and change
-  clock, with an equal `under`.  `under` is read when a move is forced and the snapshot `t`
-  when it is built, so `under` is compared.  `up` is read with `t` and follows from the
+  clock, with an equal `under`.  The snapshot `t` is read when a move is built and `under`
+  when its own delay is first forced, before or after a write, so `under` is compared.  `up` is read with `t` and follows from the
   forward map and the edge.  The clock is read before `move-gains` runs.  An answer of nil
   (past `move-gain-readers`) is held as one."
   [t under up edge off usable?]
