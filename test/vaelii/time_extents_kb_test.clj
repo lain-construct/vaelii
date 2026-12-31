@@ -5,7 +5,9 @@
   the edges it stores, on slices written in one pass with no other edge between them."
   (:require [clojure.test :refer [is use-fixtures]]
             [vaelii.core :as v]
+            [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.time-extents :as te]
+            [vaelii.impl.types.reasoning :as reasoning]
             [vaelii.test-util :as tu]))
 
 (use-fixtures :once (tu/loaded tu/load-core!))
@@ -54,3 +56,42 @@
         (is (< 40 (count (for [a times, b (te/containing index a) :when (not= a b)] b)))
             "the slices nest often enough for the comparison to mean something")
         (is (empty? wrong) (str "seed " seed ": " (count wrong) " differ, " (pr-str (take 12 wrong))))))))
+
+(defn- agree?
+  "Does the KB's own index answer each of `slices`, `{expression context}`, as `sees?`
+  does over the stored edges, both ways?"
+  [kb slices]
+  (let [tax (reasoning/taxonomy kb)]
+    (every? (fn [[e k]]
+              (let [other (fn [f] (set (for [[e2 k2] slices :when (and (not= e e2) (f k2))] k2)))]
+                (and (= (other #(v/sees? kb k %)) (disj (set (tax/contexts-around tax e 2)) k))
+                     (= (other #(v/sees? kb % k)) (disj (set (tax/contexts-within tax e 2)) k)))))
+            slices)))
+
+(tu/deftest-kb the-kb-keeps-the-index-in-step-with-its-slices
+  (doseq [s '[(unreifiable_function YearFn) (unreifiable_function MonthFn) (unreifiable_function DayFn)
+              (unreifiable_function DatetimeFn) (unreifiable_function DatetimeRangeFn)]]
+    (v/assert kb s 'CxUniverse))
+  (tu/with-terms [Rain CxTmpOther]
+    (let [cxfn  (symbol (str (gensym "CxTmpExtent") "Fn"))
+          _     (doseq [s [(list 'result cxfn 'context)
+                           (list 'contextArgSubrelation cxfn 2 'subintervalOf)
+                           (list 'contextArgSubrelation cxfn 2 'subtimeOf)]]
+                  (v/assert kb s 'CxUniverse))
+          r     (java.util.Random. 11)
+          tax   (reasoning/taxonomy kb)
+          put!  (fn [e] (v/assert kb (list 'weather Rain) e))
+          exprs (mapv #(list cxfn 'CxMonad %) (distinct (repeatedly 20 #(random-time r))))
+          hs    (into {} (map (juxt identity put!)) exprs)
+          slice (into {} (map (fn [[e h]] [e (:context (v/sentex kb h))])) hs)
+          apart (put! (list cxfn CxTmpOther (nth (first exprs) 2)))
+          held  #(count (filter (fn [[k _]] (= cxfn (first k))) (:extents @tax)))]
+      (is (agree? kb slice))
+      (is (= 2 (held)) "a slice of another context has an index of its own")
+      (let [[gone left] (split-at 8 exprs)]
+        (doseq [e gone] (v/retract! kb (hs e)))
+        (is (agree? kb (select-keys slice left)) "after slices are collected")
+        (doseq [e gone] (put! e))
+        (is (agree? kb slice) "after they are written again under the same names"))
+      (doseq [h (cons apart (keep #(v/handle-of kb (list 'weather Rain) (slice %)) exprs))] (v/retract! kb h))
+      (is (zero? (held)) "nothing is held once every slice is collected"))))

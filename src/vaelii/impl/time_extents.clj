@@ -15,8 +15,7 @@
   at or after it, so a walk leaves out every branch whose greatest end falls short.  The
   contained times mirror that with the least end.  The heights of a node's two branches
   differ by at most one, so no arrival order makes a long walk."
-  (:require [vaelii.impl.datetime :as dt]
-            [vaelii.impl.timepoint :as tp]))
+  (:require [vaelii.impl.datetime :as dt]))
 
 (def ^:private unbounded-start [Long/MIN_VALUE 0 0 0 0 0 0 0])
 (def ^:private unbounded-end   [Long/MAX_VALUE 0 0 0 0 0 0 0])
@@ -36,7 +35,7 @@
       (when-let [[s e] (dt/extent t)] [:local (edge s 0) (edge e 0)])
       (when-let [[s e] (dt/utc-extent t)] [:utc (edge s 0) (edge e 0)])
       (when (and (sequential? t) (= 2 (count t)))
-        (when-let [[bounded _] (get tp/open-functions (first t))]
+        (when-let [[bounded _] (get dt/open-functions (first t))]
           (when-let [m (dt/instant-fields (second t))]
             (if (= :start bounded)
               [:local (edge m 0) unbounded-end]

@@ -8110,6 +8110,23 @@
                      (when (and (symbol? f) (integer? n) (pos? n))
                        (tax/add-distinct tax f n id ctx)))
      :wff          wff/commutative-in-arg-and-rest-problems}
+    ;; a map naming a `cx/` context holds that context by its literal times
+    'natFormula
+    (let [slice (fn [{[_ k e] :sentence ctx :context}]
+                  (when (and (= ctx sx/root-context) (nat-read/reified-context-symbol? k)
+                             (sequential? e) (symbol? (first e)))
+                    [k e]))]
+      {:derived?     true
+       :integrate    (fn [kb sx h]
+                       (when-let [[k e] (slice sx)]
+                         (tax/add-extent (reasoning/taxonomy kb) k e h (:context sx))
+                         nil))
+       :disintegrate (fn [kb sx]
+                       (when-let [[k e] (slice sx)]
+                         (tax/del-extent! (reasoning/taxonomy kb) k e (:id sx))))
+       :rebuild      (fn [tax sx]
+                       (when-let [[k e] (slice sx)]
+                         (tax/add-extent tax k e (:id sx) (:context sx))))})
     'inverse {:integrate    (fn [kb sx h]
                               (let [[_ p q] (:sentence sx)]
                                 (tax/add-inverse (reasoning/taxonomy kb) p q h (:context sx))))
