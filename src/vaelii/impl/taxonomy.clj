@@ -9,6 +9,7 @@
   (:require [clojure.set :as set]
             [taoensso.trove :as trove]
             [vaelii.impl.caches :as caches]
+            [vaelii.impl.datetime :as datetime]
             [vaelii.impl.graph :as graph]
             [vaelii.impl.journal :as journal]
             [vaelii.impl.kv :as kv]
@@ -269,7 +270,7 @@
            :covers {} :cover-parts {} :partitions #{}
            :props {} :compound-targets #{}
            :rewrite-view-consumers {:gen 0 :antecedents #{} :watched #{}}
-           :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {}
+           :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-orders {}
            :cache-dirty #{} :cache-ctxs {}
            :supporters empty-supporters
            :genl-kind (atom {})
@@ -1167,7 +1168,9 @@
     :commuting (update-in t [:commuting a] (fnil conj #{}) b)                     ; a = pred, b = group
     :meet      (update-in t [:meet a] (fnil conj #{}) b)                          ; a = fn, b = order
     :distinct  (update-in t [:distinct a] (fnil conj #{}) b)                      ; a = fn, b = n
-    :extent    (index-extent t te/add a b)))                                      ; a = context, b = expression
+    :slice-order (update-in t [:slice-orders a] (fnil conj #{}) b)               ; a = fn, b = [pos order]
+    :extent    (-> (index-extent t te/add a b)                                    ; a = context, b = expression
+                   (update-in [:slices a] (fnil conj #{}) b))))                                      ; a = context, b = expression
 
 (defn- cache-uninstall
   "`cache-install`'s inverse, the removal belief toggles.  An emptied set under a part,
@@ -1196,7 +1199,8 @@
     :negates  (index-symmetric t :negates a false)
     :genl-inverse (-> t (disj-in [:genl-inverse-down b] a) (disj-in [:genl-inverse-up a] b))
     (:functional-in-arg :commuting :meet :distinct) (disj-in t [kind a] b)
-    :extent (index-extent t te/remove-at a b)))
+    :slice-order (disj-in t [:slice-orders a] b)
+    :extent (-> (index-extent t te/remove-at a b) (disj-in [:slices a] b))))
 
 (defn- named-ops
   "`op` (`:post` or `:retire`) for each stored positive `except` and `defeat` naming
@@ -2546,7 +2550,7 @@
          :covers {} :cover-parts {} :partitions #{}
          :props {} :compound-targets #{}
          :rewrite-view-consumers {:gen 0 :antecedents #{} :watched #{}}
-         :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {}
+         :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-orders {}
          :cache-dirty #{} :cache-ctxs {}
          :supporters empty-supporters
          :cache-moves (journal/restart nil)
@@ -5814,6 +5818,51 @@
   [tax e pos]
   (te/contained (get-in @tax [:extents (extent-key e pos)]) (nth e pos)))
 
+(defn add-slice-order
+  "Record that the contexts named by applications of `f` are ordered by `r` over their
+  times at argument position `pos`: a `contextArgSubrelation` declaration."
+  [tax f pos r handle ctx]
+  (add-supported tax [:slice-order f [pos r]] handle ctx))
+(defn del-slice-order! [tax f pos r handle] (del-supported! tax [:slice-order f [pos r]] handle))
+
+(defn- orders-times?
+  "Does the order `r` place the literal time `a` below `b`, whose bounds contain `a`'s?
+  `subtimeOf` places a moment in a calendar term and `subintervalOf` an interval in an
+  interval.  A moment in an `open-functions` application is left out: that one rests on
+  the fact that such an interval has no gap (docs/taxonomy.md, \"The index of literal times\")."
+  [r a b]
+  (case r
+    subtimeOf     (datetime/instant-within? a b)
+    subintervalOf (not (or (datetime/instant-term? a) (datetime/instant-term? b)))
+    false))
+
+(defn- slices-by
+  "The contexts other than `k` that `find` (`contexts-around` or `contexts-within`) answers
+  for `k` and a declared order holds with: `(holds? order k's-time other's-time)`."
+  [tax k find holds?]
+  (let [t @tax]
+    (into #{}
+          (for [e       (get-in t [:slices k])
+                [pos r] (get-in t [:slice-orders (first e)])
+                :when   (< (long pos) (count e))
+                k2      (find tax e pos)
+                :when   (not= k k2)
+                e2      (get-in t [:slices k2])
+                :when   (and (= (extent-key e pos) (extent-key e2 pos))
+                             (holds? r (nth e pos) (nth e2 pos)))]
+            k2))))
+
+(defn slices-around
+  "The contexts whose literal time contains that of the context `k` under a declared order,
+  the two naming expressions alike everywhere else.  Read from the index, no edge."
+  [tax k]
+  (slices-by tax k contexts-around orders-times?))
+
+(defn slices-within
+  "`slices-around`, for the contexts whose time lies in `k`'s."
+  [tax k]
+  (slices-by tax k contexts-within (fn [r own other] (orders-times? r other own))))
+
 (defn add-inverse
   ([tax p q handle] (add-inverse tax p q handle nil))
   ([tax p q handle ctx] (add-supported tax (inverse-key p q) handle ctx)))
@@ -6329,7 +6378,7 @@
   [:disjoint :disjoint-index :diachronic-index
    :disjoint-metatypes :metatype-members :sibling-disjoint
    :sib-exception-index :covers :cover-parts :partitions :props :compound-targets :rewrite-view-consumers :inverse :negates :genl-inverse-down :genl-inverse-up
-   :functional-in-arg :commuting :meet :distinct :extents :cache-dirty :cache-ctxs])
+   :functional-in-arg :commuting :meet :distinct :extents :slices :slice-orders :cache-dirty :cache-ctxs])
 
 (caches/register-derived
  {:id :T1 :label "genl and genlCx relations" :kind :index :keyed-by :node

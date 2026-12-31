@@ -322,7 +322,7 @@ settled graph never has.
 `disjoint`, the disjoint metatypes and their members, the `sibling_disjoint` marks and
 their exemptions, the cover declarations, the predicate properties, `inverse`, `negates`,
 `genlInverse`, a compound `rewriteOf`'s target, the declared `arity`, `functionalInArg`,
-the commuting groups, `meetFunctionOf`, `distinctInArgAndRest` and each `natFormula` map
+the commuting groups, `meetFunctionOf`, `distinctInArgAndRest`, `contextArgSubrelation` and each `natFormula` map
 naming a context ("The index of literal times"). Their supporters are in
 the same two families under each entry's `[kind key]`, `:cache-ctxs` is the twin of
 `:edge-ctxs` and `:cache-dirty` the twin of `:dirty`. `refresh-beliefs` reconciles each
@@ -814,7 +814,12 @@ under that time while its `natFormula` map is believed (`tax/add-extent`,
 `vaelii.impl.time-extents`). `tax/contexts-around` answers the contexts whose time contains
 a given one and `tax/contexts-within` those whose time lies in it. Two contexts share one
 index iff their expressions agree on every other argument. Neither read asks whether a
-declaration orders the contexts: that is the caller's.
+declaration orders the contexts. `tax/slices-around` and `tax/slices-within` do: they keep
+the contexts a believed `contextArgSubrelation` orders at that position, which are the
+ones the producer stores a `genlCx` edge for. Two contexts that differ at two positions are
+in no common index and keep their stored edge. So does a moment inside an
+`IntervalBeforeFn` or `IntervalAfterFn` time: the producer orders that pair on the fact
+that such an interval has no gap, and a fact can be withdrawn.
 
 A **literal** time carries its bounds in its own term: a calendar term, a
 `DatetimeRangeFn` range, an `InstantFn` moment, and an `IntervalBeforeFn` or

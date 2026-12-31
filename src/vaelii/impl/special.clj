@@ -8202,9 +8202,18 @@
     'reifiable_function   (assoc (reifiable-entry) :wff wff/function-decl-problems)
     'unreifiable_function (assoc (prop-entry 'unreifiable_function) :wff wff/function-decl-problems)
     ;; `(contextArgSubrelation F pos R)` and `(contextArgGenlCx F pos)` order `F`-contexts
-    ;; (docs/context-nat.md).  Read through the index per producer run, so each entry is the
-    ;; wff arm alone.
-    'contextArgSubrelation {:wff wff/context-arg-subrelation-problems}
+    ;; (docs/context-nat.md).  Read through the index per producer run; the first also marks
+    ;; the positions `tax/slices-around` reads.
+    'contextArgSubrelation
+    {:integrate    (fn [kb sx h]
+                     (let [[_ f pos r] (:sentence sx)]
+                       (tax/add-slice-order (reasoning/taxonomy kb) f pos r h (:context sx))))
+     :disintegrate (fn [kb sx]
+                     (let [[_ f pos r] (:sentence sx)]
+                       (tax/del-slice-order! (reasoning/taxonomy kb) f pos r (:id sx))))
+     :rebuild      (fn [tax {[_ f pos r] :sentence id :id ctx :context}]
+                     (tax/add-slice-order tax f pos r id ctx))
+     :wff          wff/context-arg-subrelation-problems}
     'contextArgGenlCx {:wff wff/context-arg-genlcx-problems}
     ;; `(functionCorrespondingPredicate F P N)` is read by the reify through the index
     ;; (docs/nat.md), so the entry is the wff arm alone.
