@@ -684,6 +684,9 @@
                               "memo holds may come to, the least recently read dropped past "
                               "it; the memo is dropped with the question or pass, not a "
                               "registered cache")
+   "held-gain-limit"     (str "taxonomy.clj — the context terms in the `move-gains` answers "
+                              "one settle shares (`*held-gains*`, T10); the table is made by "
+                              "the settle and serves no later one")
    "move-ancestor-limit" (str "taxonomy.clj — this bounds the ancestor terms shared across "
                               "readers in `*move-ancestors*` per settle and separately "
                               "in each `move-batch` (T10). Neither serves a later write.")

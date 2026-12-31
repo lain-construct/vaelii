@@ -4170,8 +4170,10 @@
 
 (defn move-batch
   "One group of moves sharing the same excluded edges and opposition check. Each
-  drain, argument check and mint sweep builds its own, never shared between them.
-  `caller` names which of the three it is, for the line `note-local-batch!` logs."
+  drain, argument check and mint sweep builds its own batch, and no batch reads another's
+  walks. The answers of `move-gains` are shared between batches of equal edges for one
+  settle (`held-gains`).  `caller` names which of the three it is, for the line
+  `note-local-batch!` logs."
   [kb edges caller]
   (let [idx (:index kb)]
     {:edges   (set edges)
@@ -4181,7 +4183,8 @@
      :caller  caller
      :local?  (volatile! false)
      :cache   (volatile! nil)
-     :exits   (volatile! nil)}))
+     :exits   (volatile! nil)
+     :mask    (volatile! nil)}))
 
 (defn- note-local-batch!
   "Log once per batch that an opposed genlCx body keeps its walks local to each move.
@@ -4306,6 +4309,91 @@
                        vec)
        :displaced (into #{} (filter moves?) under)
        :seen      (into #{} (mapcat after) under)})))
+
+(def ^:dynamic *held-gains*
+  "Each settle binds a volatile with [genlCx forward map, generation, change clock, table],
+  the answers of `move-gains` its callers share (`held-gains`).  Outside a settle the
+  binding is nil and nothing is shared."
+  nil)
+
+(def ^:private held-gain-limit
+  "The context terms the answers one settle shares hold in all (`held-gains`), each distinct
+  set counted once and each answer as one term more."
+  1048576)
+
+(defn- gains-table
+  "The table of `*held-gains*` for the move of `edge` in `batch`, or nil when the answer is
+  not shared.  Nothing is shared outside a settle, for an edge the batch does not hold,
+  under a predicate not the batch's, or while any genlCx body is opposed (as in
+  `batch-table`).  The held forward map is compared by identity.  A different map, generation or clock starts a fresh table,
+  and only the latest is kept."
+  [{:keys [fwd gen]} batch edge usable?]
+  (when-let [mem *held-gains*]
+    (when (and batch
+               (contains? (:edges batch) edge)
+               (identical? usable? (:usable? batch))
+               (not (reads/stores-opposed-with-functor? (:index batch) 'genlCx)))
+      (let [now (observe/change-clock (:clock batch))
+            [prev g c table] @mem]
+        (if (and (identical? prev fwd) (= gen g) (= now c))
+          table
+          (let [fresh (volatile! {:weight 0 :sets {} :answers {}})]
+            (vreset! mem [fwd gen now fresh])
+            fresh))))))
+
+(defn- held-mask
+  "The edges of `batch` as `table` holds them.  The batch keeps the set it found, so the
+  whole set is compared once per batch and not once per edge."
+  [table {:keys [edges mask]}]
+  (let [[from held] @mask]
+    (if (identical? from table)
+      held
+      (let [held (get-in @table [:sets edges] edges)]
+        (vreset! mask [table held])
+        held))))
+
+(defn- hold-gains!
+  "Hold `answer` in `table` under `mask` and `edge`, beside the `under` it was
+  computed for, and return it with each set equal to a held one replaced by that one.  An
+  answer that would take the table past `held-gain-limit` is returned as it is and nothing
+  of it is held."
+  [table mask edge under answer]
+  (let [{:keys [weight sets answers]} @table
+        pool   (volatile! sets)
+        added  (volatile! 1)
+        share  (fn [s]
+                 (or (get @pool s)
+                     (do (vswap! pool assoc s s)
+                         (vswap! added + (count s))
+                         s)))
+        mask   (share mask)
+        entry  [(share under)
+                (some-> answer
+                        (update :groups (partial mapv #(update-vals % share)))
+                        (update :displaced share)
+                        (update :seen share))]
+        weight (+ (long weight) (long @added))]
+    (if (<= weight (long held-gain-limit))
+      (do (vreset! table {:weight weight :sets @pool :answers (assoc-in answers [mask edge] entry)})
+          (peek entry))
+      answer)))
+
+(defn- held-gains
+  "`move-gains`, computed once per settle for the moves that ask it alike (`gains-table`):
+  the same edge beside the same moved edges, over one forward map, generation and change
+  clock, with an equal `under`.  `under` is read when a move is forced and the snapshot `t`
+  when it is built, so `under` is compared.  `up` is read with `t` and follows from the
+  forward map and the edge.  The clock is read before `move-gains` runs.  An answer of nil
+  (past `move-gain-readers`) is held as one."
+  [t under up edge off usable?]
+  (let [batch (when (map? off) off)
+        table (gains-table (:genlCx t) batch edge usable?)
+        mask  (when table (held-mask table batch))
+        [u answer :as entry] (when table (get-in @table [:answers mask edge]))]
+    (if (and entry (= u under))
+      answer
+      (cond->> (move-gains t under up edge off usable?)
+        table (hold-gains! table mask edge under)))))
 
 (defn- genlCx-aug-rev
   "The children of `c` over the active `genlCx` edges with the implicit edge to CxUniverse
@@ -4478,7 +4566,7 @@
                    (delay? seen) seen
                    :else (delay seen))
          below   (delay (into #{} (remove up) @seen))
-         walk    (delay (when (empty? except-ctxs) (move-gains t @under up edge off usable?)))
+         walk    (delay (when (empty? except-ctxs) (held-gains t @under up edge off usable?)))
          classes (if (empty? except-ctxs)
                    {#{} sub}
                    (reader-classes tax sub @under except-ctxs))
@@ -6476,7 +6564,7 @@
  {:id :T10 :label "Taxonomy pass caches" :kind :pass :keyed-by :node :reads [:T1 :M1 :index :records]
   :holds-content? false
   :retired-by {} :computed :pass :imaged? false
-  :note "`*move-ancestors*`, the ancestor sets of readers over one genlCx forward map in a settle; `move-batch`, masked ancestor sets under one exclusion set and the labeled walks out of a moved edge's lower end by scope, each for one graph and clock with no opposed genlCx bodies; `*visible-neighbours-cache*`, bound for one reading pass (`with-neighbours`): the filtered and sorted neighbours and edge supporters the walks read, a reader's scope, the maximal common descendants of a context set, a flat-cache key's believed supporters and whether an except reaches a handle (`pass-held`); `chain/*witnesses*`, the witnesses, supporter classes, sorted neighbours and `genl` route lengths (`reach-support`'s router) one `place-nogoods!` reads, answered while the change clock holds"})
+  :note "`*move-ancestors*`, the ancestor sets of readers over one genlCx forward map in a settle; `move-batch`, masked ancestor sets under one exclusion set and the labeled walks out of a moved edge's lower end by scope, each for one graph and clock with no opposed genlCx bodies; `*held-gains*`, the answers of `move-gains` one settle's callers share, by moved edges and edge, for one graph and clock with no opposed genlCx bodies; `*visible-neighbours-cache*`, bound for one reading pass (`with-neighbours`): the filtered and sorted neighbours and edge supporters the walks read, a reader's scope, the maximal common descendants of a context set, a flat-cache key's believed supporters and whether an except reaches a handle (`pass-held`); `chain/*witnesses*`, the witnesses, supporter classes, sorted neighbours and `genl` route lengths (`reach-support`'s router) one `place-nogoods!` reads, answered while the change clock holds"})
 
 (caches/register-derived
  {:id :J4 :label "Flat context moves" :kind :journal :keyed-by :value :reads [:T2]

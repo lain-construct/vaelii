@@ -3078,7 +3078,9 @@ queue holds, and `k` the nogoods whose placement a move can change.
 Each `settle*` binds `tax/*move-ancestors*` (T10) for the
 [`genlCx` moves](contexts.md#one-context-move). It holds up to `move-ancestor-limit`
 terms across the readers' ancestor sets. A set that does not fit serves its own move
-alone. A walk over a different forward map drops all the held sets.
+alone. A walk over a different forward map drops all the held sets. Each `settle*` also
+binds `tax/*held-gains*` (T10), which holds each move's gains for the three sweeps that read
+them, up to `held-gain-limit` terms.
 
 ```
 write entry point (assert / retract)                          bound

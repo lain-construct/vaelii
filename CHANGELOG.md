@@ -77,6 +77,12 @@ it — `git show v0.16.0:CHANGELOG.md`.
   labels each ancestor with the parents that lead to it, and every later edge out of the
   context reads its answer off the labels. What each move shows or hides is unchanged.
   [contexts.md](docs/contexts.md#one-context-move)
+- **A settle finds what each moved `genlCx` edge gives its readers once.** The drain, the
+  argument check and the mint sweep each asked for the same answer. The first to ask now
+  computes it, and the others read it while the store stands still. A write between two of
+  them, or a `genlCx` sentence stored in both polarities, has each compute its own. The
+  answer is unchanged.
+  [contexts.md](docs/contexts.md#one-context-move)
 
 ## 0.38.0 — 2026-12-23 — "`agent` and `party` in the upper ontology, hosted objects and media causal, `unbounded_arity` and the retirement of `arityMax`, one rule for asymmetric converses and membership nogoods, a fork following its base and `preview`'s `:read` function"
 

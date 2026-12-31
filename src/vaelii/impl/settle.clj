@@ -403,6 +403,7 @@
              observe/*held-values*         nil
              tax/*visible-neighbours-cache* nil
              tax/*move-ancestors*          nil
+             tax/*held-gains*              nil
              inherit/*memo*                nil
              exc/*routes*                  nil]
      ~@body))
@@ -1567,6 +1568,7 @@
                   {:keys [retired converged?]}
                   (binding [*unmerged-sink*       seeds
                             tax/*move-ancestors* (volatile! nil)
+                            tax/*held-gains*     (volatile! nil)
                             *rechain-queued?*    rechain?
                             *relabelled-before?* (or *relabelled-before?* dropped?)
                             discovery/*whole-store-region?* (and discovery/*whole-store-region?*
