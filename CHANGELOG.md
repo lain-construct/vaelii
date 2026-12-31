@@ -83,11 +83,10 @@ it — `git show v0.16.0:CHANGELOG.md`.
   them, or a `genlCx` sentence stored in both polarities, has each compute its own. The
   answer is unchanged.
   [contexts.md](docs/contexts.md#one-context-move)
-- **A `genlCx` move looks up no edge's denial while no `genlCx` edge is stored in both
-  polarities.** Each walk looked up the denial of every edge it crossed. A walk now reads two
-  counts as it starts, and looks edges up only while some `genlCx` edge is stored in both
-  polarities. The counts are read when the walk runs, so a denial written after a move is
-  built still blocks its edge. The answer is unchanged.
+- **A batch of `genlCx` moves looks up no edge's denial while no `genlCx` body is stored in
+  both polarities.** Each walk looked up the denial of every edge it crossed. A batched walk
+  now uses the opposition index to skip those lookups. The index is read when the walk runs,
+  so a denial written after a move is built still blocks its edge. The answer is unchanged.
   [contexts.md](docs/contexts.md#one-context-move)
 - **A `genlCx` move finds a moved edge by hash.** The moved edges came sorted by name, and a
   walk that asked whether an edge was among them compared names at each step of the search.
