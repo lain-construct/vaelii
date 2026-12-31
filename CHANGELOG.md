@@ -96,6 +96,11 @@ it — `git show v0.16.0:CHANGELOG.md`.
   walked up from the lower context again for every moved edge out of it. The edges out of one
   context now share the walk, which runs only while an `except` is stored. The answer is
   unchanged. [contexts.md](docs/contexts.md#one-context-move)
+- **A moved edge with another route beside it is swept without a walk down.** To find the
+  readers that gain contexts through the edge, the sweep walked every context below the
+  edge's parent. When the lower context reaches the parent by another route, no reader under
+  it gains any, and the move already knows that route. The answer is unchanged.
+  [contexts.md](docs/contexts.md#one-context-move)
 
 ## 0.38.0 — 2026-12-23 — "`agent` and `party` in the upper ontology, hosted objects and media causal, `unbounded_arity` and the retirement of `arityMax`, one rule for asymmetric converses and membership nogoods, a fork following its base and `preview`'s `:read` function"
 

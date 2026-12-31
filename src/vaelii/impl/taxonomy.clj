@@ -4587,6 +4587,8 @@
          active? (contains? (get-in t [:genlCx :fwd sub] #{}) super)
          up      (conj (set (context-up-global tax super)) super)
          raw     (into #{} (remove (batch-besides t batch nil edge usable?)) up)
+         graph-key (fn [t] [(:epoch t) (get-in t [:genlCx :gen])])
+         routed  (when-not (contains? raw super) (graph-key t))
          under   (delay (set (context-down-global tax sub)))
          ;; one walk up from all of `under`: a union of each member's cached ancestor set
          ;; costs |under| × |ancestors|, cubic over a chain of moves in one pass
@@ -4627,15 +4629,18 @@
         (root-context? super) (delay #{})
         (seq except-ctxs) below
         :else
-        (delay (let [{:keys [fwd rev]} (:genlCx @tax)
+        (delay (let [now     @tax
+                     {:keys [fwd rev]} (:genlCx now)
                      off?    (fn [a b] (and (= a sub) (= b super)))
-                     ok?     (unopposed-or idx usable?)
-                     ;; the contexts that reach `super` without the edge, `super` included
-                     kept    (graph/reach-all [super] (fn [n] (filter #(and (not (off? % n)) (ok? % n))
-                                                                      (get rev n #{}))))
-                     gainers (remove kept @under)]
-                 (into #{} (remove up)
-                       (graph/reach-all gainers (fn [n] (remove #(off? n %) (with-root-parents n (get fwd n #{})))))))))})))
+                     ok?     (unopposed-or idx usable?)]
+                 ;; every reader under `sub` has the route `sub` has (contexts.md)
+                 (if (and routed (identical? ok? every-edge) (= routed (graph-key now)))
+                   #{}
+                   (let [routes  (graph/reach-all [super] (fn [n] (filter #(and (not (off? % n)) (ok? % n))
+                                                                          (get rev n #{}))))
+                         gainers (remove routes @under)]
+                     (into #{} (remove up)
+                           (graph/reach-all gainers (fn [n] (remove #(off? n %) (with-root-parents n (get fwd n #{})))))))))))})))
 
 (defn context-down
   "Contexts that inherit from `c`, including `c`, after context-visible genlCx

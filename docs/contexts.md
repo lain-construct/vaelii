@@ -877,6 +877,14 @@ A batch kept local by a body stored in both polarities logs one `:debug` line,
 `:vaelii.impl.taxonomy/batch-walks-local`, with its caller (`:drain`, `:argument-check`
 or `:mint-sweep`) and how many edges it excludes.
 
+`:gained-below` names what the readers under `sub` with no other route to `super` see beyond
+`super`'s ancestor set. A move whose `:raw` leaves out `super` found another route from
+`sub` when it was built, and every reader under `sub` has that route too, so the answer is
+empty and no walk runs. The route was found on one graph, so the short answer is given only
+while the relation's epoch and generation are the ones the move read and no `genlCx` body is
+stored in both polarities. Otherwise one walk down from `super` finds the readers that have
+a route.
+
 The drain, the argument check and the mint sweep ask `tax/move-gains` about the same edges,
 and one settle holds each answer for all three (`tax/held-gains`). An answer is held under
 the batch's whole set of moved edges and the edge, since a second moved edge can carry the

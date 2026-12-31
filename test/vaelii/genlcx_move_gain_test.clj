@@ -839,6 +839,35 @@
             (v/retract! kb h))))
       (finally (close! world)))))
 
+(deftest a-move-with-another-route-reads-no-reader-below-its-parent
+  (let [{:keys [kb] :as world} (run-world [] detour false)
+        starts (atom [])
+        reach  graph/reach-all
+        forced (fn [m] (reset! starts [])
+                 (with-redefs [graph/reach-all (fn [s adj] (swap! starts conj (set s)) (reach s adj))]
+                   [@(:gained-below m) (boolean (some #{'#{CxLeft} '#{CxRight}} @starts))]))
+        write! (fn [f] (let [{:keys [left by-edge]} (detour-moves kb)
+                             undo (f)
+                             got  (forced left)]
+                         (is (= @(:gained-below (by-edge)) (first got)))
+                         (undo)
+                         got))]
+    (try
+      (let [{:keys [left right]} (detour-moves kb)]
+        (is (= [#{} false] (forced left)) "CxReader reaches CxLeft through CxOther")
+        (is (= [true true] (update (forced right) 0 contains? 'CxReader)) "CxRight has one route"))
+      (testing "the other route leaves after the move is built"
+        (is (= [true true]
+               (update (write! #(do (v/retract! kb (v/handle-of kb '(genlCx CxOther CxLeft) 'CxUniverse))
+                                    (fn [] (v/assert kb '(genlCx CxOther CxLeft) 'CxUniverse))))
+                       0 contains? 'CxReader))))
+      (testing "or is denied after it"
+        (is (= [true true]
+               (update (write! #(let [d (v/assert kb '(not (genlCx CxOther CxLeft)) 'CxElsewhere)]
+                                  (fn [] (v/retract! kb d))))
+                       0 contains? 'CxReader))))
+      (finally (close! world)))))
+
 (defn- displaced-by-pairs
   "`move-gains`' `:displaced`, comparing every pair of the contexts a reader meets."
   [fwd under [sub super]]
