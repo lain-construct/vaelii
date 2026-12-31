@@ -2840,17 +2840,16 @@
 (defn- edge-mint-plan
   "How the mint withdrawal reads the arriving `genlCx` edge record `sx`, which arrived
   with the edges `off`, over its move (`context-move*` with the reader-class contexts
-  `move-except-contexts` narrows to `tax/context-seen`): `{:groups [plan …] :displaced
-  #{context}}`, or nil when the move reads no groups (`move-groups`).  A group is
+  `move-except-contexts` narrows to `seen`): `{:groups [plan …] :displaced #{context}}`,
+  or nil when the move reads no groups (`move-groups`).  `seen` is a delay of
+  `tax/context-seen`, which the edges out of one `sub` share.  A group is
   `{:readers R}` (ask every mint filed in their contexts) or `{:gain G :readers R}` (ask
   what the facts of the gain meet).  `:displaced` is the contexts under `sub` where a
   placement can lose its place (`displaceable-contexts`)."
-  [kb sx off]
+  [kb sx off seen]
   (let [[_ sub super] (:sentence sx)]
     (when (and (symbol? sub) (symbol? super))
-      (let [tax  (reasoning/taxonomy kb)
-            seen (delay (tax/context-seen tax sub))
-            m    (context-move* kb (move-except-contexts kb seen) sub super off seen)]
+      (let [m (context-move* kb (move-except-contexts kb seen) sub super off seen)]
         (when-let [groups (move-groups m)]
           (let [idx (:index kb)]
             {:groups    (mapv (fn [{:keys [gain readers seen]}]
@@ -3185,8 +3184,11 @@
                   (filter #(context-edge-shaped? (:sentence %)) moved))
         plans   (when (seq edges)
                   (let [pairs (into #{} (map #(let [s (:sentence %)] [(nth s 1) (nth s 2)])) edges)
-                        off   (tax/move-batch kb pairs :mint-sweep)]
-                    (into {} (keep #(some->> (edge-mint-plan kb % off) (vector %))) edges)))
+                        off   (tax/move-batch kb pairs :mint-sweep)
+                        tax   (reasoning/taxonomy kb)
+                        seen  (into {} (map (fn [[sub]] [sub (delay (tax/context-seen tax sub))])) pairs)
+                        plan  #(edge-mint-plan kb % off (get seen (nth (:sentence %) 1)))]
+                    (into {} (keep #(some->> (plan %) (vector %))) edges)))
         surplus (into (or (surplus-placements kb edges plans)
                           (sorted-set))
                       (when routes? (descent-surplus-placements kb moved)))]

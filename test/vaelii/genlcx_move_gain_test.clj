@@ -408,6 +408,43 @@
                            (fn [& a] (some-> (apply o a) (assoc :displaced #{}))))}
           #(is (seq (disagreements base edit))))))))
 
+(deftest the-mint-sweep-walks-up-once-from-each-lower-end
+  (let [base (into upper '[[(genlCx CxX CxUniverse) CxUniverse :monotonic]
+                           [(genlCx CxY CxUniverse) CxUniverse :monotonic]
+                           [(genlCx CxR CxUniverse) CxUniverse :monotonic]
+                           [(genlCx CxS CxUniverse) CxUniverse :monotonic]
+                           [(sub_kind_t D0) CxX :monotonic]
+                           [(sub_kind_t D1) CxY :monotonic]
+                           [(declR D0 Dthing) CxR :monotonic]
+                           [(declR D1 Dthing) CxS :monotonic]
+                           [(plainR Q0 Q1) CxX :monotonic]])
+        except [[:except (dec (count base)) 'CxS]]
+        edit '[[(genlCx CxR CxX) CxUniverse :monotonic]
+               [(genlCx CxR CxY) CxUniverse :monotonic]
+               [(genlCx CxS CxX) CxUniverse :monotonic]
+               [(genlCx CxS CxY) CxUniverse :monotonic]]
+        plan   @#'special/edge-mint-plan
+        seen   tax/context-seen
+        in?    (volatile! false)
+        plans  (atom [])
+        walked (atom [])]
+    (binding [checks/*prune-subsumed-mints?* true]
+      (doseq [[base walks] [[base {}] [(into base except) '{CxR 1 CxS 1}]]]
+        (reset! plans [])
+        (reset! walked [])
+        (is (= [] (disagreements base edit)))
+        (with-redefs-fn {#'special/edge-mint-plan
+                         (fn [kb sx & more]
+                           (vreset! in? true)
+                           (try (swap! plans conj (second (:sentence sx)))
+                                (apply plan kb sx more)
+                                (finally (vreset! in? false))))
+                         #'tax/context-seen
+                         (fn [t sub] (when @in? (swap! walked conj sub)) (seen t sub))}
+          #(close! (run-world base edit false)))
+        (is (= '{CxR 2 CxS 2} (frequencies @plans)))
+        (is (= walks (frequencies @walked)) "no except stored, no walk; else one for each lower end")))))
+
 (deftest seeded-worlds-agree
   ;; 600 seeds agree under either reading but seed 59 under the assertive one, where
   ;; the whole sweep withholds a mint at CxL2 that the split holds, as the fact's own
