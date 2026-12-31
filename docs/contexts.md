@@ -882,8 +882,9 @@ or `:mint-sweep`) and how many edges it excludes.
 `sub` when it was built, and every reader under `sub` has that route too, so the answer is
 empty and no walk runs. The route was found on one graph, so the short answer is given only
 while the relation's epoch and generation are the ones the move read and no `genlCx` body is
-stored in both polarities. Otherwise one walk down from `super` finds the readers that have
-a route.
+stored in both polarities. It is not given when CxUniverse has a stored parent: `:raw` counts
+a route through the implicit edge to CxUniverse, and the walk down follows stored edges
+alone. In those cases one walk down from `super` finds the readers that have a route.
 
 The drain, the argument check and the mint sweep ask `tax/move-gains` about the same edges,
 and one settle holds each answer for all three (`tax/held-gains`). An answer is held under

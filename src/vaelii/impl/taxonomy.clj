@@ -4588,7 +4588,8 @@
          up      (conj (set (context-up-global tax super)) super)
          raw     (into #{} (remove (batch-besides t batch nil edge usable?)) up)
          graph-key (fn [t] [(:epoch t) (get-in t [:genlCx :gen])])
-         routed  (when-not (contains? raw super) (graph-key t))
+         routed  (when-not (or (contains? raw super) (seq (get-in t [:genlCx :fwd root-cx])))
+                   (graph-key t))
          under   (delay (set (context-down-global tax sub)))
          ;; one walk up from all of `under`: a union of each member's cached ancestor set
          ;; costs |under| × |ancestors|, cubic over a chain of moves in one pass
@@ -4635,7 +4636,7 @@
                      ok?     (unopposed-or idx usable?)]
                  ;; every reader under `sub` has the route `sub` has (contexts.md)
                  (if (and routed (identical? ok? every-edge) (= routed (graph-key now)))
-                   #{}
+                   (do @under #{})
                    (let [routes  (graph/reach-all [super] (fn [n] (filter #(and (not (off? % n)) (ok? % n))
                                                                           (get rev n #{}))))
                          gainers (remove routes @under)]

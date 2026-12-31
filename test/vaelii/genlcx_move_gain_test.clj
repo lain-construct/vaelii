@@ -868,6 +868,45 @@
                        0 contains? 'CxReader))))
       (finally (close! world)))))
 
+(deftest the-short-answer-is-the-walks-over-any-graph
+  (let [{:keys [kb] :as world} (run-world [] [] false)
+        below  (fn [edges moved]
+                 (let [t (tax/create-taxonomy)]
+                   (doseq [[h [a b]] (map-indexed vector edges)] (tax/add-genlCx t a b (inc h)))
+                   (let [batch (tax/move-batch kb moved :test)]
+                     (vec (for [[a b] moved
+                                :let [m (tax/context-move t a b #{} (:usable? batch) batch)]]
+                            [@(:gained-below m)
+                             @(:gained-below (tax/context-move t a b #{} (:usable? batch) moved))
+                             (contains? (:raw m) b)])))))
+        rnd    (Random. 5008)
+        nodes  '[CxA CxB CxC CxD CxE CxUniverse]
+        pick   #(nodes (.nextInt rnd (count nodes)))
+        edge   #(first (remove (partial apply =) (repeatedly (fn [] [(pick) (pick)]))))]
+    (try
+      (let [[[got want raw?]] (below '[[CxUniverse CxP] [CxR CxP]] '#{[CxR CxP]})]
+        (is (= want got) "a replayed store can hold an edge out of CxUniverse, which assertion refuses")
+        (is (contains? want 'CxR) "the walk down follows no implicit edge")
+        (is (not raw?) "though the walk up does"))
+      (let [rows (vec (for [_ (range 400)
+                            :let [edges (set (repeatedly (+ 2 (.nextInt rnd 9)) edge))
+                                  moved (into #{(edge)} (take 2) (shuffle (vec edges)))]
+                            [got want :as row] (below edges moved)]
+                        (do (is (= want got) (pr-str edges moved))
+                            row)))]
+        (is (< 100 (count (remove peek rows))) "moves with another route")
+        (is (< 100 (count (filter (comp seq second) rows))) "moves that give a reader something"))
+      (finally (close! world)))))
+
+(deftest the-short-answer-reads-the-readers-when-the-walk-would
+  (let [{:keys [kb] :as world} (run-world [] detour false)]
+    (try
+      (let [{:keys [left]} (detour-moves kb)]
+        (is (= #{} @(:gained-below left)))
+        (v/assert kb '(genlCx CxLow CxReader) 'CxUniverse)
+        (is (= '#{CxReader} @(:under left))))
+      (finally (close! world)))))
+
 (defn- displaced-by-pairs
   "`move-gains`' `:displaced`, comparing every pair of the contexts a reader meets."
   [fwd under [sub super]]
