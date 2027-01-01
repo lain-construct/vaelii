@@ -92,7 +92,7 @@
 
 (defn- containments
   "The contexts other than `k` that a declared order places around `k` (`dir-key` `:fwd`) or
-  within it (`:rev`) in taxonomy state `t`: the literal times of the two naming expressions
+  within it (`:rev`) in taxonomy state `t`.  The literal times of the two naming expressions
   nest at an ordered position, and the expressions are alike everywhere else."
   [t dir-key k]
   (let [up?   (= :fwd dir-key)
@@ -1123,7 +1123,33 @@
   [cs visq]
   (boolean (some (fn [c] (or (nil? c) (visq c))) cs)))
 
-(declare slice-step-supporters)
+(defn- slice-step-supporters
+  "What the step from the slice `a` up to the slice `b` rests on, as `[handle ctx]` pairs:
+  a `natFormula` fact naming each, and one declaration that orders the two.  Each is the
+  least in content order among those a reader with `scope` can use; nil when one has none.
+  A declaration orders two slices for every reader, whichever context states it, so only an
+  `except` or a defeat keeps one from a reader."
+  [t a b scope]
+  (let [own? (and (map? scope) (own-reading? (:context scope)))
+        ok?  (cond (map? scope) #(scope-admits-supporter? scope %1 %2)
+                   (nil? scope) (constantly true)
+                   :else        (fn [_ c] (or (nil? c) (scope c))))
+        pick (fn [k ok?]
+               (first (nm/sort-by-content-key (fn [[_ c]] (nm/print-key c)) compare
+                                              (filterv (fn [[h c]] (ok? h c)) (supporters-of t k)))))]
+    (first
+     (for [ea      (nm/sort-by-content-key nm/print-key compare (get-in t [:slices a]))
+           [pos r] (nm/sort-by-content-key nm/print-key compare (get-in t [:slice-orders (first ea)]))
+           :when   (< (long pos) (count ea))
+           eb      (nm/sort-by-content-key nm/print-key compare (get-in t [:slices b]))
+           :when   (and (= (extent-key ea pos) (extent-key eb pos))
+                        (te/bounds (nth ea pos)) (te/bounds (nth eb pos))
+                        (contains? (set (te/containing (te/add nil b (nth eb pos)) (nth ea pos))) b)
+                        (orders-times? r (nth ea pos) (nth eb pos)))
+           :let    [hs [(pick [:extent a ea] ok?) (pick [:extent b eb] ok?)
+                        (pick [:slice-order (first ea) [pos r]] (if own? ok? (fn [h _] (ok? h nil))))]]
+           :when   (every? some? hs)]
+       hs))))
 
 (defn- slice-step-visible?
   "Does the filter `scope` admit the step from the slice `a` up to the slice `b`: a
@@ -1393,7 +1419,36 @@
   "Does a declaration of this kind claim that no two of its parts share an instance?"
   [kind] (not= kind :covering))
 
-(declare note-move ^:dynamic *defer-cycle-scc?*)
+(defn- note-at
+  "`rel` with `x` logged at the current generation in the `(sorted-map gen #{x})` under
+  `log-key`, holding each `x` at the last generation that logged it (`gen-key`), so the
+  log is bounded by the distinct `x`."
+  [rel log-key gen-key x]
+  (let [g   (:gen rel)
+        old (get-in rel [gen-key x])
+        ms  (or (get rel log-key) (sorted-map))
+        ms  (if (and old (not= old g))
+              (let [left (disj (get ms old) x)]
+                (if (seq left) (assoc ms old left) (dissoc ms old)))
+              ms)]
+    (-> rel
+        (assoc log-key (update ms g (fnil conj #{}) x))
+        (assoc-in [gen-key x] g))))
+
+(defn- note-move
+  "`rel` with node `a` recorded as the lower end of an edge whose activation or supporting
+  contexts moved at the current generation, in `:moves`. Every closure a move changes is
+  a closure of a node at or below a recorded one (`moves-since`)."
+  [rel a]
+  (note-at rel :moves :move-gen a))
+
+(def ^:dynamic *defer-cycle-scc?*
+  "When true, an edge that closes a cycle marks the relation `:loose?` and leaves the
+  strong-component recompute to `restore-depths`, instead of running `repair-depths` inside
+  `activate`.  A caller that binds this must call `restore-depths` before any
+  `placement-rep` reader runs, as `vaelii.impl.recovery/recover` does.  See
+  docs/taxonomy.md, \"What a batch does to the depth potential\"."
+  false)
 
 (defn- loops-through-slices
   "Each context of a loop that both a stated `genlCx` edge and a containment are part of,
@@ -1471,7 +1526,7 @@
 
 (defn- place-slice
   "`t` with the slice `k` of expression `e` put in (`te/add`) or taken out (`te/remove-at`)
-  by `f`, `k` and the slices next inside it logged, and the loops read again when one
+  by `f`.  `k` and the slices next inside it are logged.  The loops are read again when one
   stands or an edge of `k` could close one."
   [t f k e]
   (let [in?  (= f te/add)
@@ -1677,29 +1732,6 @@
 
 (defn- bump-gen [rel] (update rel :gen inc))
 
-(defn- note-at
-  "`rel` with `x` logged at the current generation in the `(sorted-map gen #{x})` under
-  `log-key`, holding each `x` at the last generation that logged it (`gen-key`), so the
-  log is bounded by the distinct `x`."
-  [rel log-key gen-key x]
-  (let [g   (:gen rel)
-        old (get-in rel [gen-key x])
-        ms  (or (get rel log-key) (sorted-map))
-        ms  (if (and old (not= old g))
-              (let [left (disj (get ms old) x)]
-                (if (seq left) (assoc ms old left) (dissoc ms old)))
-              ms)]
-    (-> rel
-        (assoc log-key (update ms g (fnil conj #{}) x))
-        (assoc-in [gen-key x] g))))
-
-(defn- note-move
-  "`rel` with node `a` recorded as the lower end of an edge whose activation or supporting
-  contexts moved at the current generation, in `:moves`. Every closure a move changes is
-  a closure of a node at or below a recorded one (`moves-since`)."
-  [rel a]
-  (note-at rel :moves :move-gen a))
-
 (defn- note-shrink
   "`rel` with node `a` recorded as the lower end of an edge that left the active set or
   whose supporting contexts moved after the first set, in `:shrinks`, logged as
@@ -1761,14 +1793,6 @@
   rebuilds every depth in one pass when the batch settles.  Bound by
   `vaelii.core/with-deferred-settle`.  See docs/taxonomy.md, \"What a batch does to the
   depth potential\"."
-  false)
-
-(def ^:dynamic *defer-cycle-scc?*
-  "When true, an edge that closes a cycle marks the relation `:loose?` and leaves the
-  strong-component recompute to `restore-depths`, instead of running `repair-depths` inside
-  `activate`.  A caller that binds this must call `restore-depths` before any
-  `placement-rep` reader runs, as `vaelii.impl.recovery/recover` does.  See
-  docs/taxonomy.md, \"What a batch does to the depth potential\"."
   false)
 
 (defn- local-lift
@@ -3807,34 +3831,6 @@
       (if (seq kept) kept cands))
     cands))
 
-(defn- slice-step-supporters
-  "What the step from the slice `a` up to the slice `b` rests on, as `[handle ctx]` pairs:
-  a `natFormula` fact naming each, and one declaration that orders the two.  Each is the
-  least in content order among those a reader with `scope` can use; nil when one has none.
-  A declaration orders two slices for every reader, whichever context states it, so only an
-  `except` or a defeat keeps one from a reader."
-  [t a b scope]
-  (let [own? (and (map? scope) (own-reading? (:context scope)))
-        ok?  (cond (map? scope) #(scope-admits-supporter? scope %1 %2)
-                   (nil? scope) (constantly true)
-                   :else        (fn [_ c] (or (nil? c) (scope c))))
-        pick (fn [k ok?]
-               (first (nm/sort-by-content-key (fn [[_ c]] (nm/print-key c)) compare
-                                              (filterv (fn [[h c]] (ok? h c)) (supporters-of t k)))))]
-    (first
-     (for [ea      (nm/sort-by-content-key nm/print-key compare (get-in t [:slices a]))
-           [pos r] (nm/sort-by-content-key nm/print-key compare (get-in t [:slice-orders (first ea)]))
-           :when   (< (long pos) (count ea))
-           eb      (nm/sort-by-content-key nm/print-key compare (get-in t [:slices b]))
-           :when   (and (= (extent-key ea pos) (extent-key eb pos))
-                        (te/bounds (nth ea pos)) (te/bounds (nth eb pos))
-                        (contains? (set (te/containing (te/add nil b (nth eb pos)) (nth ea pos))) b)
-                        (orders-times? r (nth ea pos) (nth eb pos)))
-           :let    [hs [(pick [:extent a ea] ok?) (pick [:extent b eb] ok?)
-                        (pick [:slice-order (first ea) [pos r]] (if own? ok? (fn [h _] (ok? h nil))))]]
-           :when   (every? some? hs)]
-       hs))))
-
 (defn- slice-step
   "The supporter standing for the step from slice `a` up to slice `b` among an edge's
   `[handle ctx]` supporters: `[[::step hs] CxUniverse]`, `hs` the `slice-step-supporters`
@@ -3886,11 +3882,11 @@
                                      [] (supporters-of t [rel-key a b]))]
                 (if-let [step (when (slices-ordered? t rel-key) (slice-step t a b scope))]
                   (conj cands step)
-                (if (map? scope)
-                  cands
-                  (let [shared (into #{} (keep (fn [[c n]] (when (> n 1) c)))
-                                     (frequencies (map second cands)))]
-                    (if (seq shared) (drop-out-supporters t rel-key cands shared) cands)))))]
+                  (if (map? scope)
+                    cands
+                    (let [shared (into #{} (keep (fn [[c n]] (when (> n 1) c)))
+                                       (frequencies (map second cands)))]
+                      (if (seq shared) (drop-out-supporters t rel-key cands shared) cands)))))]
     (if *visible-neighbours-cache* (pass-held [::supporters rel-key e scope] read) (read))))
 
 (defn genl-edge-supporters
@@ -4657,8 +4653,8 @@
 
 (defn- without-steps
   "The neighbours by direction and context for a walk over taxonomy state `t` that leaves
-  out the steps `steps` moved (`:step?` of a `move-batch`): the steps there were before it
-  (`:before`), when none has gone since, else every one, for the caller to filter."
+  out the steps `steps` moved (`:step?` of a `move-batch`).  It reads the steps there were
+  before the move (`:before`) when none has gone since, else every one, for the caller to filter."
   [t steps]
   (cond (:before steps) (fn [dir-key n] (into (get-in t [:genlCx dir-key n] #{}) ((:before steps) dir-key n)))
         (:step? steps)  (fn [dir-key n] (neighbours t :genlCx dir-key n))
@@ -4903,8 +4899,8 @@
   "What the move of the `genlCx` edge `[sub super]` (stored, removed or flipped in label)
   shows or hides: the contexts some reader under `sub` sees through the edge and no other
   route.  `except-ctxs` holds the contexts stating an `except` reaching a `genlCx`
-  supporter's support; `usable?` refuses an edge the walks without the edge must not cross;
-  `seen` holds the move's `:seen` delay; `off` gives the other moved edges or a `move-batch`,
+  supporter's support.  `usable?` refuses an edge the walks without the edge must not cross.
+  `seen` holds the move's `:seen` delay.  `off` gives the other moved edges or a `move-batch`,
   whose moved steps a step is read without.  Keys: `:raw` (the global stratum), `:moved` (per reader class, `reader-classes`),
   `:shown` / `:hidden`, `:readers`, `:up`, and the delays `:under`, `:seen`, `:below`,
   `:gained-below`, `:gains`, `:displaced`.  `move-gains` answers the last two; they are nil
@@ -6418,9 +6414,9 @@
       (step-moves (:slice-was t) t (:slice-moved t)))))
 
 (defn supported-steps
-  "The steps between slices that rest on a handle `h`, a slice's `natFormula` map or a
-  `contextArgSubrelation` declaration, as `step-moves` gives a set of steps: `:edges` the
-  covering ones, `:step?` whether a step is one.  nil when `h` is neither."
+  "The steps between slices that rest on a handle `h`, as `step-moves` gives a set of steps:
+  `:edges` the covering ones, `:step?` whether a step is one.  `h` is a slice's `natFormula`
+  map or a `contextArgSubrelation` declaration, and the answer is nil when it is neither."
   [tax h]
   (let [t  @tax
         ks (keys-of t h)

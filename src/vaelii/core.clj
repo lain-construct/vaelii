@@ -5791,10 +5791,10 @@
       :else                             r)))
 
 (defn- computed-spec-of
-  "The contexts a reified context is a **computed** spec of: the `(genlCx C ?super)`
-  sentexes nobody asserted, which a `contextArgSubrelation` declaration materialized from
-  the two contexts' arguments, and the slices whose literal time contains its own, which
-  the taxonomy orders with no edge stored (docs/context-nat.md).  Absent for a context
+  "The contexts a reified context is a **computed** spec of.  One kind comes from the
+  `(genlCx C ?super)` sentexes nobody asserted, which a `contextArgSubrelation` declaration
+  materialized from the two contexts' arguments.  The other is the slices whose literal time
+  contains `term`'s, ordered with no edge stored (docs/context-nat.md).  Absent for a context
   somebody wrote down, which is every context in the shipped topology."
   [kb term context limit]
   (let [tx (reasoning/taxonomy kb)]

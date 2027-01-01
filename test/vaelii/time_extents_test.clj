@@ -57,11 +57,11 @@
         gone  (set (take 20 (shuffled (keys times) r)))
         left  (reduce #(te/remove-at %1 %2 (times %2)) index gone)
         asked (for [[held index] [[times index] [(apply dissoc times gone) left]]
-                      [_ t] times
-                      :let [want (fn [f] (into #{} (comp (filter #(f (val %))) (map key)) held))]
-                      [side want got] [[:around (want #(in? t %)) (te/containing index t)]
-                                       [:within (want #(in? % t)) (te/contained index t)]]]
-                  [(= want (set got)) seed side t])]
+                    [_ t] times
+                    :let [want (fn [f] (into #{} (comp (filter #(f (val %))) (map key)) held))]
+                    [side want got] [[:around (want #(in? t %)) (te/containing index t)]
+                                     [:within (want #(in? % t)) (te/contained index t)]]]
+                [(= want (set got)) seed side t])]
     [(remove first asked) (count asked)]))
 
 (deftest the-index-agrees-with-the-comparators-on-every-pair

@@ -394,9 +394,9 @@
 (defn- indexed-pair?
   "Is the order of the context `sub` below `sup` the index of literal times' to answer
   (docs/taxonomy.md), so that no edge is owed for it?  It is when the two times' own
-  bounds are the one reason: a declaration orders the pair this way alone, `routes`
-  (`pair-routes`) is one declaration with no further evidence, and no edge between them is
-  stored, which would decide the pair in the index's place."
+  bounds are the one reason.  A declaration orders the pair this way alone, and `routes`
+  (`pair-routes`) is one declaration with no further evidence.  No edge from `sub` to `sup`
+  is stored, which would decide the pair in the index's place."
   [kb sub sup routes]
   (let [tx (reasoning/taxonomy kb)]
     (and (= 1 (count routes) (count (first routes)))
@@ -443,13 +443,13 @@
 
 (defn- pair-settler
   "A test of an ordered pair of context NATs (`context-nat-entry`) under `decls`, for what
-  the bounds of two literal times decide with no route built: `:indexed` where
-  `indexed-pair?` holds of the pair, `:none` where `pair-routes` is empty, and nil where
-  only the routes can tell.  nil for a pair that differs at two positions or at one not
-  ordered by `subintervalOf` and `subtimeOf` alone, a time that is not literal, two times
-  at one extent, an order declared twice, a moment and an open time that holds it, an
-  unbounded side beside a bounded one, a stored edge, and an upper time some stored fact
-  puts another time below."
+  the bounds of two literal times decide with no route built.  `:indexed` says `indexed-pair?`
+  holds, `:none` that `pair-routes` is empty, and nil that only the routes can tell.  The
+  pair gives nil when it differs at two positions or at one not ordered by `subintervalOf`
+  and `subtimeOf` alone, when an order is declared twice, and when an edge is stored.  The
+  times give nil when one is not literal, both have one extent, or an open one holds a
+  moment.  They give nil for an unbounded side beside a bounded one, and for an upper time
+  some stored fact puts another time below."
   [kb decls]
   (let [tx     (reasoning/taxonomy kb)
         held   (fn [f] (let [m (volatile! {})]
@@ -993,7 +993,9 @@
 
 (defn- release-suppressed
   "Order again the pairs a path through the departed edge `[a b]` kept from building, each
-  the reverse of one: a context NAT at or above `b` below one at or below `a`."
+  the reverse of one: a context NAT at or above `b` below one at or below `a`.  Both closures
+  are global because the edges are in CxUniverse and `reconcile-pair`'s test for a path the
+  other way, which kept each pair from building, reads the global closure."
   [kb [a b]]
   (let [tx    (reasoning/taxonomy kb)
         slice (set (tax/slices tx))
@@ -1011,13 +1013,13 @@
                                        [x y]))))))))))
 
 (defn- reconcile-edge-move
-  "What a `genlCx` edge `[a b]` a settle moved, or a step between two slices, owes.  An
-  edge between two context NATs that is no longer believed and is no step owes the pair
-  `a`, `b` again both ways, since a second route can hold it and the edge kept a route the
-  other way from building.  One stated where the index of literal times orders the pair
-  owes it its computed reason.  An edge gone from the relation releases the pairs a path
-  through it kept from building (`release-suppressed`), and any edge `a` now sees `b`
-  through, a computed one included, owes its arrival (`reconcile-arrival`)."
+  "What a `genlCx` edge `[a b]` a settle moved, or a step between two slices, owes.  One
+  between context NATs, not believed and no step, owes the pair again both ways: a second
+  route can hold it, and the edge kept a route the other way from building.  One stated where
+  the index of literal times orders the pair owes it its computed reason.  One gone from the
+  global parents, which `reconcile-pair`'s global test follows, releases the pairs a path
+  through it kept from building (`release-suppressed`).  Any edge `a` now sees `b` through, a
+  computed one included, owes its arrival (`reconcile-arrival`)."
   [kb [a b]]
   (let [tx      (reasoning/taxonomy kb)
         nats?   (and (nat-read/reified-context-symbol? a) (nat-read/reified-context-symbol? b))

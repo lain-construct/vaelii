@@ -7728,8 +7728,8 @@
 
 (defn- step-justifications
   "The ids of the justifications that can rest on the step from the slice `a` up to the
-  slice `b`, in id order: those naming a map of each and a declaration ordering them
-  (`tax/step-supporters`), less the producer's own, which rest on the three as facts."
+  slice `b`, in id order.  Each names a map of each slice and a declaration ordering them
+  (`tax/step-supporters`).  The producer's own are left out: they rest on the three as facts."
   [kb a b]
   (let [tms        (reasoning/tms kb)
         [as bs ds] (tax/step-supporters (reasoning/taxonomy kb) a b)

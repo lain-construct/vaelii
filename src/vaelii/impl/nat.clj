@@ -544,9 +544,9 @@
 
 (defn- own-reading
   "`k`'s stored sentexes and its own-sentex test (`own-sentex-test`).  Nil when no
-  believed `natFormula` maps `k`, or when a premise or a disbelieved sentex is stored in
-  the `cx/` constant `k`: a conclusion drawn there is among the sentexes, and is no use of
-  `k` when it rests on `k`'s own map (`orphans-in-cycle`).  An empty extent costs one
+  believed `natFormula` maps `k`, and nil when a premise or a disbelieved sentex is stored
+  in the `cx/` constant `k`.  A conclusion drawn there is among the sentexes, and is no use
+  of `k` when it rests on `k`'s own map (`orphans-in-cycle`).  An empty extent costs one
   `count-in-context` before the term-index read, and a stated fact ends the read of one
   that is not."
   [kb k]

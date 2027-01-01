@@ -30,7 +30,7 @@
 
 (defn- settle-computed-edges
   "Settle once when a computed `genlCx` edge was built (`built?`) or the last settle's close
-  moved a step between slices (`tax/settle-slices!`), seeding no chaining
+  moved a step between slices (`tax/settle-slices!`).  The settle seeds no chaining
   when the write that entails the edge does not chain: `opts`' `:chain?`, or inside a mint
   the enclosing write's (`nat-read/*mint-chains?*`).  The producer runs after that write
   has settled.  The restatements a merge the producer derived stored are re-chained
