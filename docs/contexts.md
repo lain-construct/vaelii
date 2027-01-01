@@ -802,8 +802,10 @@ keyed on the handle it names rather than a predicate) and a `genlCx` move (below
 
 ### One context move
 
-A `genlCx` move is a `genlCx` edge stored, removed or relabelled, or an `except` that
-moved reaching the support of an active edge's supporter. `tax/context-move` computes what
+A `genlCx` move is a `genlCx` edge stored, removed or relabelled, a step between two time
+slices that came or went with no edge stored
+([taxonomy.md](taxonomy.md#the-index-of-literal-times)), or an `except` that moved reaching
+the support of an active edge's supporter or of a step. `tax/context-move` computes what
 one move shows or hides, from the taxonomy as it stands, in two strata:
 
 - **raw**: `super`'s global ancestor set with `super`, less `sub`'s global ancestor set

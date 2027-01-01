@@ -815,11 +815,43 @@ under that time while its `natFormula` map is believed (`tax/add-extent`,
 a given one and `tax/contexts-within` those whose time lies in it. Two contexts share one
 index iff their expressions agree on every other argument. Neither read asks whether a
 declaration orders the contexts. `tax/slices-around` and `tax/slices-within` do: they keep
-the contexts a believed `contextArgSubrelation` orders at that position, which are the
-ones the producer stores a `genlCx` edge for. Two contexts that differ at two positions are
-in no common index and keep their stored edge. So does a moment inside an
-`IntervalBeforeFn` or `IntervalAfterFn` time: the producer orders that pair on the fact
-that such an interval has no gap, and a fact can be withdrawn.
+the contexts a believed `contextArgSubrelation` orders at that position. Each such pair is
+a **step**, which every context read crosses as it crosses a `genlCx` edge, and no edge is
+stored for it. A proof that crosses a step rests on the two contexts' `natFormula` maps and
+one declaration ordering them (`tax/step-supporters`).
+
+Some pairs keep a stored edge ([context-nat.md](context-nat.md#the-structural-genlcx-producer)).
+Two contexts that differ at two positions are in no common index. A moment inside an
+`IntervalBeforeFn` or `IntervalAfterFn` time is ordered on the fact that such an interval has
+no gap, and a fact can be withdrawn. **A stored edge decides its pair.** While one is stored
+from one slice to another, believed or not (`:slice-held`), that pair is no step, so an
+`except` or a denial of the edge is not answered around by the index. A path through a
+third slice still carries sight.
+
+**A walk crosses the nearest steps alone.** Containment is transitive, so a slice's steps to
+the nearest times around it lead to every farther one (`tax/covering-steps`). The tree
+gives those in one walk (`te/nearest-around`, `te/nearest-within`), so a walk over `n`
+nested slices reads about `n` steps and not each slice's `n`. The short cut fails where a
+step on the way is off, so a slice beside a stored edge the index would answer, or in a
+loop, gives all its steps. A read of one path, which names its steps, still takes the
+direct one.
+
+A loop that a stated edge is part of turns off every step between its members
+(`:slice-loops`), since a context hierarchy is a partial order. The proofs that crossed one
+are dropped and their facts joined again (`special/drop-off-steps!`).
+
+**A step that comes or goes is a context move.** No edge moves, so the taxonomy logs the
+slices whose steps moved (`:slice-moved`, part of J5) beside the state the steps were last
+read from. A slice arriving or leaving logs itself and the slices next inside it, an order
+logs every slice of its function, and a loop its members. `tax/take-slice-moves!` compares
+the two states and gives the settle's drain
+([contexts.md](contexts.md#one-context-move)) the steps no other moved step leads to. A new
+slice between `n` others so moves the steps to the least slices around it and from the
+greatest inside it, and each is read without every other step that moved. The slices inside
+already saw what lies around the new one, unless a stored edge denies a step of theirs, so
+only the ones next to it are asked what they gain (`tax/arrival-gains`). The
+settle of the map a mint stores chains nothing, so it leaves the log to the producer's
+settle, which seeds as the write that minted the slice does (`special/*steps-due?*`).
 
 A **literal** time carries its bounds in its own term: a calendar term, a
 `DatetimeRangeFn` range, an `InstantFn` moment, and an `IntervalBeforeFn` or

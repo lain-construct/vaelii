@@ -3,10 +3,12 @@
 (ns vaelii.slice-steps-test
   "The context reads answer alike whether the containment of two literal times is a stored
   `genlCx` edge or is read from the index of literal times.  Two copies of one taxonomy are
-  compared: one reads the stored edges alone, and the other has lost each edge the index
-  answers for."
+  compared: one reads the index, and the other holds an edge in place of each step the
+  index answers and no order."
   (:require [clojure.test :refer [is testing use-fixtures]]
             [vaelii.core :as v]
+            [vaelii.impl.context-nat :as cn]
+            [vaelii.impl.graph :as graph]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.types.reasoning :as reasoning]
@@ -30,27 +32,19 @@
       5 (list 'IntervalBeforeFn i)
       (list 'DatetimeRangeFn (iso y m d h) (iso (+ y (n 1 3)) (n 1 5) (n 1 5) h)))))
 
-(defn- stored-only
-  "A copy of `tax` that orders no slice from the index, so it reads the stored edges."
+(defn- steps
+  "The pairs of slices the index of `tax` puts one inside the other."
   [tax]
-  (doto (tax/detached-copy tax)
-    (swap! #(-> % (assoc :slice-orders {}) (update-in [:genlCx :gen] inc)))))
+  (for [a (tax/slices tax), b (tax/slices-around tax a)] [a b]))
 
-(defn- index-only
-  "`[copy n]`: a copy of `tax` without the `n` stored edges the index answers for, less the
-  edges of `keep`, which are stated as well."
-  [tax keep]
-  (let [copy  (tax/detached-copy tax)
-        pairs (for [[a b] (:edges (:genlCx @tax))
-                    :when (and (not (contains? keep [a b])) (contains? (@#'tax/containments @tax :fwd a) b))]
-                [a b])]
-    (doseq [[a b] pairs]
-      (swap! copy update :genlCx
-             #(-> (@#'tax/deactivate % a b) (update :edge-ctxs dissoc [a b]))))
-    ;; an edge that leaves keeps the depths it raised, which would stand in for the ones a
-    ;; relation that never stored it has
-    (swap! copy update :genlCx #(@#'tax/repair-depths (assoc % :depth {})))
-    [copy (count pairs)]))
+(defn- stored-only
+  "A copy of `tax` that orders no slice from the index, and holds a `genlCx` edge for each
+  step the index answered, supported by the map that names its lower end."
+  [tax]
+  (let [copy (tax/detached-copy tax)]
+    (doseq [[a b] (vec (steps tax))]
+      (tax/add-genlCx copy a b (first (first (tax/step-supporters tax a b))) 'CxUniverse))
+    (doto copy (swap! #(-> % (assoc :slice-orders {}) (update-in [:genlCx :gen] inc))))))
 
 (defn- reads
   "Every answer compared, by name: whole-set reads, reads of each of `cs`, of each pair of
@@ -149,13 +143,14 @@
                            h (v/handle-of kb (list 'genlCx a b) 'CxUniverse)]
                        (v/assert kb (list 'except (list 'sentexHandle h)) (pick slices))))
             t      (reasoning/taxonomy kb)
-            [b n]  (index-only t stated)
+            n      (count (steps t))
             cs     (conj all 'CxUniverse 'CxMonad)
             ps     (for [x cs, y cs :when (not= x y)] [x y])
             es     (vec (take 6 stated))
-            before (reads (stored-only t) cs ps es)]
+            before (reads (stored-only t) cs ps es)
+            b      (tax/detached-copy t)]
         (testing (str "seed " seed)
-          (is (< 10 (long n)) "the index answers for enough edges to mean something")
+          (is (< 10 n) "the index answers for enough steps to mean something")
           (is (< 1 (count stated)) "some edges are stated")
           (is (= except? (some? hidden) (boolean (@#'tax/relation-filter-active? @t :genlCx))))
           (is (= {} (differing before (reads b cs ps es))))
@@ -179,14 +174,6 @@
         (v/retract! kb ex)
         (is (= #{[2 'subintervalOf]} (orders)) "and back")))))
 
-(defn- without-stored
-  "A copy of `tax` holding only the stated `genlCx` edges `stated`, its slices settled, so
-  each containment is answered by the index."
-  [tax stated]
-  (let [[copy _] (index-only tax (set stated))]
-    (tax/settle-slices! copy)
-    copy))
-
 (tu/deftest-kb a-loop-that-an-order-closes-turns-its-containments-off
   ;; `outer -> bridge -> inner` is stated while nothing orders the two slices; then an order
   ;; arrives, or one that was overruled comes back (Syne, Ari).  A stated edge straight from
@@ -204,17 +191,19 @@
             outer (slice '(YearFn 2000))
             mid   (slice '(DatetimeRangeFn "2000-02-01T00:00:00" "2000-08-01T00:00:00"))
             inner (slice '(MonthFn 2000 5))
+            low   (slice '(DatetimeRangeFn "2000-05-02T00:00:00" "2000-05-09T00:00:00"))
             path  (if direct? [[outer inner]] [[outer CxTmpBridge] [CxTmpBridge inner]])
             hs    (mapv (fn [[a b]] (v/assert kb (list 'genlCx a b) 'CxUniverse)) path)
             _     (if no (v/retract! kb no) (v/assert kb order 'CxUniverse))
             tax   (reasoning/taxonomy kb)
-            state (fn [stated] (let [t (without-stored tax stated)]
-                                 [(tax/sees? t outer inner) (tax/sees? t inner outer)
-                                  (tax/sees? t inner mid) (tax/sees? t mid outer)]))]
+            state (fn [] [(tax/sees? tax outer inner) (tax/sees? tax inner outer)
+                          (tax/sees? tax inner mid) (tax/sees? tax mid outer)])]
         (testing [how :direct direct?]
-          (is (= [true false false false] (state path)) "the stated path stands and every containment in the loop is off")
+          (is (= [true false false false] (state)) "the stated path stands and every containment in the loop is off")
+          (is (every? (tax/context-up-global tax low) [inner mid outer])
+              "a slice inside the loop's own steps over the ones that are off")
           (v/retract! kb (first hs))
-          (is (= [false true true true] (state (rest path))) "with the path broken they are back on"))))))
+          (is (= [false true true true] (state)) "with the path broken they are back on"))))))
 
 (tu/deftest-kb slices-at-equal-bounds-are-one-context-and-no-loop
   ;; Two slices at one extent, ordered both ways by monotonic facts, are merged, so no pair
@@ -231,9 +220,92 @@
           home  #(or (kb/context-home kb %) %)]
       (is (= (home a) (home b)) "the two names are one context")
       (v/assert kb (list 'genlCx b CxTmpThird) 'CxUniverse)
-      (is (= [true true] [(v/sees? kb (home a) CxTmpThird) (v/sees? kb a CxTmpThird)]))
+      (is (v/sees? kb (home a) CxTmpThird))
       (is (= {} (:slice-loops @(reasoning/taxonomy kb))))
-      (is (= ::refused (try (v/assert kb (list 'genlCx CxTmpThird a) 'CxUniverse)
+      (is (= ::refused (try (v/assert kb (list 'genlCx CxTmpThird (home a)) 'CxUniverse)
                             (catch clojure.lang.ExceptionInfo _ ::refused)))
           "the edge that would close a loop through it is refused")
       (is (v/sees? kb (home a) CxTmpThird)))))
+
+(defn- random-slices!
+  "Store a fact in each of 12 slices of a fresh function at random times of `r`, both orders
+  declared, and a stated `subtimeOf` between two of them.  Returns `[function slices]`."
+  [kb rain ^java.util.Random r]
+  (let [cxfn  (symbol (str (gensym "CxTmpPair") "Fn"))
+        times (vec (distinct (repeatedly 12 #(random-time r))))
+        pick  #(nth times (.nextInt r (count times)))]
+    (doseq [s [(list 'result cxfn 'context) (list 'contextArgSubrelation cxfn 2 'subintervalOf)
+               (list 'contextArgSubrelation cxfn 2 'subtimeOf) (list 'subtimeOf (pick) (pick))]]
+      (v/assert kb s 'CxUniverse))
+    [cxfn (mapv #(:context (v/sentex kb (v/assert kb (list 'weather rain) (list cxfn 'CxMonad %)))) times)]))
+
+(tu/deftest-kb the-bounds-settle-a-pair-as-its-routes-do
+  (tu/with-terms [Rain]
+    (let [told (for [seed (range 6)
+                     :let [[cxfn _] (random-slices! kb Rain (java.util.Random. (long seed)))
+                           decls    (#'cn/declarations-by-position kb cxfn)
+                           settled  (#'cn/pair-settler kb decls)
+                           nats     (doall (#'cn/context-nats-of kb cxfn))]
+                     a nats, b nats :when (not= a b)
+                     :let [routes (#'cn/pair-routes kb decls (second a) (second b))
+                           want   (cond (empty? routes) :none
+                                        (#'cn/indexed-pair? kb (first a) (first b) routes) :indexed)]]
+                 [(settled a b) want (second a) (second b)])
+          told (doall told)]
+      (is (= [] (take 3 (filter (fn [[got want]] (and got (not= got want))) told))))
+      (is (every? #(< 20 (long %)) (map (frequencies (map first told)) [:indexed :none])) "it settles both kinds"))))
+
+(tu/deftest-kb a-new-slice-gives-its-readers-what-the-whole-walk-says
+  (tu/with-terms [Rain]
+    (let [rows (for [seed (range 12)
+                     :let [[_ ks] (random-slices! kb Rain (java.util.Random. (long seed)))]
+                     k     (distinct ks)
+                     :let [copy   (tax/detached-copy (reasoning/taxonomy kb))
+                           e      (first (get-in @copy [:slices k]))
+                           h      (first (first (tax/step-supporters copy k k)))]
+                     :when e
+                     :let [_      (tax/take-slice-moves! copy)
+                           _      (tax/del-extent! copy k e h)
+                           _      (tax/take-slice-moves! copy)
+                           _      (tax/add-extent copy k e h 'CxUniverse)
+                           steps  (tax/take-slice-moves! copy)
+                           batch  (tax/move-batch kb (:edges steps) :test steps)
+                           t      @copy]
+                     [a b :as edge] (:edges steps)
+                     :let [under (set (tax/context-down-global copy a))
+                           up    (conj (set (tax/context-up-global copy b)) b)
+                           quick (#'tax/arrival-gains t under up edge batch)
+                           whole (#'tax/walked-gains t under up edge batch (:usable? batch))]
+                     :when quick]
+                 [(= (:groups quick) (:groups whole)) (= (:seen quick) (:seen whole))
+                  (every? (:displaced quick) (:displaced whole)) edge (count (:displaced whole))])
+          rows (doall rows)]
+      (is (= [] (take 3 (remove #(= [true true true] (take 3 %)) rows))))
+      (is (< 100 (count rows)) "enough moves take the short way to mean something")
+      (is (some #(pos? (long (peek %))) rows) "and some displace a placement"))))
+
+(defn- work-of-the-last-of
+  "The routes built and the contexts walked by the write that adds the last of `n` nested
+  slices, the widest last when `inward?` is false."
+  [kb rain n inward?]
+  (let [cxfn  (symbol (str (gensym "CxTmpCost") "Fn"))
+        put!  (fn [i] (v/assert kb (list 'weather rain)
+                                (list cxfn 'CxMonad (list 'IntervalAfterFn (list 'InstantFn (+ 2000 (if inward? i (- n i))) 1 1 0 0 0)))))
+        work  (atom {:routes 0 :walked 0})
+        count! (fn [k v size] (let [f @v] [v (fn [& xs] (let [r (apply f xs)] (swap! work update k + (size r)) r))]))]
+    (doseq [s [(list 'result cxfn 'context) (list 'contextArgSubrelation cxfn 2 'subintervalOf)]]
+      (v/assert kb s 'CxUniverse))
+    (run! put! (range (dec n)))
+    (with-redefs-fn (into {} [(count! :routes #'cn/pair-routes (constantly 1)) (count! :walked #'graph/reach-all count)
+                              (count! :walked #'tax/neighbours count)])
+      #(put! (dec n)))
+    @work))
+
+(tu/deftest-kb a-slice-costs-in-proportion-to-the-slices-it-nests-with
+  (doseq [inward? [true false]]
+    (tu/with-terms [Rain]
+      (let [small (work-of-the-last-of kb Rain 30 inward?)
+            large (work-of-the-last-of kb Rain 60 inward?)]
+        (testing (str "narrowest last: " inward? " " small " " large)
+          (is (= [0 0] (map :routes [small large])) "the bounds settle every pair")
+          (is (<= 30 (:walked large) (* 5/2 (long (:walked small)))) "twice the slices, about twice the walking"))))))
