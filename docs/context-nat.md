@@ -406,8 +406,8 @@ A `genlCx` edge that leaves releases each pair a path through it kept from build
 - With no such pair, a merge would rest on `:default` evidence, which
   [reference.md](reference.md#invariants-the-reference-states) invariant 8 refuses. Each
   route paired with each route back justifies `(contextsOrderedBothWays Ka Kb)` in
-  CxUniverse, and the producer drops its edges between the two. Neither slice sees the
-  other, in either arrival order.
+  CxUniverse, and the producer drops its edges between the two. The index of literal times
+  gives no step between them either. Neither slice sees the other, in either arrival order.
 - With no route back, the edge is built, unless the closure orders the pair the other way
   through a third context, which derives nothing.
 

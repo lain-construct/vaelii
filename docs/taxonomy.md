@@ -836,7 +836,15 @@ step on the way is off, so a slice beside a stored edge the index would answer, 
 loop, gives all its steps. A read of one path, which names its steps, still takes the
 direct one.
 
-A loop that a stated edge is part of turns off every step between its members
+**An `except` of an order hides its steps reader by reader.** The order stays in the index,
+as an excepted edge stays in the relation, so a reader's raw ancestor set, which decides
+the excepts in force for it, keeps the slices it no longer sees. A placed defeat takes the
+order out for every reader.
+
+Two slices the declared orders place each below the other have no step either way while
+`contextsOrderedBothWays` names them (`:slice-apart`,
+[context-nat.md](context-nat.md#two-contexts-ordered-both-ways)). A loop that a stated edge
+is part of turns off every step between its members
 (`:slice-loops`), since a context hierarchy is a partial order. The proofs that crossed one
 are dropped and their facts joined again (`special/drop-off-steps!`).
 

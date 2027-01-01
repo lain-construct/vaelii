@@ -2569,7 +2569,7 @@ E24_ALLOW = {
         "impl/resolution": "rule-believed?",
         "impl/settle": """
             defeat-moves:2 departed-handles idle-conditions lost-derivation-seeds
-            reask-seeds:2 rechain-exception-rules rechain-seeds settle-finish
+            reask-seeds:2 rechain-exception-rules rechain-seeds settle-finish:2
             stratified-seeds""",
         "impl/special": """
             believed-again-sweeps believed-facts-with-functors believed-restatements
@@ -2589,7 +2589,7 @@ E24_ALLOW = {
             reconcile-pair:2 subrelation-declarations unbroken-routes""",
         "impl/except": "unwithdrawn-own?",
         "impl/settle": "pass-reading:3 withdrawal-moves:2",
-        "impl/special": "lost-descended-derivations",
+        "impl/special": "lost-descended-derivations ordered-both-ways",
     },
     "reads a level below level 4, which applies the placed defeats and leaves the excepts to level 4 (docs/levels.md)": {
         "impl/levels": "level-2 level-3",

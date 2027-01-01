@@ -7759,6 +7759,17 @@
        :seeds    (into [] (comp (filter #(firing-informant? kb (:informant %))) (mapcat :antecedents) (distinct)) js)
        :rederive (filterv #(edge-descended-kind kb (:informant %)) js)})))
 
+(defn ordered-both-ways
+  "The pairs of contexts a believed `contextsOrderedBothWays` in CxUniverse names, each a
+  set: one functor count while none is stored."
+  [kb]
+  (when (pos? (long (reads/stored-count-with-functor (:index kb) 'contextsOrderedBothWays)))
+    (into #{} (comp (filter #(exc/unwithdrawn-own? kb %))
+                    (keep #(p/get-sentex (:records kb) %))
+                    (filter #(and (sx/positive-fact? %) (= sx/root-context (:context %))))
+                    (map #(set (rest (:sentence %)))))
+          (reads/as-stored-with-functor (:index kb) 'contextsOrderedBothWays))))
+
 (defn rest-on-edge!
   "Name the stored `genlCx` edge `edge` from the slice `a` to the slice `b` in each
   justification that rests on the containment it now decides (`tax/step-supporters`), in

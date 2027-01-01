@@ -116,11 +116,12 @@
 (defn- step-on?
   "Is the containment of the slice `a` in the slice `b` a step of taxonomy state `t`?  Not
   while a `genlCx` edge from `a` to `b` is stored, believed or not (`:slice-held`), which
-  then decides the pair, nor while both are members of one loop that a stated edge is part
-  of (`:slice-loops`)."
+  then decides the pair.  Nor while the two are ordered both ways (`:slice-apart`) or are
+  members of one loop that a stated edge is part of (`:slice-loops`)."
   [t a b]
   (let [r (get (:slice-loops t) a)]
     (not (or (contains? (get (:slice-held t) a) b)
+             (contains? (get (:slice-apart t) a) b)
              (and (some? r) (= r (get (:slice-loops t) b)))))))
 
 (defn- time-in?
@@ -182,11 +183,11 @@
 
 (defn- blocked-slices
   "The slices of taxonomy state `t` with a step that is off while the times nest: the lower
-  end of a stored edge the index would answer, and each member of a loop."
+  end of a stored edge or of a pair ordered both ways, and each member of a loop."
   [t]
   (into #{} (filter #(contains? (:slices t) %))
         (concat (keys (:slice-loops t))
-                (for [[a bs] (:slice-held t) :when (some #(time-in? t a %) bs)] a))))
+                (for [[a bs] (concat (:slice-held t) (:slice-apart t)) :when (some #(time-in? t a %) bs)] a))))
 
 (defn- blocked-index
   "`{:slices #{k} :extents {extent-key tree}}` over the `blocked-slices` of `t`."
@@ -230,7 +231,7 @@
 
 (def ^:private slice-state
   "What the steps between slices are read from."
-  [:slices :extents :slice-orders :slice-loops :slice-held])
+  [:slices :extents :slice-orders :slice-loops :slice-held :slice-apart])
 
 (defn- slices-ordered?
   "Does relation `rel-key` of taxonomy state `t` hold steps between slices that no edge
@@ -513,7 +514,7 @@
            :covers {} :cover-parts {} :partitions #{}
            :props {} :compound-targets #{}
            :rewrite-view-consumers {:gen 0 :antecedents #{} :watched #{}}
-           :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {} :slice-loops {} :slice-loops-owed? false :slice-held {} :slice-moved #{} :slice-was nil
+           :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {} :slice-loops {} :slice-loops-owed? false :slice-held {} :slice-apart {} :slice-moved #{} :slice-was nil
            :cache-dirty #{} :cache-ctxs {}
            :supporters empty-supporters
            :genl-kind (atom {})
@@ -1456,7 +1457,7 @@
   at equal bounds, and is no loop here."
   [t]
   (let [fwd   (:fwd (:genlCx t))
-        above (memoize #(containments t :fwd %))
+        above (memoize #(into #{} (remove (get (:slice-apart t) % #{})) (containments t :fwd %)))
         out   (volatile! {})]
     (graph/scc (into (set (keys (:slices t))) (keys fwd))
                #(into (get fwd % #{}) (above %))
@@ -2950,7 +2951,7 @@
          :covers {} :cover-parts {} :partitions #{}
          :props {} :compound-targets #{}
          :rewrite-view-consumers {:gen 0 :antecedents #{} :watched #{}}
-         :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {} :slice-loops {} :slice-loops-owed? false :slice-held {} :slice-moved #{} :slice-was nil
+         :inverse {} :negates {} :genl-inverse-down {} :genl-inverse-up {} :functional-in-arg {} :commuting {} :meet {} :distinct {} :extents {} :slices {} :slice-decls {} :slice-orders {} :slice-loops {} :slice-loops-owed? false :slice-held {} :slice-apart {} :slice-moved #{} :slice-was nil
          :cache-dirty #{} :cache-ctxs {}
          :supporters empty-supporters
          :cache-moves (journal/restart nil)
@@ -6337,22 +6338,31 @@
 (defn settle-slices!
   "Bring what places slices in step with settled belief, logging each slice whose steps
   move (`note-slices`); answers whether one did.  `:slice-orders` is the declarations
-  (`:slice-decls`) a reader at each one's own context believes: an `except` or a placed
-  `defeat` hides one with no label moving.  `:slice-loops` (`loops-through-slices`) is
-  read again when an order arrives or returns, and while any loop stands."
-  [tax]
+  (`:slice-decls`) with a supporter `in-force?` holds of.  A placed `defeat` takes one from
+  every reader with no label moving, and an `except` is each reader's own (`relation-scope`).
+  `:slice-apart` is `apart`, the pairs ordered both ways, each a set.  `:slice-loops` is
+  read again when an order or a pair moves, and while any loop stands."
+  [tax in-force? apart]
   (let [t @tax]
-    (when (or (seq (:slice-decls t)) (seq (:slice-loops t)))
-      (let [vis?   (entry-visibility tax own-reading)
-            orders (into {}
-                         (keep (fn [[f ds]]
-                                 (when-let [ds (not-empty (into #{} (filter #(vis? [:slice-order f %])) ds))]
-                                   [f ds])))
-                         (:slice-decls t))
-            t2     (reduce (fn [t f] (order-slices t f (get orders f))) t
-                           (distinct (concat (keys orders) (keys (:slice-orders t)))))
-            t2     (if (or (:slice-loops-owed? t2) (seq (:slice-loops t2))) (relooped t2) t2)
-            moved? (not= [(:slice-orders t2) (:slice-loops t2)] [(:slice-orders t) (:slice-loops t)])]
+    (when (or (seq (:slice-decls t)) (seq (:slice-loops t)) (seq apart) (seq (:slice-apart t)))
+      (let [stands? (fn [f d] (some in-force? (keys (supporters-of t [:slice-order f d]))))
+            orders  (into {}
+                          (keep (fn [[f ds]]
+                                  (when-let [ds (not-empty (into #{} (filter #(stands? f %)) ds))]
+                                    [f ds])))
+                          (:slice-decls t))
+            pairs   (reduce (fn [m [a b]] (-> m (update a (fnil conj #{}) b) (update b (fnil conj #{}) a)))
+                            {} (map vec apart))
+            old     (:slice-apart t)
+            t1      (if (= pairs old)
+                      t
+                      (relooped (note-slices t (assoc t :slice-apart pairs)
+                                             (filter #(and (contains? (:slices t) %) (not= (get pairs %) (get old %)))
+                                                     (distinct (concat (keys pairs) (keys old)))))))
+            t2      (reduce (fn [t f] (order-slices t f (get orders f))) t1
+                            (distinct (concat (keys orders) (keys (:slice-orders t)))))
+            t2      (if (or (:slice-loops-owed? t2) (seq (:slice-loops t2))) (relooped t2) t2)
+            moved?  (not= (map t2 [:slice-orders :slice-loops :slice-apart]) (map t [:slice-orders :slice-loops :slice-apart]))]
         (when-not (identical? t t2) (reset! tax t2))
         moved?))))
 
@@ -6366,7 +6376,7 @@
   `{:edges #{[a b]} :step? pred :off #{[a b]}}`.  `:edges` holds, of the steps each slice
   gained or lost, up and down, the ones no other of them leads to (`slice-covers`).
   `:step?` answers whether `[a b]` is a step of `t` that `was` had not.  `:off` holds every
-  step lost though what it rested on stands: the ones a loop turned off (`:slice-loops`).
+  step lost though what it rested on stands: one a loop or an order back turned off.
   `:before`, when no step went, gives a slice's `covering-steps` before the move, and
   `:arrived` is the one slice of `ks` when it is new and no edge touches it."
   [was t ks]
@@ -6385,11 +6395,10 @@
                     ks)]
     (cond-> {:edges edges
              :off   (into #{} (for [a ks
-                                    :let [r (get (:slice-loops t) a)]
-                                    :when (some? r)
+                                    :when (or (contains? (:slice-loops t) a) (contains? (:slice-apart t) a))
                                     b (slices-of was :fwd a)
-                                    :when (and (= r (get (:slice-loops t) b))
-                                               (time-in? t a b)
+                                    :when (and (time-in? t a b)
+                                               (not (step-on? t a b))
                                                (not (contains? (get (:slice-held t) a) b)))]
                                 [a b]))
              :step? (fn [a b] (and (step-pair? t a b) (not (step-pair? was a b))))}
@@ -6462,13 +6471,11 @@
   [tax a b]
   (let [t @tax] (time-in? (assoc t :slice-orders (:slice-decls t)) a b)))
 
-(defn looped?
-  "Are the slices `a` and `b` members of one loop that a stated edge is part of, which
-  turns the steps between them off (`:slice-loops`)?"
+(defn steps-off?
+  "Are the steps between the slices `a` and `b` off for a reason other than a stored edge:
+  one loop holds both (`:slice-loops`), or the two are ordered both ways (`:slice-apart`)?"
   [tax a b]
-  (let [loops (:slice-loops @tax)
-        r     (get loops a)]
-    (and (some? r) (= r (get loops b)))))
+  (not (step-on? (dissoc @tax :slice-held) a b)))
 
 (defn slices
   "Every context a believed `natFormula` map names, the keys of the index of literal times'
@@ -7002,7 +7009,7 @@
   [:disjoint :disjoint-index :diachronic-index
    :disjoint-metatypes :metatype-members :sibling-disjoint
    :sib-exception-index :covers :cover-parts :partitions :props :compound-targets :rewrite-view-consumers :inverse :negates :genl-inverse-down :genl-inverse-up
-   :functional-in-arg :commuting :meet :distinct :extents :slices :slice-decls :slice-orders :slice-loops :slice-loops-owed? :slice-held :cache-dirty :cache-ctxs])
+   :functional-in-arg :commuting :meet :distinct :extents :slices :slice-decls :slice-orders :slice-loops :slice-loops-owed? :slice-held :slice-apart :cache-dirty :cache-ctxs])
 
 (caches/register-derived
  {:id :T1 :label "genl and genlCx relations" :kind :index :keyed-by :node

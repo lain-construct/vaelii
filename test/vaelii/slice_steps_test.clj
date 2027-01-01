@@ -158,21 +158,29 @@
         (when hidden (v/retract! kb hidden))))))
 
 (tu/deftest-kb a-declaration-that-is-overruled-or-excepted-orders-no-slice
-  ;; A placed defeat and an `except` hide a declaration whose label stays IN, and the flat
-  ;; cache keeps it.
-  (tu/with-terms [CxTmpOrderedFn]
+  ;; A placed defeat takes the order from the index.  An `except` leaves it there, for the
+  ;; readers it does not reach.
+  (tu/with-terms [CxTmpOrderedFn CxTmpReader]
     (let [t      (reasoning/taxonomy kb)
           s      (list 'contextArgSubrelation CxTmpOrderedFn 2 'subintervalOf)
           orders #(get-in @t [:slice-orders CxTmpOrderedFn])
           no     (v/assert kb (list 'not s) 'CxUniverse {:strength :monotonic})
-          h      (v/assert kb s 'CxUniverse)]
+          h      (v/assert kb s 'CxUniverse)
+          slice  #(:context (v/sentex kb (v/assert kb '(weather Rain) (list CxTmpOrderedFn 'CxMonad %))))
+          [a b]  (map slice '[(MonthFn 2000 5) (YearFn 2000)])]
       (is (= [false nil] [(v/believed? kb h) (orders)]) "overruled as it is stored")
       (v/retract! kb no)
       (is (= [true #{[2 'subintervalOf]}] [(v/believed? kb h) (orders)]) "in force once nothing overrules it")
       (let [ex (v/assert kb (list 'except (list 'sentexHandle h)) 'CxUniverse)]
-        (is (nil? (orders)) "excepted")
+        (is (= [false #{[2 'subintervalOf]}] [(v/sees? kb a b) (orders)]) "excepted")
         (v/retract! kb ex)
-        (is (= #{[2 'subintervalOf]} (orders)) "and back")))))
+        (is (= [true #{[2 'subintervalOf]}] [(v/sees? kb a b) (orders)]) "and back"))
+      (v/assert kb (list 'genlCx CxTmpReader a) 'CxUniverse)
+      (let [ex (v/assert kb (list 'except (list 'sentexHandle h)) CxTmpReader)]
+        (is (= [false true] [(v/sees? kb CxTmpReader b) (v/sees? kb a b)])
+            "the reader that sees the except loses the step, and the one that does not keeps it")
+        (v/retract! kb ex)
+        (is (v/sees? kb CxTmpReader b))))))
 
 (tu/deftest-kb a-loop-that-an-order-closes-turns-its-containments-off
   ;; `outer -> bridge -> inner` is stated while nothing orders the two slices; then an order

@@ -481,3 +481,71 @@
       (is (contains? (second (drawn)) within))
       (v/retract! kb (v/handle-of kb (order 'subtimeOf) U))
       (is (nil? (drawn)) "and goes with that one"))))
+
+(tu/deftest-kb two-slices-ordered-both-ways-see-neither-each-other-nor-past
+  ;; The month lies in the range by their bounds, and a stated fact puts the range in the
+  ;; month.  `Past` is stated above the range, so the month sees it through that pair alone.
+  (doseq [fact-last? [false true]]
+    (tu/with-terms [gloomyOn Rain Feast CxTmpPast]
+      (let [at    (declare-slices! kb gloomyOn)
+            span  '(DatetimeRangeFn "1999-01-01T00:00:00" "2001-12-31T00:00:00")
+            fact  (list 'subtimeOf span '(MonthFn 2000 2))
+            state! #(v/assert kb fact U)
+            early (when-not fact-last? (state!))
+            put!  (fn [s t] (:context (v/sentex kb (v/assert kb s (at t)))))
+            wide  (put! (list 'weather Rain) span)
+            _     (v/assert kb (list 'genlCx wide CxTmpPast) U)
+            month (put! (list 'holiday Feast) '(MonthFn 2000 2))
+            both? #(boolean (some->> (v/handle-of kb (apply list 'contextsOrderedBothWays (sort [wide month])) U)
+                                     (v/believed? kb)))
+            state #(vector (v/sees? kb month wide) (v/sees? kb wide month) (v/sees? kb month CxTmpPast)
+                           (true? (v/ask? kb (list gloomyOn Feast Rain) month)) (both?))
+            one   [true false true true false]
+            apart [false false false false true]]
+        (testing (str "the fact arrives last: " fact-last?)
+          (when fact-last? (is (= one (state)) "the bounds alone"))
+          (let [h (or early (state!))]
+            (is (= apart (state)) "ordered both ways")
+            (v/retract! kb h)
+            (is (= one (state)) "the fact retracted")
+            (state!)
+            (is (= apart (state)) "and restated")
+            (let [no (v/assert kb (list 'not fact) U {:strength :monotonic})]
+              (is (= one (state)) "the fact defeated")
+              (v/retract! kb no)
+              (is (= apart (state)) "and the defeat retracted"))
+            (v/retract! kb (v/handle-of kb fact U))))))))
+
+(tu/deftest-kb an-except-of-an-order-frees-no-reader-from-another-except
+  ;; March lies in the open slice by `subintervalOf`, and that slice's own `except` hides the
+  ;; `subtimeOf` order March sees the target by.  Hiding `subintervalOf` from everyone hides
+  ;; the open slice too, and March still reads under its `except`.
+  (doseq [open-first? [true false]]
+    (tu/with-terms [gloomyOn Rain]
+      (let [at     (declare-slices! kb gloomyOn)
+            f      (first (at 0))
+            order  #(v/sentex-handle (v/handle-of kb (list 'contextArgSubrelation f 2 %) U))
+            put!   (fn [t] (:context (v/sentex kb (v/assert kb (list 'weather Rain) (at t)))))
+            span   '(DatetimeRangeFn "1999-01-02T00:00:00" "2000-01-02T00:00:00")
+            open   (list 'IntervalBeforeFn (instant 1999 6 1))
+            _      (v/assert kb (list 'subtimeOf span '(DayFn 2001 1 1)) U)
+            target (put! '(DayFn 2001 1 1))
+            _      (put! span)
+            march  (put! '(MonthFn 1999 3))
+            later  (put! '(MonthFn 1999 9))
+            opened (put! open)
+            hide   {:open #(v/assert kb (list 'except (order 'subtimeOf)) (at open))
+                    :all  #(v/assert kb (list 'except (order 'subintervalOf)) U)}
+            state  #(mapv (fn [[a b]] (v/sees? kb a b)) [[march target] [later target] [march opened]])
+            steps  (if open-first? [:open :all] [:all :open])]
+        (testing (str "the open slice's except first: " open-first?)
+          (is (= [true true true] (state)))
+          (let [h1 ((hide (first steps)))]
+            (is (= (if open-first? [false true true] [true true false]) (state)))
+            (let [h2     ((hide (second steps)))
+                  [o a]  (if open-first? [h1 h2] [h2 h1])]
+              (is (= [false true false] (state)) "both")
+              (v/retract! kb a)
+              (is (= [false true true] (state)) "the order is back for everyone, and the open slice's except stands")
+              (v/retract! kb o)
+              (is (= [true true true] (state)) "neither"))))))))

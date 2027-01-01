@@ -983,7 +983,7 @@
   [kb a b]
   (when (and (symbol? a) (symbol? b)
              (let [tx (reasoning/taxonomy kb)]
-               (and (tax/contained? tx a b) (not (tax/contained? tx b a)) (not (tax/looped? tx a b)))))
+               (and (tax/contained? tx a b) (not (tax/contained? tx b a)) (not (tax/steps-off? tx a b)))))
     (po/with-memo
       (when-let [[_ ea tha] (context-nat-of kb a)]
         (when-let [[_ eb thb] (context-nat-of kb b)]
