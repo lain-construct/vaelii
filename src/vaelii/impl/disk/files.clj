@@ -69,7 +69,7 @@
 (defn read-edn-manifest
   "The EDN manifest in `f`, read under `limit` bytes (`manifest-bytes`; nil reads it whole),
   or a refusal (`:manifest-too-large`) naming the file and the bound. The bound is on the
-  bytes read, not on `File.length`, which answers 0 for a FIFO. Content the EDN reader cannot
+  bytes read, not on `File.length`, which answers 0 for a FIFO. Content the EDN parser cannot
   parse is refused as `:malformed-manifest`; the caller decides which refusal means a broken
   KB."
   ([f] (read-edn-manifest f manifest-bytes))
@@ -222,7 +222,7 @@
 ;; sentinel over an empty index as `:unwritten`, so a crash between the clear and the
 ;; rebuild's first frame would otherwise leave a directory that opens clean — an empty
 ;; index over full records, answering nothing.  Marking the directory before the clear
-;; makes that crash window read as `:stale` instead, and `write-index-layout!` is what clears
+;; makes that crash window taken as `:stale` instead, and `write-index-layout!` is what clears
 ;; the mark.  Any value that is not `current` would do; naming the state says why it is
 ;; there when somebody reads the file after a crash.
 (defn mark-index-rebuilding!
@@ -267,7 +267,7 @@
 
 (defn recorded-load-key
   "The load key recorded in the store directory `root` (`load-key.edn`), or nil when it
-  records none or the file does not read as a manifest."
+  records none or the file is not taken as a manifest."
   [root]
   (let [file (File. ^String (str root) ^String load-key-file)]
     (when (.exists file)
@@ -575,7 +575,7 @@
 
 ;; ---- slot flags ---------------------------------------------------------
 ;; Bit 0 says the flags word speaks at all and bit 1 is what it says, because a slot
-;; written before the bits existed reads as 0, and 0 must mean unknown, not "not a
+;; written before the bits existed means 0, and 0 must mean unknown, not "not a
 ;; premise". Bits 2..3 carry a premise's strength rank (1 `:default`, 2 `:monotonic`,
 ;; matching `strength/rank-of`; 0 means unrecorded), so `premise-strength` on `recover`
 ;; answers off the slot the open walk already reads. An older build's slots, and an older
@@ -664,7 +664,7 @@
 (defn- slot-flags-consistent?
   "Would this `flags` word answer the same as the record — directly, or by falling back?
   A slot is consistent when its premise bit is silent or matches `premise?`, **and** its
-  rank is unrecorded (0, which sends the reader to the record) or matches `rec-rank` on a
+  rank is unrecorded (0, which sends the view context to the record) or matches `rec-rank` on a
   premise.  Anything else — a bit or a non-zero rank that disagrees — is a torn flags page
   a later clean open would trust, so it is not consistent."
   [^long flags premise? ^long rec-rank]
@@ -875,7 +875,7 @@
                                           :msg (str "disk.files: the last frame of "
                                                     (or path "a log") ", at byte offset " pos
                                                     ", does not decode (" (.getMessage t)
-                                                    ") — read as a torn tail")})
+                                                    ") — taken as a torn tail")})
                              nil))]
            (if got
              (do (f idx (first got))

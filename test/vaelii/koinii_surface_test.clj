@@ -4,7 +4,7 @@
   "koinii's surface, frozen against `test/golden/koinii-surface.edn`, apart from the
   engine's goldens: every public var of every `vaelii.koinii.*` namespace with its
   arglists (as `api_surface_test` freezes the API), every refusal `:type` the koinii
-  sources raise (read as `type_contract_test` reads the engine's), and the arity of every
+  sources raise (taken as `type_contract_test` reads the engine's), and the arity of every
   term the seed contexts CxRegistry, CxSpeechActs and CxDisputes declare.
 
   A removed var, keyword-set member, refusal type or seed term, a changed arglist or a
@@ -49,7 +49,7 @@
   "`{term arity}` for one seed file: an integer for a fixed arity, a sorted map of
   `:min` for an unbounded one. A type (a `genl` subject spelled snake_case) has
   arity 1. Throws for a commented term the file gives no arity, so a declaration this
-  reader does not know cannot drop a term from the golden."
+  view context does not know cannot drop a term from the golden."
   [cx]
   (let [forms (edn/read-string (str "[" (slurp (io/resource (str "kb/koinii/" cx ".txt"))) "]"))
         forms (map #(if (and (seq? %) (= 'set/monotonic (first %))) (second %) %) forms)
@@ -66,7 +66,7 @@
                (filter #(and (seq? %) (symbol? (second %))) forms))
         undeclared (remove arity (keep #(when (= 'comment (first %)) (second %)) forms))]
     (when (seq undeclared)
-      (throw (ex-info (str cx " comments " (vec undeclared) " with no arity this reader knows")
+      (throw (ex-info (str cx " comments " (vec undeclared) " with no arity this view context knows")
                       {:context cx :terms (vec undeclared)})))
     arity))
 

@@ -3,7 +3,7 @@
 - **Covers:** which of the four loadable knowledge bases to pick, and the exact commands to
   load each — from the shipped starter through a durable OpenCyc store.
 - **Not here:** the loading mechanism itself (sources, search path, progress, cancellation) →
-  [catalog.md](catalog.md); the foreign-reader plugin extension point → [foreign.md](foreign.md).
+  [catalog.md](catalog.md); the foreign format plugin extension point → [foreign.md](foreign.md).
 - **Assumes:** sentex, context, `recover` → [glossary.md](glossary.md).
 
 Four knowledge bases you can load, and the route to each is a different length: two ship
@@ -13,7 +13,7 @@ one ([catalog.md](catalog.md)) — and a sixth is **text you exported yourself**
 
 The *mechanism* is elsewhere and not repeated here — [catalog.md](catalog.md) for what a
 source is, how one loads and what holding it costs, [foreign.md](foreign.md) for why no
-OpenCyc reader is in this repo. This page is the **sequence**, and what each step buys.
+OpenCyc format plugin is in this repo. This page is the **sequence**, and what each step buys.
 
 | KB | comes from | to first load | once loaded |
 |---|---|---|---|
@@ -35,12 +35,12 @@ Neither KB is a one-shot. **Upper vocabulary**, **Starter ontology** and the **g
 are the three sources always offered on the `/kbs` page, so you can load any of them again
 — or a second copy at a different shape — without a restart.
 
-## Both OpenCyc routes start with the reader on the classpath
+## Both OpenCyc routes start with the format plugin on the classpath
 
-Nothing in the engine ships a reader, so both routes below start with putting one on the
+Nothing in the engine ships a format plugin, so both routes below start with putting one on the
 classpath. Two ways do that, and they are worth knowing apart.
 
-**`scripts/link-checkouts.sh`** makes `checkouts/vaelii-foreign` and resolves the readers
+**`scripts/link-checkouts.sh`** makes `checkouts/vaelii-foreign` and resolves the format plugins
 from live source, needing no install at all:
 
 ```sh
@@ -51,7 +51,7 @@ lein run -m vaelii.web
 The cost is that a checkout is on every command's classpath, so the build stops matching a
 shipped one; [foreign.md](foreign.md) has the trade in full.
 
-**The `+with-foreign` profile** adds Clojars' latest released reader, without a checkout:
+**The `+with-foreign` profile** adds Clojars' latest released format plugin, without a checkout:
 
 ```sh
 lein with-profile +with-foreign run -m vaelii.web
@@ -65,7 +65,7 @@ Fixing a version, or naming one `lein install`ed from the plugin, is
 The plugin vendors 804 KB of real CFASL as a test fixture — 717 constants, 8,899
 assertions, taken from Cycorp's OpenCyc 4.0 distribution; the terms it travels under are
 stated in [vaelii-foreign](https://github.com/vaelii/vaelii-foreign), which is where the
-fixture and its reader live. It is a raw dump and not a KB: there is no `meta.edn`, so `classify` finds no marker, the catalog does not offer it,
+fixture and its format plugin live. It is a raw dump and not a KB: there is no `meta.edn`, so `classify` finds no marker, the catalog does not offer it,
 and it has to be converted first.
 
 ```sh
@@ -246,9 +246,9 @@ It then retries each entry a check refused while a round makes progress, and ass
 survivors without a catch so a genuinely ill-formed entry throws the error it has once
 everything that could help is stored.
 
-**A form the EDN reader refuses is refused by file and line.** An unbalanced form, an
+**A form the EDN parser refuses is refused by file and line.** An unbalanced form, an
 unknown `#tag` and a `#=` read-eval form are `:unreadable`, with `:file` and the `:line`
-the form opens on. The refusal names the kind of failure and never repeats the reader's
+the form opens on. The refusal names the kind of failure and never repeats the parser's
 own message, which can quote the file: `kb-diff` reads a path the same way and sends the
 refusal's message over the wire.
 
@@ -268,9 +268,9 @@ appear on the next page load with no restart — `sources` is recomputed per cal
 
 ## What goes wrong
 
-Four failures, each of which reads as something other than its cause:
+Four failures, each of which means something other than its cause:
 
-* **No reader on the classpath.** The load fails with `:no-foreign-reader`, naming the
+* **No format plugin on the classpath.** The load fails with `:no-foreign-reader`, naming the
   kind. The KB is still *offered*, because "I cannot read this" is a load that says so
   rather than a KB that quietly stops being listed.
 * **A stale plugin jar**, which only a snapshot build can be. The same shape of
@@ -287,7 +287,7 @@ Four failures, each of which reads as something other than its cause:
 * [catalog.md](catalog.md) — sources, the search path, load progress and cancellation,
   what a loaded KB costs to hold, and switching which one the pages read.
 * [foreign.md](foreign.md) — the plugin extension point: one edn manifest, resolved on use, and what
-  this repo promises about carrying no reader.
+  this repo promises about carrying no format plugin.
 * [operations.md](operations.md) — the same KBs from the CLI and the daemon instead.
 * [vaelii-foreign](https://github.com/vaelii/vaelii-foreign) — the plugin, and
   [its OpenCyc notes](https://github.com/vaelii/vaelii-foreign/blob/main/docs/opencyc.md)

@@ -243,7 +243,7 @@
 
 (deftest a-text-load-is-order-insensitive-and-puts-the-topology-first
   ;; `load-entries!` takes its `assert!` as an argument, so the two orderings it promises
-  ;; are read off directly rather than inferred from a KB.  Both matter to a text KB a
+  ;; are derived from directly rather than inferred from a KB.  Both matter to a text KB a
   ;; person edits: a file's blocks run in natural sort order — term-centric, which is not
   ;; dependency order — and a directory's files sort alphabetically, which is not one
   ;; either.
@@ -503,7 +503,7 @@
   (spit (io/file dir (str context ".txt")) (apply str (map #(str (pr-str %) "\n") forms))))
 
 (defn- stored-mentioning
-  "Every stored sentence of `kb` that names `term`, read off the records with no belief
+  "Every stored sentence of `kb` that names `term`, derived from the records with no belief
   filter, in handle order."
   [kb term]
   (let [recs (:records kb)]
@@ -635,16 +635,25 @@
             (write-text-kb! dir CxText [form])
             (is (= want (tu/refusal-type #(v/load-text! kb (.getPath dir)))) (pr-str form))))))))
 
-(deftest an-export-over-unbuilt-belief-refuses-when-a-sentex-is-neither-premise-nor-node
-  ;; a derived sentex and an inert one both lack a premise mark, and only the TMS node
-  ;; tells them apart
-  (tu/with-terms [bird Tweety CxText]
+(deftest an-export-over-unbuilt-belief-writes-the-premises-and-marked-inert-sentexes
+  ;; the selection reads the premise set and the :inert mark, not the TMS
+  (tu/with-terms [bird flies cat Tweety Tom CxText]
     (with-dirs* 1 "unbuilt"
       (fn [^File dir]
         (tu/with-cleared-kb [kb tu/fresh]
-          (v/assert-inert kb (list bird Tweety) CxText)
+          (v/assert kb (list 'set/forwardRule
+                             (list 'implies (list 'and (list bird '?x)) (list flies '?x)))
+                    CxText)
+          (v/assert kb (list bird Tweety) CxText)
+          (v/assert-inert kb (list cat Tom) CxText)
+          (is (some? (v/handle-of kb (list flies Tweety) CxText)) "the rule derived a sentex")
           (kb/note-hazards! kb {:no-belief true})
-          (is (= :unrecovered-kb (tu/refusal-type #(v/export-text! kb (.getPath dir))))))))))
+          (let [r   (v/export-text! kb (.getPath dir))
+                txt (slurp (io/file dir (str CxText ".txt")))]
+            (is (zero? (:skipped r)))
+            (is (pos? (:sentences r)))
+            (is (str/includes? txt (pr-str (list 'set/inert (list cat Tom)))))
+            (is (not (str/includes? txt (pr-str (list flies Tweety)))))))))))
 
 ;;; ── the shipped schema and the test-world ─────────────────────────────
 

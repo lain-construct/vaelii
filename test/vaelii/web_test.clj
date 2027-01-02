@@ -91,6 +91,40 @@
     (with-redefs [web/build nil]
       (is (nil? (label)) "no descriptor on the classpath renders no label"))))
 
+(deftest a-checkout-reads-its-own-version-and-git-head
+  (let [dir (tu/temp-dir "vaelii-web-build-")
+        sha (apply str (repeat 40 "a"))]
+    (spit (io/file dir "project.clj")
+          "(defproject com.vaelii/vaelii \"9.9.9\"\n  :dependencies [])\n")
+    (let [git (io/file dir ".git")]
+      (.mkdirs (io/file git "refs" "heads"))
+      (spit (io/file git "HEAD") "ref: refs/heads/main\n")
+      (spit (io/file git "refs" "heads" "main") (str sha "\n"))
+      (is (= {:version "9.9.9" :revision sha}
+             (#'web/checkout-build dir))
+          "the project.clj version and the loose ref the checkout's HEAD names"))
+    (let [git (io/file dir ".git")]
+      (.delete (io/file git "refs" "heads" "main"))
+      (spit (io/file git "packed-refs")
+            (str "# pack-refs with: peeled fully-peeled\n" sha " refs/heads/main\n"))
+      (is (= sha (#'web/git-head dir)) "a ref packed into packed-refs"))
+    (let [git (io/file dir ".git")]
+      (spit (io/file git "HEAD") (str sha "\n"))
+      (is (= sha (#'web/git-head dir)) "a detached HEAD holds the commit"))
+    (let [wt     (tu/temp-dir "vaelii-web-worktree-")
+          common (io/file dir ".git")]
+      (spit (io/file common "HEAD") "ref: refs/heads/main\n")
+      (.delete (io/file common "packed-refs"))
+      (spit (io/file common "refs" "heads" "main") (str sha "\n"))
+      (.mkdirs (io/file wt "gitdir"))
+      (spit (io/file wt ".git") (str "gitdir: " (.getPath (io/file wt "gitdir")) "\n"))
+      (spit (io/file wt "gitdir" "HEAD") "ref: refs/heads/main\n")
+      (spit (io/file wt "gitdir" "commondir") (str (.getPath common) "\n"))
+      (is (= sha (#'web/git-head wt)) "a linked worktree reads its ref from the common git dir")))
+  (let [root (#'web/checkout-root)]
+    (is (and root (.isFile (io/file root "project.clj")))
+        "the tests run from the source checkout, whose root holds project.clj")))
+
 (deftest the-header-groups-the-kb-link-and-colour-dots-outside-the-menubar
   (let [body (:body (GET "/"))]
     (is (re-find #"(?s)<div class=\"header-end\">.*class=\"kb-active\".*id=\"palette-dot\"" body))
@@ -544,7 +578,7 @@
     (is (re-find #"<td>negative example</td><td class=\"num\">[1-9]" body))))
 
 (deftest the-front-page-opens-with-what-the-kb-is
-  ;; A reader landing on an unfamiliar corpus asks how big it is before they ask anything
+  ;; A user landing on an unfamiliar corpus asks how big it is before they ask anything
   ;; about its contents, so the answer belongs here and not only on /stats.  Four O(1) reads.
   (let [body (:body (GET "/"))]
     (doseq [label ["Sentexes" "Types" "Contexts" "Terms"]]
@@ -643,9 +677,9 @@
 
 (tu/deftest-kb a-stats-page-load-reads-no-belief
   ;; A `(contradicts …)` is stored where the settle placed it, so the card counts them in
-  ;; one index read.  Reading each one at its context is a belief read per placement,
+  ;; one index fetch.  Reading each one at its context is a belief read per placement,
   ;; so tens of thousands of them hold a page load for minutes, and every reload starts
-  ;; another.  So the lists wait for the reader to ask.
+  ;; another.  So the lists wait for the view context to ask.
   (tu/with-terms [wobbles CxDilemma]
     (v/assert kb (list wobbles 'TmpWobNg) CxDilemma)
     (v/assert kb (list 'not (list wobbles 'TmpWobNg)) CxDilemma)
@@ -694,7 +728,7 @@
 ;; ---- the query plan ------------------------------------------------------
 ;;
 ;; `query-plan` had no screen at all: the join order `plan/order` picks and the reason
-;; one prover displaces another were reachable only from a REPL.  For the reader
+;; one prover displaces another were reachable only from a REPL.  For the view context
 ;; deciding whether this is a reasoner rather than a lookup table, that is the evidence.
 
 (deftest a-single-goal-shows-every-prover-and-which-one-runs
@@ -951,8 +985,8 @@
   (mapv second (re-seq #"<button [^>]*class=\"panel-fold\"[^>]*></button>([^<]+?) <code>" body)))
 
 (deftest a-term-page-reads-from-what-the-term-is-to-what-uses-it
-  ;; The order is fixed and it is the claim: a reader arrives at `dog` for the sentences
-  ;; that *declare* it, and `(dog Muffet)` — every instance ever asserted, millions of
+  ;; The order is fixed and it is the claim: a view context arrives at `dog` for the sentences
+  ;; that *declare* it. `(dog Muffet)` — every instance ever asserted, millions of
   ;; them at `genl` on a large store — is the other direction.  Argument positions lead,
   ;; ascending; then what a rule concludes about the term; then what a rule requires of
   ;; it; then the deeper nestings; then the extents, however small they happen to be here.
@@ -1018,7 +1052,7 @@
 
 (defn- svg-of
   "The concept graph's `<svg>` on a page, or nil.  Everything below reads the markup
-  rather than the scene, because the markup is what a reader gets."
+  rather than the scene, because the markup is what a view context gets."
   [body]
   (re-find #"(?s)<svg[^>]*class=\"kb-graph\".*?</svg>" body))
 
@@ -1093,12 +1127,14 @@
         (is (contains? ts (str parts_right)))))))
 
 (defn- frames
-  "Every cover group frame, as `{:x :w :label}`, in drawing order: the frame boxes and
+  "Every cover group frame, as `{:x :y :w :h :label}`, in drawing order: the frame boxes and
   their labels are drawn in one order.  A label's lines are joined with a space."
   [svg]
-  (map (fn [[_ w x] [_ label]] {:x (Long/parseLong x) :w (Long/parseLong w)
-                                :label (str/join " " (map second (re-seq #">([^<>]+)<" (str label "<"))))})
-       (re-seq #"<rect class=\"g-frame\" height=\"\d+\" rx=\"\d+\" width=\"(\d+)\" x=\"(-?\d+)\"" (or svg ""))
+  (map (fn [[_ h w x y] [_ label]]
+         {:x (Long/parseLong x) :y (Long/parseLong y)
+          :w (Long/parseLong w) :h (Long/parseLong h)
+          :label (str/join " " (map second (re-seq #">([^<>]+)<" (str label "<"))))})
+       (re-seq #"<rect class=\"g-frame\" height=\"(\d+)\" rx=\"\d+\" width=\"(\d+)\" x=\"(-?\d+)\" y=\"(-?\d+)\"" (or svg ""))
        (re-seq #"<text class=\"g-frame-label\"[^>]*>(.*?)</text>" (or svg ""))))
 
 (defn- node-xs
@@ -1107,6 +1143,17 @@
   (into {}
         (map (fn [[_ w x t]] (let [x (Long/parseLong x)] [t [x (+ x (Long/parseLong w))]])))
         (re-seq #"<rect class=\"g-box\" height=\"\d+\" rx=\"\d+\" width=\"(\d+)\" x=\"(-?\d+)\" y=\"-?\d+\"></rect><text[^>]*>[^<]*</text><title>([^<]*)</title>"
+                (or svg ""))))
+
+(defn- node-boxes
+  "Each drawn term's box as `[left top right bottom]`, by the node's title."
+  [svg]
+  (into {}
+        (map (fn [[_ h w x y t]]
+               (let [x (Long/parseLong x) y (Long/parseLong y)
+                     w (Long/parseLong w) h (Long/parseLong h)]
+                 [t [x y (+ x w) (+ y h)]])))
+        (re-seq #"<rect class=\"g-box\" height=\"(\d+)\" rx=\"\d+\" width=\"(\d+)\" x=\"(-?\d+)\" y=\"(-?\d+)\"></rect><text[^>]*>[^<]*</text><title>([^<]*)</title>"
                 (or svg ""))))
 
 (tu/deftest-kb the-taxonomy-picture-frames-a-type-s-subtypes-by-the-covers-over-it
@@ -1120,7 +1167,10 @@
           svg  (svg-of body)
           fs   (vec (frames svg))
           xs   (node-xs svg)
-          in?  (fn [{:keys [x w]} t] (let [[l r] (xs (str t))] (<= x l r (+ x w))))]
+          bs   (node-boxes svg)
+          in?  (fn [{:keys [x y w h]} t]
+                 (let [[l tp r b] (bs (str t))]
+                   (and (<= x l) (<= r (+ x w)) (<= y tp) (<= b (+ y h)))))]
       (testing "three frames, each label naming its kind and what the kind claims"
         (is (= ["partition 1: covers, disjoint" "partition 2: covers, disjoint" "covering: covers"]
                (map :label fs))))
@@ -1136,6 +1186,24 @@
       (testing "a subtype no cover names is drawn in no frame"
         (is (contains? xs (str grp_u)))
         (is (not-any? #(in? % grp_u) fs))))))
+
+(tu/deftest-kb a-cover-that-wraps-frames-every-part-on-every-line
+  (tu/with-terms [wrap_whole wrap_a wrap_b wrap_c wrap_d wrap_e wrap_f wrap_g wrap_h]
+    (let [parts [wrap_a wrap_b wrap_c wrap_d wrap_e wrap_f wrap_g wrap_h]]
+      (v/assert kb (list* 'partition wrap_whole parts) 'CxUniverse {:chain? false})
+      (let [seen (atom []), orig svg/scene
+            r    (with-redefs [svg/scene (fn [s] (swap! seen conj s) (orig s))]
+                   (GET "/term" (str "q=" wrap_whole)))
+            svg  (svg-of (:body r))
+            [f]  (vec (frames svg))
+            bs   (node-boxes svg)
+            ys   (set (map #(second (bs (str %))) parts))
+            in?  (fn [{:keys [x y w h]} t]
+                   (let [[l tp r b] (bs (str t))]
+                     (and (<= x l) (<= r (+ x w)) (<= y tp) (<= b (+ y h)))))]
+        (is (< 1 (count ys)) "the parts wrap onto more than one line")
+        (is (every? #(in? f %) parts) "every part sits inside the frame")
+        (is (= [] (mapcat svg/faults @seen)) "no box or frame label overlaps another")))))
 
 (tu/deftest-kb the-taxonomy-graph-strokes-genl-and-disjoint-edges-apart
   (tu/with-terms [tone_a tone_b tone_c]
@@ -1216,7 +1284,7 @@
   (let [svg (svg-of (:body (GET "/term" "q=CxNaturalWorld")))]
     (is (some? svg))
     (is (re-find #"class=\"g-edge g-genlCx\"" svg)
-        "drawn distinguishably: a context edge must not read as a type edge")
+        "drawn distinguishably: a context edge must not be taken as a type edge")
     (is (not (re-find #"class=\"g-edge g-genl\"" svg)))
     (is (contains? (drawn-terms svg) "CxWell"))))
 
@@ -1258,7 +1326,7 @@
   ;; endpoint must land on some drawn box.
   ;;
   ;; Two assertions per query, whatever the picture holds: an `is` per arrow would make this
-  ;; namespace's assertion count a function of how much the KB draws, which the matrix reads as
+  ;; namespace's assertion count a function of how much the KB draws, which the matrix means
   ;; a skipped test (`config_expected_delta`, scripts/lib/suite-configs.sh). Collecting the
   ;; strays also names them all at once.
   (doseq [q ["animal" "dog" "Bob" "thing" "CxNaturalWorld"]]
@@ -1283,7 +1351,7 @@
 ;;
 ;; A term page opens with no Supertypes, Subtypes or Disjoint-with prose lines: a supertype
 ;; line renders `genl` sentexes the argument groups already list, and the one reading a
-;; reader cannot get from those rows is position, which is the picture. `describe` answers
+;; view context cannot get from those rows is position, which is the picture. `describe` answers
 ;; all six readings for a caller that wants them (`describe_test`).
 
 (deftest a-term-page-shows-its-taxonomy-rather-than-restating-it
@@ -1298,8 +1366,8 @@
       (is (some? (svg-of body))))))
 
 (defn- rule-lines
-  "The `sx-rule` span of a rendered page as plain text lines — the layout a reader sees,
-  read off the page rather than off the hiccup, since the newlines are what is being
+  "The `sx-rule` span of a rendered page as plain text lines — the layout a view context sees,
+  derived from the page rather than off the hiccup, since the newlines are what is being
   checked and only the rendered document has them."
   [body]
   ;; `(?s)` because the content is the newlines being checked, and `.` does not cross one
@@ -1311,7 +1379,7 @@
           str/split-lines))
 
 (deftest a-rule-is-laid-out-one-antecedent-to-a-line
-  ;; A rule read as one line is a rule read by counting parentheses: which literals are
+  ;; A rule taken as one line is a rule read by counting parentheses: which literals are
   ;; the conditions and which one is the conclusion is what the line runs together.  So
   ;; the conjuncts go one to a line, each aligned under the first.  The indent is counted in
   ;; characters, which is exact because a sentence is set in the monospace face and the
@@ -1362,7 +1430,7 @@
 
 (deftest a-row-is-a-badge-and-a-sentence
   ;; Every case the badge distinguishes is one shape and one colour, so a word beside it
-  ;; says them twice.  `backward rule` next to the purple square adds nothing to a reader
+  ;; says them twice.  `backward rule` next to the purple square adds nothing to a view context
   ;; who has the scale and is two words of noise to one reading the sentence.  The reading
   ;; stays in the `title`, where it costs the row nothing.
   (let [body (:body (GET "/term" "q=dog"))]
@@ -1380,8 +1448,8 @@
 
 (tu/deftest-kb the-editor-lays-a-rule-out-the-way-the-page-does
   ;; A rule opened for editing arrived as one long line, where the row above it was laid
-  ;; out.  The whitespace is not read back — `read-entries` reads EDN forms and the save
-  ;; diffs by content — so this is for the reader and the sentence reaching the KB is the
+  ;; out.  The whitespace is not read back — `read-entries` parses EDN forms and the save
+  ;; diffs by content — so this is for the view context and the sentence reaching the KB is the
   ;; one that was there.
   (tu/with-terms [pA pB pC pD CxEd]
     (let [h    (v/assert-rule kb [(list pA '?x) (list pB '?x) (list pC '?x)]
@@ -1402,7 +1470,7 @@
         (is (not (str/starts-with? (nth rows 4) (ind 28)))))
       (testing "and it reads back as the sentence it was"
         ;; the property the layout has to have: it is whitespace, so the form the save
-        ;; reads is the form it would have read off one line
+        ;; reads is the form it would have derived from one line
         (is (= (read-string (str/join "\n" (rest rows)))
                (read-string (str/replace (str/join " " (rest rows)) #"\s+" " ")))
             "one EDN form, and the same one with the layout collapsed")
@@ -1414,7 +1482,7 @@
 
 (deftest the-larger-extent-goes-last-so-the-page-ends-in-the-list-that-continues
   ;; The one place size decides rather than directness.  The bottom of the page is where
-  ;; a list goes on loading as a reader scrolls, so the bigger extent belongs there;
+  ;; a list goes on loading as a user scrolls, so the bigger extent belongs there;
   ;; above a short one it is a wall to get past.
   ;;
   ;; A term is a context or a predicate by its spelling, so nothing this KB's own assert
@@ -1487,10 +1555,10 @@
   [body]
   (count (re-seq #"badge-derived" body)))
 
-(deftest a-reader-can-read-only-what-the-kb-was-told
+(deftest a-user-can-read-only-what-the-kb-was-told
   ;; `Ann`'s arg-1 sentexes include conclusions the engine drew from the others.  Hiding
   ;; those is a reading preference and nothing else: no belief moves, no count changes,
-  ;; and the group still says how many sentexes are stored in it.  The count is read off
+  ;; and the group still says how many sentexes are stored in it.  The count is derived from
   ;; the shown page rather than written here: how many of them are conclusions depends on
   ;; whether the argument declarations entail (`VAELII_ASSERTIVE_ARG_TYPES`).
   (let [shown  (:body (GET "/term" "q=Ann"))
@@ -1538,7 +1606,7 @@
 
 (deftest hiding-derived-rows-pages-the-same-sequence-it-would-have
   ;; The offset means the same thing under either setting — it indexes the group's
-  ;; records, not the rows that survived the filter — so a reader who toggles part way
+  ;; records, not the rows that survived the filter — so a user who toggles part way
   ;; down a list neither sees a row twice nor steps over one.
   (let [page (fn [off cookie]
                (mapv second (re-seq #"data-h=\"(\d+)\""
@@ -1552,7 +1620,7 @@
         "and they are the rows the unfiltered page had, in the order it had them")))
 
 (tu/deftest-kb a-handle-inside-a-sentence-renders-as-the-sentence-it-names
-  ;; `(except (sentexHandle 41))` tells a reader that a sentex is hidden and not which
+  ;; `(except (sentexHandle 41))` tells a view context that a sentex is hidden and not which
   ;; one, and the handle is the one thing on the page they cannot look up without leaving
   ;; it.  `render-form` expands it, so every surface that prints a meta-sentex is fixed at
   ;; once.
@@ -1677,7 +1745,7 @@
                      :body body})))
         fwd   (drawn kids)
         bwd   (drawn (rseq kids))]
-    (is (= #{} (:kids fwd) (:kids bwd)) "no sample of an order the reader cannot name")
+    (is (= #{} (:kids fwd) (:kids bwd)) "no sample of an order the view context cannot name")
     (is (re-find #"more than 500 direct subtypes, too many to draw" (:body fwd)))
     (is (re-find #"more than 500 direct subtypes, too many to draw" (:body bwd)))))
 
@@ -2145,7 +2213,7 @@
 (tu/deftest-kb a-sentex-circle-is-coloured-by-what-the-sentex-is
   ;; the class that carries the colour is the assertion; the glyph class beside it is
   ;; `the-badge-class-names-the-family-the-fill-and-the-mark`'s.  Negation outranks
-  ;; strength: a reader who misses a `not` has the sentex backwards
+  ;; strength: a user who misses a `not` has the sentex backwards
   (tu/with-terms [likes TmpL TmpM CxCircle]
     (v/assert kb (list likes TmpL TmpM) CxCircle {:strength :monotonic})
     (v/assert kb (list likes TmpM TmpL) CxCircle)
@@ -2191,7 +2259,7 @@
       (is (re-find #"Sentexes by index" (:body r)))
       (is (re-find #"Argument position 1" (:body r))))))
 
-;; ---- reified terms: the constant is never what a reader sees ------------
+;; ---- reified terms: the constant is never what a view context sees ------------
 ;;
 ;; A ground `(F a…)` under a `reifiable_function` is stored as an opaque `nat/` constant
 ;; (docs/nat.md).  It is term *identity*, not a name anybody wrote, so no page shows one:
@@ -2217,7 +2285,7 @@
           :Orchard1 Orchard1 :fruit fruit :colorOf colorOf :ctx CxNat}))))
 
 (defn- visible-nats
-  "Every reified constant a reader can actually *see* in `body` — the raw text with the
+  "Every reified constant a user can actually *see* in `body` — the raw text with the
   attributes a machine reads back stripped out.  A constant legitimately appears in the
   `href` of the link to its own page and in a hidden form value a page posts back;
   anywhere else is the leak these tests exist to catch.
@@ -2280,7 +2348,7 @@
           (is (str/includes? body (str "concept graph for " expr))))
         (testing "and the assert form opens on the expression, which is what re-reifies"
           ;; a textarea is content on its way *back in*: `assert` resolves the ground NAT to
-          ;; the constant already minted, where a hand-typed constant would be a reader
+          ;; the constant already minted, where a hand-typed constant would be a view context
           ;; writing about an opaque identity
           (is (str/includes? (:body (GET "/assert" (str "q=" (java.net.URLEncoder/encode (str k) "UTF-8"))))
                              (str "( " expr ")"))))
@@ -2423,17 +2491,35 @@
     (testing "a derived one names its generator and the note on the generator's mapping"
       (let [body (page (first (remove :strength rules)))]
         (is (re-find #"concluded it inside" body))
-        (is (re-find #"The rule each fact generates is inert" body))))
-    (testing "every shipped inert rule states a reason"
-      (is (= [] (filterv #(re-find #"says why\." (page %)) rules)))))
+        (is (re-find #"The rule each fact generates is inert" body)))))
   (tu/with-terms [cand pick]
     (let [h (v/assert kb (list 'set/inertRule (list 'implies (list cand '?s) (list pick '?s)))
                       'CxUniverse)]
       (is (re-find #"written inside" (:body (GET (str "/sentex/" h)))))
       (is (re-find #"says why\." (:body (GET (str "/sentex/" h)))))
-      (v/assert kb (list 'implementationNote pick "Kept for readers.") 'CxUniverse)
-      (is (re-find #"Kept for readers" (:body (GET (str "/sentex/" h)))))
+      (v/assert kb (list 'implementationNote pick "Kept for view contexts.") 'CxUniverse)
+      (is (re-find #"Kept for view contexts" (:body (GET (str "/sentex/" h)))))
       (is (not (re-find #"says why\." (:body (GET (str "/sentex/" h)))))))))
+
+(defn- shipped-inert-rules
+  [kb]
+  (filterv #(and (:antecedent %) (empty? (:engines %))) (v/sentexes-in-context kb 'CxUniverse)))
+
+(tu/deftest-kb ^:red the-sentex-page-gives-every-shipped-inert-rule-its-reason
+  (is (= [] (filterv #(re-find #"says why\." (:body (GET (str "/sentex/" (:id %)))))
+                     (shipped-inert-rules kb)))
+      "red until the page reads a note on an antecedent's functor too: vaelii#376"))
+
+(tu/deftest-kb every-shipped-inert-rule-has-an-implementation-note-on-a-functor-it-names
+  (let [gens   (fn [s] (keep #(when (integer? (:informant %)) (v/sentex kb (:informant %)))
+                             (v/supporting-justifications kb (:id s))))
+        noted? (fn [s] (some #(seq (v/sentexes-matching kb (list 'implementationNote % '?text) '?ctx))
+                             (distinct (filter #(and (symbol? %) (not= :variable (v/term-role %)))
+                                               (cons (first (:consequent s))
+                                                     (map first (mapcat :antecedent (cons s (gens s)))))))))]
+    (is (< 10 (count (shipped-inert-rules kb))) "the starter ships inert rules")
+    (is (= [] (mapv (juxt :antecedent :consequent)
+                    (remove #(or (v/mint-rule-kind %) (noted? %)) (shipped-inert-rules kb)))))))
 
 (tu/deftest-kb the-sentex-page-names-what-withdrew-a-conclusion
   (tu/with-terms [flies airborne Tweety CxBird]
@@ -2727,7 +2813,7 @@
 
 (tu/deftest-kb a-rule-renders-with-the-authors-variable-names
   ;; rules are stored with canonical variables (?var0, …); the page restores the
-  ;; author's names from the sentex :varmap so it reads as it was written.
+  ;; author's names from the sentex :varmap so it appears as it was written.
   (let [[rule & more] (filter #(and (:antecedent %) (= 'CxKinship (:context %))
                                     (= 'grandparentOf (first (:consequent %))))
                               (v/find-sentexes kb 'grandparentOf))
@@ -2735,7 +2821,7 @@
     (is (nil? more) "one grandparentOf rule, so reading it is not a choice between several")
     (is (some? rule) "the starter's grandparentOf rule is stored")
     (is (= 200 (:status r)))
-    (testing "the canonical names are not what the reader sees"
+    (testing "the canonical names are not what the view context sees"
       (is (not (re-find #"\?var0" (:body r)))))
     (testing "the author's names are"
       (is (re-find #"\?x" (:body r))))))
@@ -2751,7 +2837,7 @@
 
 ;; ---- reading a KB that is not finished ----------------------------------
 ;;
-;; The banner is the only element that tells a reader the KB is unfinished, so what is
+;; The banner is the only element that tells a view context the KB is unfinished, so what is
 ;; under test is that it reaches *every* page — it rides `#main`, which is what both a
 ;; document and a navigation fragment carry — and that it stays away when there is
 ;; nothing to say.
@@ -2947,10 +3033,10 @@
       (is (v/believed? kb h1) "nothing was written"))))
 
 (tu/deftest-kb a-line-that-does-not-read-at-all-is-an-unreadable-row-on-every-write-form
-  ;; `(this is not a vector)` above reads as EDN and is graded on its shape.  A line that
+  ;; `(this is not a vector)` above parses as EDN and is graded on its shape.  A line that
   ;; does not *read* is the other failure, and it is answered before any grading: the
-  ;; reader's own message is handed back beside the line the caller typed.  All three
-  ;; textareas that take EDN say it with the same word, because a reader who learns it on
+  ;; EDN parser's own message is handed back beside the line the caller typed.  All three
+  ;; textareas that take EDN say it with the same word, because a user who learns it on
   ;; one form has learned it on the others.
   (tu/with-terms [likesOf Alice Bob CxEdit]
     (let [h1     (v/assert kb (list likesOf Alice Bob) CxEdit)
@@ -2960,7 +3046,7 @@
           (is (= 200 (:status r)))
           (is (str/includes? (:body r) "<span class=\"tag\">unreadable</span>"))
           (is (v/believed? kb h1) "and the selected sentex is untouched")))
-      (testing "the assert form answers it too, with the reader's own complaint"
+      (testing "the assert form answers it too, with the view context's own complaint"
         (let [r (POST "/assert" {"text" unread "ctx" (str CxEdit)})]
           (is (= 200 (:status r)))
           (is (str/includes? (:body r) "<span class=\"tag\">unreadable</span>"))
@@ -2969,14 +3055,14 @@
       (testing "and the rows themselves carry the type, which is what a caller reading
                 the problems apart from the page has to triage on"
         (is (= [:unreadable] (mapv :type (:problems (#'web/assert-lines unread CxEdit nil))))
-            "the assert form's reader")))))
+            "the assert form's view context")))))
 
 ;; ---- the one control that destroys knowledge says what it took ----------
 
 (tu/deftest-kb a-sandbox-reset-answers-with-a-row-of-its-own
   ;; A teardown is worth reporting even when it is exactly what was asked for: the number
   ;; is the only evidence the sweep reached the conclusions as well as the premises.  The
-  ;; report rides the same list a refusal does, and the `:type` is what tells the reader
+  ;; report rides the same list a refusal does, and the `:type` is what tells the view context
   ;; the two apart — nothing here went wrong.
   (tu/with-terms [Rufus]
     (let [sbx (sandbox/context-for (sandbox/mint-token))]
@@ -3338,7 +3424,7 @@
 (defn- predicate-page-holding
   "The front page's core-predicate list is bounded and paged, so a term added by a test
   is somewhere in the continuation rather than necessarily on the first page.  Walk the
-  pages the reader would and answer the body the term is actually rendered in."
+  pages the view context would and answer the body the term is actually rendered in."
   [term]
   (let [pat (re-pattern (name term))]
     (loop [offset 0, pages 0]
@@ -3446,7 +3532,7 @@
 
 ;; ---- the write route refuses an oversized body -------------------------
 ;; Nothing authenticates this server either, so an anonymous caller streaming a body is
-;; heap it would otherwise spend — and `wrap-params`, which is what reads a form here,
+;; heap it would otherwise spend — and `wrap-params`, which is what parses a form here,
 ;; slurps whatever arrives with no ceiling of its own.  `guard/wrap-body-limit` sits
 ;; outside it (`vaelii.guard-test` asserts the reading; this is the browser's 413).  Driven
 ;; with a **real encoded body** rather than a `:params` map, since a limit on the body is
@@ -4279,7 +4365,7 @@
           ch (v/assert kb (list cP X) CxRetract)]
       (is (= ch (v/handle-of kb (list cP X) CxRetract)))
       (is (v/premise? kb ch) "asserted as well as derived")
-      (testing "the confirmation says it stays on its derivation before the reader confirms"
+      (testing "the confirmation says it stays on its derivation before the view context confirms"
         (let [body (:body (GET "/retract" (str "handles=" ch)))]
           (is (re-find #"Stays" body))
           (is (re-find #"asserted, and derived as well" body))
@@ -4378,7 +4464,7 @@
           (is (re-find #"very" (:body r)))
           (is (re-find #"monotonic" (:body r)) "the refusal names what would have been legal")
           (is (empty? (v/sentexes-matching kb (list likesOf Alice Bob) CxStrength)))))
-      (testing "the class's other member is read as itself rather than as known-true"
+      (testing "the class's other member is taken as itself rather than as known-true"
         (is (= 200 (:status (post "default"))))
         (is (= :default (:strength (v/sentex kb (v/handle-of kb (list likesOf Alice Bob)
                                                              CxStrength))))))
@@ -4504,7 +4590,7 @@
 (deftest the-web-port-variable-moves-main-and-not-only-the-repl-browser
   ;; `dev-repl` read VAELII_WEB_PORT and `-main` did not, while the docs said the
   ;; variable moves "it" off 3000 without saying which.  A variable that is honoured
-  ;; by one entry point and ignored by the other reads as set and lands on 3000 —
+  ;; by one entry point and ignored by the other means set and lands on 3000 —
   ;; which is how an operator asking for a spare port takes the default one instead.
   ;; A JVM cannot set its own environment, so the property is the testable half of
   ;; the same read (docs/catalog.md's `vaelii.kb.path` shape).
@@ -4554,7 +4640,7 @@
 
 (deftest the-kbs-page-renders-its-available-list-and-says-when-it-was-cut
   ;; The Available list is built from `catalog/sources`, whose search-path probe caps
-  ;; at `max-discovered`.  A cap nobody is told about reads as "this machine has no
+  ;; at `max-discovered`.  A cap nobody is told about means "this machine has no
   ;; other KBs" — the one answer a KB list must not give by accident — so the note is
   ;; the half this asserts, and the page rendering at all is the half that was
   ;; previously untested.

@@ -1,9 +1,9 @@
 # Vaelii docs
 
-One file per subsystem, read alongside the code. This page is the map, and between them
-these files document the whole engine. A subsystem is described in exactly one place; the
-model the pages assume is the [README](../README.md), and the vocabulary is
-[glossary.md](glossary.md).
+Start with [arriving.md](arriving.md), the engine docs entry point. This page is the map:
+one file per subsystem, read alongside the code, and between them these files document the
+whole engine. A subsystem is described in exactly one place; the model the pages assume is
+the [README](../README.md), and the vocabulary is [glossary.md](glossary.md).
 
 Sentexes live in a **record store**, keyed by integer handle, and are found through an
 **index store** — derived from the records and rebuildable from them — that holds nine
@@ -40,6 +40,7 @@ causal / temporal / goal reasoning via predicate metadata and a goal-achievement
 | understand why the ontology is shaped the way it is | [oe-defenses.md](oe-defenses.md) | [taxonomy.md](taxonomy.md) |
 | resolve a contradiction | [nmtms.md](nmtms.md) | [solving.md](solving.md), [asp.md](asp.md), [labeling.md](labeling.md) |
 | keep a KB across restarts | [storage.md](storage.md) | [overlay.md](overlay.md) |
+| check what a KB asserts, or share its theory | [sync.md](sync.md) | [storage.md](storage.md#content-digests) |
 | know what a word in these docs means | [glossary.md](glossary.md) | |
 | build a type hierarchy that behaves | [taxonomy.md](taxonomy.md) | [argtypes.md](argtypes.md), [inherit.md](inherit.md) |
 | reason about time, space or distance | [qcn.md](qcn.md) | [time.md](time.md), [space.md](space.md), [stp.md](stp.md) |
@@ -67,7 +68,7 @@ page costs a sentence rather than a section.
 - [glossary.md](glossary.md) — every term used across these docs and the code, tagged by subsystem.
 - [commonsense.md](commonsense.md) — the questions this KB is asked, one per reasoning subsystem, and what the schema had to grow to answer them.
 - [integrity.md](integrity.md) — the bounded read-only checkpoint sweep: declared-population gaps and query-only definition clashes over a caller-owned finite ground term set.
-- [arriving.md](arriving.md) — the way in for a reader with a prior: which orientation page belongs to which background, and the facts that hold whatever you arrived from.
+- [arriving.md](arriving.md) — the way in for a person with a prior: which orientation page belongs to which background, and the facts that hold whatever you arrived from.
 
 ## Arriving from another system
 
@@ -93,7 +94,7 @@ rather than a compatibility claim.
 - [contexts.md](contexts.md) — contexts, the `genlCx` topology (CxUniverse, the middle contexts, CxWell) and the lock sync holds CxUniverse to, `ist` reification, justification placement.
 - [taxonomy.md](taxonomy.md) — the `genl` type hierarchy, `isa?`, `disjoint` / `disjoint_metatype`.
 - [inherit.md](inherit.md) — argument-position preservation: `(transitiveInArg P n R)` / `(transitiveInArgInverse P n R)`, whether a claim about two kinds reaches their subkinds, the specificity that lets a stated claim undercut an inherited default, the `(asymmetric P)` that lets a strict one conflict instead, and how a forward rule fires on an inherited claim by naming what the claim was read from.
-- [argtypes.md](argtypes.md) — `arg` / `genlArg` read as **entailments** as well as constraints: the type an argument declaration says a term has, minted as a derived justified sentex, both arrival directions, and why only a locally-written declaration entails. On by default.
+- [argtypes.md](argtypes.md) — `arg` / `genlArg` taken as **entailments** as well as constraints: the type an argument declaration says a term has, minted as a derived justified sentex, both arrival directions, and why only a locally-written declaration entails. On by default.
 - [predall.md](predall.md) — the `predAll` quantifier family: eight relations that quantify one argument position of a binary predicate and fix the other, in three classes — the *Instance* pair that generates a rule per declaration, the *Exists* four that derive nothing beside a sanctioned placeholder functor, and the *Specified* pair that audits for a determinate filler; plus the extensible `indeterminate_term` category, the identity exemption it carries, and the stratification refusal that comes with it.
 - [defns.md](defns.md) — `defnNecessary` / `defnSufficient` / `defnIff`: tying a collection's membership to a defining condition on the member `?x`, expanded into ordinary forward rules justified by the `defn*` fact so retraction and belief follow it, the two registry provers that evaluate a condition at query time, and the open-world boundary that draws no non-membership from the condition's absence.
 
@@ -102,7 +103,7 @@ rather than a compatibility claim.
 - [inference.md](inference.md) — rules as sentexes, rule direction, forward/backward chaining, predicate subsumption, incremental matching, the prover engine.
 - [generators.md](generators.md) — a rule whose consequent is a rule: the hole/own-variable split that needs no declaring, what a firing generates, why a mint retracts like any conclusion, and the nesting that lets a level further out fill a functor.
 - [anytime.md](anytime.md) — resource-bounded / anytime inference: the budget, the resumable partial-result contract, the qualitative `cost` tier.
-- [levels.md](levels.md) — the lookup-to-query stack: eight named levels from a raw index read to full backchaining.
+- [levels.md](levels.md) — the lookup-to-query stack: eight named levels from a raw index fetch to full backchaining.
 - [abduction.md](abduction.md) — `abduce`: what would have to be true for a goal to be provable, minted as a defeasible hypothesis in a scratch context — the dead-end observer, the grant the abducibility check requires, and the isolation that makes an ignored call free.
 - [exceptions.md](exceptions.md) — `exceptWhen`: how a rule states its own exception, and why the exception is never stored.
 - [naf.md](naf.md) — negation as failure: `unknown` / `thereExists`, evaluated at level 6, storing nothing (and why a justification has no out-list).
@@ -112,11 +113,11 @@ rather than a compatibility claim.
 - [nmtms.md](nmtms.md) — the non-monotonic TMS: assumption strengths, soft prioritized contradictions, the `Solver` protocol.
 - [defenses.md](defenses.md) — the design defenses: why a non-obvious decision across the engine is shaped the way it is and why the alternative to avoid is worse, collected out of the subsystem docs so each states the mechanism and links the argument.
 - [oe-principles.md](oe-principles.md) — the ontological engineering principles: working rules, each with an audit step, for adding vocabulary and knowledge to a KB.
-- [oe-defenses.md](oe-defenses.md) — the ontology defenses: why a piece of the shipped ontology is shaped the way it is, and why the representation a reader would reach for instead is worse.
+- [oe-defenses.md](oe-defenses.md) — the ontology defenses: why a piece of the shipped ontology is shaped the way it is, and why the representation a person would reach for instead is worse.
 - [oe-review/README.md](oe-review/README.md) — oe-review: a review of an ontology-engineering change through nine lenses, each lens one reviewer holding one group of principles, with its questions, finding format and regression cases.
-- [preview.md](preview.md) — `preview`: the belief a batch would add and take away, read off and then rolled back at the same handles.
+- [preview.md](preview.md) — `preview`: the belief a batch would add and take away, derived from and then rolled back at the same handles.
 - [equality.md](equality.md) — `rewriteOf` / `sameAs` / `equals` over one belief-following partition, and the `different` that keeps the unique-name assumption.
-- [equational.md](equational.md) — symbolic (schematic) equational reasoning: oriented term rewriting by a Knuth-Bendix order, normalizing store and query to one belief-following normal form.
+- [equational.md](equational.md) — ground equational reasoning: ground compound equality over structural NATs and evaluated function terms, oriented ground rewrite rules, computed equality, and bounded E-unification over ground rules.
 - [nat.md](nat.md) — non-atomic terms: reifiable functions reified to opaque constants before the index, unreifiable applications kept structural.
 - [context-nat.md](context-nat.md) — reified-NAT contexts: a `Cx*Fn` reifies to a `cx/` context, and a declared argument ordering computes the `genlCx` edge between sibling contexts (a month context a spec of its year).
 - [quantity.md](quantity.md) — the measure-evaluating quantity prover: measure comparison over a `dimensionOf` / `conversionFactor` table, with an epsilon float policy.
@@ -149,7 +150,14 @@ rather than a compatibility claim.
   a term page opens with its shape drawn, server-side and inside a read budget.
 - [catalog.md](catalog.md) — the KB catalog: what a process can load (shipped, generated, corpus, dump, on-disk store), loading one in the background with progress and cancellation, and switching which one every page reads.
 - [caches.md](caches.md) — the cache register: the derived, droppable structures a process holds beside the stores, each self-declared with its scope, unit and bound; the two bound policies, wholesale clear and cold-end eviction; and `caches` / `clear-caches`.
-- [foreign.md](foreign.md) — the formats we read and do not write: no reader ships here, and a bridge is a plugin that declares itself in one edn resource on the classpath.
+- [foreign.md](foreign.md) — the formats we read and do not write: no parser ships here, and a bridge is a plugin that declares itself in one edn resource on the classpath.
+
+## KB sync
+
+- [sync.md](sync.md) — the theory root: the asserted theory's records, the canonical EDN
+  writer, the per-record digest, the content-digest index family, the SHA-256 Merkle root,
+  the engine identity beside it, semantic keys, their indexed lookup and
+  equality-requirement resolution.
 
 ## Generated
 

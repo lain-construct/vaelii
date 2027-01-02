@@ -77,7 +77,7 @@
 ;;
 ;; A **counted** test wants the opposite.  A budget or a cost shape is a claim about one
 ;; configuration, so `assert_cost_test`, `lead_side_cost_test` and `join_lead_cost_test`
-;; have to measure the shipped reader whichever sweep is running.  `chain/join-matches` is
+;; have to measure the shipped view context whichever sweep is running.  `chain/join-matches` is
 ;; the sharp edge: it takes its argument lead only under the reference matcher, so a
 ;; counted test inheriting `VAELII_RETE=1` measures a join nobody wrote it about — which is
 ;; what `join_lead_cost_test` did until its fixture bound the matcher back.
@@ -109,7 +109,7 @@
    {:env "VAELII_QUERY_STRATEGY" :vars ['vaelii.core/*query-options*]}])
 
 (def read-path-vars
-  "The switches that decide **which reader answers**, short of replacing the matcher.  No
+  "The switches that decide **which view context answers**, short of replacing the matcher.  No
   sweep installs one — they are here because a counted test is measured under them just
   the same, and one shared binding replaces three per-file ones that drifted.
 
@@ -125,7 +125,7 @@
    'vaelii.impl.sentex/*min-indexed-depth*])
 
 (def check-vars
-  "The switches that check the engine rather than replace a reader.  The suite turns each
+  "The switches that check the engine rather than replace a view context.  The suite turns each
   on (`install-sweeps!`), and a counted test binds it back off, since a check runs work
   the shipped engine skips: `settle/*check-skip?*` runs the pass a skipped settle left
   out, and its region reads would count."
@@ -204,7 +204,7 @@
   `config_expected_delta` reads.
 
   Every var must be a key of `shipped-defaults`: a var outside it binds nil, which
-  installs a third reader rather than the shipped one."
+  installs a third view context rather than the shipped one."
   [vars]
   (doseq [vr vars]
     (when-not (contains? shipped-defaults vr)
@@ -215,7 +215,7 @@
   (fn [f] (with-bindings* (shipped-bindings vars) f)))
 
 (defmacro without-entailing
-  "Run `body` with the argument declarations read as **constraints only** — the opt-out
+  "Run `body` with the argument declarations taken as **constraints only** — the opt-out
   reading (`VAELII_ASSERTIVE_ARG_TYPES=0`), whatever the root is set to.  Entailing is on
   by default (docs/argtypes.md), so this is the reading a test forces when it asserts the
   constraint-only behavior rather than the shipped one.
@@ -232,7 +232,7 @@
   `(binding [argument/*assertive-arg-types?* false] ~@body))
 
 (defmacro with-entailing
-  "Run `body` with the argument declarations read as **entailments** — the shipped
+  "Run `body` with the argument declarations taken as **entailments** — the shipped
   default reading, forced regardless of the root so a run under
   `VAELII_ASSERTIVE_ARG_TYPES=0` still measures it.  The mirror of `without-entailing`,
   for a test whose subject is the entailment itself — what it mints, or what its
@@ -447,7 +447,7 @@
 ;; `VAELII_HIER=0` to route every context-scoped match through the reference nested
 ;; fan-out instead, so the whole suite can be run against the fallback path.  Spelled
 ;; positively, so the value says what it selects: a switch whose name carries the
-;; negation reads `=0` as *on*, which is the one thing a reader must not have to work
+;; negation reads `=0` as *on*, which is the one thing a view context must not have to work
 ;; out at a glance.
 (defn- install-hier! []
   (when-not (config/prop-bool "VAELII_HIER" true)
@@ -616,7 +616,7 @@
 (defn premise-wff-problems
   "The premises of `kb` that `v/check` refuses under the constraint-only reading of
   argument declarations, as `{:context c :form f :problems [problem …]}` in premise order.
-  Each premise is read as a KB file writes it (`text/premise-entries`), with every reified
+  Each premise is taken as a KB file writes it (`text/premise-entries`), with every reified
   constant expanded to the application it denotes.  The `natFormula` rows are skipped.
   That reading convicts an argument for a type the taxonomy separates from the declared
   one, or for a stored `(not (T x))`: a premise is reported when it contradicts its
@@ -960,7 +960,7 @@
   (atom {}))
 
 (defn- thawed-once
-  "The stream reader `read` with each file's frames thawed on the first read and answered
+  "The stream parser `read` with each file's frames thawed on the first read and answered
   from `thawed-streams` after it, until the collector clears them."
   [read]
   (fn [file compression]
@@ -1163,7 +1163,7 @@
   "The one binding map `answers` holds, plus the assertion that there is exactly one.
 
   `ask`, `query` and `prove` promise a **set** of answers and no order, so
-  `(first (v/ask …))` reads whichever answer the reader happened to produce first.  That
+  `(first (v/ask …))` reads whichever answer the view context happened to produce first.  That
   is a claim about the KB when the set is a singleton and a claim about the executor's
   ordering when it is not, the two are indistinguishable at the call site, and the second
   passes right up until a tactician reorders it or the fixture grows a second witness.
@@ -1181,7 +1181,7 @@
          (str "expected exactly one answer"
               (when what (str " for " (pr-str what)))
               ", got " (count as) " — `first` on this would be an assertion about the "
-              "reader's order: " (pr-str as)))
+              "view context's order: " (pr-str as)))
      (first as))))
 
 (defn fresh-term
@@ -1279,7 +1279,7 @@
 
 (defn defeat-vantages
   "The contexts of the placed defeats of `h` in force at `ctx` (`exc/defeats-of`), sorted
-  and distinct; empty for a variable `ctx`, which names no reader."
+  and distinct; empty for a variable `ctx`, which names no view context."
   [kb h ctx]
   (if (sx/variable? ctx)
     []
@@ -1298,9 +1298,9 @@
 
 (defn verdict-violations
   "Where the justification verdicts and belief disagree over the handles `hs` and the
-  readers `ctxs`, as `[handle context kind]` rows.  `:withdrawal`: the verdict reader's answer
+  view contexts `ctxs`, as `[handle context kind]` rows.  `:withdrawal`: the verdict view context's answer
   (`exc/verdict-reader`) is not `exc/withdrawn-fn`'s.  `:verdict`: a handle IN, named
-  by no defeat in force at the reader (`exc/defeats-of`), is not believed exactly when it is a premise or a justification of it reads `:supports`.
+  by no defeat in force at the view context (`exc/defeats-of`), is not believed exactly when it is a premise or a justification of it reads `:supports`.
   `:why`: `v/why` at the handle's own context carries other verdicts."
   [kb hs ctxs]
   (let [tms    (reasoning/tms kb)
@@ -1323,7 +1323,7 @@
                      :when kind]
                  [h c kind]))
           ;; one `why` graph answers for every handle it reaches, so a handle an earlier
-          ;; graph holds is read off it
+          ;; graph holds is derived from it
           (for [nodes [(volatile! {})]
                 h     live
                 :let [c (:context (p/get-sentex (:records kb) h))
@@ -1463,7 +1463,7 @@
 (defn- describe-justification
   "A leaked justification as the teardown report prints it: its consequence, informant and
   antecedents, each handle shown as its sentence when the KB still holds the sentex, so
-  the reader can see which inference survived the retraction."
+  the view context can see which inference survived the retraction."
   [kb jid]
   (let [sentence (fn [h] (if-some [sx (and (integer? h) (v/sentex kb h))]
                            (v/sentence-of sx)
@@ -1511,7 +1511,7 @@
              (pr-str (vec (take 8 lost-sx)))))
     ;; Premise identity, over the handles that survived: a premise on a sentex the
     ;; retraction already swept is the leak above and not a second one, and reporting it
-    ;; twice would send the reader after two bugs.
+    ;; twice would send the view context after two bugs.
     (let [now-pm  (premise-ids kb)
           leak-pm (set/intersection (set/difference now-pm before-pm) now-sx)
           lost-pm (set/intersection (set/difference before-pm now-pm) now-sx)]

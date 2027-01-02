@@ -85,7 +85,7 @@
 (tu/deftest-kb a-join-with-both-ends-open-reads-the-stored-edges
   ;; The closure over every pair is quadratic in a chain's length, so an antecedent with
   ;; neither end bound is answered by the stored edges, as a transitive predicate's is.
-  ;; Read off storage rather than `query`: `set/forwardRule` runs backward too, and a
+  ;; Taken from storage rather than `query`: `set/forwardRule` runs backward too, and a
   ;; backward proof reads the closure the forward join declines.
   (tu/with-terms [qualifies pug dog mammal]
     (v/assert kb (list 'genl pug dog) U)
@@ -125,6 +125,52 @@
       (is (holds? kb (list qualifies pug mammal) U) "the path through pet still licenses it")
       (v/retract! kb (edges 3))
       (is (not (holds? kb (list qualifies pug mammal) U)) "and with both paths gone, nothing does"))))
+
+(tu/deftest-kb a-late-monotonic-genl-edge-replaces-the-default-path-justification
+  ;; `(pug mammal)` reaches through `dog`, whose `(genl dog mammal)` edge is default, so
+  ;; the conclusion is :default because of that one edge; `(genl pug pet)` then completes
+  ;; a fully monotonic path through `pet`.  The witness rule names the stronger path, so
+  ;; the re-join adds a justification over the new path and
+  ;; `special/drop-replaced-routes!` drops the one over the default path.  The fact is
+  ;; the same antecedent in both justifications, the path edges differ, and one
+  ;; justification remains, conferring :monotonic.
+  (doseq [tagged? [false true]]
+    (testing (if tagged? "one-justification" "forward")
+      (tu/with-terms [pairOf qualifies pug dog pet mammal]
+        (let [goal   (list qualifies pug mammal)
+              fact   (list pairOf pug mammal)
+              old-e  [(list 'genl pug dog) (list 'genl dog mammal)]
+              new-e  [(list 'genl pug pet) (list 'genl pet mammal)]
+              rule   (if tagged?
+                       (list 'set/oneJustificationRule (pair-rule pairOf qualifies))
+                       (pair-rule pairOf qualifies))
+              justs  (fn [] (v/supporting-justifications kb (v/handle-of kb goal U)))
+              antes  (fn [j]
+                       (into #{} (map (fn [h]
+                                        (let [sx (v/sentex kb h)]
+                                          [(v/sentence-of sx) (:context sx)])))
+                             (:antecedents j)))]
+          (v/assert kb rule U {:strength :monotonic})
+          (v/assert kb fact U {:strength :monotonic})
+          (v/assert kb (old-e 0) U {:strength :monotonic})
+          (v/assert kb (old-e 1) U {:strength :default})
+          (v/assert kb (new-e 1) U {:strength :monotonic})
+          (let [j0  (first (justs))
+                id0 (:id j0)]
+            (is (= 1 (count (justs))))
+            (is (= :default (v/defeat-class kb (v/handle-of kb goal U)))
+                "the conclusion is :default because of the one default edge")
+            (is (= #{[(old-e 0) U] [(old-e 1) U] [fact U]} (antes j0)))
+            (v/assert kb (new-e 0) U {:strength :monotonic})
+            (let [js (justs)]
+              (is (= :monotonic (v/defeat-class kb (v/handle-of kb goal U)))
+                  "the conclusion now rests on the fully monotonic path")
+              (is (= 1 (count js))
+                  "the default-path justification is replaced, not kept beside the new one")
+              (is (= #{[(new-e 0) U] [(new-e 1) U] [fact U]} (antes (first js))))
+              (is (not= id0 (:id (first js))))
+              (is (nil? (v/justification kb id0))
+                  "the replaced justification record is deleted"))))))))
 
 (tu/deftest-kb the-conclusion-lands-where-the-path-is-visible
   (tu/with-terms [pairOf qualifies pug dog mammal CxStory]
@@ -709,9 +755,9 @@
     (is (holds? kb (list 'not (list dog Tom)) U))
     (is (holds? kb (list stray Tom) U) "the forward join agrees")))
 
-(tu/deftest-kb a-reader-of-a-lazy-rule-a-separation-denies-fires-when-it-or-a-fact-arrives-last
-  ;; the lazy rule is never fired; the forward reader proves its conclusion inside its join.
-  ;; A separation moving re-joins no lazy rule's readers (inference.md), so the edge and
+(tu/deftest-kb a-view-context-of-a-lazy-rule-a-separation-denies-fires-when-it-or-a-fact-arrives-last
+  ;; the lazy rule is never fired; the forward view context proves its conclusion inside its join.
+  ;; A separation moving re-joins no lazy rule's view contexts (inference.md), so the edge and
   ;; the declaration arrive first.
   (let [ings [:rule :edge :disjoint :reader :pet :member]]
     (doseq [k     [:reader :pet :member]

@@ -1,6 +1,6 @@
 # Ontology defenses
 
-- **Covers:** why a piece of the shipped ontology is shaped the way it is, and why the representation a reader would reach for instead is worse.
+- **Covers:** why a piece of the shipped ontology is shaped the way it is, and why the representation a person would reach for instead is worse.
 - **Not here:** the general rules every vocabulary change follows. Those are in [oe-principles.md](oe-principles.md), and an entry here cites a principle by its handle rather than restating it.
 - **Assumes:** you have read the vocabulary the entry defends, in the KB file it names.
 
@@ -43,7 +43,7 @@ An entry names the alternative, says what the KB states instead, and gives the r
 
 **Instead:** each name carries the direction of the Cyc predicate it matches, and a test asserts the direction each carries along `genl`.
 
-**Why:** readers arrive from Cyc's documentation. A predicate whose name matches Cyc's and whose direction is opposite gets used backwards, and the result is a KB that derives the wrong memberships with no error. Apart from Cyc, this direction is also the one most readers expect the name to mean.
+**Why:** view contexts arrive from Cyc's documentation. A predicate whose name matches Cyc's and whose direction is opposite gets used backwards, and the result is a KB that derives the wrong memberships with no error. Apart from Cyc, this direction is also the one most view contexts expect the name to mean.
 
 
 ## Kinds and properties

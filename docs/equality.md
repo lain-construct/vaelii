@@ -2,7 +2,7 @@
 
 - **Covers:** how `rewriteOf`, `sameAs` and `equals` merge two ground names into one
   belief-following partition, and why `different` still holds afterward.
-- **Not here:** orienting a schematic equation with variables into a rewrite rule →
+- **Not here:** orienting a ground compound equation into a rewrite rule →
   [equational.md](equational.md); reifying a function-application term to a constant
   before it can be merged → [nat.md](nat.md).
 - **Assumes:** sentex, context, taxonomy, canonical form → [glossary.md](glossary.md).
@@ -123,11 +123,13 @@ Two contract details the closure must settle, because `different` reads them:
   every other unmerged symbol. The prover answers `(different A A)` false before it
   reads the closure.
 - **The closure holds symbols, not compound terms.** `wff` refuses a compound argument
-  to all three relations, except a `rewriteOf` NAT declaration ([nat.md](nat.md)) and a
-  schematic `equals` ([equational.md](equational.md)) (`wff/equality-problems`). `different`,
-  though, may compare ground compounds: it normalizes each argument by replacing
-  its symbols with their representatives and compares the results, which is
-  congruence-consistent and needs no theory.
+  to `sameAs` and to `equals`, except a ground compound equality over structural NATs or
+  evaluated function terms, which is admitted as a ground rewrite rule
+  (`rewrite/ground-compound-equation?`) and enters no partition. `rewriteOf` admits its
+  compound NAT declaration ([nat.md](nat.md)) (`wff/equality-problems`). An open `equals`
+  literal with a variable is refused `:not-ground`. `different` may compare
+  ground compounds: it normalizes each argument by replacing its symbols with their
+  representatives and compares the results with the compute equality of structural terms.
 
 Because it consumes bindings rather than producing them, `different` is a
 **deferred literal**, the same class as `lessThan` / `greaterThan` / `evaluate`.
@@ -144,15 +146,15 @@ A believed equation is answered by every read, and three rules make that hold.
 - **A stored equation is never retired.** Migration never restates a positive
   `rewriteOf` / `sameAs` / `equals` (`kb/rewritable-sentex?`), so the stated spelling is
   the only one there will ever be. `res/retired-for?` therefore never drops one: the
-  per-reader filter that hides a displaced spelling (`res/without-retired`) would
-  otherwise hide `(sameAs A B)` from every reader that sees the merge it states, and no
+  per-view-context filter that hides a displaced spelling (`res/without-retired`) would
+  otherwise hide `(sameAs A B)` from every view context that sees the merge it states, and no
   read would return it under any name. An equality relation nested inside a sentence,
   `(not (sameAs A B))` say, is read through the mention walk, since its arguments move
   by a spelling rename and not by an identity merge.
 - **Raw equation retrieval keeps the authored spelling**
   (`res/goal-held-as-spelled?`). This remains the storage/mention policy, not a rule
   that public positive `rewriteOf` answers must expose a retired spelling.
-- **Positive `rewriteOf` queries read visible witnesses through the reader's
+- **Positive `rewriteOf` queries read visible witnesses through the view context's
   representatives.** Both the goal endpoints and each stored witness's endpoints are
   normalized as terms before matching, with existing closed applications resolved
   without minting. Thus `(rewriteOf P D)` may answer `(rewriteOf P P)` and bind an open
@@ -164,24 +166,40 @@ A believed equation is answered by every read, and three rules make that hold.
 - **`sameAs` and `equals` goals are answered from the closure** by
   `provers/EqualityProver`, scoped to the asking context the way `same-class?` is. A
   ground goal holds when both sides reach one normal form (congruence, then the visible
-  schematic equations), so the stated form, its symmetric form, the reflexive form and a
-  form joining two ends of a chain all answer true. A goal binding a symbol on one side
-  and a variable on the other enumerates that symbol's class, itself included. A
-  spelling a visible `rewriteOf` retired is returned through its spelling representative;
-  ordinary nonretired identity aliases remain separate answers. This does not collapse
-  a `sameAs` class to one identity representative or change the stored class members.
+  ground rewrite rules) or denote one value under the compute provers
+  (`provers/computed-terms-equal?`). The compute equality compares measures by
+  `sameQuantity`, ground arithmetic expressions by `evaluate`, structure terms by their
+  canonical items in the asking context, and any other compound by its functor and
+  arguments. So the stated form, its symmetric form, the reflexive form and a form
+  joining two ends of a chain all answer true. A goal binding a symbol on one side and a variable on the other
+  enumerates that symbol's class, itself included. A spelling a visible `rewriteOf`
+  retired is returned through its spelling representative; ordinary nonretired identity
+  aliases remain separate answers. This does not collapse a `sameAs` class to one
+  identity representative or change the stored class members.
 
-Two `sameAs` / `equals` shapes are not answered from the closure, and each is left to
-the stored equations. A goal open on both sides asks for every pair over the domain, reflexive
-pairs included, so it returns the stated equations only. A goal binding a **compound**
-beside a variable asks for every term that normalizes with it, which is E-unification
-("What is not built" below). A stored **`rewriteOf`** preference is still directional;
-its public positive answers use the representative image described above. This
-does not change write admission or the stored preference graph.
+A goal open on both sides answers the stored equations only: a unifier of two variables
+names no term. A stored **`rewriteOf`** preference is still directional; its public
+positive answers use the representative image described above. This does not change write
+admission or the stored preference graph.
+
+### E-unification and paramodulation
+
+`provers/EqualityUnificationProver` answers a `sameAs` or `equals` goal that has a variable
+and a compound side. It normalizes both sides under the visible rewrite rules and the
+equality partition, tries `res/unify`, and otherwise searches bounded paramodulation. A
+paramodulation step applies a visible rewrite rule in either direction to a non-variable
+subterm of either side, normalizes both sides, and repeats until the two sides unify. The
+search takes at most 4 steps, visits at most 256 equation states, and returns at most 16
+answers. Every answer is sound for the equational theory and ground in the goal's
+variables; the bounds make the search incomplete. The prover has cost tier `:search` and
+completeness 50, so a `{:max-cost :compute}` ceiling drops it and a goal of another
+predicate never reaches it. A symbol beside a variable is `EqualityProver`'s class
+enumeration. An answer carries no justification, since the prover reads no stored support.
+[equational.md](equational.md) holds the rewrite side.
 
 `sentexes-matching` is a storage read, so it returns the stated equation as spelled and
 nothing else: the symmetric form of an equation stated one way round is not a stored
-sentex. Public registry-backed `ask`, `query` and `prove` use the semantic readers;
+sentex. Public registry-backed `ask`, `query` and `prove` use the semantic read functions;
 a caller explicitly supplying a raw storage leaf still reads the stored records
 ([inference.md](inference.md)).
 
@@ -195,12 +213,12 @@ at either strength, and no denial undoes a merge or blocks a rewrite.
 
 Four parts, all reusing machinery that already exists:
 
-1. **Migrate.** `find-sentexes` returns every sentex containing a term some reader
+1. **Migrate.** `find-sentexes` returns every sentex containing a term some view context
    retires, at any nesting depth, in one index lookup. Each gets a rewritten twin
    under the representative, **derived and justified** by `[the original sentex,
    the equality sentex]`. Dedup falls out: when the rewritten form already exists,
    find-or-create returns that handle and it simply gains a second justification.
-   One twin per *reader* whose election differs, placed where that reader lives —
+   One twin per *view context* whose election differs, placed where that view context lives —
    "Scope, context, and re-election" below.
 2. **Supersede the original.** The stale spelling stays stored but is not believed
    and does not match. Handles that callers already hold stay valid.
@@ -286,9 +304,9 @@ by its own output. A sentence leaving the store reconciles at the removal choke 
 (`special/reconcile-removed-supersession!`): a displaced datum leaving drops its entry,
 and an equality leaving names the classes it moved term by term
 (`tax/take-equality-moves!`), so an un-merge re-examines the stored sentexes naming a term
-of that class and no other entry. A `genlCx` edge, stored or removed, and a schematic
+of that class and no other entry. A `genlCx` edge, stored or removed, and a ground
 rewrite rule removed can retire an entry no class move names — a context edge changes
-which merges a reader can see, and a rule leaving re-normalizes every sentence it reached
+which merges a view context can see, and a rule leaving re-normalizes every sentence it reached
 — so each re-examines the whole set while any spelling is superseded, and `recover` does
 too. The settle reconciles only after an `except` moved (the data it reaches,
 `special/except-move-region`), and after an equality edge moved in belief. A settle
@@ -327,7 +345,7 @@ either name. An invisible edge can **split** a class, so the scoped read is its 
 election over the visible edges rather than a filter of the global answer
 (docs/taxonomy.md).
 
-#### The reader is not the fact's own context
+#### The view context is not the fact's own context
 
 Which makes the twin's placement the hard half, because **a fact and the merge that
 restates it need not live in the same context**, and the party whose spelling is at
@@ -347,34 +365,34 @@ Two shapes make the point, both with `Leaf` under `Mid`:
   computed *globally* serves `Leaf` and hands `Mid` a spelling only `Leaf`'s edge
   produces — while `Mid`'s own fact, superseded, is retrievable under nothing.
 
-So migration runs **once per reader whose election differs**, and each twin is placed
-in the context that elected it. The readers are the fact's context closed under where
+So migration runs **once per view context whose election differs**, and each twin is placed
+in the context that elected it. The view contexts are the fact's context closed under where
 it meets the equalities' — `tax/meet-closure`, the same enumeration a qualitative
 network takes over the contexts holding its facts ([qcn.md](qcn.md)) and for the same
 reason: knowledge stated in several contexts is read by whoever inherits some
-combination of them, and which combination changes the answer. Two readers electing the
-same form share one twin, at the more general of them; a reader that changes nothing
+combination of them, and which combination changes the answer. Two view contexts electing the
+same form share one twin, at the more general of them; a view context that changes nothing
 costs one rewrite. The candidate set is the whole **class**, not the edges incident on
 the sentence's own terms — chain composition means an edge touching nothing in the
 sentence still moves what its terms rewrite to.
 
-**A reader can retire the KB's own representative.** `(sameAs Pa Qb)` and `(rewriteOf Qb
-Pa)` elect `Qb`; a reader that sees the `sameAs` and not the `rewriteOf`, because the
+**A view context can retire the KB's own representative.** `(sameAs Pa Qb)` and `(rewriteOf Qb
+Pa)` elect `Qb`; a view context that sees the `sameAs` and not the `rewriteOf`, because the
 `rewriteOf` is stated in a context it does not inherit or excepted in it, elects `Pa`. So
 a sweep over a class (`migrate-class`, `migrate-under-context-edge`, an `except` moving)
-walks the representative's facts too when a reader can retire it (`tax/retirable?`): a
+walks the representative's facts too when a view context can retire it (`tax/retirable?`): a
 `rewriteOf` names it preferred and the class holds a supporter that is not such a claim. A
-representative no `rewriteOf` names preferred is the smallest member, which every reader's
+representative no `rewriteOf` names preferred is the smallest member, which every view context's
 election keeps, so a class merged by `sameAs` and `equals` alone walks its other members
 only.
 
-The fact's own context is always a reader, and it is the one that supersedes: a reader
+The fact's own context is always a view context, and it is the one that supersedes. A view context
 *below* it restates the fact for itself and leaves the original believed where it
 lives, because that context has been told nothing.
 
 **Which leaves supersession short by one, and the shortfall is a read filter.**
 `jtms/superseded` is per *datum* — a sentex lives in one context, so one flag answers
-for one context — while staleness is per *reader*. `Leaf` inheriting `Mid`'s
+for one context — while staleness is per *view context*. `Leaf` inheriting `Mid`'s
 un-superseded spelling alongside the twin it elected would report one fact twice, under
 two names it knows denote one thing, and every count over the answer set would double.
 `res/without-retired` drops the matches whose stored spelling the asking context has
@@ -397,29 +415,29 @@ no query, under either name.
 
 `special/migrate-under-context-edge` closes that, and it is the equality twin of the
 `genlCx` seeding forward chaining takes ([inference.md](inference.md)). **Both ancestor sets**,
-because the whole of the new reachability is that a reader in `context-down(sub)` now
-sees `context-up(super)`: a reader, a fact and a merge form a new triple only if the
-reader newly reached one of the two, which puts that one in `super`'s ancestor set and the
-reader in `sub`'s descendant set — a merge above meeting the facts the widened readers
+because the whole of the new reachability is that a view context in `context-down(sub)` now
+sees `context-up(super)`: a view context, a fact and a merge form a new triple only if the
+view context newly reached one of the two, which puts that one in `super`'s ancestor set and the
+view context in `sub`'s descendant set — a merge above meeting the facts the widened view contexts
 already saw, and a fact above meeting the merges they already saw. It is **enumerated
 from the merges**, not from the ancestor set: the merges are the believed equalities stated
-in a context some reader under `sub` sees, and the candidates are the stored sentexes naming a
+in a context some view context under `sub` sees, and the candidates are the stored sentexes naming a
 term one of those merges displaces, which the inverted term index answers in one lookup
-per term. The cost is proportional to the merges the readers see and to what they reach,
+per term. The cost is proportional to the merges the view contexts see and to what they reach,
 not to the merges stated elsewhere or to how much ontology the ancestor set holds
 (`lein perf`'s `genlcx-edge-beside-distant-merges`). A KB that has merged nothing pays one
-set-empty test, and each half runs only when the other side holds a merge the reader can
-see, so wiring a context under one whose merges it already inherits enumerates nothing.
+set-empty test, and each half runs only when the other side holds a merge the view context can
+see. Wiring a context under one whose merges it already inherits enumerates nothing.
 A **derived** edge runs the same arm from `chain/place-fact-conclusion`, so which
 spelling a context reads a fact under does not depend on whether the context edge was written
 or inferred.
 
-The removal side needs no twin of this: dropping an edge narrows what a reader sees, and
-a twin names, for each term its reader's election displaces, every equality on one path
+The removal side needs no twin of this: dropping an edge narrows what a view context sees, and
+a twin names, for each term its view context's election displaces, every equality on one path
 from the term to its representative (`tax/scoped-path-supporters`), one justification per
-choice of supporter along the path, and the `genlCx` edges its reader sees the original
+choice of supporter along the path, and the `genlCx` edges its view context sees the original
 and each equality through (`special/migrate-into`). The ordinary dependency-directed
-sweep collects one whose merge, link or original the reader can no longer see,
+sweep collects one whose merge, link or original the view context can no longer see,
 `rederive-descended` restates it again over a surviving path, and
 `refresh-supersessions` hands the spelling back.
 
@@ -482,7 +500,7 @@ alike.
 facts `:monotonic`, **derives `(equals V1 V2)`**, with antecedents `[both facts, the
 functional declaration]`. Whether two symbols merge on weaker evidence depends on their
 **determinateness**, one of three levels core.txt declares and
-`provers/determinateness` reads off each symbol as written, not off its equality class:
+`provers/determinateness` derives from each symbol as written, not off its equality class:
 
 | Level | Members | Unique-name assumption | A functional collision with a `:default` fact |
 |---|---|---|---|
@@ -515,14 +533,14 @@ joins the two (`checks/corresponding-default-pair?`,
 a `:monotonic` value derives `(rewriteOf V K)`.
 
 **A proxy filler merges only onto the one candidate of its slot.** A slot's
-candidates are its determinate fillers that a merge stored at the reader reaches
-(`checks/sole-constant?`). They are the fillers of the stored facts the reader sees. They
+candidates are its determinate fillers that a merge stored at the view context reaches
+(`checks/sole-constant?`). They are the fillers of the stored facts the view context sees. They
 are also the fillers of the stored facts in a context some context sees together with the
-reader, since that context reads the merge and the filler at once. A filler stands for
+view context, since that context reads the merge and the filler at once. A filler stands for
 every name of its class. Two constants count as one candidate only through a merge that
 names determinate terms only, so a proxy filler's own merges never make two
-rivals one. The candidates are read off the store, as the collision sweep reads it. A
-filler an `except` or a placed `defeat` hides at the reader is no candidate. With a
+rivals one. The candidates are derived from the store, as the collision sweep reads it. A
+filler an `except` or a placed `defeat` hides at the view context is no candidate. With a
 `:default` `(bestFriendOf Ann Mary)` and a `:default` `(bestFriendOf Ann Jane)` in one
 slot, neither merges with the placeholder, so no merge equates Mary and Jane on
 `:default` evidence (`nat_test/two-rival-default-values-merge-neither-with-the-placeholder`,
@@ -647,18 +665,18 @@ stands at or above `super`, and
 *context* ancestor set rather than the predicate one. It has no subtree of its own to sweep — a
 context edge changes no predicate and no fact, only which contexts see one another — so
 what it sweeps is the **part of the widened ancestor set `super` does not see**: the
-contexts a reader under `sub` sees and `super`'s ancestor set does not hold
+contexts a view context under `sub` sees and `super`'s ancestor set does not hold
 (`context-move`'s `:under` and `:below`). `super` sees every context of its own ancestor
 set, so a pair whose facts, mark and `genl` edges all lie there was merged at `super` when
-the last of them arrived, and the readers see that merge through the edge. When a context
+the last of them arrived, and the view contexts see that merge through the edge. When a context
 of the swept part states a cached relation (a mark, a `genl` edge, an equality) or an
-`except`, a pair stored above can clash at a reader and not at `super`, and the sweep
-reads every context the readers see instead (`special/below-sweep-side`; `lein
+`except`, a pair stored above can clash at a view context and not at `super`, and the sweep
+reads every context the view contexts see instead (`special/below-sweep-side`; `lein
 perf`'s `genlcx-edge-beside-seen-functional-facts`). It keeps the stored facts there whose functor a mark
 could reach, up to `tax/*exposure-instance-budget*` candidates (below), and hands each
 to `special/derive-functional-equalities` **at its own storage context**, which sweeps
-every reader below that context (`context-down`), the joining context the edge connected
-among them. The readers are swept most general first (`special/merge-readers`), so a reader
+every view context below that context (`context-down`), the joining context the edge connected
+among them. The view contexts are swept most general first (`special/merge-readers`), so a view context
 below one that holds the merge sees it and skips the pair. A fact stored in CxUniverse
 sweeps CxUniverse and every context storing a fact of a predicate related to its functor,
 since every context sees CxUniverse with no stored edge
@@ -698,7 +716,7 @@ arrived. Sorting the ancestor set to content order would remove that and is refu
 measured reason: the sort forces the whole extent, which is the cost the cap exists to
 refuse, and a context cycle makes the ancestor set the graph ([taxonomy.md](taxonomy.md) has the
 measurement). So the residual is left, and left **named** — the violation is filed on
-every cut, so no reader has to infer completeness from silence. Below the cap, which is
+every cut, so no view context has to infer completeness from silence. Below the cap, which is
 every KB that has not put more than `*exposure-instance-budget*` marked facts in one
 ancestor set, the sweep is exact and the invariant holds outright.
 
@@ -711,8 +729,8 @@ collapses to one class rather than to the first pair walked. The sweep reads wha
 derived off a defeated fact rests on that fact and is defeated with it, where skipping it
 would leave the merge missing when the fact revives.
 
-**A merge copy that a more general merge covers is dropped.** A reader that sees a pair in
-one class derives no merge of it, and the readers are swept most general first, so a
+**A merge copy that a more general merge covers is dropped.** A view context that sees a pair in
+one class derives no merge of it, and the view contexts are swept most general first, so a
 merge stored first in a context holds no copy below it. A merge placed later in a more
 general context, or a `genlCx` edge that puts a copy's context under a context holding the
 merge, leaves a copy that the other arrival order never stores. The settle drops the
@@ -720,7 +738,7 @@ copy's collision justifications, as it drops a mint placement a `genlCx` edge di
 ([argtypes.md](argtypes.md#where-a-mint-is-placed)), and the twins restated under the copy
 go with it (`special/covered-merges`). A copy at context `c` is covered when `c` sees its
 pair in one class over the equality supporters stored in a context `c` sees and that does
-not see `c`: the reader's own skip test (`res/same-class-in?`), so a class joined by
+not see `c`: the view context's own skip test (`res/same-class-in?`), so a class joined by
 several merges or a stated equality covers a copy as a literal copy does, and a supporter
 an `except` or a placed defeat hides from `c`, directly or through an antecedent, covers
 nothing there. The candidates are the merges in each class the equality partition moved
@@ -729,7 +747,7 @@ can displace a placement (`tax/context-move`'s `:displaced`). A `recover` replay
 equality supporter into the partition, so its settle asks every class. So an `except` of
 the more general merge hides the pair below it in every order
 (`genlcx_move_gain_test/a-merge-below-a-more-general-one-is-retired-in-every-order`), and
-an `except` of a `genlCx` edge the more general merge rests on lets the reader below
+an `except` of a `genlCx` edge the more general merge rests on lets the view context below
 derive and keep its own copy (`a-merge-whose-cover-an-except-hides-is-derived-again-in-every-order`).
 
 **A mark that revives runs its arrival sweep again.** A defeat of the declaration or of a
@@ -748,7 +766,7 @@ A rule-concluded declaration the labeller holds OUT at its arrival, such as one 
 firing concludes, runs neither sweep then. The settle that brings it IN runs them, so the
 equality arrives believed and migrates the class
 (`order_independence_test/a-mark-a-void-firing-concludes-merges-nothing-until-the-release`).
-An `except` of the declaration moves which readers see it without a relabel, so a fact
+An `except` of the declaration moves which view contexts see it without a relabel, so a fact
 that arrived while the except stood merged nothing either. Every `except` that arrives,
 leaves or changes label queues its target, and the settle runs the same sweeps for it
 (`special/except-move-sweeps`), together with the migration an equality's arrival runs
@@ -774,7 +792,7 @@ content order and each posting in the index's order. An edge under no such mark 
 nothing, which `constraint-genl-edge-unmarked` holds flat
 (`order_independence_test/a-revived-genl-edge-merges-up-to-the-budget-and-names-the-cut`).
 
-The equality also names the `genlCx` edges its reader sees each fact and the declaration
+The equality also names the `genlCx` edges its view context sees each fact and the declaration
 through, one path each (`checks/visibility-support`), in all four directions. Retracting
 the edge that made the pair jointly visible un-merges, and a second path draws the merge
 again (`special/rederive-descended`;
@@ -785,7 +803,7 @@ again (`special/rederive-descended`;
 The closure is a fourth cached relation in `vaelii.impl.taxonomy`, beside `genl`,
 `genlCx` and the predicate metadata, and inherits their `:support` discipline: an edge
 is active only while some sentex asserting it is IN in the network, a scoped read filters
-each supporter through the read walk ([nmtms.md](nmtms.md#a-read-with-no-reader)), and
+each supporter through the read walk ([nmtms.md](nmtms.md#a-read-with-no-view-context)), and
 `refresh-beliefs` reconciles at the end of every `settle`.
 
 It is an **equivalence**, not a partial order, so it is stored as a partition —
@@ -844,7 +862,7 @@ displaced it.
   ([predall.md](predall.md)). The negative edge runs to the three equality relations.
   `different` reads stored merges, memberships and edges, so the edge leaves only a rule
   whose conclusions are stored: a `set/backwardRule` concluding an equality closes no
-  cycle through a `different` reader. A `reflexive` declaration reads the same stored
+  cycle through a `different` view context. A `reflexive` declaration reads the same stored
   classes. A rule negating a predicate at or above a `reflexive` one therefore depends
   negatively on the three relations. A rule concluding an equality closes a cycle through
   the reflexive read unless the rule is backward-only ([exceptions.md](exceptions.md#the-graph)).
@@ -897,33 +915,36 @@ displaced it.
   antecedent (`chain/join-order`) and decides it at the placement: a firing whose
   `different` fails in the conclusion's context is refused and recorded
   (`chain/refusal-reason`, `:naf`), and the re-check re-decides it when a merge arrives
-  or leaves. A reader below the placement that sees a merge joining the two arguments
+  or leaves. A view context below the placement that sees a merge joining the two arguments
   reads a guard defeat of the conclusion, as an `unknown` that holds there does
   ([naf.md](naf.md)). The defeat rests on the supporters of one path joining them at
-  that reader, or on the membership making an argument an indeterminate term, and on
-  the `genlCx` edges the reader sees them through (`chain/different-guard-placements`),
+  that view context, or on the membership making an argument an indeterminate term, and on
+  the `genlCx` edges the view context sees them through (`chain/different-guard-placements`),
   so retracting one releases the conclusion there
   (`equality_test/a-merge-below-the-placement-defeats-a-different-guarded-firing-there-in-every-order`).
   See [inference.md](inference.md) for the pair and for what the justification records.
 
 ## What is not built
 
-A schematic equation with variables is oriented by the Knuth-Bendix order into a rewrite
-rule that normalizes stored terms and goals alike ([equational.md](equational.md)). A
-compound equality over **reifiable NATs**, `(equals (MotherOf A) (MotherOf B))`, needs
-nothing more: each side reifies to its constant before it reaches the closure
-([nat.md](nat.md)). These are not built:
+A ground compound equation is oriented by the Knuth-Bendix order into a rewrite rule that
+normalizes stored terms and goals alike ([equational.md](equational.md)). A compound
+equality over **reifiable NATs**, `(equals (MotherOf A) (MotherOf B))`, reifies to symbol
+equality before it reaches the closure ([nat.md](nat.md)). A ground compound equality
+over structural NATs and evaluated function terms is a ground rewrite rule, and the compute
+provers answer equality over them. Bounded E-unification over ground rewrite rules is built
+([equational.md](equational.md)). These are not built:
 
-- **E-unification and paramodulation**: proving `(equals ?x ?y)` by searching rewrites
-  of a goal on demand. A goal open on both sides returns the stated equations only
-  ("Answering an equation").
-- **Knuth-Bendix completion**: a non-confluent rule set is reported as a
-  `:non-confluent` violation and not completed ([equational.md](equational.md)).
-- **AC-rewriting**: a permutative equation, `(rel ?x ?y) = (rel ?y ?x)`, is refused.
-- **Equality over structural NAT and evaluated functions**: the compute provers
-  (`sameQuantity`, `evaluate`) answer it, not the closure.
+- **Schematic equations**: an `(equals L R)` with a variable is an open literal and is
+  refused `:not-ground`; function reasoning over variables uses
+  `functionCorrespondingPredicate` declarations and rules ([nat.md](nat.md#the-corresponding-predicate)).
+- **AC laws, completion and critical pairs**: commutativity and associativity equations
+  are not admitted as laws; there is no Knuth-Bendix completion and no critical-pair
+  reporting.
 - **`differentFrom`**: `different` is not assertible
   ([defenses.md](defenses.md#there-is-no-assertible-differentfrom)).
+- **Complete E-unification**: the paramodulation search is bounded and incomplete, and a
+  goal open on both sides answers the stored equations only
+  ([equational.md](equational.md#what-is-not-built)).
 
 ## Merging predicates and types
 

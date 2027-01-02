@@ -22,7 +22,7 @@
 
 ;; ---- arity ---------------------------------------------------------------
 ;;
-;; The bindings are the forced-monotonic spellings, read as storage (`sx/arity-binding`) off the
+;; The bindings are the forced-monotonic spellings, taken as storage (`sx/arity-binding`) off the
 ;; index family `:arity-binding` (docs/indexing.md, "The arity bindings").  What binds a
 ;; relation's length is one function, read the same at every context (`relation-length`).
 ;;
@@ -102,7 +102,7 @@
   "Drop the entries of `lru` at or below a term of `ends`, a type's lengths: an end's
   specializations read where they number no more than `lru`'s entries
   (`tax/specs-global-within`), else each entry asked whether it reaches the end.
-  Unscoped, since the entries are the unscoped closure's, a superset over every reader
+  Unscoped, since the entries are the unscoped closure's, a superset over every view context
   (`decide/unscoped-closures`)."
   [tax lru ends]
   (doseq [end ends
@@ -241,7 +241,7 @@
 (defn- entry-may-break?
   "Can `f`'s length entry (`entry`) hold a length or a floor?  Yes when its own part is
   held.  On a miss the entry would read `f` and each type above it, and it holds stored
-  bindings only, so a KB storing none answers no off one count read and holds `f`'s
+  bindings only, so a KB storing none answers no off one count fetch and holds `f`'s
   empty own part, as `own-entry` would build it: a write of a fresh functor pays that
   read, where a functor written again pays the cached entry as before."
   [kb tax f]
@@ -278,9 +278,9 @@
 (defn declared-length
   "The exact length `q`'s own stored `(arity q n)` declarations visible from `context`
   agree on, or nil when they name none or two.  The declarations are the arity-binding
-  family's `:declared` bindings, read in the reader's `genlCx` ancestor set
-  (`tax/reader-contexts`; every context for an unscoped read), each IN and visible from
-  the reader (`tax/reader-sees-supporter?`, which applies an `except` or a placed
+  family's `:declared` bindings, read in the view context's `genlCx` ancestor set
+  (`tax/reader-contexts`; every context for an unscoped read).  Each is IN and visible from
+  the view context (`tax/reader-sees-supporter?`, which applies an `except` or a placed
   `defeat`).  The engine shape is not read."
   ([kb q] (declared-length kb q nil))
   ([kb q context]
@@ -361,7 +361,7 @@
 
 (defn mint-target?
   "Can a membership in `t` be minted: a symbol other than `thing`, no variable, whose engine
-  `:shape`, when it has one, takes exactly one argument?  Read off `t` alone.  `thing` mints
+  `:shape`, when it has one, takes exactly one argument?  Taken from `t` alone.  `thing` mints
   nothing: a membership in it says nothing about the term.  The mint arms store a mint in a
   target whatever its length bindings (docs/argtypes.md, \"Where it does not mint\")."
   [t]
@@ -509,8 +509,8 @@
 ;; stored (`inert-tuple?`).  A binding stored, removed or relabelled queues its predicate
 ;; under `::bound`, and the settle refreshes the shapes of every functor at or below a
 ;; queued predicate or the lower end of a `genl` edge moved since `::gen`
-;; (`drain!`).  A refresh reads every stored length of each functor it visits; a tuple
-;; decided inert at its store is held OUT there and owes no refresh.
+;; (`drain!`).  `::out` records each functor's inert lengths, so a refresh reads a shape's
+;; tuples only when the shape moves or `::fresh` names it.
 
 (defn- shape-breaks?
   "Does a tuple of `n` arguments of `q` break `q`'s length (`relation-length`)?  For a
@@ -524,10 +524,16 @@
 
 (defn inert-tuple?
   "Does the stored fact `sx` break its functor's length (`shape-breaks?`), which holds it
-  in the `:out` forced set?"
+  in the `:out` forced set?  A true answer for a shape `::out` does not record queues the
+  shape under `::fresh`, and the next refresh reads each of its tuples
+  (`refresh-shapes!`): the tuples stored before it can wait on a queued binding."
   [kb sx]
   (if-let [[q n] (sx/fact-shape sx)]
-    (shape-breaks? kb (reasoning/taxonomy kb) q n)
+    (let [out?  (shape-breaks? kb (reasoning/taxonomy kb) q n)
+          cands (reasoning/nogood-candidates kb)]
+      (when (and out? (not (contains? (get-in @cands [::out q]) n)))
+        (swap! cands update-in [::fresh q] (fnil conj #{}) n))
+      out?)
     false))
 
 (defn broken-binding
@@ -560,27 +566,31 @@
     (broken-binding kb q n)))
 
 (defn- refresh-shapes!
-  "Move the stored tuples of `q` into or out of the `:out` forced set for each stored
-  length whose `shape-breaks?` answer differs from the forced set's, and answer the tuples
-  taken out of `:out`.  Every stored length of `q` is read.  A tuple of a `not_assertible`
-  predicate stays in `:out`: the mark is forced decontextualized and forced monotonic, so
-  its KB-wide reading is every reader's."
-  [kb tax q]
-  (let [idx     (:index kb)
-        tms     (reasoning/tms kb)
-        lengths (reads/as-stored-shape-lengths idx q)
-        now     (into #{} (filter #(shape-breaks? kb tax q %)) lengths)]
-    (reduce (fn [acc n]
-              (let [on? (contains? now n)
-                    hs  (into [] (remove #(or (= on? (jtms/forced? tms :out %))
-                                              ;; the argument family or a mark holds it OUT
-                                              (and (not on?) (or (argument/held? kb %)
-                                                                 (tax/has-prop? tax :not-assertible q)))))
-                              (reads/as-stored-shape-tuples-global idx q n))]
-                (when (seq hs) (jtms/set-forced tms :out hs on?))
-                (cond-> acc (not on?) (into hs))))
-            []
-            (sort lengths))))
+  "Move the stored tuples of `q` into or out of the `:out` forced set for each length
+  whose `shape-breaks?` answer differs from what `::out` records, or that `check` names,
+  and record the answers.  Any other shape reads no tuple.  Answers the tuples taken out
+  of `:out`.  A tuple of a `not_assertible` predicate stays in `:out`: the mark is forced
+  decontextualized and forced monotonic, so its KB-wide reading is every view context's."
+  [kb tax q check]
+  (let [idx      (:index kb)
+        tms      (reasoning/tms kb)
+        cands    (reasoning/nogood-candidates kb)
+        was      (get-in @cands [::out q] #{})
+        now      (into #{} (filter #(shape-breaks? kb tax q %)) (reads/as-stored-shape-lengths idx q))
+        released (reduce (fn [acc n]
+                           (let [on? (contains? now n)
+                                 hs  (into [] (remove #(or (= on? (jtms/forced? tms :out %))
+                                                           ;; the argument family or a mark holds it OUT
+                                                           (and (not on?) (or (argument/held? kb %)
+                                                                              (tax/has-prop? tax :not-assertible q)))))
+                                           (reads/as-stored-shape-tuples-global idx q n))]
+                             (when (seq hs) (jtms/set-forced tms :out hs on?))
+                             (cond-> acc (not on?) (into hs))))
+                         []
+                         (sort (into check (remove #(= (contains? was %) (contains? now %))) (into was now))))]
+    (when (not= was now)
+      (swap! cands #(if (seq now) (assoc-in % [::out q] now) (update % ::out dissoc q))))
+    released))
 
 (defn- queue-bound!
   "Queue the bindings `bs` (`[p kind value]`, `sx/fact-arity-binding`) that moved under `::bound`,
@@ -706,7 +716,7 @@
   "Does the settle owe a refresh (`drain!`): the shapes owed whole, a queued predicate, or
   a `genl` edge moved since the generation `::gen` of the candidate index `c`?"
   [tax c]
-  (boolean (or (::owed c) (seq (::bound c))
+  (boolean (or (::owed c) (seq (::bound c)) (seq (::fresh c))
                (not= (::gen c) (tax/relation-gen tax :genl))
                (not= (::epoch c) (tax/relation-epoch tax)))))
 
@@ -765,7 +775,7 @@
         g       (tax/relation-gen tax :genl)
         e       (tax/relation-epoch tax)
         [old _] (swap-vals! (reasoning/nogood-candidates kb)
-                            #(-> % (dissoc ::bound ::owed) (assoc ::gen g ::epoch e)))
+                            #(-> % (dissoc ::bound ::owed ::fresh) (assoc ::gen g ::epoch e)))
         whole?  (or (::owed old) (nil? (::gen old)) (not= e (::epoch old)) (< g (long (::gen old))))
         [fs ps] (if whole?
                   [(into #{} (filter #(and (symbol? %) (not (sx/variable? %))))
@@ -775,7 +785,8 @@
                         ends (if (= g (::gen old)) #{} (tax/moves-since tax :genl (::gen old)))
                         up   (into #{} (mapcat #(at-or-below tax %)) ends)]
                     [(-> up
-                         (into (mapcat (fn [[q bs]] (moved-below kb tax q bs))) qs))
+                         (into (mapcat (fn [[q bs]] (moved-below kb tax q bs))) qs)
+                         (into (keys (::fresh old))))
                      (merge (zipmap (filter #(reads/stored-arity-bound? idx %) up) (repeat :up))
                             (zipmap (keys qs) (repeat :both)))]))]
     {:old old :whole? whole? :recovered? (boolean (::owed old)) :fs fs :pairs ps}))
@@ -787,13 +798,23 @@
   `:moved` is the set of terms whose length can have moved, or `:all` when `taken` is
   whole.  `:bound` maps each predicate whose own bindings were stored, removed or
   relabelled since the last call to those bindings' `#{[kind value]}`, on every call:
-  what `mintable-type?` reads."
+  what `mintable-type?` reads.  A whole refresh rebuilds `::out` from the forced set first."
   [kb {:keys [old whole? fs pairs]}]
   (let [tax (reasoning/taxonomy kb)]
-    ;; a refresh reads every tuple of each stored shape: it records no per-shape answer to
-    ;; say which tuple's status moved, so it reconciles them all
+    (when whole?
+      (let [recs (:records kb)]
+        (swap! (reasoning/nogood-candidates kb) assoc ::out
+               (reduce (fn [m h] (if-let [[q n] (some-> (p/get-sentex recs h) sx/fact-shape)]
+                                   (update m q (fnil conj #{}) n)
+                                   m))
+                       {} (jtms/forced-members (reasoning/tms kb) :out)))))
+    ;; a whole refresh reads every tuple of each recorded shape: a recorded shape can
+    ;; hold a tuple stored before the answer it records
     {:pairs    pairs :moved (if whole? :all fs) :bound (::bound old {})
-     :released (into [] (mapcat #(refresh-shapes! kb tax %)) (sort-by nm/print-key fs))}))
+     :released (into [] (mapcat #(refresh-shapes! kb tax % (if whole?
+                                                             (get-in @(reasoning/nogood-candidates kb) [::out %] #{})
+                                                             (get-in old [::fresh %] #{}))))
+                     (sort-by nm/print-key fs))}))
 
 ;; ---- a write not yet stored -------------------------------------------------------
 ;;
@@ -1018,7 +1039,7 @@
                    ms))))
 
 (def family
-  "The arity family's entry in `decide/registry`: the forced-monotonic spellings it reads as
+  "The arity family's entry in `decide/registry`: the forced-monotonic spellings it treats as
   bindings, and the write hook that queues a binding's predicate (`note-arity!`) and
   holds a stored tuple breaking its functor's length in the `:out` forced set.  A
   recover empties the length entries and owes the shapes whole (`::owed`), which the
@@ -1069,12 +1090,12 @@
   :computed :write :imaged? :state
   :covered-by {:perf [:mint-beside-binary-predicates :bound-type-load
                       :settle-beside-negates-declarations]}
-  :at [[:nogood-candidates ::bound] [:nogood-candidates ::gen]
-       [:nogood-candidates ::epoch] [:nogood-candidates ::owed]
+  :at [[:nogood-candidates ::out] [:nogood-candidates ::bound] [:nogood-candidates ::gen]
+       [:nogood-candidates ::epoch] [:nogood-candidates ::owed] [:nogood-candidates ::fresh]
        [:nogood-candidates ::classes] [:nogood-candidates ::class-gen]
        [:nogood-candidates ::class-epoch] [:nogood-candidates ::neg]]
-  :bound "one per predicate whose binding moved since the last settle pass, one per class-shaped record stored since then whose store path did not sync its class memberships, and the `genl` generation and epoch the last class sync read, and one per `negates` declaration stored or relabelled since the last pass"
-  :note "the predicates a binding write or relabel queued, and the `genl` generation the last refresh read, which the settle drains (`drain!`), the class-shaped records stored since the last pass (`take-classes!`) and the `genl` generation the last class sync read (`take-class-ends!`); a recover owes them whole (`::owed`), and the first drain refreshes every functor of a stored fact"})
+  :bound "one entry per functor with a tuple in the `:out` forced set, holding its inert lengths, one per predicate whose binding moved since the last settle pass, one per functor with a tuple decided inert since then on a shape not recorded, one per class-shaped record stored since then whose store path did not sync its class memberships, and the `genl` generation and epoch the last class sync read, and one per `negates` declaration stored or relabelled since the last pass"
+  :note "the lengths of each functor whose tuples the `:out` forced set holds for breaking its length, recorded as a tuple is stored and at each refresh; the predicates a binding write or relabel queued, and the `genl` generation the last refresh read, which the settle drains (`drain!`), and the class-shaped records stored since the last pass (`take-classes!`) and the `genl` generation the last class sync read (`take-class-ends!`); a recover owes them whole (`::owed`), and the first drain rebuilds `::out` from the forced set and refreshes every functor"})
 
 (caches/register-derived
  {:id :N8 :label "Arity lengths" :cache :arity-lengths :kind :cache :keyed-by :functor

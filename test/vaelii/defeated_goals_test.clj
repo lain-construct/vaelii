@@ -126,9 +126,9 @@
 
 ;; ---- what the filter must not reach --------------------------------------
 
-(tu/deftest-kb a-defeat-in-a-context-this-reader-cannot-see-decides-nothing
-  ;; A defeat is a claim about a stored sentex, and a reader that cannot see that sentex
-  ;; is not the reader it was decided for.  Two sibling contexts: the clash is in one,
+(tu/deftest-kb a-defeat-in-a-context-this-view-context-cannot-see-decides-nothing
+  ;; A defeat is a claim about a stored sentex, and a view context that cannot see that sentex
+  ;; is not the view context it was decided for.  Two sibling contexts: the clash is in one,
   ;; and the other's identical question is answered on its own facts.
   (tu/with-terms [bird flies Tweety CxClash CxCalm]
     (v/assert kb (list 'genlCx CxClash 'CxUniverse) C)

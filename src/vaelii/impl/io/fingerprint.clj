@@ -7,11 +7,11 @@
   records it was derived from*.  Nothing downstream can notice when it is not: a stale
   trie node simply reports fewer handles and a query returns fewer results — no
   exception, no warning, just a KB that quietly knows less.  So the writer records a
-  fingerprint over the records and the reader recomputes it while storing them; a
+  fingerprint over the records and the view context recomputes it while storing them; a
   mismatch discards the index and rebuilds.
 
   **A sum, not a chain.**  The digest is the sum (mod 2⁶⁴) of a per-record hash, so it is
-  commutative — the reader accumulates it in whatever order the frames arrive, which is
+  commutative — the view context accumulates it in whatever order the frames arrive, which is
   not the order the writer walked — and *additive* rather than xor, so two identical
   records cannot cancel each other out.
 
@@ -20,7 +20,7 @@
   (`sentex/polarity`), a rule's `:antecedent` / `:consequent`, and a choice or
   constraint rule's `:effect`, which the trie key spells in its two trailing slots
   (a `:derive` rule's is left out, so its hash is its implies form's).  `sentex/path`,
-  `kv/root-keys`, `kv/sentex-terms` and the rule index read exactly those, and the handle
+  `kv/root-keys`, `kv/sentex-terms` and the rule index fetch exactly those, and the handle
   because a posting *is* a set of handles — the same content at a different handle makes
   every posting naming it wrong.  Deliberately **not** hashed: `:strength`, `:varmap`,
   `:engines`, `:defeasible`.  None of them changes a single index entry, so a dump
@@ -95,7 +95,7 @@
 (defn accumulator
   "A mutable fingerprint accumulator: `(acc h record)` folds one record in, `(acc)` reads
   `{:count n :max-handle h :digest d}`.  Mutable because it is folded inside the storing
-  loop — the one pass over the records a reader gets — and single-writer like everything
+  loop — the one pass over the records a view context gets — and single-writer like everything
   else here.  `hash-fn` is `record-hash` unless given (`justification-hash` for the
   justifications)."
   ([] (accumulator record-hash))

@@ -52,7 +52,7 @@ neither arrival order, and retracting the mark releases them.
 `unknown` and `thereExists` are **ground/closed only**. Applicability refuses a goal
 with a free variable — `sentex/free-vars`, which counts every variable *except* the
 ones a quantifier binds: a nested `thereExists`'s, a `forall`'s, and an aggregate's own
-`?v` and `?n`:
+`?v`, `?n` and trailing uniquifier variables:
 
 | form | `free-vars` |
 |------|-------------|
@@ -61,6 +61,7 @@ ones a quantifier binds: a nested `thereExists`'s, a `forall`'s, and an aggregat
 | `(thereExists ?x (parentOf ?x ?y))` | `{?y}` (the binder subtracts `?x`) |
 | `(unknown (thereExists ?x (parentOf ?x ?y)))` | `{?y}` |
 | `(unknown (thereExists ?x (parentOf ?x Tom)))` | `{}` — closed |
+| `(agg/sum ?n ?v (p ?v) ?k)` | `{}` — the uniquifier is local to the census |
 
 A binder is a variable or a list of variables, and the list's order is not the rule's
 identity ([canonicalization.md](canonicalization.md#a-naf-conjunctions-conjuncts-sorted)).
@@ -128,7 +129,7 @@ The conjunction is derivable only if **every** conjunct is, so one conjunct shor
 
 A **disjunctive** body is refused. `(unknown (or A B))` would need the evaluator to
 union two runs, and nothing at level 6 does. The rule is not expanded on it either:
-`(unknown (or A B))` reads as "neither A nor B is derivable", the De Morgan *opposite*
+`(unknown (or A B))` means "neither A nor B is derivable", the De Morgan *opposite*
 of one rule per alternative. Write the two `unknown` literals as two antecedents.
 
 Conjunct order is **not** the rule's identity: the conjuncts are sorted, blind to
@@ -138,7 +139,7 @@ exception's, so two spellings of one condition are one rule. The sort reaches a 
 ordered by the rule's canonical numbering
 ([canonicalization.md](canonicalization.md#a-naf-conjunctions-conjuncts-sorted)).
 Nesting is not either: `(and A (and B C))` flattens (`sentex/conjuncts`), because a nested `and` is a goal no
-prover claims, and left as one conjunct it would read as *not derivable*. A lone
+prover claims, and left as one conjunct it would be taken as *not derivable*. A lone
 conjunct loses its `and`, and a repeated one is dropped.
 
 A conjunct may itself be a `thereExists`. Its binder is local to that conjunct, and the
@@ -149,7 +150,9 @@ on the *last* of its conjuncts to arrive. The predicate posted is the one the co
 *reads* (`rules/watched-predicates`, shared with the exception's registration): an
 aggregate conjunct is watched by its census body, an existential one by what it
 quantifies. A negated conjunct is watched under `not`, which is also how the trigger
-side keys an arriving `(not S)`.
+side keys an arriving `(not S)`. A conjunct whose functor is a variable names no predicate
+to post under, and is refused `:not-indexable` at assert time
+([exceptions.md](exceptions.md#a-variable-functor-literal-is-refused)).
 
 ### The conjunction is joined, so its conjuncts may share a witness
 
@@ -194,7 +197,9 @@ outside its own literal (`:quantifier-not-local`). A binder named in the consequ
 leaks: nothing outside the query binds it, so the rule is not range-restricted. A binder
 named in another antecedent is captured: that antecedent's binding is substituted into
 the query, binder included, so the query tests one value instead of looking for a
-witness, and the rule misjoins with no error.
+witness, and the rule misjoins with no error. In an `exceptWhen` query, a nested
+`thereExists` binder is refused `:quantifier-not-local`, while a standalone positive
+`thereExists` antecedent desugars to a rule variable and its binder may be named there.
 
 **An aggregate's census body is joined by the same evaluator.**
 `provers/aggregate-values` runs it through `conjunction-solutions`, so
@@ -224,12 +229,14 @@ that (`sentex/desugar-forall-literal`):
 ```
 
 The desugar runs at the **entry point**: the sentex constructor, and `rules/inner-rule`,
-which every pre-storage check reads through. Range restriction, closure, quantifier
-locality and the stratification graph therefore see the nested NAF, `canonical-sentex`
-shows it, and the sugared rule and the hand-written nested one are **one rule with one
-handle**. A conjunctive `Body` contributes its conjuncts to the join; a `Head` is left
-whole, so an `(and …)` head is one nested `unknown` over a conjunction. A `forall` whose
-second argument is not an `(implies …)` is refused `:not-well-formed`.
+which every pre-storage check reads through. It recurses through every formula position:
+an aggregate's census body, an `unknown` query, an `or` alternative, a nested rule and an
+exception query alike. Range restriction, closure, quantifier locality and the
+stratification graph therefore see the nested NAF, `canonical-sentex` shows it, and the
+sugared rule and the hand-written nested one are **one rule with one handle**. A
+conjunctive `Body` contributes its conjuncts to the join; a `Head` is left whole, so an
+`(and …)` head is one nested `unknown` over a conjunction. A `forall` whose second
+argument is not an `(implies …)` is refused `:not-well-formed` at any depth.
 
 The inner `unknown` is a conjunct of the outer query, reached once the generators of
 that query have bound `?y`, which is why the join plans its conjuncts. **NAF nests
@@ -237,11 +244,11 @@ exactly as far as it stratifies**: the inner query's predicates are negative edg
 (`rules/naf-predicates-of` reads through the quantifier and through the nested
 `unknown`), so a cycle through either half is refused at assert time.
 
-`?y` is local to the `forall`: it may appear nowhere else in the rule
+`?y` is local to the `forall` at any depth: it may appear nowhere else in the rule
 (`:quantifier-not-local`), and every *other* variable in the body is bound by an
 antecedent outside it (`:naf-not-closed`).
 
-**The vacuous case reads true.** Bob having no children makes the existential
+**The vacuous case evaluates to true.** Bob having no children makes the existential
 unsatisfiable, so the `unknown` holds and "all of Bob's children are asleep" is true:
 the classical reading of a universal over an empty domain, which the desugar yields with
 no separate case.
@@ -261,7 +268,7 @@ The question is asked at the placement context when the firing is made, in the n
 and through the excepts. Where it holds at the placement, the firing is stored with a guard
 defeat at the placement, whether its blockers rest on `:default` or `:monotonic` handles.
 Where it holds only below the placement, the firing places a
-guard defeat there, and a reader at or below it does not believe the conclusion through
+guard defeat there, and a view context at or below it does not believe the conclusion through
 that firing (decision 4 of [reference.md](reference.md#decisions)).
 
 An `unknown` antecedent is **not** a join filter. Forward chaining *skips* it in the
@@ -283,9 +290,10 @@ the firing's rule and antecedents, F, and the `genl` and `genlCx` edges the cont
 them over. The blocker is found by the forward join over the query's conjuncts
 (`chain/solve-rule`), so a conjunct a prover answers from stored facts names the facts it
 read, as a firing's antecedent does: a `genl` conjunct the closure answers names the edges
-of one path, and a conjunct on a `(transitive P)` predicate names the hops of its walk. A
-prover answer that names no stored fact places no defeat. An inner `unknown` binds nothing
-and is decided at the placed context, so a context the reader does not see moves no
+of one path, a conjunct on a `(transitive P)` predicate names the hops of its walk, and a
+`(reflexive P)` conjunct names the `(reflexive P)` declaration. A prover answer that names
+no stored fact places no defeat. An inner `unknown` binds nothing
+and is decided at the placed context, so a context the view context does not see moves no
 defeat. The condition is checked at the placed context in the network and through the
 excepts, with no defeat read (`tax/*network-belief*`): a blocker a defeat hides there
 still places the defeat, which rests on it, and the walk reads the two defeats together
@@ -293,7 +301,7 @@ still places the defeat, which rests on it, and the walk reads the two defeats t
 and whenever the re-check index re-decides it, so a blocker arriving or leaving, an
 `exceptWhen` arriving, a `genl` or `genlCx` edge moving, or an except of a blocker
 arriving or leaving places or drops its defeat. A retracted or defeated blocker or
-climbed edge takes the defeat's justification OUT, or out of force at a reader that does
+climbed edge takes the defeat's justification OUT, or out of force at a view context that does
 not believe or see it. With `(pp ?x) & (unknown (qq ?x)) => (rr ?x)` and `(pp Zed)` in
 CxA, and `(qq Zed)` in CxB below it, the defeat is stored in CxB: CxA believes `(rr Zed)`
 and CxB does not.
@@ -304,14 +312,14 @@ placement by the same reading (`chain/guard-solution-placements`), whatever the 
 the handles its solutions rest on. A condition that holds at the placement with no
 solution placed there (a prover answer naming no stored fact) places the defeat on the
 condition's own handle, when the placement context sees that handle. The store is the
-same in every arrival order, and the walk decides belief: a reader where a defeat hides
+same in every arrival order, and the walk decides belief: a view context where a defeat hides
 the blocker believes the conclusion. With `(pp Zed)` and `(qq Zed)` `:default` in CxA,
 `(rr Zed)` and its guard defeat are stored in CxA, and a `:monotonic` `(not (qq Zed))` in
 CxA gives `(rr Zed)` back with nothing re-chained
 (`refused_firing_test/a-late-blocker-of-either-class-defeats-the-firing-and-records-nothing`).
 
 **An except or a defeat that takes a blocker's defeat out of force is a supporter.** A
-blocker a placed defeat hides at the firing's placement is believed at a reader whose
+blocker a placed defeat hides at the firing's placement is believed at a view context whose
 excepts or defeats take that defeat out of force: an except of a handle in the defeat's
 support can lower a member's class, or hide a member, a ground or the defeat, and a defeat
 of a `:default` ground in that support hides the ground. Each such except or defeat
@@ -327,7 +335,7 @@ poodle dog))` `:monotonic` in CxR, the negation pair's defeat hides the edge at 
 the guard defeat is stored in CxR resting on it.
 
 **A guard defeat removes one firing, not the sentence.** A justification `j` of F is
-covered at a reader R when a justification of a guard defeat of F that is in force at R,
+covered at a view context R when a justification of a guard defeat of F that is in force at R,
 with every antecedent but F believed there, names `j`'s rule and every antecedent
 of `j`, carries `j`'s bindings and subsumptions, and names no firing of that rule with
 those bindings over more antecedents than `j` (`exc/guard-owners`). A firing over a subset
@@ -337,8 +345,8 @@ fixpoint, so F stays believed at R through a premise or a second justification n
 blocks there. A guard defeat reads F at its label (the exemption a placed nogood's own
 `defeat` takes), so it does not hide itself. `chain` reads no defeat.
 
-A blocker a reader below does not believe or see leaves the guard defeat at the placement
-out of force there, and the reader believes the conclusion. At a reader below its
+A blocker a view context below does not believe or see leaves the guard defeat at the placement
+out of force there, and the view context believes the conclusion. At a view context below its
 placement where an inner `unknown` of the condition fails, a guard defeat stays in force.
 A guard defeat whose `exceptWhen` a separation answers stays in force too below a
 `siblingDisjointException` of that pair: only the guard of an inherited contrary records
@@ -351,7 +359,7 @@ A *standalone* positive `(thereExists ?y S)` antecedent, one **not** wrapped in
 (`sentex/desugar-there-exists`), with `?y` a local variable the match binds. By locality
 `?y` reaches nothing else, so `S` joins the store like any generator, one witness per
 solution. A conjunctive `S` is spliced in as that many antecedents, which is the join a
-reader would write by hand. A person-with-a-child is a parent:
+person would write by hand. A person-with-a-child is a parent:
 
 ```clojure
 (implies (and (person ?x) (thereExists ?y (parentOf ?x ?y))) (a_parent ?x))
@@ -497,13 +505,13 @@ literal adds no matched handle to a guard solution. `chain/grant-supported` adds
 the solution is taken once per handle that answers the ground literal alone
 (`provers/closed-extent-supports`), each visible grant that covers it and each stored
 `(not (P …))`. The guard defeat's justification names that handle, so a defeat or an
-except of the grant takes the guard defeat out of force at a reader where the grant is
+except of the grant takes the guard defeat out of force at a view context where the grant is
 hidden, and the firing is believed there as `ask?` of the condition answers. A literal a
 prover other than `ClosedExtentProver` and `FactProver` answers names no handle, and its
 guard defeat rests on the rule and its antecedents alone. The guard defeat's `why` lists
 the grant among its `:because` entries.
 
-**A reader below the placement decides the literal at its own context.** When a
+**A view context below the placement decides the literal at its own context.** When a
 closed-extent negative antecedent `(not (P a))` holds at the placement and fails at a
 context below it, the firing places a guard defeat there
 (`chain/closed-extent-guard-placements`), as an `unknown` antecedent's guard below the
@@ -518,7 +526,7 @@ nogood places. Both are read in the network with no defeat read
 (`tax/*network-belief*`). With the rule, `(kid K)` and the grant in CxA and `(asleep K)`
 in CxB below it, CxA believes `(conclf K)` and CxB does not, and `provable?` of the same
 rule written backward answers alike at both
-(`naf_test/a-closed-extent-antecedent-is-read-at-each-reader-below-its-placement`).
+(`naf_test/a-closed-extent-antecedent-is-read-at-each-view-context-below-its-placement`).
 
 ### Stratification, from both arrival orders
 
@@ -550,7 +558,7 @@ still closed records the drop again under its new members. A broken cycle releas
 derivation, which stores what a KB built without that member stores
 (`naf_test/a-dropped-derived-grant-or-edge-is-stored-once-the-rule-closing-its-cycle-is-retracted`,
 `naf_test/an-equality-twin-of-a-grant-or-edge-keeps-the-rule-set-stratified-in-every-arrival-order`).
-`violations` lists each recorded drop as `:not-stratified`, read off the record at each
+`violations` lists each recorded drop as `:not-stratified`, derived from the record at each
 call (`chain/stratification-entries`).
 
 Only a stored grant marks its predicate, so a backward or lazy-forward rule concluding a
@@ -600,10 +608,10 @@ leaves. This is the `exceptWhen` block/sweep/revive path, reused verbatim:
   `special/recheck-equality-edge` is the trigger, and the inner query is put in its
   context's normal form before it is evaluated (`provers/condition-normalizer`), so the
   binding and any constant the antecedent was written with are both asked under the
-  representative. A reader below the placement can elect another representative:
+  representative. A view context below the placement can elect another representative:
   `chain/guard-solutions` asks the inner query once per distinct normal form among the
-  readers `special/reader-contexts-at` names and keeps the union of the solutions, so a
-  merge visible only below the placement places the guard defeat at that reader. In this
+  view contexts `special/reader-contexts-at` names and keeps the union of the solutions, so a
+  merge visible only below the placement places the guard defeat at that view context. In this
   direction the wrong answer is **unsound**: an `unknown` reporting a term absent when the
   KB answers it under another spelling draws a conclusion, where a silently-false
   exception only fails to withdraw one.

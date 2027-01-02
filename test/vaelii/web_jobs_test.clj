@@ -72,7 +72,7 @@
       (is (not (re-find #"/jobs/cancel" body)) "a finished job offers no cancel"))))
 
 (deftest the-header-carries-the-running-count-and-the-panel-swaps-it-out-of-band
-  (testing "the way in is in the chrome, since the reader who wants it navigated away"
+  (testing "the way in is in the chrome, since the user who wants it navigated away"
     (let [body (:body (GET "/"))]
       (is (re-find #"href=\"/jobs\"" body))
       (is (re-find #"id=\"job-count\"" body))
@@ -97,7 +97,7 @@
       (is (re-find #"hx-trigger=\"every 1s\"" body))
       (is (re-find #"hx-target=\"this\"" body))
       (is (re-find #"hx-indicator=\"unset\"" body)
-          "a poll is not a request the reader made, so it does not sweep the page bar")
+          "a poll is not a request the view context made, so it does not sweep the page bar")
       (is (re-find #"job-count-on" body) "and the badge counts it")
       (is (re-find #"kb-progress" body) "with the same bar a load shows on /kbs")
       (is (re-find #"/jobs/cancel" body) "and the one control that stops it"))))
@@ -201,7 +201,7 @@
     ;; here is what a run records, not how fast it settles
     (is (= :done (:status (jobs/wait (:id (first (jobs/jobs)))))))
     (is (= (inc before) (:runs (v/chain-stats tu/*kb*))))
-    (testing "and the form says what a cancel would leave behind, since a reader who stops
+    (testing "and the form says what a cancel would leave behind, since a user who stops
               one needs to know what they are left with"
       (let [body (:body (GET "/stats"))]
         (is (re-find #"name=\"max-derivations\"" body) "with the bound on the form")

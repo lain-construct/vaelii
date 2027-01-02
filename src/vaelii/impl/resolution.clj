@@ -341,7 +341,7 @@
 
 (defn contrapositive-predicates
   "`[straight swapped]`: the predicates a negated pattern on `f` fans over from the vantage
-  `context`, `f`'s `genl` closure through the edges the reader holds at `:monotonic`
+  `context`, `f`'s `genl` closure through the edges the view context holds at `:monotonic`
   (`tax/contrapositive-closure` under `holding-class`).  `straight` members are read with
   their arguments as written, `swapped` ones with arguments 1 and 2 exchanged.  The one
   definition the negated arms of `match1`, `subsuming-unify` and `fanned-match` read."
@@ -386,7 +386,7 @@
   "Unify a single antecedent pattern against a ground fact sentence, honoring predicate
   specificity: a fact whose functor is a spec of the antecedent's functor (via the genl
   closure) satisfies it.  Under a negation the fan reverses: `(not (dog ?x))` is met by a
-  negative fact on a genl of `dog`, over the edges the reader holds at `:monotonic`
+  negative fact on a genl of `dog`, over the edges the view context holds at `:monotonic`
   (`contrapositive-predicates`).  With a `context`, the closure walks only edges that
   context sees.  The two-arity is unscoped, for callers that fix visibility elsewhere
   (`chain/fire-rules-for`).  See docs/inference.md, predicate specificity."
@@ -522,8 +522,8 @@
 (defn concludes?
   "Is `concluding-rule-handles` non-empty, asked in every context: the same buckets, read
   until the first one holding a rule.  `provers/shadowing-channels` asks only this, once per
-  goal.  It reads past the reader's ancestor set because the answer only decides whether a
-  computed prover may answer alone: a rule the reader cannot see sends the goal down the
+  goal.  It reads past the view context's ancestor set because the answer only decides whether a
+  computed prover may answer alone.  A rule the view context cannot see sends the goal down the
   union path, which costs time and never an answer."
   [kb pred context]
   (let [idx  (:index kb)
@@ -571,6 +571,21 @@
      (when-let [c (seq s)]
        (cons (first c) (blind-seq (rest c)))))))
 
+(def ^:dynamic *conclusion-check*
+  "The `{:constrained? :convicted?}` pair (`checks/conclusion-check`) of the search in
+  force, or nil outside one.  `prove-from` and the node engine bind it from their bounds.
+  The read entry points bind it from `checks/conclusion-check`.  A prover leaf that runs a
+  backward proof of its own (`provers/ArgTypeProver`) then holds a conclusion to the same
+  argument conviction the outer search would."
+  nil)
+
+(def ^:dynamic *wff-check*
+  "`(fn [sentence context])` returning the structural well-formedness problems of
+  `sentence` (`special/wff-problems`), or nil outside a read that bound it.  A
+  backward-derivable fact the argument-type prover reads an entailment from is held to the
+  well-formedness the write path would refuse."
+  nil)
+
 (defn rule-believed?
   "May the rule at `handle` chain: is it believed?  A stored rule is not a believed one,
   and the rule index posts on storage, so both chainers filter through this (a derived
@@ -597,7 +612,7 @@
   ([kb handle context defeats?]
    (boolean
     (and (jtms/in? (reasoning/tms kb) handle)
-         ;; `placed-reads?` is two count reads; `exc/closure-excepted-anywhere?` is an `exc/excepted?` per
+         ;; `placed-reads?` is two count fetches; `exc/closure-excepted-anywhere?` is an `exc/excepted?` per
          ;; context holding an except, so it comes second.
          (or (and (or (not defeats?) (not (exc/placed-reads? kb)))
                   (not (exc/closure-excepted-anywhere? kb handle)))
@@ -630,7 +645,7 @@
   ([kb handles contexts reading]
    (let [tax (reasoning/taxonomy kb)
          ;; Context ingredients still constrain placement. Only this proof's explicit
-         ;; primitive-label sources omit the reader exception walk. Nonplacing source
+         ;; primitive-label sources omit the view-context exception walk. Nonplacing source
          ;; contexts must have been removed by the caller, with its aligned records.
          scoped (if (seq (:label-only reading)) (remove (:label-only reading) handles) handles)]
      (if (some #(tax/pass-held [::closure-excepted-anywhere %]
@@ -646,7 +661,7 @@
 (defn visible-supporter-fn
   "`handle -> boolean`, memoized: is the sentex `handle` believed at `context`
   (`supporter-visible?`)?  nil when `context` is nil
-  or a `?var`, the unscoped read, which every caller reads as *no filter*.  The predicate
+  or a `?var`, the unscoped read, which every caller treats as *no filter*.  The predicate
   a context-scoped equality read takes: the partition records its supporters as handles."
   [kb context]
   (when (and (symbol? context) (not (sx/variable? context)))
@@ -685,7 +700,7 @@
 (defn representative-in
   "`term`'s equality-class representative as `visible?` sees the merges.  The global
   representative, one map lookup, when nothing has merged `term`, when `visible?` is nil,
-  or when the reader sees the whole class (`tax/class-fully-visible?`); `tax/scoped-class`
+  or when the view context sees the whole class (`tax/class-fully-visible?`); `tax/scoped-class`
   otherwise."
   [kb visible? term]
   (let [tax (reasoning/taxonomy kb)]
@@ -876,12 +891,89 @@
   (displacements-mention kb visible? (tax/mention-marks (reasoning/taxonomy kb)) sentence false {}))
 
 (defn rewrite-rules-in
-  "The believed oriented rewrite rules the reader `visible?` sees (nil: every one).  Every
+  "The believed oriented rewrite rules the view context `visible?` sees (nil: every one), each
+  side put under the view context's equality representatives and re-oriented when a representative
+  moves it.  A rule whose two sides meet under the representatives is dropped.  Every
   normal form reads its rules here: `normal-form`, `provers/EqualityProver` and an
   exception's goal rewrite."
   [kb visible?]
-  (cond->> (tax/rewrite-rules (reasoning/taxonomy kb))
-    visible? (filterv #(visible? (:handle %)))))
+  (let [rs (cond->> (tax/rewrite-rules (reasoning/taxonomy kb))
+             visible? (filterv #(visible? (:handle %))))]
+    (if (empty? rs)
+      rs
+      (keep (fn [{:keys [lhs rhs] :as r}]
+              (let [l (representative-term kb visible? lhs)
+                    r' (representative-term kb visible? rhs)]
+                (when (not= l r')
+                  (if (and (= l lhs) (= r' rhs))
+                    r
+                    (let [[l' r''] (or (rewrite/orient l r') [l r'])]
+                      (assoc r :lhs l' :rhs r''))))))
+            rs))))
+
+(defn- ac-map
+  [comm-f assoc-f]
+  (when (or (seq comm-f) (seq assoc-f))
+    (into {}
+          (map (fn [f]
+                 [f (cond-> #{}
+                      (contains? comm-f f) (conj :commutative)
+                      (contains? assoc-f f) (conj :associative))]))
+          (into comm-f assoc-f))))
+
+(defn ac-operators-in
+  "The AC operators the view context `visible?` sees (nil: every one), as
+  `{functor #{:commutative :associative}}`.  A functor is commutative when some visible
+  supporter installs its `:commutative` prop or its `[:rest 1]` commuting group, and
+  associative when one installs its `:associative` prop.  nil when the KB declares no such
+  operator, so normalization pays one nil test."
+  [kb visible?]
+  (let [tx (reasoning/taxonomy kb)
+        t  @tx]
+    (if (nil? visible?)
+      (let [comm-set  (tax/props tx :commutative)
+            assoc-set (tax/props tx :associative)
+            comm-map  (:commuting t)
+            comm-f    (into #{}
+                            (filter (fn [f]
+                                      (or (contains? comm-set f)
+                                          (contains? (get comm-map f #{}) [:rest 1]))))
+                            (into comm-set (keys comm-map)))]
+        (ac-map comm-f assoc-set))
+      (let [adm?    visible?
+            comm-f  (into #{}
+                          (filter (fn [f]
+                                    (or (some adm? (tax/prop-supporters tx :commutative f))
+                                        (some adm? (tax/commuting-supporters tx f [:rest 1])))))
+                          (into (tax/props tx :commutative) (keys (:commuting t))))
+            assoc-f (into #{}
+                          (filter (fn [f] (some adm? (tax/prop-supporters tx :associative f))))
+                          (tax/props tx :associative))]
+        (ac-map comm-f assoc-f)))))
+
+(defn mention-declarations
+  "The JTMS-IN `quotedArg` and `quotedArgAndRest` declarations on `f` typing position `n`,
+  as stored sentexes: a `(quotedArg f n T)`, or a `(quotedArgAndRest f k T)` with `k` at
+  most `n`.  Read only for a functor the taxonomy marks as declaring one, and KB-wide: the
+  store's spelling, which every view context shares, keeps a mention any context declares, and
+  a per-reader read filters the declarations (`without-unread-mentions`)."
+  [kb tax f n]
+  (let [q?   (tax/has-prop? tax :declares-quoted-arg f)
+        qr?  (tax/has-prop? tax :declares-quoted-arg-and-rest f)
+        read (fn [kind at?] (keep #(when-let [sx (p/get-sentex (:records kb) %)]
+                                     (let [k (nth (:sentence sx) 2 nil)]
+                                       (when (and (integer? k) (at? (long k))) sx)))
+                                  (reads/in-with-args kb kind {1 f})))]
+    (when (or q? qr?)
+      (concat (when q? (read 'quotedArg #(= (long n) %)))
+              (when qr? (read 'quotedArgAndRest #(<= % (long n))))))))
+
+(defn mention-at
+  "`sx/sentex`'s `:mention-at?` read: whether position `n` of an application of `f` is a
+  mention, which the walk keeps as written: one `mention-declarations` names.  Read
+  unscoped: the walk decides the stored key, which every view context shares."
+  [kb tax]
+  (fn [f n] (boolean (seq (mention-declarations kb tax f n)))))
 
 (def ^:dynamic *normalization-read*
   "Optional internal observer of a normal-form read and its traced positive supports.
@@ -920,14 +1012,17 @@
   reducer as `normal-form`. Used by semantic reads that must justify normalization;
   ordinary normalization keeps its existing nontracing path."
   [kb term visible?]
-  (let [[form rules] (rewrite/normalize-sentence-with-support
-                      (rewrite-rules-in kb visible?) (representative-term kb visible? term))]
+  (let [ac (ac-operators-in kb visible?)
+        mention-at (mention-at kb (reasoning/taxonomy kb))
+        [form rules] (rewrite/normalize-sentence-with-support
+                      (rewrite-rules-in kb visible?) (representative-term kb visible? term)
+                      ac mention-at)]
     [form (map #(into % rules) (representative-supports kb term visible?))]))
 
 (defn normal-form
   "`term` (a sentence or a term) in the equality **normal form** the KB stores and asks in:
-  `representative-term`, then argument terms reduced by the schematic equations the same
-  reader sees (`rewrite/normalize-sentence`). Migration and query both go through here.
+  `representative-term`, then argument terms reduced by the ground rewrite rules the same
+  view context sees (`rewrite/normalize-sentence`). Migration and query both go through here.
   `visible?` is a built supporter predicate (`visible-supporter-fn`), nil for the unscoped
   read; `kb/rewrite-term` takes a context instead."
   [kb term visible?]
@@ -937,7 +1032,9 @@
                              :supports (vec supports)})
       form)
     (rewrite/normalize-sentence (rewrite-rules-in kb visible?)
-                                (representative-term kb visible? term))))
+                                (representative-term kb visible? term)
+                                (ac-operators-in kb visible?)
+                                (mention-at kb (reasoning/taxonomy kb)))))
 
 (defn goal-held-as-spelled?
   "Is `goal` asked **as spelled**, exempt from the goal rewrite?  A `different` goal is,
@@ -977,7 +1074,7 @@
   written below the literal.  A NAT-quoting predicate's expression is a verbatim payload,
   and a reifiable function's ground application is named by the constant its
   `nat-read/sorted-expression` hashes to (docs/nat.md), so neither is sorted here.  The
-  reifiable mark is read unscoped: the walk decides the stored key, which every reader
+  reifiable mark is read unscoped: the walk decides the stored key, which every view context
   shares."
   [tax]
   #(or (contains? nat-quoting-predicates %) (tax/has-prop? tax :reifiable %)))
@@ -1012,30 +1109,6 @@
   [tax]
   (fn [f] (let [ns (tax/distinct-positions tax f)] (when (seq ns) (apply min ns)))))
 
-(defn mention-declarations
-  "The JTMS-IN `quotedArg` and `quotedArgAndRest` declarations on `f` typing position `n`,
-  as stored sentexes: a `(quotedArg f n T)`, or a `(quotedArgAndRest f k T)` with `k` at
-  most `n`.  Read only for a functor the taxonomy marks as declaring one, and KB-wide: the
-  store's spelling, which every reader shares, keeps a mention any context declares, and
-  a per-reader read filters the declarations (`without-unread-mentions`)."
-  [kb tax f n]
-  (let [q?   (tax/has-prop? tax :declares-quoted-arg f)
-        qr?  (tax/has-prop? tax :declares-quoted-arg-and-rest f)
-        read (fn [kind at?] (keep #(when-let [sx (p/get-sentex (:records kb) %)]
-                                     (let [k (nth (:sentence sx) 2 nil)]
-                                       (when (and (integer? k) (at? (long k))) sx)))
-                                  (reads/in-with-args kb kind {1 f})))]
-    (when (or q? qr?)
-      (concat (when q? (read 'quotedArg #(= (long n) %)))
-              (when qr? (read 'quotedArgAndRest #(<= % (long n))))))))
-
-(defn mention-at
-  "`sx/sentex`'s `:mention-at?` read: whether position `n` of an application of `f` is a
-  mention, which the walk keeps as written: one `mention-declarations` names.  Read
-  unscoped: the walk decides the stored key, which every reader shares."
-  [kb tax]
-  (fn [f n] (boolean (seq (mention-declarations kb tax f n)))))
-
 (def ^:dynamic *correspondence-read*
   "Optional observer of actual correspondence reads. Retrieval lineage is diagnostic
   until the surviving answer is admitted by `values-of`; ordinary triples are unchanged."
@@ -1044,7 +1117,7 @@
 (defn store-marks
   "`sx/sentex`'s canonicalization reads under every permuting mark, term mark and mention
   position the store spells by.  Read unscoped: the fold decides the stored key, which
-  every reader shares."
+  every view context shares."
   [kb]
   (let [tax (reasoning/taxonomy kb)]
     (let [marks {:symmetric?    #(tax/has-prop? tax :symmetric %)
@@ -1093,7 +1166,7 @@
   `context` spelled by one of the set `functors` (`spelled-functors`), and each compound
   below it applying one, by the permuting marks of those functors `entries` lists
   (`mark-entries`' keys) and no others, so `chain/respell-rows!` stores, and
-  `core/handle-of` looks up, the spelling a reader that believes those marks reads
+  `core/handle-of` looks up, the spelling a view context that believes those marks reads
   (`spelling-planner`)."
   nil)
 
@@ -1102,7 +1175,7 @@
   `fs` restricted to the permuting-mark `entries`.  Every other functor is read by the
   marks the store sorts by.
 
-  The groups are read unscoped: the fold decides the stored key, which every reader
+  The groups are read unscoped: the fold decides the stored key, which every view context
   shares."
   [kb fs entries]
   (let [tax (reasoning/taxonomy kb)]
@@ -1139,7 +1212,7 @@
 (defn stored-correspondences
   "`{:records {handle record} :predicates #{symbol}}`: the record of every stored
   correspondence declaration, belief unread, and the symbols they name at the predicate
-  position.  Read off the predicate extent.  Resident on the KB's `:qcn` atom by the change
+  position.  Taken from the predicate extent.  Resident on the KB's `:qcn` atom by the change
   clock.  A record is fetched again only for a handle the value held before the clock moved
   lacks, and every record once a stored sentex has taken another spelling under its handle
   (`observe/respell-count`)."
@@ -1164,7 +1237,7 @@
   "The believed correspondence declarations `context` sees, as sentexes: IN, well formed
   (`stated-position`), stated in `context`'s `genlCx` ancestor set, and not hidden there
   (`exc/hidden-fn`) (docs/nat.md, The corresponding predicate).  Every believed one when
-  `context` is nil or a variable.  Read off the predicate extent and filtered in memory:
+  `context` is nil or a variable.  Taken from the predicate extent and filtered in memory:
   the declarations are few, while an argument root holds every fact about the predicate.
   The records are `stored-correspondences`'; belief is read per call."
   [kb context]
@@ -1279,7 +1352,7 @@
 (defn formula-position?
   "Does a believed `arg`, `argN` or `quotedArg` declaration type position `n` of `pred`
   as a `formula` or a type under it, as `(arg ist 2 sentence)` does?  Read unscoped: a
-  rule's stored spelling and its hold are one record every reader shares."
+  rule's stored spelling and its hold are one record every view context shares."
   [kb pred n]
   (and (symbol? pred) (not (sx/variable? pred))
        (let [recs     (:records kb)
@@ -1449,7 +1522,7 @@
   one where `f` has exactly one and the goal reads at one context (`scoped?`), and
   otherwise one `{:functor :pos}` per distinct declaration position among `f`'s
   declarations `decls` (every function's, for a variable `f`), read through a predicate
-  variable, so each reader matches the declarations it sees."
+  variable, so each view context matches the declarations it sees."
   [decls scoped? f m]
   (let [direct (rule-readings decls f m)]
     (if (and scoped? (= 1 (count direct)))
@@ -1702,10 +1775,10 @@
                  (spelling-opts kb fs entries)
                  (store-marks kb)))))
 
-;; ---- a permuting mark read per reader --------------------------------------
+;; ---- a permuting mark read per view context --------------------------------------
 ;;
-;; The reads that decide which spelling a reader sees of a fact stored under a mark it does not
-;; believe: docs/canonicalization.md, "A mark a reader does not believe".
+;; The reads that decide which spelling a view context sees of a fact stored under a mark it does not
+;; believe: docs/canonicalization.md, "A mark a view context does not believe".
 
 (defn mark-entries
   "The permuting marks the store sorts `pred` by, as `{entry {handle context}}`: the
@@ -1719,7 +1792,7 @@
       (assoc [:prop :symmetric pred] (tax/supporters tax [:prop :symmetric pred])))))
 
 (defn held-everywhere?
-  "Is supporter `h` believed at every reader: IN, and no placed `defeat` or `except` can
+  "Is supporter `h` believed at every view context: IN, and no placed `defeat` or `except` can
   hide it anywhere (`exc/defeated-anywhere?`, `exc/closure-excepted-anywhere?`)?"
   [kb h]
   (and (jtms/in? (reasoning/tms kb) h)
@@ -1727,25 +1800,25 @@
        (not (exc/closure-excepted-anywhere? kb h))))
 
 (defn uniform-marks?
-  "Does every reader believe every mark in `entries` (`mark-entries`): each has a
+  "Does every view context believe every mark in `entries` (`mark-entries`): each has a
   supporter `held-everywhere?`?  The four permuting marks are read from every context
   (docs/contexts.md, \"A context outside the topology\"), so only a defeat or an except
-  makes two readers read one fact differently."
+  makes two view contexts read one fact differently."
   [kb entries]
   (every? (fn [[_ sup]] (some #(held-everywhere? kb %) (keys sup))) entries))
 
 (defn split-mark-entries
   "`f`'s `symmetric` and commuting marks with their supporters (`mark-entries`) when some
-  reader does not believe one of them (`uniform-marks?`), else nil."
+  view context does not believe one of them (`uniform-marks?`), else nil."
   [kb f]
   (let [e (mark-entries (reasoning/taxonomy kb) f)]
     (when (and (seq e) (not (uniform-marks? kb e))) e)))
 
 (defn split-functors
-  "The functors of fact `sentence` (`spelled-functors`) that some reader does not believe
+  "The functors of fact `sentence` (`spelled-functors`) that some view context does not believe
   a permuting mark of (`uniform-marks?` false), a set: the ones `*spelled-by*` and
-  `spelling-planner` spell per reader.  `ents` is `(fn [f])` answering `f`'s
-  `mark-entries` when some reader does not believe one, else nil."
+  `spelling-planner` spell per view context.  `ents` is `(fn [f])` answering `f`'s
+  `mark-entries` when some view context does not believe one, else nil."
   ([kb sentence] (split-functors kb sentence #(split-mark-entries kb %)))
   ([kb sentence ents]
    (into (sorted-set) (filter ents) (spelled-functors (reasoning/taxonomy kb) sentence))))
@@ -1753,7 +1826,7 @@
 (defn probe-spelling
   "Literal `sentence` with every ground compound below it in the order the store holds
   it (`sx/sort-compounds` under `store-marks`), the spelling a match probes the store
-  with.  A compound applying a functor whose marks some reader does not believe
+  with.  A compound applying a functor whose marks some view context does not believe
   (`split-functors`) keeps its written order, which the per-reader filter reads
   (`without-unbelieved-spellings`).  `sentence` itself when no argument is a compound."
   [kb sentence]
@@ -1763,8 +1836,8 @@
     sentence))
 
 (defn- split-mention-at
-  "`(fn [f n])`: is position `n` of `f` a mention the store keeps as written that a reader
-  may not read as one, since no declaration typing it is stated in CxUniverse and
+  "`(fn [f n])`: is position `n` of `f` a mention the store keeps as written that a view context
+  may not take as one, since no declaration typing it is stated in CxUniverse and
   `held-everywhere?`?"
   [kb tax]
   (fn [f n]
@@ -1776,7 +1849,7 @@
 (defn declares-mention?
   "Does the taxonomy mark `f` as declaring a `quotedArg` or `quotedArgAndRest` position?
   Read unscoped, a superset `split-mention-at` and `without-unread-mentions` narrow per
-  reader."
+  view context."
   [tax f]
   (or (tax/has-prop? tax :declares-quoted-arg f) (tax/has-prop? tax :declares-quoted-arg-and-rest f)))
 
@@ -1794,7 +1867,7 @@
 
 (defn mention-probes
   "The spellings of literal `sentence` beyond itself that a read probes for a fact stored
-  under a mention some reader does not read (`split-mention-at`):
+  under a mention some view context does not read (`split-mention-at`):
   `sx/mention-arrangements`, the rest of each in the store's order (`probe-spelling`).
   Empty when no functor applied to a compound in `sentence` declares a mention."
   [kb sentence]
@@ -1811,7 +1884,7 @@
   in every order of each compound at a position it declares (`sx/mention-arrangements`),
   since the store keeps such a compound as written.  Empty when no fan member declares one.
   The declarations are read unscoped, a superset `without-unread-mentions` narrows per
-  reader."
+  view context."
   [kb sentence view-context]
   (let [tax  (reasoning/taxonomy kb)
         neg? (sx/negation? sentence)
@@ -1840,7 +1913,7 @@
 (defn entries-at
   "The entries of `entries` some supporter of which `reader` believes
   (`supporter-unhidden?`), as a set.  The placed defeats are read under the network reading
-  too (`tax/*network-belief*`): the store spells a fact by the marks its readers believe
+  too (`tax/*network-belief*`): the store spells a fact by the marks its view contexts believe
   with the defeats applied, so a reading that sets them aside reads spellings no row holds."
   [kb entries reader]
   (binding [tax/*network-belief* false]
@@ -1850,7 +1923,7 @@
 (defn- permuting-functor-in?
   "Does a functor applied in one of `forms`, at any depth, carry a `symmetric` mark or a
   commuting group anywhere?  Read unscoped, a superset `believed-marks` narrows to the
-  reader.  Two map reads on a KB declaring neither."
+  view context.  Two map reads on a KB declaring neither."
   [tax forms]
   (boolean
    (and (or (seq (tax/props tax :symmetric)) (tax/commuting-declared? tax))
@@ -1860,8 +1933,8 @@
               forms))))
 
 (defn- believed-marks
-  "`store-marks`, with the permuting marks of each functor of `forms` that some reader does
-  not believe (`split-functors`) read as `context` believes them (`entries-at`).  Every
+  "`store-marks`, with the permuting marks of each functor of `forms` that some view context does
+  not believe (`split-functors`) taken as `context` believes them (`entries-at`).  Every
   mark the store sorts by when `context` is nil or a variable."
   [kb forms context]
   (let [fs (when (and (symbol? context) (not (sx/variable? context)))
@@ -1893,7 +1966,7 @@
 
 (defn goal-alternatives
   "Conjunction `goals` read through the correspondence declarations `context` sees, as the
-  vector of conjunctions whose answers the reader merges (docs/nat.md, The corresponding
+  vector of conjunctions whose answers the view context merges (docs/nat.md, The corresponding
   predicate).  A nil or variable `context` reads every declaration through a predicate
   variable (`goal-readings`).  An application with one believed correspondence reads its
   predicate; with several, or a variable-functor application outside a sentence position
@@ -1936,7 +2009,7 @@
 (defn- hider-contexts
   "The contexts stating a `defeat` or an `except` whose target lies in the support of one
   of `handles`, and the contexts stating an `except` whose target lies in the support of
-  one of those: the contexts whose visibility can change whether a reader believes a
+  one of those: the contexts whose visibility can change whether a view context believes a
   supporter in `handles`."
   [kb handles]
   (let [tms   (reasoning/tms kb)
@@ -1949,9 +2022,9 @@
     (into #{} (map first) (concat one (named [sx/except-functor] (into #{} (mapcat second) one))))))
 
 (defn spelling-readers
-  "The readers of `context` whose belief of a supporter in `handles` can differ: `context`
+  "The view contexts of `context` whose belief of a supporter in `handles` can differ: `context`
   and the contexts where it meets the contexts that state a hiding `defeat` or `except`
-  (`hider-contexts`, `tax/meet-closure`), kept where they see `context`.  A reader below
+  (`hider-contexts`, `tax/meet-closure`), kept where they see `context`.  A view context below
   `context` sees one of these sets of hiders, so it reads `handles` as one of them does.
   `handles` are a predicate's marks for a fact's spellings, and the
   `siblingDisjointException`s over a pair for `clashes/exposure-probes`."
@@ -1961,13 +2034,13 @@
              (tax/meet-closure tax (conj (hider-contexts kb handles) context)))))
 
 (defn spelling-planner
-  "`(fn [sentence context])` answering `{spelling entries}`: each spelling the readers of
-  fact `sentence`, written in `context`, read it in, with the marks that reader believes
+  "`(fn [sentence context])` answering `{spelling entries}`: each spelling the view contexts of
+  fact `sentence`, written in `context`, read it in, with the marks that view context believes
   of its literal's predicate and of the functors of the compounds below it
-  (`split-functors`), or nil when every reader believes every mark that sorts it
+  (`split-functors`), or nil when every view context believes every mark that sorts it
   (`uniform-marks?`) and so reads the store's own spelling.  The fn holds for its own
   lifetime one memo of each functor's marks and whether they are uniform, and one of each
-  `[functors context]`'s readers: a walk over a predicate's rows reads both once."
+  `[functors context]`'s view contexts: a walk over a predicate's rows reads both once."
   [kb]
   (let [tax  (reasoning/taxonomy kb)
         ents (memoize (fn [p] (let [e (mark-entries tax p)]
@@ -1984,7 +2057,7 @@
 
 (defn reader-spelled-by
   "The `*spelled-by*` binding that spells fact `sentence` as `reader` reads it, or nil
-  when the store's own spelling is the reader's."
+  when the store's own spelling is the view context's."
   [kb sentence reader]
   (when (and (symbol? reader) (not (sx/variable? reader)))
     (let [tax (reasoning/taxonomy kb)
@@ -2089,7 +2162,7 @@
         sentence (probe-spelling kb sentence)
         hits     (probe sentence)
         ;; the global property, as kb-sentex reads it — the mirror probe exists because
-        ;; storage sorted the arguments; a reader that does not believe the mark has the
+        ;; storage sorted the arguments; a view context that does not believe the mark has the
         ;; mirror dropped by `without-unbelieved-spellings`
         own    (fn [s]
                  (if (sx/symmetric-literal? s #(tax/has-prop? tax :symmetric %))
@@ -2119,7 +2192,7 @@
 
 (defn- as-written-probes
   "`[fs spellings]` for ground literal `sentence`: the functors whose marks spell it per
-  reader (`split-functors`), and the spellings a reader that does not believe them may hold
+  view context (`split-functors`), and the spellings a view context that does not believe them may hold
   it in where the store sorts it.  Those are `sentence` itself when the sort moves it, and
   every argument order of each compound below it applying one of `fs`
   (`sx/reader-arrangements`), since a read spells such a compound in the store's order
@@ -2141,9 +2214,9 @@
   [kb sentence context]
   (let [ms (raw-match-with kb #(match-one kb % context) sentence)]
     (if-let [[fs ss] (as-written-probes kb sentence context)]
-      ;; the row a reader that does not believe the mark reads sits at the written
+      ;; the row a view context that does not believe the mark reads sits at the written
       ;; spelling, which the sort moves a ground probe off (`without-unbelieved-spellings`
-      ;; keeps the one each reader reads)
+      ;; keeps the one each view context reads)
       (lazy-cat ms (let [seen (into #{} (map (fn [[h b]] [h b])) ms)]
                      (nm/distinct-by (fn [[h b]] [h b])
                                      (remove (fn [[h b]] (contains? seen [h b]))
@@ -2167,11 +2240,11 @@
 
 (defn- reified-reading
   "`(fn [sentence])` answering whether `view-context` reads stored `sentence` in another
-  spelling under a reifiable function's `reifiable_function` or permuting mark some reader
-  does not believe: it names a constant minted for a function the reader does not believe
-  reifiable, or one whose expression the permuting marks the reader believes sort
+  spelling under a reifiable function's `reifiable_function` or permuting mark some view context
+  does not believe: it names a constant minted for a function the view context does not believe
+  reifiable, or one whose expression the permuting marks the view context believes sort
   otherwise, or holds an application of a function it believes reifiable, outside a
-  `natFormula` or `rewriteOf` payload.  Nil when every reader believes every such mark.
+  `natFormula` or `rewriteOf` payload.  Nil when every view context believes every such mark.
   The marks are read unscoped, a superset the per-reader test narrows to `view-context`."
   [kb view-context]
   (let [tax    (reasoning/taxonomy kb)
@@ -2205,7 +2278,7 @@
 
 (defn- payload-unread?
   "Does `natFormula` or `rewriteOf` row `s`, a match of `goal` under bindings `b`, hold its
-  payload in an argument order that the permuting marks the reader believes of the
+  payload in an argument order that the permuting marks the view context believes of the
   payload's functor (`at`) do not give the goal's payload?"
   [kb at goal b s]
   (let [g (substitute goal b)
@@ -2218,12 +2291,12 @@
 
 (defn without-unbelieved-spellings
   "Drop the matches of `goal` whose spelling `view-context` does not read: a row stored as
-  written that the marks the reader believes sort otherwise, a row or a NAT payload read
+  written that the marks the view context believes sort otherwise, a row or a NAT payload read
   in an argument order those marks do not license (`payload-unread?`), and a row spelled
-  by a `reifiable_function` mark the reader takes the other way (`reified-reading`).  A
-  match stays when the marks the reader believes, of its predicate and of the functors
+  by a `reifiable_function` mark the view context takes the other way (`reified-reading`).  A
+  match stays when the marks the view context believes, of its predicate and of the functors
   below it (`split-functors`), spell the fact it reads to the stored row.  This runs only
-  when a permuting or reifiable mark is stored, and per functor only when some reader does
+  when a permuting or reifiable mark is stored, and per functor only when some view context does
   not believe a mark (`uniform-marks?`); a variable or nil `view-context` filters nothing."
   [kb view-context goal matches]
   (let [tax (reasoning/taxonomy kb)]
@@ -2279,7 +2352,7 @@
 (defn super-predicates
   "The **genl** closure of `f` from the vantage `context`: `sub-predicates` mirrored,
   through every visible edge whatever its strength.  A negative pattern fans over the
-  part of it the reader holds at `:monotonic`, `contrapositive-predicates`."
+  part of it the view context holds at `:monotonic`, `contrapositive-predicates`."
   [kb f context]
   (first (tax/signed-closure (reasoning/taxonomy kb) :up f context)))
 
@@ -2292,10 +2365,10 @@
 
 (defn- without-unread-mentions
   "Drop the matches of `goal` that read a fact stored under a mention in another argument
-  order where the match's reader reads the mention: the arguments of the two differ once
-  each is spelled as the goal's functor's, under the mentions that reader believes
+  order where the match's view context reads the mention: the arguments of the two differ once
+  each is spelled as the goal's functor's, under the mentions that view context believes
   (`supporter-visible?`).  A sub-predicate's row is so read at the goal's positions, a
-  row the fan reads swapped (`swapped-sub-predicates`) with its two exchanged.  The reader
+  row the fan reads swapped (`swapped-sub-predicates`) with its two exchanged.  The view context
   is `view-context`, or the match's own context under a variable one.  Reads nothing
   unless `goal` has `probes`, its `mention-probes` and `fan-mention-probes`."
   [kb view-context goal probes matches]
@@ -2354,7 +2427,7 @@
 
 (defn- slot-cut
   "The predicates holding a stored fact that names every indexable ground argument of
-  `body` at some position, read off the slot predicate sets
+  `body` at some position, derived from the slot predicate sets
   (`reads/as-stored-predicates-at-arg`), or nil when `body` has no such argument.  The set
   over-approximates and never drops a match.  See docs/inference.md, Resolution reads."
   [kb body]
@@ -2423,7 +2496,7 @@
              (mapcat-fn (fn [f'] (fan-read raw (rebuild f') f false)) fan))
 
            :else
-           ;; each member of the fan is read as written, and each swapped member with its
+           ;; each member of the fan is taken as written, and each swapped member with its
            ;; two arguments exchanged, so a stored `(P a b)` under `(genlInverse P Q)`
            ;; binds the pattern `(Q ?x ?y)` as `?x = b`, `?y = a`
            (let [[_ x y] body
@@ -2450,6 +2523,62 @@
                  lazy-mapcat
                  true)))
 
+(defn- ground-negative-unary?
+  "Is `sentence` `(not (f x))` with `f` and `x` plain symbols?  This is the shape
+  `ground-negative-unary-matches` reads without building a pattern sentex per fan member."
+  [sentence]
+  (let [b (when (sx/negation? sentence) (second sentence))]
+    (and (seq? b) (= 2 (count b))
+         (symbol? (first b)) (not (sx/variable? (first b)))
+         (symbol? (second b)) (not (sx/variable? (second b))))))
+
+(defn- ground-negative-unary-matches
+  "`matches-visible*`'s answer for a ground negative unary literal: the contrapositive fan
+  of its predicate, each member's trie leaf probed in each context the view context sees, with
+  one canonical pattern per member and context rather than per `raw-match` call."
+  [kb sentence view-context]
+  (let [tax  (reasoning/taxonomy kb)
+        [_ body] sentence
+        f    (first body)
+        x    (second body)
+        ;; a variable view context is the wildcard `?ctx`, as `match-pattern` reads it
+        vctx (if (sx/variable? view-context) '?ctx view-context)
+        [fan swapped] (fan-closure kb :up f vctx)
+        swapped (if (= 3 (count body)) swapped #{})
+        cut  (when (cut-fan? fan swapped) (slot-cut kb body))
+        [fan swapped] (if cut [(within fan cut) (within swapped cut)] [fan swapped])
+        ctxs (if (sx/variable? view-context)
+               [vctx]
+               (tax/context-up tax view-context))
+        tms  (reasoning/tms kb)
+        recs (:records kb)
+        blind? (belief-blind?)]
+    (if (or (empty? fan) (seq swapped))
+      ()
+      (mapcat
+       (fn [f']
+         (mapcat
+          (fn [c]
+            (let [pat   (kb-sentex kb (list sx/not-functor (list f' x)) c)
+                  psent (sx/sentence-of pat)
+                  pneg? (sx/negative? pat)]
+              (if (and pneg? (nil? (:antecedent pat)))
+                (do
+                  (prof/record-goal pat :trie)
+                  (keep (fn [h]
+                          (when (or blind? (jtms/in? tms h))
+                            (let [stored (p/get-sentex recs h)]
+                              (when (and stored
+                                         (not (sx/exceptWhen-meta? (:sentence stored)))
+                                         (= pneg? (sx/negative? stored)))
+                                (when-let [b (unify (:context pat) (:context stored)
+                                                    (unify psent (:sentence stored)))]
+                                  (match-answer h b stored nil))))))
+                        (hinting kb (p/lookup (:index kb) (sx/path pat)))))
+                ())))
+          ctxs))
+       fan))))
+
 (defn matches-visible*
   "The reference nested fan-out: `|context-up| × |specs|` trie walks.  `matches-visible`
   dispatches to this or to `matches-hierarchical`; the latter also falls back here for
@@ -2457,8 +2586,14 @@
   breaks the cycle)."
   [kb sentence view-context]
   (let [sentence (probe-spelling kb sentence)]
-    (if (sx/variable? view-context)
+    (cond
+      (and (nil? *correspondence-read*) (ground-negative-unary? sentence))
+      (ground-negative-unary-matches kb sentence view-context)
+
+      (sx/variable? view-context)
       (match-pattern kb sentence '?ctx)
+
+      :else
       (lazy-mapcat (fn [c] (match-pattern kb sentence c view-context))
                    (tax/context-up (reasoning/taxonomy kb) view-context)))))
 
@@ -2570,7 +2705,7 @@
 
 (def ^:private arg-lead-ratio
   "`arg-lead`'s crossover: the argument roots lead a ground prefix when a bound argument
-  holds fewer than this many facts per tuple under the prefix, in the contexts the reader
+  holds fewer than this many facts per tuple under the prefix, in the contexts the view context
   sees, or in every context for a variable context.  docs/indexing.md §2 gives the
   measurement."
   4)
@@ -2681,7 +2816,7 @@
           :else
           (p/sentexes-with-args ix nil {pos term} up)))
 
-      ;; no indexable argument: each spec's predicate extent, in the contexts the reader sees
+      ;; no indexable argument: each spec's predicate extent, in the contexts the view context sees
       :else
       (lazy-mapcat #(p/sentexes-with-args ix % [] up) specs))))
 
@@ -2690,7 +2825,7 @@
   functor or a shape it does not handle).
 
   The marks are read unscoped: the fold decides the stored key, and
-  `without-unbelieved-spellings` hides the spelling a reader's belief rules out."
+  `without-unbelieved-spellings` hides the spelling a view context's belief rules out."
   [kb sentence view-context specs]
   (if (or (not (hierarchical-literal? sentence)) (folded-spec? specs))
     (matches-visible* kb sentence view-context)
@@ -2767,7 +2902,7 @@
           ;; A concrete functor is replaced by the candidate's (subsumption is already established); a variable
           ;; functor is kept so the caller's binding survives.
           pat-functor (if var-fn? (constantly (first sentence)) identity)
-          ;; `i` indexes `args-for`'s arrangement vector; -1 is `args` as written, the row a reader that does
+          ;; `i` indexes `args-for`'s arrangement vector; -1 is `args` as written, the row a view context that does
           ;; not believe the candidate functor's mark reads (`as-written-probes`).
           pat-for (fn [f' pctx i]
                     (let [pf (pat-functor f')
@@ -2863,12 +2998,12 @@
 
 (defn matches-hierarchical
   "The set-algebra twin of `matches-visible` for a positive literal: the identical
-  `[handle bindings stored]` set, but reached by context-scoped index reads of the
+  `[handle bindings stored]` set, but reached by context-scoped index fetches of the
   sub-predicates' own nodes instead of the `|specs| × |context-up|` product of trie
   walks.  Falls back to `matches-visible` for any shape it does not handle, and for a
   literal with a spec stored under another functor (`folded-spec?`), read swapped
   (`swapped-sub-predicates`), a NAT payload `nested-probes` reorders, or a compound whose
-  functor's marks some reader does not believe (`split-functors`)."
+  functor's marks some view context does not believe (`split-functors`)."
   [kb sentence view-context]
   (if (or (and (hierarchical-literal? sentence) (not (sx/variable? (first sentence)))
                (= 3 (count sentence))
@@ -2878,7 +3013,7 @@
           (and (seq? sentence) (some #(and (seq? %) (seq %)) (rest sentence))
                (seq (disj (split-functors kb sentence) (first sentence)))))
     ;; a `genlInverse` spec is stored with its arguments the other way round, a NAT
-    ;; payload is an argument root as written, and a compound some reader reads as
+    ;; payload is an argument root as written, and a compound some view context treats as
     ;; written is an argument root in either order, which the argument-root reads below
     ;; do not reorder: the reference fan-out reads them
     (matches-visible* kb sentence view-context)
@@ -2888,7 +3023,7 @@
        (sub-predicates kb (first sentence) view-context)))))
 
 (defn retired-for?
-  "Does `sentence` name a term the reader has retired, so that it is not in that reader's
+  "Does `sentence` name a term the view context has retired, so that it is not in that view context's
   normal form?  `visible` is the caller's **delay** over the supporter memo and `merged?`
   its partition snapshot (`tax/merged-term-pred`), so an unmerged sentence answers false on
   one `merged?` walk and never forces `visible`.  A positive equation is never retired
@@ -2917,7 +3052,7 @@
 
 (defn without-retired
   "Drop the `matches` whose stored spelling `view-context` has **retired**: the
-  reader-scoped half of supersession (docs/equality.md, \"The reader is not the fact's own
+  reader-scoped half of supersession (docs/equality.md, \"The view context is not the fact's own
   context\").  Filters nothing when the closure is empty, one deref, or when
   `view-context` is nil or a variable, the unscoped read."
   [kb view-context matches]
@@ -3095,11 +3230,11 @@
 (defn- permuting-literal?
   "Does `sentence` reach `raw-match`'s arrangement fan — a symmetric literal, one whose
   predicate declares a commuting group, or one `nested-probes` fans?
-  `stored-once-per-handle` builds its dedup set only when this answers true, so the reader
+  `stored-once-per-handle` builds its dedup set only when this answers true, so the view context
   pays for it exactly where a fan can put one handle in the result twice.
 
   Read unscoped, as `raw-match` reads it: the fan reaches every stored spelling, and
-  `without-unbelieved-spellings` hides the one a reader's belief rules out."
+  `without-unbelieved-spellings` hides the one a view context's belief rules out."
   [kb sentence]
   (let [tax (reasoning/taxonomy kb)
         f   (when (sequential? sentence) (first sentence))]
@@ -3110,7 +3245,7 @@
 (defn- stored-once-per-handle
   "The stored sentex of each match, one per handle, keeping the first.  A symmetric literal
   with two variable arguments matches one stored fact twice and differently (`raw-match`),
-  and the sentexes reader reports it once.  Lazy, so a consumer taking fifty of a hundred
+  and the sentexes view context reports it once.  Lazy, so a consumer taking fifty of a hundred
   thousand pays for fifty.  Only a symmetric or commuting literal pays for the `seen` set;
   `negation-arbitration` reads this twice per opposed body."
   [symmetric? ms]
@@ -3156,7 +3291,7 @@
 
 (def ^:dynamic *time-filter*
   "When true, `matches-visible` keeps a stored positive fact only where the time its
-  context covers overlaps the reader's time.  The filter is a read: it changes no JTMS
+  context covers overlaps the view context's time.  The filter is a read: it changes no JTMS
   label, stores nothing and places no defeat.  Bound false while the filter reads the two
   times through the prover registry, so a read of a `cxTimeOf` fact does not re-enter the
   filter.  docs/time.md, \"Reading a fact through its context's time\"."
@@ -3172,7 +3307,7 @@
   true)
 
 (defn- context-times
-  "The times the context `c` covers as the reader `reader` sees them, as ground terms in
+  "The times the context `c` covers as the view context `reader` sees them, as ground terms in
   content order: the `cxTimeOf` answer the prover registry gives (`ContextPartsProver`
   reads the stated facts and a slice's `natFormula` map).  Empty when `c` states no time,
   which hides no fact.  The read binds the time filter and the existence filter off so a
@@ -3217,7 +3352,7 @@
   "Does the time filter apply to a read of `kb`: is `*time-filter*` true and does the KB
   store a `cxTimeOf` fact naming a time other than `Forever`?  `Forever` overlaps every
   time, so a KB whose stored `cxTimeOf` facts all name it hides no fact, and the filter
-  skips every read of it.  One O(1) count read, and a second when the KB stores a
+  skips every read of it.  One O(1) count fetch, and a second when the KB stores a
   `cxTimeOf`."
   [kb]
   (and *time-filter*
@@ -3228,7 +3363,7 @@
                                                              p/every-context)))))))
 
 (defn fact-time-visible?
-  "Is the stored fact in context `fact-ctx` visible at the reader `reader` under the time
+  "Is the stored fact in context `fact-ctx` visible at the view context `reader` under the time
   filter: do the times the two contexts cover overlap, as `reader` reads them?  `true`
   when the filter is inactive or either time is unknown, for the same reason
   `time-visible-fn` keeps such a fact.  The forward join matches at a wildcard context
@@ -3264,7 +3399,7 @@
     (get hints c)))
 
 (defn read-times
-  "The times the read context `c` covers, as the reader `reader` reads them: the hint
+  "The times the read context `c` covers, as the view context `reader` reads them: the hint
   `with-reader-times` attached for `c`, else `context-times`."
   [kb c reader]
   (if-some [hint (reader-times-of kb c)]
@@ -3280,13 +3415,13 @@
 
 (defn- time-visible-fn
   "A `[handle bindings stored] -> boolean` that keeps a stored positive fact only where
-  its context's time overlaps the reader's time (`times-overlap?`).  Nil when the filter
-  cannot apply: the filter is bound off, the read is belief-blind, the reader is a
+  its context's time overlaps the view context's time (`times-overlap?`).  Nil when the filter
+  cannot apply: the filter is bound off, the read is belief-blind, the view context is a
   variable or nil, or the read copy carries no time-filter marker (`with-time-filter`).
   A read entry point resolves its context and marks the copy; an internal read, such as a
   write's checks, carries none and pays nothing.  A hint naming another context, as a
   joint read's vantage does, falls back to reading that context's time.  Each fact
-  context's time is read once per call, and a `Forever` reader reads none."
+  context's time is read once per call, and a `Forever` view context reads none."
   [kb view-context]
   (when (and *time-filter*
              (not (belief-blind?))
@@ -3331,7 +3466,7 @@
                  (map (fn [[h bindings :as answer]]
                         ;; Admission still happens below. A tuple event emitted by
                         ;; values-of identifies a surviving match; this event alone
-                        ;; must never authorize a proof or a reader placement.
+                        ;; must never authorize a proof or a view context placement.
                         (observe {:operation :retrieval-candidate :goal goal :context view-context
                                   :handle h :bindings bindings})
                         answer)
@@ -3381,8 +3516,8 @@
   `*hierarchical-retrieval*` is false.  An `except` hides its sentex from `view-context`.
   A stored positive fact is filtered out where its context's time (`time-visible-fn`)
   or an existence-bounded argument's existence (`with-existence-filter`) misses the
-  reader's time.  `cached?` false skips the literal cache; a negation in a store with no
-  negative fact answers empty off one count read.  docs/inference.md, Resolution reads."
+  view context's time.  `cached?` false skips the literal cache; a negation in a store with no
+  negative fact answers empty off one count fetch.  docs/inference.md, Resolution reads."
   ([kb sentence view-context] (matches-visible kb sentence view-context true))
   ([kb sentence view-context cached?]
    (let [sentence (probe-spelling kb sentence)]
@@ -3405,7 +3540,7 @@
                       *belief-blind* *time-filter* *existence-filter*
                       (some? (::time-filter (meta kb)))
                       (some? (::existence-filter (meta kb)))
-                      ;; an unwritten slice of CxUniverse reads as `no-match`; the hint
+                      ;; an unwritten slice of CxUniverse means `no-match`; the hint
                       ;; is the only thing that tells two such slices' times apart
                       (::reader-times (meta kb))
                       exc/*unscoped-own* tax/*search* tax/*network-belief*]
@@ -3436,7 +3571,7 @@
          visible? (if (sx/variable? context)
                     (constantly true)
                     (let [up (tax/context-up (reasoning/taxonomy kb) context)] #(contains? up %)))
-         ;; a read with no reader reads each membership at its own context
+         ;; a read with no view context reads each membership at its own context
          hidden?  (or (if (sx/variable? context) (exc/own-hidden-fn kb) (exc/hidden-fn kb context))
                       (constantly false))]
      ;; The unary predicate set goes straight to the sentexes holding x as their lone argument
@@ -3454,7 +3589,7 @@
 
 (defn- separation-denial-witnesses
   "`separation-denials`' witnesses, lazily and in the order the memberships and routes
-  are read.  The routes are read off the closure cache (`tax/separation-routes-held`), and
+  are read.  The routes are derived from the closure cache (`tax/separation-routes-held`), and
   a pair no declaration separates is skipped on the held test (`tax/pair-separated?`).
   `exempt?` is `tax/monotonic-route-witness`'s, or nil for the exceptions `context` reads."
   [kb t x context exempt?]
@@ -3474,7 +3609,7 @@
           {:membership (:id m) :sentence (:sentence m) :context (:context m) :route wit})))))
 
 (defn separation-denials
-  "The witnesses of `(not (t x))` a reader at `context` reads off a separation, in content
+  "The witnesses of `(not (t x))` a view context at `context` derives from a separation, in content
   order: one per membership `(s x)` believed at `context` (`type-memberships`) and
   per route a declaration separates `s` from `t` through (`tax/separation-routes`) that
   meets `tax/monotonic-route-witness`.  Each witness is `{:membership h :sentence (s x)
@@ -3489,7 +3624,7 @@
    (separation-denial-witnesses kb t x context nil)))
 
 (defn separation-denied?
-  "Does a reader at `context` read `(not (t x))` off a separation: is
+  "Does a view context at `context` read `(not (t x))` off a separation: is
   `separation-denials` non-empty?  Reads the witnesses lazily and stops at the first,
   for a caller that asks whether the denial holds and names no member
   (`provers/DisjointnessNegationProver`).  `exempt?` replaces the exceptions `context`
@@ -3502,7 +3637,7 @@
   "The predicates whose argument declarations of kind `kind` bind a `pred` tuple: `pred`
   itself first, then every super-predicate of it `context` can see that some sentence
   declares `kind` of, sorted.  `(arg parentOf 1 person)` constrains every `fatherOf` tuple
-  given `(genl fatherOf parentOf)`.  Both readers of a declaration come here
+  given `(genl fatherOf parentOf)`.  Both view contexts of a declaration come here
   (`checks/declaration-reader`, `provers/inferred-types`).  Filtered against the global
   `:props` set (`tax/arg-declaration-props`); `[]` when it is empty.  `memos`, a volatile
   map held for one still taxonomy, keeps a `tax/genls-among` memo per `kind`."
@@ -3538,7 +3673,7 @@
 (def arg-constraint-kinds
   "Per declaration functor, the `:kind` its entries carry and its shape: `:at` types
   position n, `(K P n T)`; `:rest` types n and every later one, `(K P n T)`; `:every`
-  types every position, `(K P T)`, read as `:rest` from 1."
+  types every position, `(K P T)`, taken as `:rest` from 1."
   '{arg            [:instance :at]
     argAndRest     [:instance :rest]
     genlArg        [:type :at]
@@ -3743,13 +3878,13 @@
 
 (defn rule-head-matches
   "The initial rule matches as `[bindings pending-head-step]` pairs, a vector, empty where
-  none.  An explicit reader may defer a public head until its body binds raw inputs, one
+  none.  An explicit view context may defer a public head until its body binds raw inputs, one
   pair; ordinary/private callers take every unifier `subsuming-unifiers` gives."
   [kb goal consequent bindings context head-reader]
   (if (and head-reader ((:defer? head-reader) goal consequent))
     (let [owner (:owner head-reader)]
       (when-not (instance? RuleHeadOwner owner)
-        (throw (ex-info "A head reader needs its search owner" {:type ::invalid-head-reader})))
+        (throw (ex-info "A head view context needs its search owner" {:type ::invalid-head-reader})))
       [[bindings (list owner consequent goal)]])
     (mapv #(vector % nil) (subsuming-unifiers kb goal consequent bindings context))))
 
@@ -3763,7 +3898,7 @@
       (when estimate (estimate goal bound)))))
 
 (defn solve-rule-head
-  "Complete an internal head step using the explicit public reader and current bindings:
+  "Complete an internal head step using the explicit public view context and current bindings:
   every unifier `(:match head-reader)` gives, a seq.  A rule's range-restricted body binds
   its head before this step can produce answers."
   [head-reader step bindings]
@@ -3811,7 +3946,7 @@
   placed `(contradicts …)`.  Nil when the walk reads nothing (`exc/placed-reads?`), the
   common case.  `:functors` keeps the cost off a KB with a defeat on another predicate.
   Built once per query, since a query writes nothing.  `defeated-answer?` asks the query's
-  reader whether it takes a member OUT (docs/nmtms.md, A defeat is scoped to its vantage)."
+  view context whether it takes a member OUT (docs/nmtms.md, A defeat is scoped to its vantage)."
   [kb]
   (when (exc/placed-reads? kb)
     (let [recs    (:records kb)
@@ -3843,7 +3978,7 @@
 (defn defeated-answer?
   "Is `sentence`, an answer a rule expansion produced, a stored member of a nogood
   (`defeated-index`) that a defeat in force, or a placed conflict, removes at the query's
-  reader (`exc/defeats-of`): `context` for a concrete one, the member's own context for an
+  view context (`exc/defeats-of`): `context` for a concrete one, the member's own context for an
   unscoped read?  A guard defeat covers one firing and removes no answer.  Canonicalized
   against the KB (`kb-sentex`) before the lookup."
   [kb idx sentence context]
@@ -3859,8 +3994,8 @@
   `context` sees, and not hidden there (`exc/belief-hidden-fn`)?  An except or a placed
   `defeat` in force there hides it, and so does resting only on a handle one hides.
 
-  The reader for a caller holding a sentex and no reader is the sentex's own context.  A
-  sentex resting only on a member every reader of it hides is IN in the network and
+  The view context for a caller holding a sentex and no view context is the sentex's own context.  A
+  sentex resting only on a member every view context of it hides is IN in the network and
   hidden from every context that can read it, and this answers false for it."
   [kb handle context]
   (boolean (and (jtms/in? (reasoning/tms kb) handle)
@@ -3940,23 +4075,37 @@
           {:interrupted? true}
           {:rest-goals rest-goals :bs bs})))))
 
+(def ^:dynamic *proof-supports*
+  "nil, or a volatile collecting the support handles of each solution `prove-from`
+  reaches: the handles of the rules it expanded and the stored facts and prover supports
+  its leaves read.  Bound by `provers/backward-conclusions` on its claim and derivation
+  paths; nil elsewhere, where frames carry no support set."
+  nil)
+
+(defmacro ^:private with-supports
+  "`m` with `:supports` set to `(into (or supports #{}) extra)` when `collect?`."
+  [collect? supports extra m]
+  `(let [m# ~m]
+     (if ~collect? (assoc m# :supports (into (or ~supports #{}) ~extra)) m#)))
+
 (defn prove-from
   "The resumable core of `prove`: run the DFS from an explicit `stack` (and the
   `solutions` so far) under `bounds`, a map of optional caps (nil runs to completion):
     :deadline `System/nanoTime` instant   :max-results   :max-depth   :max-term-growth
     :leaf-solver (see `leaf-solutions`)   :est-override (see `planned-antecedents`)
     :head-reader (see `rule-head-matches`)   :group-solver (see `conjunctive-step`)
-    :truncated   a `:max-depth` cut flag   :conclusion-check `checks/conclusion-check`'s pair
+    :truncated a `:max-depth` cut flag   :conclusion-check, :wff-check, :leaf-support (bound for the leaf)
   Returns `{:solutions <vector> :status <kw> :stack <frames>}`; `:status` is `:complete`
   (`:stack` empty), else `:timeout` or `:capped` with a non-empty `:stack` to resume from; a leaf the deadline stops inside goes back marked `:unbounded-leaf?`."
   [kb rules-fn context
    {:keys [deadline max-results max-depth max-term-growth leaf-solver est-override truncated
-           head-reader conclusion-check group-solver]}
+           head-reader conclusion-check wff-check leaf-support group-solver]}
    stack solutions]
   ;; One search scope per segment (`observe/with-search-scope`); the loop is eager, as the macro needs.
   ;; `prove-seq` opens a scope per call, which is sound because a query writes nothing. The defeated set is
   ;; read once per segment, in a `delay` so a run that expands no rule never touches the TMS.
-  (let [defeated (delay (defeated-index kb))]
+  (let [defeated (delay (defeated-index kb))
+        collect? (some? *proof-supports*)]
     (observe/with-search-scope
       (loop [stack stack, solutions solutions]
         (cond
@@ -3973,7 +4122,7 @@
 
           :else
           (let [frame (peek stack)
-                {:keys [goals bindings seen depth answer-vars term-base]} frame
+                {:keys [goals bindings seen depth answer-vars term-base supports]} frame
                 ;; every variable name in play on this path (`path-names`), carried down
                 names (path-names frame)
                 stack (pop stack)
@@ -3983,15 +4132,17 @@
                            (long (or max-term-growth default-max-term-growth)))]
             (cond
               (empty? goals)
-              (recur stack (conj solutions (project-answer bindings answer-vars)))
+              (recur stack (do (when-let [v *proof-supports*] (vswap! v conj (or supports #{})))
+                               (conj solutions (project-answer bindings answer-vars))))
 
               ;; A guard marker: the antecedents ahead of it are solved, so the `exceptWhen` exception is asked of the
               ;; completed binding. A marker is a vector and a goal never is (`quasiquote/prepare-conjunction-for-read`).
               (guard-marker? (first goals))
               (recur (cond-> stack
                        ((marker-guard (first goals)) bindings)
-                       (conj {:goals (rest goals) :bindings bindings :seen seen :depth depth
-                              :answer-vars answer-vars :names names :term-base term-base}))
+                       (conj (with-supports collect? supports []
+                               {:goals (rest goals) :bindings bindings :seen seen :depth depth
+                                :answer-vars answer-vars :names names :term-base term-base})))
                      solutions)
 
               (rule-head-step? (first goals) head-reader)
@@ -4002,9 +4153,10 @@
                 (if (identical? ::budget/interrupted bs)
                   {:solutions solutions :status :timeout
                    :stack (conj stack (assoc frame :unbounded-leaf? true))}
-                  (recur (into stack (map (fn [b] {:goals (rest goals) :bindings b :seen seen :depth depth
-                                                   :answer-vars answer-vars :names names
-                                                   :term-base term-base}))
+                  (recur (into stack (map (fn [b] (with-supports collect? supports []
+                                                    {:goals (rest goals) :bindings b :seen seen :depth depth
+                                                     :answer-vars answer-vars :names names
+                                                     :term-base term-base})))
                                bs)
                          solutions)))
 
@@ -4015,8 +4167,9 @@
                        (not (defeated-answer? kb @defeated
                               (substitute (marker-goal (first goals)) bindings)
                               context))
-                       (conj {:goals (rest goals) :bindings bindings :seen seen :depth depth
-                              :answer-vars answer-vars :names names :term-base term-base}))
+                       (conj (with-supports collect? supports []
+                               {:goals (rest goals) :bindings bindings :seen seen :depth depth
+                                :answer-vars answer-vars :names names :term-base term-base})))
                      solutions)
 
               ;; the rule's conclusion is ground, and the forward chainer would hold it
@@ -4027,17 +4180,19 @@
                               ((:convicted? conclusion-check)
                                (substitute (marker-conclusion (first goals)) bindings)))
                        stack
-                       (conj stack {:goals (rest goals) :bindings bindings :seen seen
-                                    :depth depth :answer-vars answer-vars :names names
-                                    :term-base term-base}))
+                       (conj stack (with-supports collect? supports []
+                                     {:goals (rest goals) :bindings bindings :seen seen
+                                      :depth depth :answer-vars answer-vars :names names
+                                      :term-base term-base})))
                      solutions)
 
               ;; the expanded goal's subtree ends here: the conjuncts still queued behind
               ;; it are siblings, not descendants, and answer under the scope it started in
               (scope-marker? (first goals))
-              (recur (conj stack {:goals (rest goals) :bindings bindings
-                                  :seen (marker-seen (first goals)) :depth depth
-                                  :answer-vars answer-vars :names names :term-base term-base})
+              (recur (conj stack (with-supports collect? supports []
+                                   {:goals (rest goals) :bindings bindings
+                                    :seen (marker-seen (first goals)) :depth depth
+                                    :answer-vars answer-vars :names names :term-base term-base}))
                      solutions)
 
               ;; A deferred goal (`different` / `evaluate` / `unknown`) is *computed* by the
@@ -4046,19 +4201,26 @@
               (sx/deferred-literal? (substitute (first goals) bindings))
               (let [g          (substitute (first goals) bindings)
                     rest-goals (rest goals)
-                    frames     (for [b (solve-deferred kb g context)]
-                                 {:goals rest-goals :bindings (merge bindings b)
-                                  :seen seen :depth depth :answer-vars answer-vars
-                                  :names (into names (sx/form-variables (vec (vals b))))
-                                  :term-base term-base})]
+                    frames     (for [b (binding [*conclusion-check* conclusion-check
+                                                 *wff-check* wff-check
+                                                 *proof-supports* nil]
+                                         (solve-deferred kb g context))]
+                                 (with-supports collect? supports []
+                                   {:goals rest-goals :bindings (merge bindings b)
+                                    :seen seen :depth depth :answer-vars answer-vars
+                                    :names (into names (sx/form-variables (vec (vals b))))
+                                    :term-base term-base}))]
                 (recur (into stack frames) solutions))
 
               :else
               (let [g     (substitute (first goals) bindings)
                     step  (when (and group-solver (seq (rest goals)))
-                            (conjunctive-step group-solver kb goals bindings context rules-fn
-                                              answer-vars max-depth depth deadline frame names
-                                              head-reader truncated seen))]
+                            (binding [*conclusion-check* conclusion-check
+                                      *wff-check* wff-check
+                                      *proof-supports* nil]
+                              (conjunctive-step group-solver kb goals bindings context rules-fn
+                                                answer-vars max-depth depth deadline frame names
+                                                head-reader truncated seen)))]
                 (if step
                   (if (:interrupted? step)
                     {:solutions solutions :status :timeout
@@ -4066,12 +4228,16 @@
                     (let [{:keys [rest-goals bs]} step]
                       (recur (into stack
                                    (for [b bs]
-                                     {:goals rest-goals :bindings (merge bindings b)
-                                      :seen seen :depth depth :answer-vars answer-vars
-                                      :names (into names (sx/form-variables (vec (vals b))))
-                                      :term-base (grown-term-base term-base b)}))
+                                     (with-supports collect? supports []
+                                       {:goals rest-goals :bindings (merge bindings b)
+                                        :seen seen :depth depth :answer-vars answer-vars
+                                        :names (into names (sx/form-variables (vec (vals b))))
+                                        :term-base (grown-term-base term-base b)})))
                              solutions)))
-                  (let [solve #(vec (leaf-solutions kb g context leaf-solver))
+                  (let [solve #(binding [*conclusion-check* conclusion-check
+                                         *wff-check* wff-check
+                                         *proof-supports* nil]
+                                 (vec (leaf-solutions kb g context leaf-solver)))
                         ;; The leaf runs walks longer than one step, so the deadline reaches inside; a stopped walk leaves this
                         ;; frame on the stack, marked to run unbounded on resume.
                         leaf  (if (or deadline (:unbounded-leaf? frame))
@@ -4085,18 +4251,22 @@
                             k          (goal-key g)
                             ;; A leaf match may bind a deep stored term that is not rule growth, so the basis rises with it
                             ;; (`grown-term-base`).
+                            lsup        (when (and collect? (seq leaf))
+                                          (binding [*proof-supports* nil]
+                                            (if leaf-support (leaf-support kb g context) #{})))
                             fact-frames (for [b leaf]
-                                          {:goals rest-goals :bindings (merge bindings b) :seen seen
-                                           :depth depth :answer-vars answer-vars
-                                           :names (into names (sx/form-variables (vec (vals b))))
-                                           :term-base (grown-term-base term-base b)})
+                                          (with-supports collect? supports lsup
+                                            {:goals rest-goals :bindings (merge bindings b) :seen seen
+                                             :depth depth :answer-vars answer-vars
+                                             :names (into names (sx/form-variables (vec (vals b))))
+                                             :term-base (grown-term-base term-base b)}))
                             ;; Expansion cut short, not exhausted: the goal re-enters its path, the depth bound bit, or the term
                             ;; ceiling was passed (`default-max-term-growth`); see `*dead-end*`. Facts are still read.
                             depth-cut?  (boolean (and max-depth (>= depth max-depth)))
                             cut?        (or (contains? seen k)
                                             depth-cut?
                                             (> (long (term-depth g)) ceiling))
-                            ;; the probe asks what expansion below would: a head a reader defers
+                            ;; the probe asks what expansion below would: a head a view context defers
                             ;; until its body binds is an available rewrite, not a mismatch
                             _           (when (and truncated depth-cut? (not @truncated)
                                                    (not (contains? seen k))
@@ -4123,34 +4293,35 @@
                                                                         (or (sx/variable? f)
                                                                             ((:constrained? conclusion-check) f)))]]
                                             ;; pushed onto the front of `rest-goals` in reverse, so a step costs this rule's goals only
-                                            {:goals    (into rest-goals
-                                                             (rseq
-                                                              (-> (planned-antecedents
-                                                                   kb antecedents consequent context b
-                                                                   est-override)
-                                                                  (cond-> head-step (conj head-step))
-                                                                  (cond-> guard (conj (->guard-marker guard)))
-                                                                  ;; behind the guard, so an excepted
-                                                                  ;; firing is refused before belief
-                                                                  ;; is asked about its answer
-                                                                  (cond-> defeatable?
-                                                                    (conj (->defeat-marker g)))
-                                                                  ;; behind the guard and the defeat
-                                                                  ;; marker, so an answer already
-                                                                  ;; refused is not checked again
-                                                                  (cond-> constrained?
-                                                                    (conj (->conviction-marker consequent)))
-                                                                  ;; behind all three: the scope is
-                                                                  ;; restored once this rule's own
-                                                                  ;; subtree is finished with it
-                                                                  (conj (->scope-marker seen)))))
-                                             :bindings b
-                                             :seen     (conj seen k)
-                                             :depth    (inc depth)
-                                             :answer-vars answer-vars
-                                             :names    (into names (sx/form-variables
-                                                                    (cons consequent antecedents)))
-                                             :term-base term-base}))]
+                                            (with-supports collect? supports [(:handle rule)]
+                                              {:goals    (into rest-goals
+                                                               (rseq
+                                                                (-> (planned-antecedents
+                                                                     kb antecedents consequent context b
+                                                                     est-override)
+                                                                    (cond-> head-step (conj head-step))
+                                                                    (cond-> guard (conj (->guard-marker guard)))
+                                                                    ;; behind the guard, so an excepted
+                                                                    ;; firing is refused before belief
+                                                                    ;; is asked about its answer
+                                                                    (cond-> defeatable?
+                                                                      (conj (->defeat-marker g)))
+                                                                    ;; behind the guard and the defeat
+                                                                    ;; marker, so an answer already
+                                                                    ;; refused is not checked again
+                                                                    (cond-> constrained?
+                                                                      (conj (->conviction-marker consequent)))
+                                                                    ;; behind all three: the scope is
+                                                                    ;; restored once this rule's own
+                                                                    ;; subtree is finished with it
+                                                                    (conj (->scope-marker seen)))))
+                                               :bindings b
+                                               :seen     (conj seen k)
+                                               :depth    (inc depth)
+                                               :answer-vars answer-vars
+                                               :names    (into names (sx/form-variables
+                                                                      (cons consequent antecedents)))
+                                               :term-base term-base})))]
                         (when (and *dead-end* (not cut?)
                                    (empty? fact-frames) (empty? rule-frames))
                           (*dead-end* g depth))

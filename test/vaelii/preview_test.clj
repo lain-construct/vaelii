@@ -176,7 +176,7 @@
         (is (true? (v/believed? kb h))))
       (is (= before (content kb))))))
 
-(tu/deftest-kb a-batch-whose-mark-a-reader-decides-reports-the-removal
+(tu/deftest-kb a-batch-whose-mark-a-view-context-decides-reports-the-removal
   ;; A late `irreflexive` mark takes the `:default` self tuple OUT at its own context with
   ;; no label moving: the settle places the nogood's `defeat` (docs/nmtms.md, "The nogood
   ;; families"), and the settle's touched set names the tuple.
@@ -357,10 +357,10 @@
          (is (empty? (v/violations kb))))
        (is (= before (content kb)))))))
 
-;; A calculus files its inconsistency from inside a read, on the reader's thread.  A
-;; reader thread files one after the preview has taken its baseline; the rollback removes
-;; what the batch filed and keeps the reader's entry.
-(tu/deftest-kb a-preview-rollback-keeps-what-a-reader-filed-beside-it
+;; A calculus files its inconsistency from inside a read, on the caller's thread.  A
+;; caller thread files one after the preview has taken its baseline; the rollback removes
+;; what the batch filed and keeps the caller's entry.
+(tu/deftest-kb a-preview-rollback-keeps-what-a-view-context-filed-beside-it
   (tu/without-entailing
    (tu/with-terms [dog barksAt Muffet CxIslandA CxIslandB]
      (v/assert kb (vr/rule-sentence [(list dog '?x)] (list barksAt '?x '?x)) CxIslandA {:direction :forward})
@@ -371,16 +371,16 @@
            r      (with-redefs [clashes/opened
                                 (fn [& args]
                                   ;; a plain Thread, which conveys no binding, as a
-                                  ;; reader's own thread does not
+                                  ;; caller's own thread does not
                                   ;; the first call is after the preview's baseline
                                   (when (compare-and-set! filed? false true)
                                     (doto (Thread. #(viol/report-without-run kb entry)) .start .join))
                                   (apply orig args))]
                     (v/preview kb {:add [[(list dog Muffet) CxIslandB]]}))]
-       (is @filed? "the reader filed while the preview ran")
-       (testing "the preview reports the batch's drop and not the reader's entry"
+       (is @filed? "the caller filed while the preview ran")
+       (testing "the preview reports the batch's drop and not the caller's entry"
          (is (= [:no-placement] (mapv :violation (:violations r)))))
-       (testing "the rollback removes the batch's entry and keeps the reader's"
+       (testing "the rollback removes the batch's entry and keeps the view context's"
          (is (= [entry] (v/violations kb))))
        (v/clear-violations! kb)))))
 
@@ -511,7 +511,7 @@
     (let [before (content kb)
           r      (v/preview kb {:add [[(list dog Rex) CxStory]]} {:max-results 1})]
       (is (= 1 (count (:believed-added r))))
-      (is (true? (:bounded? r)) "a capped answer must not read as a complete one")
+      (is (true? (:bounded? r)) "a capped answer must not be taken as a complete one")
       (is (= before (content kb))))))
 
 (tu/deftest-kb an-unbounded-run-says-it-was-unbounded
@@ -626,7 +626,7 @@
 ;; Compared by sentence: created and re-derived content lands on a fresh handle.
 
 (defn- believed-sentences
-  "Every datum its own context believes as `{handle sentence}`, read off the whole network
+  "Every datum its own context believes as `{handle sentence}`, derived from the whole network
   rather than a region, so the oracle shares no code with `preview`."
   [kb]
   (into {} (comp (filter #(v/believed? kb %)) (map (fn [h] [h (v/readable-sentence (v/sentex kb h))])))
@@ -634,7 +634,7 @@
 
 (defn- diff-key
   "A sentence as the oracle compares it: a placed nogood's by its functor (`placed?`), and
-  any other with each `(sentexHandle n)` term read as `sentexHandle`, since the handles a
+  any other with each `(sentexHandle n)` term taken as `sentexHandle`, since the handles a
   preview allocates are freed by its rollback."
   [x]
   (if (placed? x)
@@ -854,7 +854,7 @@
 
 (defn- oracle-op
   "One line of a random batch or of the stream between batches, over the routes a
-  reader's dilemmas read: a negation pair, two memberships of separated types and the
+  view context's dilemmas read: a negation pair, two memberships of separated types and the
   separation itself, a self tuple under a mark and a predicate edge bringing a
   predicate under it, an inherited claim and the denials it convicts, a fact no
   nogood reads, a rule whose `exceptWhen` a `:default` membership blocks, and an except
@@ -1129,7 +1129,7 @@
           (is (= :unknown-option (:type (ex-data e))))
           (is (= [:max-depth] (:unknown (ex-data e))))))
       (testing "a cap that is not a positive integer is refused at both entry points"
-        ;; read as no cap, a string or a zero would answer whole with `:bounded?` false
+        ;; taken as no cap, a string or a zero would answer whole with `:bounded?` false
         (doseq [[label bad] [["a string" "1"] ["zero" 0] ["a negative" -1]]
                 entry-point        [#(v/preview kb batch {:max-results bad})
                                     #(v/edit-with-consequences! kb batch {:max-results bad})]]

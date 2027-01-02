@@ -3,7 +3,7 @@
 - **Covers:** the index families' key shapes — the trie, the secondary roots, the rule
   and exception indexes, the term index, the term-name set, the taxonomy's supporter
   families, the mint family, the calendar index and the `natFormula` arguments — what each
-  answers, and what a read scoped to the contexts a reader sees costs.
+  answers, and what a read scoped to the contexts a view context sees costs.
 - **Not here:** the dense/columnar representations these families are packed into →
   [density.md](density.md); the record store and the protocols the index sits beside →
   [storage.md](storage.md).
@@ -73,14 +73,14 @@ ints and keywords keep their type. The whole layout:
 | `[:rule-consequent-head :children [key head]]` | set | the contexts that state such a rule |
 | `[:rule-consequent-head :handles [key head ctx]]` | set | the handles of those rules stated in `ctx` |
 | `[:rule-antecedent-keys]` | set | every antecedent key some stored rule takes (keys, not handles) |
-| `[:rule-extent :count [kind]]` | integer | how many rules of `kind` are stored: `:rule` every rule, `:solve` the rules a solve reads, `:lazy` the lazy-forward rules, `:one-justification` the rules whose `:engines` hold it |
+| `[:rule-extent :count [kind]]` | integer | how many rules of `kind` are stored: `:rule` every rule, `:solve` the rules a solve reads, `:lazy` the lazy-forward rules, `:one-justification` and `:backward` the rules whose `:engines` hold it |
 | `[:rule-extent :children [kind]]` | set | the contexts that state such a rule |
 | `[:rule-extent :handles [kind ctx]]` | set | the handles of those rules stated in `ctx` |
 | `[:opposed :count [body]]` | integer | how many facts of `body`, either polarity, are stored while both polarities are |
 | `[:opposed :children [body]]` | set | the contexts that state such a fact |
 | `[:opposed :handles [body ctx]]` | set | the handles of those facts stated in `ctx` |
 | `[:opposed-bodies]` | set | every body stored in both polarities (bodies, not handles) |
-| `[:opposed-between f]` | set | the bodies of `[:opposed-bodies]` of functor `f` whose arguments are all predicate-spelled or minted (`nm/between-predicates?`, every minted argument read as a predicate) |
+| `[:opposed-between f]` | set | the bodies of `[:opposed-bodies]` of functor `f` whose arguments are all predicate-spelled or minted (`nm/between-predicates?`, every minted argument taken as a predicate) |
 | `[:opposed-functor f]` | set | the other bodies of `[:opposed-bodies]` of functor `f` |
 | `[:self-tuple :count [pred]]` | integer | how many ground positive binary self tuples `(pred a a)` are stored |
 | `[:self-tuple :children [pred]]` | set | the contexts that state such a tuple |
@@ -103,6 +103,7 @@ ints and keywords keep their type. The whole layout:
 | `[:exception-keys h]` | set | the predicates rule `h` is posted under in `[:exception-index …]` (§4; predicates, not handles) |
 | `[:term-index term]` | set | sentexes containing `term` anywhere, any nesting |
 | `[:term-names]` | set | every symbol term the term index is keyed by — the vocabulary |
+| `[:content-digest digest]` | set | the handles of the theory records whose base content digest is `digest` ([sync.md](sync.md#the-digest-index)) |
 | `[:mint :count [term]]` | integer | how many records a stored mint justification concludes about `term`, in every context |
 | `[:mint :children [term]]` | set | the contexts holding such a record |
 | `[:mint :handles [term ctx]]` | set | the handles of those records in `ctx` |
@@ -126,8 +127,8 @@ term]`, `[pred]`, `[key]`, `[key head]`, `[kind]`, `[body]`, `[f n]`, `[f frame 
 `[f pos term]`, `[pred kind value]`, a taxonomy key, `[rel f]`, `[term]`, `[]` — and holds
 three keys: its count, its children (the contexts
 that state something under it) and, per child, the leaf of that context's handles. So
-"what is stated under this node in the contexts a reader sees" is the node's children
-intersected with the reader's ancestor set, then one leaf read per context kept
+"what is stated under this node in the contexts a view context sees" is the node's children
+intersected with the view context's ancestor set, then one leaf fetch per context kept
 ([By-context reads](#by-context-reads)).
 
 **A counter is a cardinality, so `kv-decrement` is floored at zero.** The two folds that
@@ -171,13 +172,13 @@ a question, so the reads are not made against `vaelii.impl.protocols` directly. 
 through `vaelii.impl.reads`, whose entry point names say which answer the caller wanted:
 `as-stored-…` and `stored-count-…` take the index store, `in-…` takes the KB.
 `lein lint`'s **E16** lists the implementers — this namespace, `columnar`, the disk
-snapshot, `kb` and `resolution`, and the dump — and fails a raw read anywhere else
+snapshot, `kb` and `resolution`, and the dump — and fails a raw fetch anywhere else
 ([nmtms.md](nmtms.md#belief-filtering-is-a-namespace-boundary)).
 
 ## The index-family registry
 
 `kv/index-families` holds one row per key tag, the first element of every key above, and
-three readers decide from it rather than from spelled tags:
+three view contexts decide from it rather than from spelled tags:
 
 | Field | Values | Decides |
 |---|---|---|
@@ -187,7 +188,7 @@ three readers decide from it rather than from spelled tags:
 | `:children?` | boolean | whether a node lists the contexts below it, which a by-context read intersects ([By-context reads](#by-context-reads)); the context root and `[:opposed-in ctx]` list none |
 | `:root` | a family tag | the name set one level above the family's nodes (`[:rule-antecedent-keys]`, `[:opposed-bodies]`, `[:mint-terms]`, …), which the key builders read |
 | `:canon?` | boolean | whether a key term is `sx/canon`'d: the argument root, the two slot predicate sets, the `natFormula` arguments and the term index |
-| `:source` | `:sentex`, `:rule`, `:justification`, `:taxonomy` | which write posts the family; a records-only import skips the `:justification` families (`kv/justification-family-entry?`), since it stores no justification |
+| `:source` | `:sentex`, `:rule`, `:justification`, `:taxonomy` | which write posts the family; a records-only import skips the `:justification` families (`kv/justification-family-entry?`), since it stores no justification, and skips `:content-digest` entries (`kv/content-digest-family-entry?`), rebuilding that family after the load |
 | `:class` | `:access-path`, `:scan-recoverable`, `:sole-witness` | what a KB without the family would lose, with `:class-evidence` |
 
 `dense-roots` routes the families it packs from its own table, keyed by family tag; a tag
@@ -212,11 +213,14 @@ that case).
   (`:writes`). A write's cost is bounded whatever the content, so only a family no write
   reads could be served by a scan, and only the term-name set is one: `vaelii.core/terms`
   and the vocabulary pass read it. The term index is read on writes (the `sentexHandle`
-  meta lookups, the trigger entailments, the transitive seeds).
+  meta lookups, the trigger entailments, the transitive seeds). The content-digest family
+  is scan-recoverable too; its `:writes` names `theory/delete-empty-digest!` reading the
+  leaf after retiring a key to drop an empty overlay key, and
+  `theory/sync-overlay-digest-index!` reading the family on the fork-follow write paths.
 - **`:sole-witness`**: no other path answers, and without the family an answer changes or
   a belief goes stale: the trie, the rule indexes and the rule extent, the exception
   index, the taxonomy's supporters and the mint family. `:class-evidence` names the
-  readers.
+  view contexts.
 
 Every KB writes every family; no option declines one. `index_test/every-key-the-starter-writes-names-a-registry-row-with-a-class`
 fails a key whose tag has no row, a row without a class, and an oracle that does not
@@ -388,7 +392,7 @@ holds the count `count-with-functor` and `plan/est-matches` read, and its childr
 the contexts that state a `pred` fact; `sentexes-with-functor` unions every child's leaf,
 and a predicate stated in one context hands that leaf back as stored. So
 `children [defeat]` is every context a `defeat` is stated in, and "is a `defeat` stated
-where reader R sees" is `children [defeat] ∩ context-up(R)`, with no fan over the
+where view context R sees" is `children [defeat] ∩ context-up(R)`, with no fan over the
 defeats' targets (`exc/sees-defeat?`).
 
 **The argument roots are a count trie over the path `[pred pos term ctx]`**, with the
@@ -397,7 +401,7 @@ number `plan/est-matches` and `count-with-arg` read) and its children, which are
 contexts that state such a fact; the leaf under each child holds that context's
 handles. So `children [defeat 1 (sentexHandle H)]` is every context `H` is defeated in.
 Only the node and leaf levels are stored: no read asks for `[pred]` or `[pred pos]`.
-The reads a settle leans on ask for a node: its handles in the contexts a reader sees,
+The reads a settle leans on ask for a node: its handles in the contexts a view context sees,
 the predicate-agnostic **union** of the nodes at a `(pos, term)`, or a node's count.
 
 All of that is `vaelii.impl.kv`'s, and none of it is a backend's. `KvIndexStore` spells
@@ -424,7 +428,7 @@ it runs on every unary assert — and the types are the arity-1 facts whose lone
 that term. Position 1 does not separate them: `(dog Muffet)` and `(likes Muffet Tom)` both
 put `Muffet` at argument 1, share the `[:argument-slot 1 Muffet]` entry, and share the trie
 node below it, because the trie's next level is the *second argument* for one and the
-*context* for the other. A read off them fetches the record behind every fact naming the
+*context* for the other. A read of them fetches the record behind every fact naming the
 term at argument 1 and keeps the arity-1 ones, so a densely described individual pays its
 whole description on every assert of a type for it.
 
@@ -436,17 +440,17 @@ then the predicate-scoped postings.
 **It is a deliberate superset.** The entry is written by every unary fact rather than
 reference-counted on the first, because the node that reference-counts the other name sets
 is `[pred 1 term]`, which a *binary* fact of the same predicate about the same term also
-creates — so a check read off it would skip the unary entry whenever the binary fact
+creates — so a check derived from it would skip the unary entry whenever the binary fact
 arrived first, and a missing entry there loses a membership.
 Retirement is the mirror: a unary fact retires the entry with its position-1 slot and a
 fact of any other arity leaves it alone, so a KB of binary facts pays nothing for a set
 it never enters, and the entry outlives the last unary fact wherever a binary one empties
-the node. A stale entry costs one posting read and `types-of`'s arity filter drops it;
+the node. A stale entry costs one posting fetch and `types-of`'s arity filter drops it;
 the asymmetry is the point.
 
 `[:unary-multi]` lists the terms whose unary predicate set holds two or more predicates: a term
 joins when an entry is its second predicate and leaves when an entry leaves it one, both
-read off the set's size before the write (`kv/slot-adds`, `slot-retires`). The
+derived from the set's size before the write (`kv/slot-adds`, `slot-retires`). The
 membership candidates read it at recover for the terms that can hold two memberships of
 distinct types (`reads/as-stored-unary-multi-terms`); it inherits the unary predicate set's superset.
 `[:unary-kept pred]` lists the same terms under each predicate their unary predicate set lists, and
@@ -458,7 +462,7 @@ types it moves there (`reads/as-stored-unary-kept-terms`): the members of a type
 no second type are not read, which `lein perf`'s `membership-declaration-arrival` holds
 flat in them. `[:unary-denied pred]` lists each term a stored `(not (pred term))` names, and
 `[:unary-denied-types]` the predicates listing one: the first denial of a body lists its
-term and the last takes it out, read off the trie's `[:false (pred term)]` count before the
+term and the last takes it out, derived from the trie's `[:false (pred term)]` count before the
 write (`kv/denied-adds`, `denied-retires`). A cover or a `genl` edge moving reads the
 terms with a denial under the types whose cover nogoods it moves there
 (`reads/as-stored-unary-denied-terms`), so a cover arriving reads none of the denials
@@ -497,7 +501,7 @@ so `res/match-one` consults them for exactly that case, conditional on
 - **Multi-column narrowing (`sentexes-with-args`).** Knowing more than one term should
   narrow on all of them, so *every* ground argument's predicate-scoped node is
   intersected: `(rel ?x B C)` reads the nodes `[rel 2 B]` and `[rel 3 C]`, takes the
-  contexts both list (and the reader sees), and intersects the two leaves in each of
+  contexts both list (and the view context sees), and intersects the two leaves in each of
   them. The scoping means a named functor needs no predicate-extent intersection, and a
   single bound argument is one node with nothing intersected at all. An individual shared at one position
   across K predicates yields a candidate set at the true match count rather than K×
@@ -518,7 +522,7 @@ so `res/match-one` consults them for exactly that case, conditional on
   linear in it. A pattern with nothing indexable to lead with (`(?type ?x)`,
   `(?p ?x 1970)`) keeps the trie, since there is no root to read. A stored `(dog Muffet)`
   answers a positive open functor with `dog` and with every super-predicate of `dog`
-  visible from the reader (`res/with-open-functor-supers`), as `(animal ?x)` reaches it
+  visible from the view context (`res/with-open-functor-supers`), as `(animal ?x)` reaches it
   through `animal`'s spec closure; a functor variable that is also an argument, or one
   under a negation, binds the stored functor alone.
 - **Hierarchical retrieval (`res/matches-hierarchical`).** A context-scoped
@@ -554,18 +558,18 @@ so `res/match-one` consults them for exactly that case, conditional on
   ([canonicalization.md](canonicalization.md#comparison-siblings-folded)), and the
   set-algebra path reads a candidate's functor and argument order as the literal writes
   them (`res/folded-spec?`).
-- **A scoped read costs the contexts its reader sees, not the matches stored elsewhere.**
+- **A scoped read costs the contexts its view context sees, not the matches stored elsewhere.**
   A read with a predicate and a bound argument reads the node's children and keeps those
-  in the reader's ancestor set — `matches-hierarchical` passes `context-up`, and the
+  in the view context's ancestor set — `matches-hierarchical` passes `context-up`, and the
   level-2 matcher passes the pattern's own ground context — iterating the smaller of the
   two sets, then reads the kept contexts' leaves. No record is fetched for a candidate
-  the reader cannot see, so `(psaLikes PSATom ?x)` read from `CxPerf` costs one leaf read
+  the view context cannot see, so `(psaLikes PSATom ?x)` read from `CxPerf` costs one leaf fetch
   whether 1,000 or 16,000 other `psaLikes` facts about `PSATom` sit in contexts `CxPerf`
   does not see: `lein perf`'s `scoped-arg-read` reads 0.48 ms and 0.36 ms per twenty
   reads of both retrievals, 0.76×, where the read that fetched every candidate read
   23.2 ms and 326.2 ms, 14.09×. An unscoped
   read unions every child's leaf. With several bound arguments the read intersects per
-  context: the contexts every node lists and the reader sees, then one `kv-intersect` of
+  context: the contexts every node lists and the view context sees, then one `kv-intersect` of
   the leaves in each. The alternative, unioning each node's visible leaves and
   intersecting the unions, was measured slower in every shape tried — 1.7× to 75× on
   two 2,000-handle columns, sixteen contexts of 200 and 256 contexts of 4, on the flat
@@ -579,13 +583,13 @@ well, which the trie keys under `[:false <body> <context>]`; `plan/est-matches` 
 counts. The argument roots key `[pred pos term ctx]` for the
 argument's version of the same reason: the node count is the number the planner reads
 for a bound argument, whatever contexts state it. A context-first order
-(`[ctx pred pos term]`) would make every read fan over the reader's whole ancestor set
+(`[ctx pred pos term]`) would make every read fan over the view context's whole ancestor set
 — one probe per ancestor context, though most terms are stated in one or two — which is
 the open-functor fan of `(?type Muffet)` moved to another column. With the context last,
 a scoped read of one node costs min(|children|, |ancestor set|) membership probes plus
-one leaf read per context it keeps. The positional trie's walk reaches its context level
-last, and `lookup` given a context set keeps that level to the set the same way, so the
-walk under a ground prefix (`:hier-trie-prefix`) reads only the leaves its reader sees.
+one leaf fetch per context it keeps. The positional trie's walk reaches its context level
+last, and `lookup` given a context set keeps that level to the set the same way. The
+walk under a ground prefix (`:hier-trie-prefix`) reads only the leaves its view context sees.
 `lein perf`'s `scoped-trie-prefix-read` reads `(ptpScore PTPTeam PTPYear ?v)` from
 `CxPerf` beside 1,000 and 16,000 other matches, sixteen values of `?v` each stated in
 n/16 contexts `CxPerf` does not see: 1.26 ms and 0.75 ms per twenty reads, 0.60×, where
@@ -593,28 +597,28 @@ the walk that fanned the context level over every child read 28.3 ms and 431.9 m
 15.26×. The walk still visits every stored value of the trailing variables, in every
 context, before it reaches the context level, and the context set does not narrow that
 fan. `lead-candidates` therefore leads a ground prefix from the argument roots instead,
-intersected per context in the reader's ancestor set, when `res/arg-lead` finds them
+intersected per context in the view context's ancestor set, when `res/arg-lead` finds them
 smaller. The rule reads counts the index holds: the trie count c under the prefix, and
 for each bound argument its facts in the ancestor set, one leaf count per context the
 argument node lists and the set holds. The argument roots lead when c exceeds the size
 of the ancestor set and some bound argument holds fewer than 4c facts there
 (`arg-lead-ratio`). A prefix of no more tuples than the ancestor set has contexts, the
-partially bound literal of a join among them, keeps the walk and pays one count read.
+partially bound literal of a join among them, keeps the walk and pays one count fetch.
 Timed as leads alone, with 1,024 or 4,096 tuples
-under the prefix and the bound arguments holding more facts in the reader's context, the
+under the prefix and the bound arguments holding more facts in the view context, the
 intersection costs 0.004 to 0.86 of the walk at up to 4.5 facts per tuple and 1.1 to 4.0
 of it at sixteen on the flat backend, which puts the crossover between 5 and 16; on the
 dense and columnar backends it costs under 0.14 of the walk at every ratio to sixteen.
 So 4 sits below every crossover measured, and a hub shape, one tuple under the prefix
-against thousands of facts per argument in the reader's context, stays on the walk.
+against thousands of facts per argument in the view context, stays on the walk.
 `lein perf`'s `scoped-trie-prefix-fan-read` spreads the matches over n values in
 sixteen contexts `CxPerf` does not see: 0.27 ms and 0.27 ms per twenty reads, 0.98×,
 where the walk read 17.8 ms and 405.9 ms, 22.9×.
 A variable context has no ancestor set, and the intersection fans over every context its
 first argument's node lists. There the rule reads each bound argument's node count n and
-its number of contexts k, two count reads, and the argument roots lead when some
+its number of contexts k, two count fetches, and the argument roots lead when some
 argument has n < 4c and k < c. The argument with the fewest contexts leads the
-intersection. A prefix of one tuple keeps the walk and pays one count read. Timed as
+intersection. A prefix of one tuple keeps the walk and pays one count fetch. Timed as
 leads alone with 4 to 1,024 tuples under the prefix, where the tuples outnumber the
 argument's contexts, the intersection costs 0.05 to 0.57 of the walk below 4 facts per
 tuple on the flat backend, whose crossover lies between 4 and 8, and at most 0.58 of it
@@ -625,18 +629,18 @@ n facts that one bound argument rules out, four to a context: 1.68 ms and 1.32 m
 twenty reads, 0.79×, where the walk read 2.30 ms and 2.15 ms, and an intersection led by
 the argument stated in n/4 contexts read 1.97 ms and 10.42 ms, 5.30×.
 The functor extent (`:hier-functor-extent`) reads each sub-predicate's predicate
-extent in the reader's ancestor set. `lein perf`'s `visibility-reading` times what an
+extent in the view context's ancestor set. `lein perf`'s `visibility-reading` times what an
 `except` hides, not this.
 
 ### By-context reads
 
 The argument roots, the predicate extent, the rule extent, the consequent index and the
 positional trie's last level answer one question the same way: what is stated under a node in the contexts
-a reader sees. The read takes the reader's ancestor set, intersects it with the node's
+a view context sees. The read takes the view context's ancestor set, intersects it with the node's
 children — the children filtered by membership in the set, or the set probed against
 the children, whichever is smaller — and reads the leaf of each context it keeps. It costs **min(|children|, |ancestor set|)
-membership probes plus one leaf read per kept context**, whatever is stated in the
-contexts the reader does not see. A nil set reads every child on the named reads below; a
+membership probes plus one leaf fetch per kept context**, whatever is stated in the
+contexts the view context does not see. A nil set reads every child on the named reads below; a
 family method takes `p/every-context` for that instead and refuses nil (see "The family
 methods" below).
 
@@ -645,7 +649,7 @@ methods" below).
 | `sentexes-with-args pred pos-terms ctxs` | argument roots | `matches-hierarchical`, `candidate-handles` |
 | `lookup pattern ctxs` | positional trie, its last level | the `:hier-trie-prefix` lead |
 | `sentexes-with-args pred [] ctxs` (`reads/as-stored-with-functor-in`) | predicate extent | the functor-extent leads, `:context-extent`, `exc/visible-exception-index` |
-| `family-children :predicate-extent [pred] ctxs` (`reads/stores-in?`) | predicate extent, its children only: no leaf read | `exc/sees-defeat?`, `exc/exempting-at?` |
+| `family-children :predicate-extent [pred] ctxs` (`reads/stores-in?`) | predicate extent, its children only: no leaf fetch | `exc/sees-defeat?`, `exc/exempting-at?` |
 | `family-handles :rule-extent [:rule] ctxs` (`reads/as-stored-rules-in`) | rule extent | `concluding-rule-handles` for an open functor |
 | `family-handles :rule-consequent [pred] ctxs` (`reads/as-stored-rules-by-consequent-in`) | consequent index | `concluding-rule-handles`, from `provers/candidate-rules` |
 | `family-handles :rule-consequent-head [pred head] ctxs` (`reads/as-stored-rules-by-consequent-head-in`) | consequent head trie | `concluding-rule-handles` for a goal with a headed argument |
@@ -656,7 +660,7 @@ methods" below).
 functor with as many rules in those contexts. The defeat question reads 0.028 ms and
 0.029 ms per twenty reads, 1.05×, where the scan of every stored defeat by target read
 2.85 ms and 43.57 ms, 15.28×; the rule read reads 0.16 ms and 0.12 ms, 0.75×, where the
-read that fetched every rule's record read 24.9 ms and 543.9 ms, 21.82×.
+read that fetched every rule's record took 24.9 ms and 543.9 ms, 21.82×.
 
 `sentexes-matching` shares this argument-root retrieval — it routes through `res/raw-match` (the
 level-2 matcher), so a leading-variable-then-ground-arg `sentexes-matching` (`(parentOf ?x Tom)`)
@@ -678,11 +682,11 @@ methods ([storage.md](storage.md), "The family methods"), and only from a
 The entry point names the family and tallies its `:reads` ([profile.md](profile.md)).
 
 A read over every context passes `p/every-context`, and a family method given nil for its
-contexts throws `:bad-args`, so no forgotten ancestor set reads past the reader. The
+contexts throws `:bad-args`, so no forgotten ancestor set reads past the view context. The
 `reads` entry point that passes the sentinel ends in `-global`
 (`as-stored-supporters-global`, `as-stored-rules-in-global`, …), and E16 fails a call to
 one from a `(file, top-level def)` pair outside `E16_GLOBAL_ALLOW`, in the style of
-E17's taxonomy allowlist. A composite read costs the same backend reads as one: a
+E17's taxonomy allowlist. A composite read costs the same backend means one: a
 supporter read is the node's children and a leaf per child, the functor census
 (`as-stored-contexts-with-functor`) a children count and then the children in the set,
 and the argument census (`stored-census-with-arg-global`) the node's count and its
@@ -707,7 +711,7 @@ reads three keys:
 
 `index-sentex` and `unindex-sentex!` post the family from the sentence in hand and the
 trie's counts before the write (`kv/opposed-adds`, `kv/opposed-retires`), never from a
-record read, so a bulk load whose record store buffers its records posts what single
+record fetch, so a bulk load whose record store buffers its records posts what single
 writes post. A positive fact reads the `[:false B]` count and stops when it is 0. The body
 joins on the first record of its second polarity, which enters the other polarity's
 records with it, and leaves on the last record of either polarity, which takes every member
@@ -716,7 +720,7 @@ the positives. `[:opposed-bodies]`'s size answers whether any body is opposed in
 which every settle asks before placing a pair (`reads/stores-opposed?`).
 
 `[:opposed-between f]` and `[:opposed-functor f]` split the opposed bodies of a symbol
-functor `f` by `nm/between-predicates?` with every minted argument read as a predicate.
+functor `f` by `nm/between-predicates?` with every minted argument taken as a predicate.
 `decide/forced-literal?` applies the same test to a `:forced-between-predicates`
 functor, and reads a minted argument's role off its length bindings. `[:opposed-between
 f]` therefore holds a superset of those forced literals, filed without a belief read. A
@@ -731,7 +735,7 @@ forced literals, the `genl` edges between types among them; `lein perf`'s
 
 `[:opposed-in ctx]` keys the members by context first, beside the trie that ends in the
 context, for one read: a moved `genlCx` edge's placement pass reads the members stated in
-the contexts the edge exposes (the `:below` of the settle's `genlCx` moves, `special/drain-context-moves!`). Read off the context-last
+the contexts the edge exposes (the `:below` of the settle's `genlCx` moves, `special/drain-context-moves!`). Taken from the context-last
 trie, that is every opposed body's children intersected with the exposed contexts. Measured
 at one exposed context stating no member (`:memory`), the context-last read costs 1.40 ms
 at 1,000 opposed bodies and 22.18 ms at 16,000, and the context-first read 0.6 µs and
@@ -767,11 +771,11 @@ specializations; `:var`), or `(arityMin P m)`
 levels sit above the node: `[:arity-binding-kinds P]` lists the `[kind value]` of P's
 nodes, and `[:arity-bound]` every predicate holding one. The index write posts all three
 from the sentence in hand (`kv/fact-nodes`, `binding-adds`, `binding-retires`): a kind
-enters with its node's first handle and leaves with its last, read off the node's count
+enters with its node's first handle and leaves with its last, derived from the node's count
 before the write, and a predicate enters `[:arity-bound]` with its first kind and leaves
 with its last. `arity/relation-length` reads a predicate's kinds and its bindings in
 every context here (`reads/as-stored-arity-binding-kinds`,
-`as-stored-arity-bindings-global`), `arity/declared-length` reads them in the reader's
+`as-stored-arity-bindings-global`), `arity/declared-length` reads them in the view context's
 ancestor set (`as-stored-arity-bindings`), the arity pairs read the CxUniverse copies
 (`as-stored-arity-bindings`), and the lengths stored above a type probe `[:arity-bound]`
 once per type they read (`reads/stored-arity-bound?`), so no binding record is read and
@@ -788,7 +792,7 @@ months, so a month leaves it with its node's last fact (`kv/root-level-adds`,
 `root-level-retires`). A rule names no node. The index write posts both from the sentence
 in hand, so `reindex` and a layout rebuild rebuild them.
 
-The reader is the context-NAT producer's link arm ([context-nat.md](context-nat.md)). It
+The view context is the context-NAT producer's link arm ([context-nat.md](context-nat.md)). It
 reads the functors of a context NAT's map and of the facts giving point-order links
 (`context-nat/calendar-functors`): each one's months (`reads/as-stored-calendar-buckets`),
 and its nodes between two months (`reads/as-stored-calendar-at-global`). A read costs one
@@ -804,7 +808,7 @@ symbol or a ground compound, canonical and whole at any size. A number, a string
 negated map enter no node. The index write posts the nodes from the sentence in hand
 (`kv/fact-nodes`), so `reindex` and a layout rebuild rebuild them.
 
-Two readers use it. The context-NAT producer ([context-nat.md](context-nat.md)) reads the
+Two view contexts use it. The context-NAT producer ([context-nat.md](context-nat.md)) reads the
 CxUniverse maps holding a term at a declared position (`reads/as-stored-nat-formulas-at`)
 and counts them with one leaf count (`stored-count-nat-formulas-at`). A `genlCx` move reads
 the slices of each context `c` it shows off the node `[CxTimeFn 1 c]` in every context
@@ -823,11 +827,11 @@ node.
 `[:application-symbols [f pos]]`, the trie's root level, lists the symbols at `pos` of `f`'s
 applications, so a symbol leaves it with its node's last fact (`kv/root-level-adds`,
 `root-level-retires`). A number,
-a string and a compound argument enter no node. The index reads no `modal_predicate` mark,
+a string and a compound argument enter no node. The index fetches no `modal_predicate` mark,
 so an attitude's payload counts as a use. The index write posts the nodes from the sentence
 in hand (`kv/fact-nodes`), so `reindex` and a layout rebuild rebuild them.
 
-The reader is `chain/result-type-uppers`, the types a declaration gives an application
+The view context is `chain/result-type-uppers`, the types a declaration gives an application
 ([inference.md](inference.md)). It reads the symbols at each position a `(resultArg F n)`
 declares (`reads/as-stored-application-symbols`). A read costs one name-set read per
 declaration, whatever the count of facts using the function's applications (`lein perf`'s
@@ -845,12 +849,12 @@ The key table above gives their keys.
 that creates its node and leaves it in the batch that empties the node. It is stored under
 its own key because its members are keys rather than contexts. The rule extent is written
 by `index-sentex` from the rule's own record, so it answers "which contexts state a rule"
-and "the solve rules a reader sees" without an antecedent to start from.
+and "the solve rules a view context sees" without an antecedent to start from.
 
 A rule is posted once per key: `rules/index-rule` writes a node only where its leaf does
 not already hold the handle, and `rules/unindex-rule!` retires one only where it does, so a rule
 registered twice, or one whose antecedents repeat a key, leaves every count right. A
-backward read from a context passes the reader's ancestor set (`provers/candidate-rules`),
+backward read from a context passes the view context's ancestor set (`provers/candidate-rules`),
 so it reads no rule the visibility filter after it would drop.
 
 The **consequent head trie** narrows the consequent key by the consequent's arguments.
@@ -874,12 +878,12 @@ answerable whatever a rule's direction, an inert rule the browser reads included
 A **negated antecedent** `(not (p ?x))` keys under `[:not p]` rather than under `not`
 (`rules/antecedent-key`). So a negation reaches the rules with a negated antecedent on a
 predicate related to its own, not every rule with a negated antecedent anywhere. A
-reader of rules on `p` reads the negated bucket beside `p`'s
+view context of rules on `p` reads the negated bucket beside `p`'s
 (`nat/formula-position-rules`).
 
 A **`(stored S)` or `(monotonic S)` antecedent** keys under `S`'s key
 (`rules/antecedent-key`). The rule index therefore holds a rule reading through the
-wrapper under `S`'s key alone, and a reader of rules on the wrapper's predicate
+wrapper under `S`'s key alone, and a view context of rules on the wrapper's predicate
 (`nat/formula-position-rules`) reads the term index for the wrapper.
 
 **The fan under a negation runs the other way**, and both halves say so. A positive fact
@@ -901,11 +905,13 @@ most of it, so the spec walk stops at the count (`tax/specs-global-within`), and
 arriving `(not (thing X))` takes the pass instead of one index probe per type in the KB.
 A KB with no rule reads the count alone (`trigger-keys-beside-rules` in `lein perf`).
 
-The other readers of the rule-key set read from the smaller side too, each as one read. A
-`genl` edge's subsumption seeds test each term of the upper end's upward closure and of
-the re-join families for membership (`special/rule-reads-above`), and intersect the
-lower end's negated fan as `trigger-keys` does (`special/negative-subsumption-seeds`). A
-batch of edges (`special/batch-subsumption-seeds`) makes those reads once for every edge:
+The other consumers of the rule-key set read from the smaller side too, each as one read. A
+`genl` edge's subsumption seeds test each term of the upper end's upward closure, and of
+the re-join families, for membership (`special/rule-reads-above`). They check the forward
+and lazy rules' keys, reading a matched key's rules to decide their engines, and
+intersect the lower end's negated fan as `trigger-keys` does
+(`special/negative-subsumption-seeds`). A batch of edges
+(`special/batch-subsumption-seeds`) makes those reads once for every edge:
 the key count, the re-join families and the negated keys (`rules/stored-negated-keys`).
 An edge whose spec reach passes the key count, and every edge on a KB declaring a
 `genlInverse` edge, intersects its reach with the negated keys from the smaller side. A
@@ -915,7 +921,7 @@ builds the fan (`special/move-seeds`). `lein perf` holds each flat in the key co
 `rule-reads-above-beside-rule-keys`, `negative-seeds-beside-rule-keys`,
 `batch-seeds-beside-rule-keys`, `computed-reading-beside-rule-keys` and
 `visibility-seeds-beside-rule-keys`. The
-stratification graph reads the whole set once per graph for the readers of `not`
+stratification graph reads the whole set once per graph for the view contexts of `not`
 (`checks/stratification-readers`), because no family holds the negated keys apart from
 the rest.
 
@@ -942,7 +948,7 @@ the canonical `?var0` — a dead key nothing reads — rather than the live catc
 The dual question is a **goal** with a variable functor — `(?p Tom ?y)` — which names no
 consequent bucket and which any rule may conclude, `subsuming-unify` binding `?p` to the
 consequent's functor. `concluding-rule-handles` answers it with every rule stated in a
-context the reader sees, read off the rule extent (`reads/as-stored-rules-in`) — `O(rules)`,
+context the view context sees, derived from the rule extent (`reads/as-stored-rules-in`) — `O(rules)`,
 paid only for a variable functor, the same enumeration `chain/rule-firing-report` takes.
 So `(prove kb '(?p Tom ?y))` and `(query kb '(?p Tom ?y) ctx {:max-depth 2})` reach a
 rule concluding `ancestorOf` exactly as fact matching reaches a stored `parentOf` through
@@ -1020,7 +1026,7 @@ it from the cached genl closures, which *do* assert something and therefore had 
 made belief-following (see [taxonomy.md](taxonomy.md)); there is nothing here to drift.
 
 The predicates are passed to `rules/index-exception` / `rules/unindex-exception!` as a
-seq rather than read off the sentex, so the index does not depend on how a rule spells its
+seq rather than derived from the sentex, so the index does not depend on how a rule spells its
 exception. `reads/watched-rules-on` and `reads/watched-rules` read the two sets back,
 `reads/watched-rule?` probes the watched-rule set ([a probe, not a
 fetch](defenses.md#a-set-membership-is-a-probe-not-a-fetch)), and `reads/watched-rule-count`
@@ -1067,7 +1073,10 @@ of itself, so it mints a key holding exactly one handle, once per record. Over a
 12,070-record corpus of 511 names it is 12,054 of 12,565 distinct tokens; in the shipped
 starter, 1,724 of 2,077. At the floor and deeper, the nesting is what a probe is *for* —
 `(sentexHandle H)` inside an `exceptWhen` meta, the sentence inside an `(ist Ctx S)` —
-so those keys stay, and the reads that depend on them are unchanged.
+so those keys stay, and the reads that depend on them are unchanged. A `(sentexHandle H)`
+compound is keyed at every depth, including depth 0, so a content-literal reference such
+as `(not (sentexHandle H))` or a rule antecedent is found by the same term-index taken as a
+nested reference.
 
 A compound outside either bound costs a **read** rather than a key. `find-sentexes`
 narrows it on the postings of the atoms it contains — every sentex holding the compound
@@ -1084,7 +1093,7 @@ is known — `types-of` looking for `(T x)`, i.e. `x` at argument 1 — the posi
 argument roots (`reads/as-stored-unary-with-arg-global`, a union of the scoped roots over
 the unary predicate set) are the precise, and much smaller, answer.
 
-Term keys are canonicalized (`term-key` runs `sentex/canon`) so a reader-literal
+Term keys are canonicalized (`term-key` runs `sentex/canon`) so a literal as written
 compound query term matches the stored, canon-built subterm.
 
 Cost: a sentex creates one posting per distinct indexable subterm — deliberately,
@@ -1131,12 +1140,12 @@ set and sorts it: ~0.09 ms, ~0.2 ms, ~1.9 ms at those same sizes (roughly 30×, 
 260×), because it is priced by the *vocabulary* — 120, 305, 2,545 terms — which grows far
 slower than the KB. `term-count` is a set-size read and does not move at all.
 
-The write side pays for it: one posting read per name on `index-sentex`, ~7% of the
+The write side pays for it: one posting fetch per name on `index-sentex`, ~7% of the
 index write (2.7µs a sentex), which is why the term set is computed once and handed to
 the term-name set rather than rebuilt.
 
 Every family on this page is a tax of that kind, and the tax is **counted rather than
-timed**: `test/vaelii/assert_cost_test.clj` asserts the exact number of index reads and
+timed**: `test/vaelii/assert_cost_test.clj` asserts the exact number of index fetches and
 `index-sentex` / `unindex-sentex!` batch ops fourteen fixed workloads cost, so a family that
 starts writing one more posting fails the suite rather than the stopwatch. That is the regression test `lein perf`
 cannot be — a constant added to every assert moves both of a ratio's readings and divides
@@ -1170,7 +1179,7 @@ functions of the leaves and its `t-insert!` maintains both — so a dumped count
 disagree with the trie it describes.
 
 `kv/index-layout-version` is the number that says which key shapes a build uses. It
-matters because an index in an unrecognized layout reads as **empty** rather than as
+matters because an index in an unrecognized layout means **empty** rather than as
 wrong: the log replays cleanly and then every lookup whose key shape moved finds no key
 and answers nothing — populated-looking counts over queries that answer nothing. Bump it
 whenever a key shape changes, when the set of sentences a family files changes, or when
@@ -1182,7 +1191,7 @@ index** is checked at `open-kb` before anything reads it: `disk/files.clj`'s
 an absent sentinel over a populated log counts as stale, since that is what an index
 written before the sentinel existed looks like — and a `:stale` verdict clears the index,
 rebuilds it from the records, then writes the sentinel. The sentinel lands only *after*
-the rebuild, so a crash in between reads as still-stale on the next open rather than as
+the rebuild, so a crash in between means still-stale on the next open rather than as
 clean, and the rebuild logs at `:warn` with the record count and how long it took. A
 **fork's base** is held to the same sentinel and gets the other answer: a stale base is
 refused (`:type :stale-index-layout`) rather than rebuilt, because the repair is a write
@@ -1232,7 +1241,7 @@ context's scope `(context, 0, context)`. A node's run holds context ids, written
 the same remap as the keys. The table decodes the scope ids, is bounded by predicates ×
 arities × the contexts each is stated in, plus one entry per context, rather than by
 facts, and rides
-`roots.csr` — the file whose key column is its only reader, so the two are written in
+`roots.csr` — the file whose only consumer is its key column, so the two are written in
 one pass and discarded as one unit. A node's count in every other count trie is no
 section: `dense-roots` sums its leaves. The predicate-extent, rule-index, rule-extent and
 self-tuple counts and the `:mint-in` node's count and children are in the fallback blob,
@@ -1354,7 +1363,9 @@ than failing:
   predicate ground, and its consequent is filed under the `:var-pred` catch-all (§3) for
   the backward read.  An `:inert` rule is exempt from the antecedent refusal, since it runs
   in neither engine, and its variable consequent keeps the dead `?var0` key rather than
-  the live catch-all.
+  the live catch-all.  An `exceptWhen` exception literal is keyed by predicate the same
+  way, so a variable functor there is refused `:not-indexable` too
+  ([exceptions.md](exceptions.md#a-variable-functor-literal-is-refused)).
 
   A **generator's** generated rule is the other exemption, and it is the one that buys
   something back: a variable functor there is a *hole*, filled with a concrete predicate

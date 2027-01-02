@@ -110,7 +110,7 @@
 
 (defn- watch-stop!
   "Register the running pass's stop flag in `kb`'s `:unrecovered` atom, a volatile and so
-  never read as a write hazard (`kb/write-hazards` reads the entries that are `true`)."
+  never taken as a write hazard (`kb/write-hazards` reads the entries that are `true`)."
   [kb]
   (let [v (volatile! false)]
     (swap! (:unrecovered kb) assoc :stop-pass v)

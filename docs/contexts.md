@@ -69,7 +69,7 @@ The placement reads share these rules:
   `member?`, an ancestor strikes a candidate when `member?` holds of it
   (`descendant-frontier`). Forward placement calls `max-cxs` on a set it already filtered
   while an `except` is active. A `CxInference` fan reports only the maximal
-  answering readers, since a reader below one that answered adds no claim.
+  answering view contexts, since a view context below one that answered adds no claim.
 - **`maximal-common-descendant-contexts`** returns the maximal common descendants of
   `ctxs`: possibly empty, possibly several. It exits early when one member sees the rest
   (`seeing-member`) and when the intersection empties, which skips the per-survivor
@@ -77,10 +77,11 @@ The placement reads share these rules:
   vector with `into []` and a transducer: `clojure.core/distinct`'s seq arity throws on a
   set.
 - **`meet-closure`** closes `ctxs` under `maximal-common-descendant-contexts` of its
-  pairs, plus the members, for the readers that inherit some combination of them
+  pairs, plus the members, for the view contexts that inherit some combination of them
   ([qcn.md](qcn.md), [equality.md](equality.md)). Pairs reach every subset, since a
   common descendant of `{a b c}` lies under a maximal common descendant of `{m c}`. Fewer
   than two contexts closes with no read.
+  [How the closure is computed](#how-the-closure-is-computed) states its two paths.
 - **`context-up-global`** is the unscoped `genlCx` read, with no `except` holes. The read
   of an except or defeat hiding a `genlCx` supporter uses it, since those excepts decide
   `context-up` (`exc/staged`). Every other caller wants `context-up`.
@@ -151,8 +152,8 @@ Data hangs below CxWell.
   where several overlapping theories can coexist. One context per theory, each seeing
   CxUniverse and seen by CxWell:
   - `CxKinship` — grandparentOf, ancestorOf, olderThan.
-  - `CxMereology` — a part is located where its whole is; owning a whole entails
-    owning its parts.
+  - `CxMereology` — a part is located where its whole is; owning a whole is, by
+    default, owning its parts.
   - `CxBiology` — birds fly by default except penguins; organisms are mortal;
     flight enables travel.
   - `CxChange` — a simple event calculus: a state persists until an event ends it,
@@ -172,7 +173,7 @@ Data hangs below CxWell.
     rule runs one way only, because `knows` is deliberately not symmetric.
 - **CxNormalPhysicalConditions** — an **opt-in** theory in `kb/middle/` that sees
   CxUniverse and that CxWell does **not** see: the states of matter of stuff at ordinary
-  room temperature and pressure. Stone, wood and glass are solid, mercury is liquid, and
+  room temperature and pressure. Stone and wood are solid, mercury is liquid, and
   any `metal_stuff` is solid by default, with mercury the stated exception. CxWell stays free of any
   temperature, so a context below CxWell serves a story set on Mars as well as one set in a
   kitchen. A context opts in by placing itself under CxNormalPhysicalConditions, and a
@@ -418,12 +419,12 @@ goal's `?`-symbols.
 A goal every literal of which is *computed* — `different`, `evaluate`, `unknown` — names no
 context, so it is read whole-KB with no witness (`vantage/nothing-to-witness?`,
 [why](defenses.md#a-goal-every-literal-of-which-is-computed-names-no-context)). A **mixed**
-goal is read jointly: `[(p ?x) (unknown (q ?x))]` reads "a reader that sees p and does not
+goal is read jointly: `[(p ?x) (unknown (q ?x))]` reads "a view context that sees p and does not
 know q".
 
 **The query contexts are resolved at the entry point because the engine cannot tell them
 from a context.** All three are `Cx…` CapitalCamelCase, so `nm/context?` calls them
-contexts and `sx/variable?` does not. Reaching the engine, one would read as a context no
+contexts and `sx/variable?` does not. Reaching the engine, one would be taken as a context no
 edge names, whose ancestor set is itself, and the read would answer empty. `CxNothing` is
 that reading on purpose: it sees no fact and inherits no vocabulary, so only a prover
 answers. A read entry point that does not resolve a query context refuses one
@@ -441,11 +442,11 @@ The engine's unscoped join, at the marker `?ctx`, reads *per literal*: it hands 
 conjunct the same wildcard and merges what comes back, so a fact in `CxA` joins a fact in
 `CxB` even when no context sees both. The read entry point never answers with that join.
 `CxInference` and a variable context read it **jointly**: an answer survives only if some
-one reader's `genlCx` ancestor set covers the whole derivation, and that reader is the
+one view context's `genlCx` ancestor set covers the whole derivation, and that view context is the
 answer's witness.
 
-The witness is the **most general** such reader (`tax/max-cxs`), computed per
-answer from every reader that gave it. The readers below it see a superset of the same
+The witness is the **most general** such view context (`tax/max-cxs`), computed per
+answer from every view context that gave it. The view contexts below it see a superset of the same
 knowledge and add no claim, so reporting all of them would make the answer count a fact
 about how finely the KB is divided. Under `:proof?` an answer is one derivation, so two
 proofs of one binding keep a witness each, and a variable witness is unified inside
@@ -454,29 +455,29 @@ proofs of one binding keep a witness each, and a variable witness is unified ins
 Two implementations, in `vaelii.impl.vantage`, chosen by `vantage/*strategy*`, call one
 witness function, so they maximize alike:
 
-- **`:fan`** (the reference) enumerates the readers and asks each the ordinary scoped
-  question. Every answer is one a reader gives, and each reader runs the path a named
+- **`:fan`** (the reference) enumerates the view contexts and asks each the ordinary scoped
+  question. Every answer is one a view context gives, and each view context runs the path a named
   context runs, so `except`, retired-spelling and closure scoping apply unchanged. The fan
   is the one read that is **not lazy**: which witness is maximal is a property of the
-  whole answer set. With no reader at all (no context, no stored fact the goal matches,
+  whole answer set. With no view context at all (no context, no stored fact the goal matches,
   and no stored ingredient of a computed answer to it) it reads unscoped and the answers
-  carry no witness: such an answer rests on no fact a reader holds, so it holds from every
-  reader. `sentexes-matching` takes the fan's record form
+  carry no witness: such an answer rests on no fact a view context holds, so it holds from every
+  view context. `sentexes-matching` takes the fan's record form
   (`vantage/fan-distinct`), which attaches no witness, since a record carries its own
-  `:context`, and is lazy over the readers.
+  `:context`, and is lazy over the view contexts.
 - **`:post-hoc`** asks once, unscoped, carrying what each answer *rested on*, and places
   the result with `maximal-common-descendant-contexts`, as a forward firing places its
-  conclusion. One pass instead of one per reader. The join keeps one row per derivation,
+  conclusion. One pass instead of one per view context. The join keeps one row per derivation,
   not one per binding: a binding two derivations give is placed by each, so a placement
   that drops one keeps the other.
 
 An unscoped pass reads the KB with three filters off, so post-hoc restores each at the
-placement: the **`genl` and `genlInverse` edges a match subsumed through** (a reader that
+placement: the **`genl` and `genlInverse` edges a match subsumed through** (a view context that
 sees the fact but not the edge does not have the answer; one row per `genl` route no other
 route covers, `provers/subsumption-routes`, where a route resting on an edge a defeat or an
 `except` can hide covers only the routes resting on that edge too), the **exceptions**
 (`'?ctx` reads with an empty hidden set, so an answer could land in a context that
-`except`s one of its facts), and the **retired spellings** (supersession is per reader,
+`except`s one of its facts), and the **retired spellings** (supersession is per view context,
 so a placement below an equality merge sees both a fact and its twin).
 `vantage_differential_test` compares the two strategies over generated lattices holding
 all three.
@@ -490,7 +491,7 @@ reports `:strategy :fan`:
   `arg` declaration and the `genl` routes from the usage's predicate to the declared one
   and from the declared type to the asked one (`SupportingProver`). A walk over stored
   hops names one chain where several may derive the pair, and an answer under NAF, a
-  closed extent or an `except` can be lost to the unscoped pass, which sees facts a reader
+  closed extent or an `except` can be lost to the unscoped pass, which sees facts a view context
   does not; those go to the fan. `placeable?` asks the prover registry of each literal.
 - A literal that reaches other provers once the join binds it is out: the join compares
   the provers a substituted literal dispatches to with those of the literal as written,
@@ -503,7 +504,7 @@ reports `:strategy :fan`:
   and the join abandons the goal.
 - A rule-expanding read is out: an antecedent fact is not one of the goals, so its context
   never reaches a placement.
-- A goal a merge rewrote is out. A reader above the merge asks the goal as written, and
+- A goal a merge rewrote is out. A view context above the merge asks the goal as written, and
   one unscoped pass asks one question.
 
 The strategy is a cost decision that must not change the answer set, exactly as
@@ -514,12 +515,12 @@ vantage/*rows-per-reader*` (20) is abandoned mid-stage, and the fan answers what
 abandoned —
 [why](defenses.md#post-hoc-placement-is-the-default-because-it-is-bounded).
 
-The readers are the `genlCx` lattice, plus any context holding a fact the goal could
+The view contexts are the `genlCx` lattice, plus any context holding a fact the goal could
 match, plus any context holding an **ingredient** of a computed answer to one of its
 literals (`provers/ingredient-contexts`). A context wired by **no** edge is not a node of
 the closure, so `tax/contexts` does not list it, and a fact asserted into it has that
-context as its only reader. Such a context sees only itself, so it answers a computed
-literal from stored facts only when it holds every one of them, and the readers name it by
+context as its only view context. Such a context sees only itself, so it answers a computed
+literal from stored facts only when it holds every one of them, and the view contexts name it by
 one ingredient each such answer rests on:
 
 | prover | the ingredient | read |
@@ -535,16 +536,16 @@ one ingredient each such answer rests on:
 | `ClosedExtentProver` | a `closed_extent_predicate` or `closedExtentForArg` grant | the predicate extent's contexts |
 | `DefnSufficientProver`, `DefnNecessaryNegationProver` | a `defnSufficient` or `defnNecessary` declaration, or a `defnIff` | the predicate extent's contexts |
 | `TransitiveInArgProver` | a `transitiveInArg` or `transitiveInArgInverse` declaration on the predicate | the declarations' contexts (`inherit/positions`) |
-| `EqualityProver` | a stored `sameAs`, `equals` or `rewriteOf`, or a schematic equation | the predicate extent's contexts, one record fetch per schematic equation |
+| `EqualityProver`, `EqualityUnificationProver` | a stored `sameAs`, `equals` or `rewriteOf`, or a ground rewrite rule | the predicate extent's contexts, one record fetch per ground rewrite rule |
 | a `SupportingProver` | a fact on one of its `support-sources` | the predicate extent's contexts |
 | a calculus prover (`qcn-kb/CalculusProver`) | a fact on a predicate that puts a node into its network | the predicate extent's contexts |
 
 A computed prover outside the table rests on no stored fact of its own, so it adds no
-reader: the provers that answer a subgoal (`unknown`, `thereExists`, `forall`, the
+view context: the provers that answer a subgoal (`unknown`, `thereExists`, `forall`, the
 aggregates, `believes`, `bravely` and `cautiously`), `different`, which holds by the
 absence of a merge, and the provers that read only the goal's terms or a table every
 context reads alike (the evaluables, `evaluate`, the expression-kind and argument-position
-readers, `admitsArgnum`, the calendar). The reader set needs no `tax/meet-closure`: a
+view contexts, `admitsArgnum`, the calendar). The set of view contexts needs no `tax/meet-closure`: a
 context outside the lattice meets no other context, and the lattice is closed under meets.
 Finding the matched contexts costs one record fetch per match of the goal, paid before the
 first answer: the index enumerates no census of the contexts holding facts.
@@ -559,7 +560,7 @@ that the KB holds it.
 It keeps the derived relations. `CxEverything` reads at the variable context, where the
 `genl` / `genlCx` closures and the equality partition hold every edge the network labels
 IN. A subsumption over a *defeated* `genl` edge is climbed under it, and one over an edge
-OUT in the network is not ([nmtms.md](nmtms.md#a-read-with-no-reader)).
+OUT in the network is not ([nmtms.md](nmtms.md#a-read-with-no-view-context)).
 
 The flag is the dynamic var `res/*belief-blind*`, and `res/blind-seq` re-binds it at each
 realization step of the lazy answer, since a `binding` around the entry point is popped
@@ -590,22 +591,22 @@ context that can no longer see its reasons. The mechanism and its cost are with 
 of the scoping rules in
 [The consumers](#the-consumers-and-what-each-of-them-may-reach) below.
 
-### Enumerating the readers
+### Enumerating the view contexts
 
 `taxonomy/meet-closure` is the same primitive asked the other way round: given the
 contexts some knowledge is *stated* in, which contexts *read* it — the members
 themselves, closed under `maximal-common-descendant-contexts` over their pairs. Two
 subsystems need it, and neither can settle for "the contexts holding a fact":
 
-- a qualitative network composes only what one reader can see, so a context inheriting
+- a qualitative network composes only what one view context can see, so a context inheriting
   two contexts entails what neither entails alone ([qcn.md](qcn.md));
-- an equality election runs only over the edges one reader can see, so a fact above a
-  merge is restated differently by different readers ([equality.md](equality.md)).
+- an equality election runs only over the edges one view context can see, so a fact above a
+  merge is restated differently by different view contexts ([equality.md](equality.md)).
 
 Pairs reach every subset: a common descendant of three is a common descendant of two of
 them, hence under a maximal one, hence under a maximal common descendant of *that* and
 the third. The closure may therefore hold a context that is maximal for no subset, which
-costs a read and cannot cost an answer — a more specific reader sees a superset of the
+costs a read and cannot cost an answer — a more specific view context sees a superset of the
 knowledge, so it either agrees with a more general one or refines it. **Fewer than two
 contexts closes immediately**, which is every KB that has not divided the knowledge in
 question between contexts: there is nothing for a second to meet.
@@ -618,6 +619,33 @@ CxSocialWorld, so the intersection is non-empty and the conclusion lands there.
 But `(owns Tom Engine1)` is **not** derived — `(owns Tom Car1)` is in CxSocialWorld
 while `(tangiblePartOf Engine1 Car1)` is in CxNaturalWorld (sibling data contexts with no
 common view), so the placement intersection is empty and no justification is made.
+
+#### How the closure is computed
+
+`meet-closure` has two paths with one answer. The pairwise path compares every pair of the
+set and repeats until a round adds nothing. The label pass
+(`taxonomy/label-meet-closure`) visits parents before children and gives each context one
+label, the most specific seed or meet it sees:
+
+- A seed is its own label.
+- Any other context takes its parents' labels and drops each one that another of them sees.
+  One label left is the context's label.
+- Two or more labels left make the context a meet, and a meet is its own label.
+
+Fewer than two distinct labels need no visibility read, so a chain of n seeds costs no
+comparison between them. The implicit edge to CxUniverse adds no label, since every context
+sees what CxUniverse sees.
+
+Only a context with two stored parents can be a meet. The pass finds those contexts by
+reading the parent count of every context with a stored parent, then labels them and their
+ancestors up to the first seed. The scan is linear in the contexts of the KB and holds
+nothing between calls. Comparing one pair costs about as much as 32 contexts of the pass. A
+set with fewer pairs than that ratio allows takes a pairwise round instead (`few-pairs?`),
+and the choice is made again on what the round answers.
+
+The pass reads the raw adjacency and orders contexts by `:depth`. The pairwise path
+therefore answers alone in three cases: the `genlCx` relation holds a cycle, a deferred batch
+has left its depths unrepaired, or an `except` reaches a `genlCx` supporter.
 
 ## except: removing belief down a context subtree
 
@@ -646,7 +674,7 @@ the cascade reads an except it meets a second time on one walk as not in force.
 `(except M)`, where M is the meta-except, takes M out of force and H is hidden again. The
 toggle repeats at each depth, and is read at query time off the index
 (`exc/exception-status` returns the forest for one handle). A read follows the cascade
-from the excepts naming the asked handle, one trie read per except it meets, so the
+from the excepts naming the asked handle, one trie fetch per except it meets, so the
 cascade costs the excepts on that handle and none elsewhere.
 
 The removal is **total**, not just for reads:
@@ -697,7 +725,7 @@ The removal is **total**, not just for reads:
   `provers/candidate-rules` drops a rule the asking context cannot see, so `query`
   and `prove` do not rebuild through a hidden rule what forward chaining swept.
 
-**A reader below two siblings reads both excepts.** `exc/closure-excepted-anywhere?`
+**A view context below two siblings reads both excepts.** `exc/closure-excepted-anywhere?`
 answers whether a handle is hidden from some context by excepts alone. It closes the
 contexts stating an except over the handle's support under the maximal common descendants
 of their pairs (`exc/reader-meets`, `tax/meet-closure`). A context below both CxA and CxB
@@ -708,7 +736,7 @@ An except naming a `genlCx` supporter's edge closes over the unscoped ancestor s
 (`tax/meet-closure-global`), inside the staged `genlCx` walk that already applied the
 edge's holes (`exc/staged`).
 
-**An except on a `genlCx` edge.** An except of a `genlCx` edge E in force at a reader R
+**An except on a `genlCx` edge.** An except of a `genlCx` edge E in force at a view context R
 removes E from R's ancestor set. It also removes every `genlCx` edge whose every
 justification rests on E, for reads and for a firing's placement alike: a hidden `genlCx`
 edge is on no second route (`exc/witness-paths`), so the read walk forces out what rests
@@ -726,7 +754,7 @@ Take CxQ, CxB and CxS, each under CxUniverse, with `(genlCx CxQ CxB)`, the forwa
 not see CxB: a fact in CxB is not asked true at CxS, and a firing that joins it with a fact
 in CxS is not placed at CxS. Asserting `(genlCx CxS CxB)` directly gives the edge a
 justification resting on no excepted edge, and CxS sees CxB
-(`except_gnarly_test/a-genlCx-edge-resting-on-an-excepted-genlCx-edge-leaves-the-excepting-reader-for-reads-and-chain`).
+(`except_gnarly_test/a-genlCx-edge-resting-on-an-excepted-genlCx-edge-leaves-the-excepting-view-context-for-reads-and-chain`).
 
 **`defeat` beside `except`.** `(defeat (sentexHandle H))` has the same shape and is read
 the same way, by target off the trie, and differs in who writes it, where it removes `H`
@@ -750,12 +778,12 @@ the loser below the defeat's context leaves the loser unbelieved there. A placed
 rest on, `why-not` of a hidden target names the defeat, and `sentexes-matching` answers
 `(defeat ?h)` and `(contradicts ?a ?b)` at the contexts that believe them.
 
-**What the two of them read.** Both are read off the index. The trie keys a positive
+**What the two of them read.** Both are derived from the index. The trie keys a positive
 `(except (sentexHandle H))` as `[except m sentexHandle H context]`, `m` the handle term's
 arity marker, so the level above the context lists the contexts stating an except of H
 and each leaf holds their handles (`reads/as-stored-naming`); the `except` predicate
 extent lists the contexts stating one (`reads/stores-in?`). A KB that excepts nothing
-reads 0 off the trie's `[except]` count, and that is the presence check: one count read. A KB that
+reads 0 off the trie's `[except]` count, and that is the presence check: one count fetch. A KB that
 excepts something pays one membership test per context stating an except of the handle
 asked about, plus a `jtms/in?` per except naming it — **belief stays a read**, since an
 except can be defeated or revived with no sentex arriving or leaving. `recover` and a
@@ -764,7 +792,7 @@ fork rebuild nothing for either.
 Callers with particular handles in hand — a firing's two or three antecedents, or matches
 arriving one at a time — take `exc/hidden-fn`, a predicate over one view context, rather
 than `exc/excepted-handles`, which materializes every handle hidden anywhere in the ancestor set.
-The set costs one pass over the reader's excepts however few handles will be asked about;
+The set costs one pass over the view context's excepts however few handles will be asked about;
 the predicate costs a lookup per question, and the questions are bounded by the answer set
 while the excepts are not. On a chaining run over a KB with 1,000 excepts the difference
 is 16× the whole run (`lein bench-hotreads`).
@@ -774,27 +802,29 @@ keyed on the handle it names rather than a predicate) and a `genlCx` move (below
 
 ### One context move
 
-A `genlCx` move is a `genlCx` edge stored, removed or relabelled, or an `except` that
-moved reaching the support of an active edge's supporter. `tax/context-move` computes what
+A `genlCx` move is one of three changes. A `genlCx` edge is stored, removed or relabelled.
+A step between two time slices comes or goes with no edge stored
+([taxonomy.md](taxonomy.md#the-index-of-literal-times)). An `except` reaching the support
+of an active edge's supporter or of a step moves. `tax/context-move` computes what
 one move shows or hides, from the taxonomy as it stands, in two strata:
 
 - **raw**: `super`'s global ancestor set with `super`, less `sub`'s global ancestor set
   without the edge. That ancestor set keeps the implicit edge to CxUniverse, so an edge to
-  CxUniverse moves no context. The excepts in force at a reader are read off its raw
-  ancestor set, so the excepts that come into or leave force at a reader under `sub` are
+  CxUniverse moves no context. The excepts in force at a view context are derived from its raw
+  ancestor set, so the excepts that come into or leave force at a view context under `sub` are
   the ones stated in these contexts.
-- **effective**: the readers under `sub` fall into classes by the contexts of their global
+- **effective**: the view contexts under `sub` fall into classes by the contexts of their global
   ancestor set that state an `except` on a `genlCx` supporter's support, or on one of those
   excepts (`exc/genlCx-except-contexts`). That read covers only `:seen`, the union of the
-  readers' ancestor sets (`tax/context-seen`): an `except` stated outside it is seen by no
-  reader under `sub` and changes no class. Readers of one class read every `genlCx` supporter
+  view contexts' ancestor sets (`tax/context-seen`): an `except` stated outside it is seen by no
+  view context under `sub` and changes no class. The view contexts of one class read every `genlCx` supporter
   alike. Each class's moved contexts are `super`'s ancestor set under the class's scope,
   less the class's ancestor set of `sub` without the edge; the union over the classes holds
-  every context whose facts a reader under `sub` gains or loses through the edge.
+  every context whose facts a view context under `sub` gains or loses through the edge.
 
-An except that comes into force through the edge hides its target at the readers below,
+An except that comes into force through the edge hides its target at the view contexts below,
 and the except family re-checks that target, so the effective stratum names the edge's own
-contribution. After a removal it names a superset of what a reader lost.
+contribution. After a removal it names a superset of what a view context lost.
 
 The settle computes each move once a pass and hands the value to every family the move
 reaches (`special/drain-context-moves!`, rows in `special/move-families`). The moves are the
@@ -810,44 +840,86 @@ placement families and the inherited clashes read the moves' reach: `:under`, th
 at or below a moved lower end, and `:below`, what those see that an active edge's upper end
 does not. `tax/pass-reach` reads all the pass's moves in one walk over the moved region.
 Each context is labeled with the moves whose `:under` and `up(super)` hold it, so a move's
-`:under`, `:seen` and `:below` and a subset's union read off the labels. `:gained-below` is
-the part of `:below` that the readers that gain or lose a context see without the edge: a
-reader of `:under` that reaches the upper end without the edge sees what it saw before.
-While an `except` a reader under `sub` sees reaches a `genlCx` supporter it equals
+`:under`, `:seen` and `:below` and a subset's union derived from the labels. `:gained-below` is
+the part of `:below` that the view contexts that gain or lose a context see without the edge: a
+view context of `:under` that reaches the upper end without the edge sees what it saw before.
+While an `except` a view context under `sub` sees reaches a `genlCx` supporter it equals
 `:below`. The `genlCx` integrate arms update the taxonomy alone, so an asserted,
 rule-concluded, computed or relabelled edge reaches the families by one path.
 
-A move that shows contexts is also split by what each reader gains (`:gains`): per
-reader under `sub`, the contexts it sees after the move and did not see without every edge
-the drain moves, the readers grouped by that set. A pair, a meeting or a verdict the move
-makes new at a reader holds an ingredient stored in its gain, so when the gain states
-facts alone (no cached relation, `except`, `defeat` or definition) and the readers see no
+A move that shows contexts is also split by what each view context gains (`:gains`): per
+view context under `sub`, the contexts it sees after the move and did not see without every edge
+the drain moves, the view contexts grouped by that set. A pair, a meeting or a verdict the move
+makes new at a view context holds an ingredient stored in its gain, so when the gain states
+facts alone (no cached relation, `except`, `defeat` or definition) and the view contexts see no
 `except` (`checks/plain-gain?`), the merge, argument-type and mint-withdrawal sweeps and
-the argument holds read what the gain's facts meet in place of everything the readers saw,
+the argument holds read what the gain's facts meet in place of everything the view contexts saw,
 and a group whose gain is empty reads nothing. Otherwise a group reads its own `below`, as
-the whole move did. The merge sweep derives a group's candidates at its own readers and at
-the readers of other groups above them, so a pair two groups gain is merged at the more
-general reader only
-(`genlcx_move_gain_test/a-merge-lands-at-the-most-general-reader-in-every-order`). So
+the whole move did. The merge sweep derives a group's candidates at its own view contexts and at
+the view contexts of other groups above them, so a pair two groups gain is merged at the more
+general view context only
+(`genlcx_move_gain_test/a-merge-lands-at-the-most-general-view-context-in-every-order`). So
 adding an edge over an empty or small context to a context holding
 millions of facts costs what the new context holds (`lein perf`'s
 `genlcx-edge-over-a-small-context-under-a-large-one`); `genlcx_move_gain_test` holds the
 split against the whole sweep (`checks/*whole-move-sweeps?*`).
 
-An except stated in a context a reader sees only through a hidden edge is not in force
+The two walks that give a view context's gain have different inputs. The walk over all active
+edges reads only the view context and the `genlCx` forward map, including the implicit step to
+CxUniverse. So `tax/move-gains` shares that walk across moves in one `settle*` while the
+map is identical. The walk without the moved edges also reads which edges to skip and
+which supporters face opposition. Each drain, argument check and mint sweep shares
+that walk within its own batch of excluded edges, with the same opposition check.
+The forward map and generation come from the move's snapshot; the KB change clock
+and opposition check are read when the gain is forced. A different map, generation
+or clock starts a fresh table. An extra excluded edge, a different check, or any
+`genlCx` body stored in both polarities (even in different contexts or out of belief)
+keeps the walk local to that call. Each table has its own `move-ancestor-limit`.
+A batch kept local by a body stored in both polarities logs one `:debug` line,
+`:vaelii.impl.taxonomy/batch-walks-local`, with its caller (`:drain`, `:argument-check`
+or `:mint-sweep`) and how many edges it excludes.
+
+The two strata read `sub`'s ancestor set without the edge, and a batch shares that walk
+across its edges out of one `sub`. The first such edge walks by itself (`up-besides`),
+and the second labels a walk that answers it and the rest. `tax/start-exits` walks up
+from `sub` once and labels each context with the parent of `sub` its routes start
+through, or with `::several` once two parents lead to it. The answer for one skipped
+edge is every context reached, less those labeled with that edge's `super` alone
+(`tax/reached-besides`). The walk does not continue through `sub`. When a route that
+starts through another parent comes back to `sub`, the answer is `sub` alone, as
+`up-besides` answers a cycle. The batch holds these walks by scope and `sub`, and they
+expire with the masked walks: a different map, generation or clock starts a fresh table.
+A move with no batch walks once per edge (`up-besides`), as does every move while a
+`genlCx` body is stored in both polarities. A `sub` past `move-ancestor-limit`, walked
+once or labeled, replaces those held, so the latest `sub` stays held. Each edge
+also walks by itself while the index of literal times orders slices (`walk-besides`),
+since the labels are read from stored edges alone.
+
+An except stated in a context a view context sees only through a hidden edge is not in force
 there. With `(genlCx CxSup CxTop)` excepted at CxSup and an except of `(ff Aa)` stated in
 CxTop, the edge `(genlCx CxSub CxSup)` puts CxTop in CxSub's unscoped ancestor set and not
 in its scoped one, so `(ff Aa)` and the firing over it stay believed at CxSub. With the
 edge to CxTop not excepted, the same except hides `(ff Aa)` at CxSub once the edge
 arrives, and the firing is swept in every order
 (`except_gnarly_test/an-except-the-sub-sees-once-the-edge-arrives-is-rechecked-and-one-past-a-hidden-edge-hides-nothing`).
-A reader below `sub` can gain contexts `sub` already saw: with the edge from CxSub to CxY
+A view context below `sub` can gain contexts `sub` already saw: with the edge from CxSub to CxY
 excepted at CxR under CxSub, an edge from CxSub to CxSup under CxY shows CxR the facts of
-CxY (`except_gnarly_test/a-genlCx-edge-shows-a-reader-below-its-sub-what-the-sub-already-saw`).
+CxY (`except_gnarly_test/a-genlCx-edge-shows-a-view-context-below-its-sub-what-the-sub-already-saw`).
 `lein perf`'s `genlcx-edge-beside-excepted-declarations` and
 `genlcx-edge-beside-seen-excepts` hold an edge flat in the excepts it does not move, and
 `genlcx-edge-revealing-one-except` in the firings that do not rest on the target of the
 one it moves.
+
+`tax/move-gains` also names the view contexts where a placement can lose its place to a more
+general one (`:displaced`). For a view context `p`, start from the contexts `p` sees now,
+other than `p`, that `p` gains through the move or that gain a context through it themselves. The meeting set is
+every context those see that `p` also sees without the edge. `p` is displaced when the
+meeting set has a member and no member other than `p` sees all of it without the edge. Both
+steps use that seeing is transitive. While the contexts' ancestor sets are joined, a context
+already joined brought everything it sees, so its ancestors are not read again. To find a
+member that sees the whole meeting set, a single pass holds a candidate and replaces it when
+it misses the next member, and one check of the survivor decides. In a cycle the first
+candidate answers for the rest, so one walk is enough.
 
 ## ist: find or create in a context
 
@@ -958,7 +1030,7 @@ which a rule is refused. The declaration is ordinary predicate metadata, read ba
 including facts stated in contexts that cannot see the declaration
 (`special/deduce-lifts`). The lift decides the *storage* context, and making it
 conditional on what sees the declaration would be circular: the copy exists to make the
-fact visible to readers the stating context does not see. A declaration in one theory
+fact visible to view contexts the stating context does not see. A declaration in one theory
 therefore publishes a sibling theory's `(P ...)` extent KB-wide, so the mark belongs in a
 schema context, not a contingent one.
 
@@ -1109,9 +1181,9 @@ arrived before the facts it governs or after them.
 `commutativeInArgs` and `commutativeInArgAndRest` decide the order a `(P …)` sentex's
 arguments are stored in, and the store sorts a fact by a mark stated in any context
 (`res/kb-sentex`) from the moment one is stated anywhere. A `defeat` or an `except` of
-every statement takes the mark away from the readers that see it, which read the fact as
-written ([canonicalization.md](canonicalization.md#a-mark-a-reader-does-not-believe)). Every
-other reader reads it where its sentex is visible, so a KB with no lift answered the
+every statement takes the mark away from the view contexts that see it, which read the fact as
+written ([canonicalization.md](canonicalization.md#a-mark-a-view-context-does-not-believe)). Every
+other view context reads it where its sentex is visible, so a KB with no lift answered the
 mirror of a fact from a sibling through the store and denied it through `has-prop?`, the
 symmetric prover and the supporter a mirrored firing names. `special/deduce-lifts`
 therefore deduces a permuting mark into CxUniverse whether or not the KB declares the lift,
@@ -1119,7 +1191,7 @@ resting the copy on the statement alone. On a KB carrying the upper layer, which
 copy is the same copy, and every context sees it through CxUniverse.
 
 **A KB without the upper layer holds the other twelve where they are stated.** Nothing lifts
-them, so every reader reads `(transitive R)` stated in `CxA` from `CxA` and below, alike.
+them, so every view context reads `(transitive R)` stated in `CxA` from `CxA` and below, alike.
 `inherit_test`'s `the-transitivity-licence-is-read-from-the-asking-context` asserts that half,
 and `a-permuting-mark-is-read-from-every-context-on-this-kb-too` beside it asserts the four
 permuting marks. Such a KB still holds the baseline forced-monotonic set, so a
@@ -1150,7 +1222,7 @@ arrival orders:
 
 Each table entry records its supporting sentexes with their contexts
 ([taxonomy.md](taxonomy.md#reads-are-scoped-by-the-asking-context)): the statement in `CxA`
-and, where the mark is lifted, the copy in CxUniverse, which is what every reader outside
+and, where the mark is lifted, the copy in CxUniverse, which is what every view context outside
 `CxA`'s descendants answers from.
 
 ### CxUniverse is the implicit root
@@ -1196,11 +1268,11 @@ context reads. A firing of a CxUniverse rule over a fact in a context no edge na
 placed in that context, the maximal common descendant of the two.
 
 The four permuting marks are read where the store reads them. The store sorts a fact by a
-mark stated in any context, so its reader answers the fact's mirror. Every other reader of
+mark stated in any context, so its view context answers the fact's mirror. Every other view context of
 the property reads it where the store does:
 
 - `has-prop?` answers `:symmetric` and `:commutative` from any context as whether that
-  context believes a statement, every statement read as visible from it (`tax/has-prop?`),
+  context believes a statement, every statement taken as visible from it (`tax/has-prop?`),
   and the symmetric prover reads the property through it.
 - A forward firing that read a fact through its mirror names the mark statement, so
   retracting the mark withdraws the firing, and is placed by the rule and the facts it
@@ -1227,7 +1299,7 @@ eternal_predicate)`. It is therefore copied into `C`, and `C` reads it there. Bo
 and `(not (P …))` are copied, asserted or concluded by a rule. A fact stored in a context
 that is not a slice is not copied.
 
-A slice is a context `provers/slice-parts` reads as one: a `(CxTimeFn C T)` written in place,
+A slice is a context `provers/slice-parts` means one: a `(CxTimeFn C T)` written in place,
 which the store reifies with its `natFormula`, or a symbol a believed `(natFormula K
 (CxTimeFn C T))` in CxUniverse names. A slice of a slice written in place folds into one
 slice of the outer context ([context-nat.md](context-nat.md#a-slice-of-a-slice-folds-by-declaration)),
@@ -1243,8 +1315,8 @@ the membership, a `genlCx` edge or the `natFormula` withdraws that justification
 departing route edge or `genlCx` edge draws the copy again over a path that survives
 (`special/rederive-descended`).
 
-A reader believes the copy where it believes the antecedents. A denial that defeats the
-membership at a reader withdraws the copy there, as it withdraws any sentex resting on the
+A view context believes the copy where it believes the antecedents. A denial that defeats the
+membership at a view context withdraws the copy there, as it withdraws any sentex resting on the
 membership. Over a path that holds a `:default` edge, a stored `(not (eternal_predicate P))`
 undercuts the edge's reading of an inherited membership
 ([inference.md](inference.md#an-edges-reading)). The fan then reads the edge reading
@@ -1349,7 +1421,7 @@ The `genl` closure reads are scoped the same way (docs/taxonomy.md): `genls` /
 `specs` / `genl?` / `disjoint?` take a context, and a read asked from K walks only
 the edges some believed supporter asserts from K's ancestor set.  The **`genlCx`
 closure is not scoped by assertion context, as a stated exception**, and only an except
-on one of its edges removes the edge at a reader.  Visibility scoped by visibility would
+on one of its edges removes the edge at a view context.  Visibility scoped by visibility would
 be circular, `forced_decontextualized_predicate` already forces
 every `genlCx` edge universal, and the scoped reads' interning is keyed on
 that closure being context-independent.
@@ -1370,7 +1442,7 @@ whole derivation, and the pass asks it at each of `common-descendants(c1, c2)`. 
 enumerates witnesses only for the report, once one is known to exist. The report names
 the maximal common descendants of `c1`, `c2` and one witness's contexts where the scoped
 read holds. Where a believed `siblingDisjointException` exempts the pair at such a
-descendant, a reader below it that sees a `defeat` or an `except` of the exception reads
+descendant, a view context below it that sees a `defeat` or an `except` of the exception reads
 the pair separated ([taxonomy.md](taxonomy.md#disjointness)). For that descendant the
 pass asks the contexts where it meets the contexts holding those defeats and excepts
 (`res/spelling-readers`), and names the maximal ones where the scoped read holds. The
@@ -1503,7 +1575,7 @@ just as well when the feature is broken outright.
   union of the ancestor sets of every context in `sub`'s descendant set, less `up` — the
   contexts some lower context sees that `super` does not. A pair both inside `up` met at
   `super` before the edge, and a pair both inside `seen` met at the context that sees
-  both. The `up` half narrows once more, to `fresh`: the contexts of `up` some reader
+  both. The `up` half narrows once more, to `fresh`: the contexts of `up` some view context
   below `sub` did not already see (`tax/context-move`'s effective stratum). The old
   ancestor set is read the way
   placement reads it: the walk does not cross an edge with a stored negation, which the
@@ -1538,7 +1610,7 @@ just as well when the feature is broken outright.
   holds it flat in the edges `seen` states.
 
   **It is enumerated from the rules, and each half is conditional on where a rule is stated**
-  ([why](defenses.md#the-visibility-seeds-are-read-off-the-rule-index)). Two reads of the
+  ([why](defenses.md#the-visibility-seeds-are-derived-from-the-rule-index)). Two reads of the
   rule index give the seeds: the antecedent keys some stored rule takes
   (`reads/as-stored-rule-keys-deferred`), and the contexts a rule is stated in (the rule extent,
   `reads/stores-rule-in?`). The seeding walks those predicates' extents and keeps what falls
@@ -1560,7 +1632,7 @@ just as well when the feature is broken outright.
   before the settle has no floor, since it may have come into belief after the facts
   beside it. The argument-type sweep of the move (`special/entail-under-context-edge`)
   reads the same floor. `perf`'s `deferred-facts-after-a-context-edge` holds the closing
-  drain to one posting read per fact stored after the edge.
+  drain to one posting fetch per fact stored after the edge.
 
   **Each rule-key predicate's extent is read fanned by `genl`**, the way the matcher fans
   it (`special/rule-key-functors`): down the spec closure for a positive
@@ -1589,7 +1661,7 @@ just as well when the feature is broken outright.
   and a fact that met before the edge; two `nonTangentialProperPart` facts composed below
   the edge entail a `partOfRegion` no one stated. A seeded datum of such a functor queues
   the re-join its arrival would have. The permuting marks are not among them: the engine
-  lifts each into `CxUniverse`, where every reader sees it before any edge does.
+  lifts each into `CxUniverse`, where every view context sees it before any edge does.
 
   **Withdrawal needs no twin of it**: dropping an edge *narrows* what a rule sees, and a
   firing names the edges its placement was seen over, so the dependency-directed sweep
@@ -1608,7 +1680,7 @@ just as well when the feature is broken outright.
   named path did, and in both cases its justification named the edge. A conclusion the
   sweep removed that another firing still licenses is re-derived by that firing, which
   named the edge or rests on a removed conclusion that is re-derived first and arrives as
-  a new datum. The seeds are read off the removed justification records before the
+  a new datum. The seeds are derived from the removed justification records before the
   teardown deletes them, and they include the antecedents of a firing whose conclusion a
   second justification kept: that firing can be owed a placement in a lower context that
   now sees the rule only by another route.

@@ -78,7 +78,7 @@
 (def ^:private golden-file "test/golden/api-surface.edn")
 
 (defn public-namespaces
-  "The public namespaces, read off the tree: every `.clj` under `src/vaelii` that is not
+  "The public namespaces, derived from the tree: every `.clj` under `src/vaelii` that is not
   under `impl/`, `host/`, `koinii/` or `browser/`.  Sorted, so the golden's order is the
   tree's and not a hash's.  `host/` is private like `impl/` — the tooling above core,
   fronted by four of the five thin entry points (docs/namespaces.md) — and `koinii/` and
@@ -105,6 +105,14 @@
     (when (and (coll? x) (seq ks) (every? keyword? ks))
       (vec (sort ks)))))
 
+(defn- frozen-arglists
+  "The arglists as a string, with a `defrecord`-generated `map->` constructor's gensym
+  parameter written `m__auto__` in place of `m__<n>__auto__`.  The number counts the
+  gensyms the JVM made before the record's macroexpansion, so a dependency change moves
+  it without changing the constructor's contract."
+  [a]
+  (str/replace (pr-str (vec a)) #"m__\d+__auto__" "m__auto__"))
+
 (defn surface-of
   "`{var-name frozen-value}` for one namespace.  A fn or macro freezes its arglists as a
   string, a keyword-set var its members as a vector of keywords (`keyword-set-members`), and any other var
@@ -115,7 +123,7 @@
         (keep (fn [[sym v]]
                 (when-not (:no-doc (meta v))
                   [sym (if-let [a (:arglists (meta v))]
-                         (pr-str (vec a))
+                         (frozen-arglists a)
                          (or (keyword-set-members v) :var))])))
         (ns-publics ns-sym)))
 
@@ -256,7 +264,7 @@
 ;; Two ways to get this wrong, and the first draft managed both. `\b` is the
 ;; obvious spelling and cannot work: a boundary needs a word character on one
 ;; side, so `\b\*query-engine\*` matches nowhere — `*` is not one and neither is
-;; the space before it — and every earmuffed var reads as undocumented while five
+;; the space before it — and every earmuffed var means undocumented while five
 ;; pages plainly name it. Then `/` and `.` in the class rejected every
 ;; **qualified** mention, which is how the docs usually write one: `serve/feed-ops`
 ;; on operations.md:140 is a mention of `feed-ops`, and reading it as one word is
@@ -299,7 +307,7 @@
                            (keys vars))]
         (is (empty? absent)
             (str ns-sym " publishes " (sort absent) ", named in no doc under docs/"
-                 " and not in the README. A published var a reader cannot find is one"
+                 " and not in the README. A published var a view context cannot find is one"
                  " they have to read the source for — give each a place on the page"
                  " that owns its subsystem (docs/api.md for most of vaelii.core), or"
                  " tag it ^:no-doc if it is public for wiring and not a promise."))))))

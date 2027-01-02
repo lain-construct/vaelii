@@ -17,7 +17,7 @@
 
 (defn- arg-derived
   "The informants of the stored justifications of `sentence`, in any context, a mint's
-  read as its declaring kind (`kb/mint-kind`).  The fixture
+  taken as its declaring kind (`kb/mint-kind`).  The fixture
   loads under the root reading, so an argument declaration in force derives the membership
   as `arg` under the entailing reading and stores nothing under the constraint-only one."
   [kb sentence]

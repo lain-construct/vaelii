@@ -5,7 +5,7 @@
   firing that minted it, never marked a premise, so the ordinary relabel un-believes
   it the moment what licensed it goes (`chain/mint-rule`, docs/generators.md).  These
   assert that invariant against **defeat** — the case retraction tests do not reach.  A
-  defeat is a reader's verdict: the mark stays IN in the network and its own context
+  defeat is a view context's verdict: the mark stays IN in the network and its own context
   withdraws it, and with it the mint and everything the mint concludes
   (docs/nmtms.md, \"A defeat is scoped to its vantage\").
 
@@ -14,7 +14,7 @@
   outright) and the two *re-join* firing paths.  Neither asserts what happens when the
   mark that licensed the mint is **defeated** rather than retracted.  The claim under
   test is that its belief moves: the mint's sole justification names the mark handle as
-  an antecedent, so a reader that withdraws the mark withdraws the mint, and every
+  an antecedent, so a view context that withdraws the mark withdraws the mint, and every
   conclusion the mint draws rests on it and is withdrawn there too.
 
   A NOTE on measuring a mint, because it is the trap this file exists to close.  The
@@ -88,7 +88,7 @@
 (tu/deftest-kb a-defeated-mint-concludes-nothing-believed-on-the-trigger-path
   ;; the oracle path: a fact matching the mint's antecedent arrives *after* the defeat,
   ;; so `fire-rules-for` reaches the mint through the antecedent index.  A verdict blocks
-  ;; no firing: the conclusion rests on the mint, and the reader that withdraws the mint
+  ;; no firing: the conclusion rests on the mint, and the view context that withdraws the mint
   ;; withdraws it.
   (tu/with-terms [pmark pseen trig pbigger dog cat CxMB]
     (let [mint (build-mint! kb pmark pseen trig pbigger CxMB)]

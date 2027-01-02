@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.clashes
-  "The clashes a reader reads: the hard clashes and dilemmas of every placed nogood as
+  "The clashes a view context reads: the hard clashes and dilemmas of every placed nogood as
   reports, each with the declarations it convicts through, and the disjointness clashes
   no single writer could see.  Nothing here writes belief.  See docs/nmtms.md, \"The clash
   reports\"."
@@ -105,7 +105,7 @@
 
 (defn strict-diachronic-keys
   "`strict-separating-keys` over `tax/diachronic-separation-routes`, kept to the keys a
-  reader at `v` sees a supporter of."
+  view context at `v` sees a supporter of."
   [tax a b v climb-ok?]
   (into #{}
         (comp (filter (fn [{[x y] :pair links :links}]
@@ -359,7 +359,7 @@
   (mapv (juxt :sentence :context) (:sides r)))
 
 (defn ranked
-  "`reports` in content order (`report-order`).  Every reader of `conflicts-of` or
+  "`reports` in content order (`report-order`).  Every caller of `conflicts-of` or
   `contradictions-of` owes this call, since those hold the order the candidate index
   answered in."
   [reports]
@@ -414,14 +414,14 @@
   [kb found-by [kind members :as km] vantages split]
   (let [recs      (:records kb)
         tms       (reasoning/tms kb)
-        rebuttal? (contains? #{:negation :inherited} kind)
+        rebuttal? (contains? #{:negation :derived-separation :inherited} kind)
         sens      (sort nm/compare-form (map #(:sentence (p/get-sentex recs %)) members))
         rank      (reduce max (map #(strength/rank-of (jtms/defeat-class tms %)) members))
         inh       (get found-by km)]
-    ;; a negation pair reports as a rebuttal with no `:kind` and the body first; an
-    ;; inherited clash in the rebuttal range, as its discovery stated it
+    ;; a negation pair reports as a rebuttal with no `:kind` and the body first; a derived
+    ;; separation so with its member sentences sorted; an inherited clash as discovered
     (clash-report kb (cond-> {:nogood   members
-                              :kind     (when-not (= :negation kind) kind)
+                              :kind     (when-not (contains? #{:negation :derived-separation} kind) kind)
                               :vantages vantages
                               :priority (if rebuttal? rank (+ 2 rank))
                               :sentence (cond
@@ -458,7 +458,7 @@
   that context believes and sees it.  A nogood is a conflict at the most general of its
   placement contexts that read it hard, and a dilemma at those that read it as a tie.  A
   nogood whose placement contexts defeat different members is a dilemma carrying
-  `{context handle}`, and that report stands for the dilemma a reader below the
+  `{context handle}`, and that report stands for the dilemma a view context below the
   disagreeing contexts reads.  With `defeats?`, a nogood whose placement contexts defeat
   one member is a `:defeat` report at the most general of those (`defeat-report-of`);
   without it `:defeats` is empty."
@@ -548,7 +548,7 @@
             (reads/as-stored-with-functor idx 'contradicts)))))
 
 (defn contradictions-at
-  "The dilemma reports a reader at `ctx` reads, unordered: one per placed nogood whose
+  "The dilemma reports a view context at `ctx` reads, unordered: one per placed nogood whose
   `(contradicts …)` `ctx` believes and sees at some placement (`exc/hidden-fn`), whose
   verdict at `ctx` is a tie (`exc/verdict-at-reader`), and every member of which `ctx`
   believes and sees.  Each report's vantages are the most general of those placements,
@@ -634,7 +634,7 @@
   "The `:defeat` reports, with their `:grounds`, in content order, of the placed nogoods
   whose defeat in force at `ctx` (`exc/defeats-of`) names a stored `sentence` in a context
   `ctx` sees, each weighed at the most general contexts its `(contradicts …)` is placed in
-  among those `ctx` reads it at.  Empty for a variable `ctx`, which names no reader."
+  among those `ctx` reads it at.  Empty for a variable `ctx`, which names no view context."
   [kb sentence ctx]
   (if (sx/variable? ctx)
     []
@@ -663,7 +663,7 @@
 
 ;; ---- the clash no single writer could see ---------------------------------
 ;;
-;; `exposed-clashes`' per-term clash reader and the believed-content reads it takes
+;; `exposed-clashes`' per-term clash view context and the believed-content reads it takes
 ;; (docs/contexts.md).
 
 (defn- believed-xf
@@ -704,7 +704,7 @@
   `siblingDisjointException` exemption, a superset that `:visible-from` narrows.
   `:visible-from` answers, for the first disjointness witness that has one, the maximal
   common descendants of `c1`, `c2` and the witness's contexts where the scoped `disjoint?`
-  holds, or nil.  Where an exception exempts the pair at such a descendant, its readers
+  holds, or nil.  Where an exception exempts the pair at such a descendant, its view contexts
   over the exceptions on the pair (`res/spelling-readers`) are asked in its place.
   Witnesses are enumerated only after the scoped `disjoint?` at some common descendant of
   `c1` and `c2` says one exists, or when both are CxUniverse (docs/contexts.md)."

@@ -20,7 +20,7 @@ means very nearly the opposite of what it means to you.
 | clause | a rule sentex | it has a handle, it is believed or not, and it can be retracted and asked about |
 | fact | a sentence in a context | the context is half the unit → [contexts.md](contexts.md) |
 | `X`, `Foo` — a variable | `?x` | the question mark is the marker, and capitalization is doing something else entirely |
-| an atom | a symbol whose role is read off its spelling | see below |
+| an atom | a symbol whose role is derived from its spelling | see below |
 | compound term | a NAT — reified to a constant, or kept structural → [nat.md](nat.md) |
 | `(A ; B)` in a body | `(or A B)` in an antecedent | the rule is stored one per alternative, so the two are separate handles you can retract apart |
 | `(A ; B)` in a head | `set/assumptionRule`, one per alternative | a disjunctive head is a choice for a solve rather than a derivation → [solving.md](solving.md) |
@@ -104,7 +104,7 @@ same as a true "no". `query-status` and `why-not` name it under `:unmentioned`, 
 ([troubleshooting.md](troubleshooting.md#a-query-answers-nothing)).
 
 A vector goal is a conjunctive join, planned rather than sequenced. Eight named levels
-sit between a raw index read and full backchaining, and `explain-levels` will tell you
+sit between a raw index fetch and full backchaining, and `explain-levels` will tell you
 which one answered → [levels.md](levels.md).
 
 ## Negation
@@ -211,7 +211,7 @@ justification. `(v/why kb handle)` is the justification graph down to premises; 
 
 ## What you lose
 
-- The cut, and control by clause order — including `;` read as if-then-else, since the
+- The cut, and control by clause order — including `;` taken as if-then-else, since the
   alternatives become independent rules
 - Side-effecting builtins, and `assert` during a proof
 - Operator declarations, and DCG notation

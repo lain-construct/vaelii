@@ -73,7 +73,7 @@ generated rule, no skolemized witness, no materialized membership.
 Each cell instead sanctions a **placeholder functor** an author may use to name the
 required filler — `PredAllExistsFn`, `PredExistsAllFn`, `PredExistsInstanceFn` and
 `PredInstanceExistsFn`, one per cell and carrying that cell's full argument list. Each is
-an `unreifiable_function`, so a ground application stays a structural NAT the reader keeps
+an `unreifiable_function`, so a ground application stays a structural NAT the view context keeps
 readable inside the sentence ([nat.md](nat.md)). Asserting one into a sentence is the
 author's act. The engine never asserts a placeholder, and a placeholder an author did
 assert counts as a determinate filler for the audit below.
@@ -130,7 +130,7 @@ multiple constraints compose conjunctively). A declaration over a predicate with
 audit. The gap reads the denotation-typing declarations only (`arg` / `argAndRest` / `args`,
 their type-level twins, and a `type_relation_predicate` membership, which requires the filler
 to be visibly a type at every position); a slot typed solely by `quotedArg`, the mention
-twin, still reads as untyped.
+twin, still means untyped.
 
 Nothing fires on assert. The requirement is checked when a caller asks:
 
@@ -159,16 +159,16 @@ argument-swapped twin, audited by passing `:first` as the argument position; its
 contract derives from slot 1.
 
 The aggregate selects declarations through the prover registry in the querying context.
-Each stored requirement is checked in every known reader seeing the requirement GAF
-and an ordinary defining home of the quantified term. Each reader uses its own
+Each stored requirement is checked in every known view context seeing the requirement GAF
+and an ordinary defining home of the quantified term. Each view context uses its own
 population, slot contract and fillers. Maximal defining homes reduce the eligibility
-join; maximal readers do not replace validation in descendants. A child can hide a
+join; maximal view contexts do not replace validation in descendants. A child can hide a
 parent's filler with `except`, and a child hiding the requirement does not impose it.
 Multiple requirements with one `[functor pred indep]` key combine their violation sets.
 The querying context selects the requirements, not a narrower validation region.
 
 Only nonempty, proved skeletal-only stored defining evidence exempts an instance.
-Native population answers with no stored home are audited in the actual reader.
+Native population answers with no stored home are audited in the actual view context.
 Unclassified support produces `{:status :gap :gap :incomplete-defining-contexts …}`
 with the term and support handles. An empty evidence set is not a clean exemption.
 An actual admissible filler discharges the obligation before defining evidence is
@@ -180,7 +180,7 @@ audits retain their querying context and do not use the skeletal exemption.
 A native prover can also supply a declaration tuple without a stored definition. Its
 binding map has no defining-context record, so that native-only obligation retains the
 previous behavior: population, contract and fillers are audited in the querying context.
-If the same tuple also has visible stored definitions, their known readers apply;
+If the same tuple also has visible stored definitions, their known view contexts apply;
 the native answer does not add a duplicate obligation in the querying context.
 
 The membership arm rides the KB's own reading: with `(arg hasPet 2 pet)` visible,
@@ -201,7 +201,7 @@ only the quantified side — the domain off `(arg P 1 D)` for totality, the rang
 so the sweep above reports it with no extra entry point, and retracting the mark or either
 `arg` declaration withdraws it.
 
-The cost in each eligible reader is the contract derivation once per call (two declaration
+The cost in each eligible view context is the contract derivation once per call (two declaration
 reads per constraining predicate, plus one membership read), then one read per member of the
 quantified collection and one read per derived constraint per candidate filler, the subtype
 arms walking the `genl` closure rather than probing membership. For members lacking an
@@ -226,7 +226,7 @@ them, where the pair quantifies over the members of a collection:
 (predAllQuotedSpecified comment symbol)   ; every written symbol should have a comment
 ```
 
-The population at a reader is each atomic name that a stored sentex the reader sees
+The population at a view context is each atomic name that a stored sentex the view context sees
 writes, at any nesting depth, whose spelling's kind (`provers/shape-kinds`) is the
 declared kind or below it. The names come from the index's term-name set
 (`reads/stored-terms-global`), and a name's term-index postings
@@ -243,7 +243,7 @@ predicate's own contract at the filler's slot, with a `:missing-slot-typing` gap
 slot has none. `predall/quoted-specified-violations` audits one declaration, `:first`
 selecting `predSpecifiedAllQuoted`, and `all-specified-violations` and `kb-integrity`
 sweep both twins beside the pair. A written term is audited as the pair audits an
-instance: only in a reader under one of its ordinary defining homes, and a term with
+instance: only in a view context under one of its ordinary defining homes, and a term with
 skeletal-only evidence is exempt. An engine-made copy, such as an arity-class sentence
 in CxUniverse, writes the term there but gives it no home, so CxUniverse does not
 audit it.
@@ -251,7 +251,7 @@ audit it.
 The population grows with the vocabulary. Each name a write adds is one more term the
 audit asks a filler of, so `(predAllQuotedSpecified comment symbol)` asks one per name the
 KB writes, predicates, types, individuals and contexts alike. The audit costs one
-term-index read per name, then the filler reads per term of the kind. core.txt states
+term-index fetch per name, then the filler reads per term of the kind. core.txt states
 `(predAllQuotedSpecified comment symbol)`, so every name the KB writes owes a comment.
 
 The *Instance* pair has no quoted twin. A generated rule ranging over written terms needs
@@ -267,7 +267,7 @@ indeterminate exactly when it belongs to the `indeterminate_term` category, whic
 extensible:
 
 - **Skolem constants** are the built-in first member. A skolem's membership is never a
-  stored fact, because a firing mints one dynamically, so it is read off the `SkolemFn`
+  stored fact, because a firing mints one dynamically, so it is derived from the `SkolemFn`
   expression the constant was minted from ([skolem.md](skolem.md)). A skolem is a member
   only while no merge names it ([the identity exemption](#the-identity-exemption)).
 - **A further kind** joins with `(genl NewKind indeterminate_term)`. Membership in the
@@ -308,7 +308,7 @@ rule (`predall_test/two-names-of-one-class-answer-different-alike`).
 
 Two consequences follow. A `different` goal with an indeterminate argument is
 unprovable as a whole, even where two of its other arguments are determinate and distinct.
-And `same-class?` is no longer the complement of a provable `different`: both read false of
+And `same-class?` is no longer the complement of a provable `different`: both answer false of
 an indeterminate term and a name outside its class, so a caller wanting *provably
 different* asks `different` and reads that answer.
 

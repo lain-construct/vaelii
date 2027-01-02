@@ -95,7 +95,7 @@
   ;; A blank value is *unset* everywhere else this build reads a switch
   ;; (`vaelii.impl.config`, `guard/api-token`).  Read as a value here it splits to
   ;; nothing and discovery walks **no** directory at all, so `/kbs` offers the built-ins
-  ;; and reports nothing found — which a reader takes for a machine holding no KBs rather than for
+  ;; and reports nothing found — which a view context takes for a machine holding no KBs rather than for
   ;; a variable somebody exported empty.  The catalog file's name is the same shape: a
   ;; blank one named the empty path, which is no file, so every entry in it went missing.
   (let [path (System/getProperty "vaelii.kb.path")
@@ -183,7 +183,7 @@
       (is (not (contains? e :kb)))
       (is (not (contains? e :future)))
       (is (not (contains? e :cancel))))
-    (testing "the status, the progress and the elapsed time are read off that job, so the
+    (testing "the status, the progress and the elapsed time are derived from that job, so the
               panel and the loader cannot tell two stories"
       (is (string? (:job e)))
       (is (= :done (:status e)))

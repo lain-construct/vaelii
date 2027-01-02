@@ -11,161 +11,98 @@
 [![sponsors](.github/badges/sponsors.svg)](https://github.com/sponsors/vaelii)
 <!-- badges:end -->
 
-A contextualized common-sense knowledge base: an in-memory or on-disk store of
-**sentexes** (sentence + context), indexed by a **count-aware trie**,
-with forward/backward inference and JTMS truth maintenance.
+This is the Run the engine entry point: install Vaelii with Homebrew and start it.
 
-## Requirements
+**See also:** [Overview](https://vaelii.com/) · [Textbook](https://github.com/vaelii/vaelii-edu/releases) · [Engine docs](https://github.com/vaelii/vaelii/blob/main/docs/arriving.md) · **Run the engine** · [All source](https://github.com/vaelii)
 
-- JDK 21+, Leiningen 2.10+ — no external services. CI and the Docker image run Temurin 25;
-  a weekly CI job runs the suite on 21
-- macOS, Linux and Windows.  On Windows every backend runs except `:disk-snapshot`, and
-  with it the reasoning image, the operation log and the background rebuild that ride on
-  it ([why](docs/storage.md#the-image-disk-snapshot)); `lein lint` and the other script
-  aliases need Git for Windows ([CONTRIBUTING §1.1](CONTRIBUTING.md#11-static-analysis-lein-lint-setup))
-- Optional: an ASP solver, `clasp` or `clingo`, for labeling, `classify` and
-  brave/cautious queries ([install](docs/asp.md#getting-a-solver))
+## What Vaelii is
+
+Vaelii is a knowledge base: a place to write down facts and rules, and to ask questions whose answers it works out and explains.
+
+A fact is a short list, such as `(parentOf Ann Bob)`: Ann is a parent of Bob. A rule is a list with placeholders, such as `(implies (and (parentOf ?x ?y) (parentOf ?y ?z)) (grandparentOf ?x ?z))`: if one person is a parent of a second and the second is a parent of a third, the first is a grandparent of the third. Vaelii works out what follows from the facts and rules you wrote, and it keeps the facts and rules each answer rests on. Remove a fact, and every answer that rested on it alone is withdrawn.
+
+A rule can state its own exceptions: a bird is able to fly, unless it is a penguin. Facts can be kept in separate contexts, such as a story, a hypothesis, one source's claims or one agent's beliefs. The engine also reasons about space, time and quantities without numbers.
 
 ## Quick start
 
-As a dependency — Leiningen `[com.vaelii/vaelii "0.38.0"]`, or deps.edn
-`com.vaelii/vaelii {:mvn/version "0.38.0"}` — from [Clojars](https://clojars.org/com.vaelii/vaelii).
-To work on it instead:
+Install Vaelii with Homebrew, then start the browser:
+
+```sh
+brew install vaelii/tap/vaelii
+vaelii-web
+```
+
+`vaelii-web` serves a browser at http://localhost:3000, with the starter ontology loaded: a vocabulary of types, relations and rules to browse, query and extend. The same formula installs `vaelii-cli` (one-shot commands against a KB), `vaelii-serve` (a daemon serving EDN over HTTP) and `vaelii-mcp` (an MCP server over a KB). Homebrew asks before it loads a formula from a third-party tap; answer yes, or run `brew trust vaelii/tap` first. The [tap README](https://github.com/vaelii/homebrew-tap) covers services, the trust prompt and the MCP server.
+
+## What it does
+
+Each example is a sentex, written `(ist <context> <sentence>)` and read "In <context>, <sentence>." A context names where a sentence holds; a read sees its own context and the contexts it reads.
+
+| Capability | English reading | Vaelii sentex |
+|---|---|---|
+| **Answers that state their reasons.** Every conclusion carries the sentences it rests on. `why`, `why-not` · [docs/nmtms.md](docs/nmtms.md) | In CxMine, Ann is a grandparent of Cid. | `(ist CxMine (grandparentOf Ann Cid))` |
+| **Defaults and exceptions.** A statement holds typically rather than always, and a rule names its own exceptions. `:default`, `:monotonic`, `exceptWhen` · [docs/exceptions.md](docs/exceptions.md) | In CxBiology, a bird is able to fly, unless it is a penguin. | `(ist CxBiology (exceptWhen (penguin ?x) (implies (bird ?x) (able ?x flying))))` |
+| **Contexts.** A story, a hypothesis, one source's claims and one agent's beliefs each go in a context of their own. `genlCx` · [docs/contexts.md](docs/contexts.md), [docs/belief.md](docs/belief.md) | In CxUniverse, CxMine reads CxWell. | `(ist CxUniverse (genlCx CxMine CxWell))` |
+| **Edits you can preview, and watch.** `preview` reports the beliefs a batch would add and remove; `watch` calls your function when belief changes. `preview`, `watch` · [docs/preview.md](docs/preview.md), [docs/feed.md](docs/feed.md) | In CxMid, Muffet is a puppy.<br>In CxLow, Muffet is mortal. | `(ist CxMid (puppy Muffet))`<br>`(ist CxLow (mortal Muffet))` |
+| **Time, space and trends.** One constraint-network engine runs six relation algebras, and sign arithmetic reasons about quantities nobody has measured. `add-reasoner` · [docs/qcn.md](docs/qcn.md), [docs/space.md](docs/space.md), [docs/time.md](docs/time.md), [docs/sign.md](docs/sign.md) | In CxMine, the cup is strictly inside the room.<br>In CxMine, breakfast is before dinner.<br>In CxMine, the water level is rising. | `(ist CxMine (nonTangentialProperPart Cup Room))`<br>`(ist CxMine (before Breakfast Dinner))`<br>`(ist CxMine (trendOf WaterLevel SignPositive))` |
+| **Dilemmas and choices.** Two defaults that clash both stay believed; a labeling commits one side inside a context of its own. `contradictions`, `do/labeling` · [docs/labeling.md](docs/labeling.md), [docs/solving.md](docs/solving.md) | In CxUniverse, Nixon is a pacifist.<br>In CxUniverse, Nixon is not a pacifist. | `(ist CxUniverse (pacifist Nixon))`<br>`(ist CxUniverse (not (pacifist Nixon)))` |
+| **Storage on two axes.** Records in memory, on disk, in SQLite or in PostgreSQL; the index in one of five representations; `fork` for a private writable KB over a frozen one. `open-kb`, `fork` · [docs/storage.md](docs/storage.md), [docs/overlay.md](docs/overlay.md) | In CxNaturalWorld, Muffet is a dog. | `(ist CxNaturalWorld (dog Muffet))` |
+| **A browser, a shell, a daemon and MCP.** The browser shows every term, sentex and justification; the CLI drives a KB from a shell; a daemon serves EDN over HTTP; vaelii-agents serves a model over MCP. `lein browser`, `lein cli`, `lein serve` · [docs/web.md](docs/web.md), [docs/operations.md](docs/operations.md) | In CxMine, Ann is a parent of Bob. | `(ist CxMine (parentOf Ann Bob))` |
+| **Loading a bigger KB.** Load the upper vocabulary, a generated corpus, an export dump, an on-disk store, or a translated OpenCyc KB. [docs/kbs.md](docs/kbs.md), [vaelii-foreign](https://github.com/vaelii/vaelii-foreign) | In CxUniverse, dog is a kind of animal. | `(ist CxUniverse (genl dog animal))` |
+
+The textbook, [*Vaelii: Ontology, Inference, and Truth Maintenance*](https://github.com/vaelii/vaelii-edu/releases), teaches the model one decision at a time, each with the session the engine runs; the two courses apply it.
+
+## What you can build with it
+
+- **A common-sense knowledge base.** State types, relations and rules about the everyday world, and ask questions nobody stored the answer to: a cup in a box in a room is in the room; a penguin is a bird that cannot fly. (Cards 2, 3, 5 · [docs/commonsense.md](docs/commonsense.md))
+- **A scenario, a hypothesis, one source's claims, one agent's beliefs.** Each goes in a context of its own, or in a fork over a frozen base: reads fall through to the base, writes stay in the fork. (Cards 3, 7 · [docs/contexts.md](docs/contexts.md), [docs/overlay.md](docs/overlay.md))
+- **Rules with typical cases and exceptions.** State what holds typically, what holds without exception, and what a rule excepts; retract a premise and every conclusion that rested on it alone is withdrawn. (Cards 1, 2 · [docs/exceptions.md](docs/exceptions.md), [docs/nmtms.md](docs/nmtms.md))
+- **A knowledge base that explains itself and reports changes.** Every answer traces to the sentences that support it. `why` returns the justifications under a conclusion, down to the premises, and `why-not` names the reason a sentence is not believed. `preview` reports a batch's effect before it is committed, and `watch` calls your function when belief changes. (Cards 1, 4 · [docs/nmtms.md](docs/nmtms.md), [docs/preview.md](docs/preview.md), [docs/feed.md](docs/feed.md))
+- **Qualitative reasoning about space, time and quantity.** Reason about inside and outside, direction, distance, intervals and order without coordinates, and about the signs of quantities nobody has measured. (Card 5 · [docs/qcn.md](docs/qcn.md), [docs/space.md](docs/space.md), [docs/time.md](docs/time.md), [docs/sign.md](docs/sign.md))
+- **Resolving conflicting defaults.** Report both sides of a clash; with clingo or clasp, commit one side inside a context of its own, or ask whether a side holds in some resolution or in every resolution. (Card 6 · [docs/labeling.md](docs/labeling.md), [docs/solving.md](docs/solving.md))
+- **A knowledge base a model can read and write.** [vaelii-agents](https://github.com/vaelii/vaelii-agents) serves a KB over MCP, with read tools generated from the daemon's op table; a model writes through a fork. (Card 8 · [docs/operations.md](docs/operations.md))
+- **Loading existing knowledge.** Translate OpenCyc, RDF/OWL, WordNet, OBO or ATOMIC with [vaelii-foreign](https://github.com/vaelii/vaelii-foreign), or load the upper vocabulary, a generated corpus, an export dump or an on-disk store. (Card 9 · [docs/foreign.md](docs/foreign.md), [docs/kbs.md](docs/kbs.md))
+- **Teaching the model.** The textbook *Vaelii: Ontology, Inference, and Truth Maintenance* and two courses in [vaelii-edu](https://github.com/vaelii/vaelii-edu) teach the model; each chapter takes one decision an author makes in an ontology and shows the sentences beside the session the engine runs. ([vaelii-edu releases](https://github.com/vaelii/vaelii-edu/releases))
+
+## How it differs
+
+Vaelii combines rules, facts, taxonomy, exceptions, contexts, space and time reasoning, and optional answer-set solving in one engine. Prolog and Datalog run rules, triple stores hold facts, and description-logic reasoners classify ontologies; most systems use a separate tool for each. Vaelii is symbolic and inspectable rather than statistical, and uses no embeddings. Among engines that reason over symbols, the [benchmarks](https://vaelii.com/benchmarks/) measure Vaelii against nine engine families on one generated graph; a number is published only when the engine returned the reference answer set, checked by hash.
+
+## What ships
+
+| Repository | What it holds | License |
+|---|---|---|
+| [vaelii](https://github.com/vaelii/vaelii) | The engine, the shipped ontology, the CLI, the daemon, the client and the browser | [SSPL-1.0](LICENSE) |
+| [vaelii-edu](https://github.com/vaelii/vaelii-edu) | The textbook, two courses, and the runner for their sessions | CC BY-NC-SA 4.0 |
+| [vaelii-agents](https://github.com/vaelii/vaelii-agents) | An MCP server over a KB, and clients for model providers | Apache-2.0 |
+| [vaelii-foreign](https://github.com/vaelii/vaelii-foreign) | Readers for OpenCyc, RDF and OWL, WordNet, OBO and ATOMIC, each translated into the engine's corpus format | Apache-2.0 |
+| [vaelii-postgres](https://github.com/vaelii/vaelii-postgres) | A record store in PostgreSQL, and a sink that writes a KB image to a database | Apache-2.0 |
+| [vaelii-sqlite](https://github.com/vaelii/vaelii-sqlite) | A record store in one SQLite file, and a sink that writes a KB image to one | Apache-2.0 |
+| [vaelii-mono](https://github.com/vaelii/vaelii-mono) | A Hasklig-derived monospaced typeface with ligatures for code | [SIL OFL 1.1](https://openfontlicense.org) |
+
+## For developers
+
+- JDK 21+, Leiningen 2.10+ — no external services. CI and the Docker image run Temurin 25; a weekly CI job runs the suite on 21
+- macOS, Linux and Windows. On Windows every backend runs except `:disk-snapshot`, and with it the reasoning image, the operation log and the background rebuild that ride on it ([why](docs/storage.md#the-image-disk-snapshot)); `lein lint` and the other script aliases need Git for Windows ([CONTRIBUTING §1.1](CONTRIBUTING.md#11-static-analysis-lein-lint-setup))
+- Optional: an ASP solver, `clasp` or `clingo`, for labeling, `classify` and brave/cautious queries ([install](docs/asp.md#getting-a-solver))
 
 ```sh
 lein deps
-lein repl          # loads namespace vaelii.core; paste the example below
-lein browser       # the starter ontology in a browser at http://localhost:3000
-```
-
-Conventions: predicates are `camelCase`, individuals `CapitalCamelCase`, types
-`snake_case` (unary predicates, e.g. `(dog Muffet)`), contexts are `Cx` followed by
-CapitalCamelCase.
-
-```clojure run
-(require '[vaelii.core :as v] '[vaelii.starter :as starter])
-
-(def kb (v/open-kb {}))                            ; in-memory records + index
-                                                   ; {:backend :disk-log :dir "/path"} to persist
-
-;; a read sees what its context sees, up the genlCx ancestor set — so say that the
-;; world context reads the general one, or the rules below are invisible from it
-(v/assert kb '(genlCx CxNaturalWorld CxUniverse) 'CxUniverse)
-
-;; a type hierarchy + a typed individual; genl is transitive and cached
-(v/assert kb '(genl dog animal) 'CxUniverse)
-(v/assert kb '(genl animal thing) 'CxUniverse)
-(v/assert kb '(dog Muffet) 'CxNaturalWorld)
-(v/isa?    kb 'Muffet 'animal)                       ;=> true (via genl; no context arg, so unscoped — any context counts)
-
-;; a rule is a sentex; forward chaining + truth maintenance
-(v/assert-rule kb '[(parentOf ?x ?y) (parentOf ?y ?z)] '(grandparentOf ?x ?z) 'CxUniverse)
-(v/assert kb '(parentOf Tom Bob) 'CxNaturalWorld)
-(v/assert kb '(parentOf Bob Ann) 'CxNaturalWorld)
-(v/sentexes-matching   kb '(grandparentOf Tom Ann) 'CxNaturalWorld)  ;=> derived, placed in CxNaturalWorld
-
-(let [bob (:id (first (v/sentexes-matching kb '(parentOf Tom Bob) 'CxNaturalWorld)))]
-  (v/retract! kb bob))                             ;=> tears down what it solely supported
-
-;; or skip all of the above: the bundled starter ontology, on its own stores —
-;; the space number names the store, so a second KB wants one of its own
-(def starter-kb (starter/load-into (v/open-kb {:space 2})))
-```
-
-## The model
-
-The unit of knowledge is a **sentex**: a sentence — a closed Clojure s-expression,
-ground or a rule whose variables are implicitly universal — plus the one **context** it
-holds in. A possibly-open formula is a *pattern*, and reaches the engine as a goal or
-inside a rule, never as a stored fact.
-
-A sentex canonicalizes into one of two records, split so a fact does not carry the
-rule-only slots: a `LiteralSentex` holds `[sentence context id strength]`, and a
-`RuleSentex` adds `[antecedent consequent varmap engines defeasible effect]`. **A rule is a sentex too**, indexed additionally by its antecedent and
-consequent predicates, so it gets a handle, truth maintenance and retraction for free.
-
-A **handle** is the integer id a stored sentex or justification is referenced by,
-allocated in assertion order. A **justification** is antecedent handles plus an informant,
-pointing at a conclusion and carrying the strength it confers; the JTMS reads these to
-label each sentex IN or OUT. Sentences identical up to variable names, antecedent order,
-symmetric argument order or comparison direction dedup to one handle.
-
-A sentex is **believed** at a context C when it is IN, no `defeat` in force at C removes
-it, no `except` C sees hides it, and C sees its context through `genlCx`. A read that names
-no context answers at the sentex's own context ([glossary](docs/glossary.md)).
-
-Transitivity is not done with rules. The `genl` closure over types and the `genlCx`
-closure over contexts are cached and recomputed when an edge changes, as is the equality
-partition behind `rewriteOf` / `sameAs` / `equals`.
-
-The shipped ontology holds in three tiers of contexts. CxUniverse holds the whole upper
-ontology, every file under `resources/kb/upper/`. Each middle theory under
-`resources/kb/middle/` is a context below CxUniverse, and CxWell sees seven of them:
-not CxRealWorld, which sees CxWell, and not the two opt-in theories. A sync keeps CxUniverse's premises to what the shipped files state, so an
-author's content goes into a context of its own
-([contexts.md](docs/contexts.md#the-context-topology)).
-
-Five properties hold across the engine:
-
-- **Order independence** — the same knowledge in any order yields the same beliefs. Belief
-  is a function of current state, however the engine maintains it, and every tie-break keys
-  on content, never on a handle. The property is about belief over the stored knowledge:
-  `try-assert` refuses a clashing write, so arrival order decides what it stores.
-- **Locality** — no operation recomputes the whole graph; a relabel is scoped to the
-  affected region with the rest held fixed.
-- **Context scoping** — a read sees what its context sees, up the `genlCx` ancestor set:
-  facts, rules, taxonomy edges and definitional checks alike.
-- **Belief filtering** — a stored sentex is not a believed one. Matching, closures and
-  cached relations answer from belief, and a raw index read goes through
-  `reads/in-…` (the IN label alone) or `reads/as-stored-…`, which name the reading the
-  caller gets.
-- **Separated state** — knowledge lives in the KB, belief-free indexes live in the
-  IndexStore, and belief and every structure that reads it live outside both. The
-  IndexStore holds only what is stored. A cache filled at a read may sit anywhere, and
-  declares the writes that retire it like every other structure.
-
-A subsystem that holds one of the five short states where and why on its own page, and
-[defenses.md](docs/defenses.md#where-the-five-properties-stop) lists every such place.
-
-Assert known-true content with `{:strength :monotonic}`. The default is `:default`, which
-is most of a common-sense KB, and a default is defeasible at the edges.
-
-## Web browser
-
-```sh
+lein repl                 # loads namespace vaelii.core; paste the first session below
+lein browser              # the starter ontology in a browser at http://localhost:3000
 lein run -m vaelii.web    # serves a starter-loaded KB on http://localhost:3000
-```
-
-Browse the upper ontology, any term (every sentex containing it), a sentex (its
-supporting justifications and dependents), or a justification (its arguments and
-conclusion) — all cross-linked.
-
-## Loading a bigger KB
-
-The browser loads more than the starter: the upper vocabulary alone, a generated corpus of
-a chosen shape, a vaelii export dump, an on-disk store, or a translated OpenCyc KB. Drop
-one under `~/.vaelii/kbs/` and it appears on the `/kbs` page with no restart, loading in
-the background and browsable before it finishes.
-
-OpenCyc needs the reader plugin, which ships separately as
-[vaelii-foreign](https://github.com/vaelii/vaelii-foreign). The whole route — from one
-dependency to a million-sentex KB, and the small vendored fixture to try it on first —
-is [docs/kbs.md](docs/kbs.md), which is also where this repo's counts for it live.
-
-## CLI & daemon
-
-Drive a KB from the shell, or serve it over the network — both drive `vaelii.core`
-and add nothing to it. See [docs/operations.md](docs/operations.md).
-
-```sh
-# command line (--dir persists via the disk backend, recovered on open)
+lein test-parallel        # the test suite, sharded across JVMs
+lein gate                 # lint and the test suite in parallel; the check before a pull request
 lein cli assert '(dog Muffet)' CxNaturalWorld --dir /var/lib/vaelii
 lein cli match  '(dog ?x)'   CxNaturalWorld --dir /var/lib/vaelii   # => [(dog Muffet)]
-lein cli repl --starter                                                   # interactive
-
-# headless daemon: one process owns one KB, serves it as EDN over HTTP
-lein serve 4200 /var/lib/vaelii
+lein cli repl --starter                                             # interactive
+lein serve 4200 /var/lib/vaelii                                     # headless daemon: EDN over HTTP
 ```
+
+`lein gate` runs the lint and the test suite in parallel; `lein test-parallel` runs the
+suite alone. Plain `lein test` runs the whole suite in one JVM.
+
+As a dependency — Leiningen `[com.vaelii/vaelii "0.39.0"]`, or deps.edn `com.vaelii/vaelii {:mvn/version "0.39.0"}` — from [Clojars](https://clojars.org/com.vaelii/vaelii). Use an exact version: Vaelii is pre-1.0, and the [changelog](CHANGELOG.md) marks each change that refuses input an earlier release accepted or changes an observable contract.
 
 ```clojure
 ;; a thin client (zero-dependency java.net.http), conn threaded explicitly
@@ -175,26 +112,105 @@ lein serve 4200 /var/lib/vaelii
 (c/query   conn '(dog ?x)   'CxNaturalWorld)
 ```
 
+## A first session
+
+Vaelii ships an ontology: a vocabulary of types and relations, and the rules that reason over them. A knowledge base (KB) loads it in one call. Requires JDK 21+ and Leiningen 2.10+ ([For developers](#for-developers)); start a REPL with `lein deps` and `lein repl`, and paste this:
+
+```clojure run
+(require '[vaelii.core :as v] '[vaelii.starter :as starter])
+
+;; the shipped ontology, about 5,000 sentences, loaded in memory in about 30 s
+(def kb (starter/load-into (v/open-kb {})))
+
+;; a context of your own, which reads everything CxWell reads
+(v/assert kb '(genlCx CxMine CxWell) 'CxUniverse)
+
+;; two facts
+(v/assert kb '(parentOf Ann Bob) 'CxMine)
+(v/assert kb '(parentOf Bob Cid) 'CxMine)
+
+;; a conclusion nobody stated (CxKinship's rule)
+(v/ask kb '(grandparentOf Ann ?who) 'CxMine)          ;=> ({?who Cid})
+
+;; the sentences it rests on
+(let [h (v/handle-of kb '(grandparentOf Ann Cid) 'CxMine)
+      g (v/why kb h {:content? true})]
+  (:because (first (get-in g [:nodes (:root g) :support]))))
+;=> [(ist CxUniverse (genlCx CxMine CxWell)) (ist CxUniverse (genlCx CxWell CxKinship)) (ist CxMine (parentOf Ann Bob)) (ist CxMine (parentOf Bob Cid))]
+
+;; retract one premise, and the conclusion goes
+(v/retract! kb (v/handle-of kb '(parentOf Bob Cid) 'CxMine))
+(v/ask kb '(grandparentOf Ann ?who) 'CxMine)          ;=> ()
+
+;; CxBiology's rule states its own exception
+(v/assert kb '(bird Tweety) 'CxMine)
+(v/ask? kb '(able Tweety flying) 'CxMine)             ;=> true
+(v/assert kb '(penguin Pingu) 'CxMine)
+(v/ask? kb '(bird Pingu) 'CxMine)                     ;=> true
+(v/ask? kb '(able Pingu flying) 'CxMine)              ;=> false
+(-> (v/why-not kb '(able Pingu flying) 'CxMine)
+    (select-keys [:reason :exception]))
+;=> {:reason :excepted, :exception (penguin Pingu)}
+
+;; CxWell does not read CxMine, so the facts do not hold there
+(v/ask? kb '(parentOf Ann Bob) 'CxWell)               ;=> false
+```
+
+Nobody stated `(grandparentOf Ann Cid)`. The shipped context `CxKinship` holds a forward rule, `(implies (and (parentOf ?x ?y) (parentOf ?y ?z)) (grandparentOf ?x ?z))`, and the engine fired it when the second fact was stored. The conclusion is stored as well, with a *justification*: the rule, and the four sentences it matched. Two of those sentences are the `genlCx` edges that let `CxMine` read the rule. Retracting any of the four withdraws the conclusion, and stating it again brings the conclusion back.
+
+A rule can state its own exception. `CxBiology` holds the rule that a bird is able to fly, written inside `(exceptWhen (penguin ?x) …)`, so a penguin is a bird and is not concluded to fly.
+
+Every call above is listed in [docs/api.md](docs/api.md) with what it takes and returns.
+
+## The model
+
+Six terms name the model, and the rest of this repository and the engine's documentation use them too.
+
+- **Sentence.** A Clojure list that states one thing, such as `(parentOf Ann Bob)`. Its first element is a predicate, and the rest are the predicate's arguments.
+- **Context.** A symbol that names where a sentence holds, such as `CxMine`. A context reads every context its `genlCx` edges name, and every context those read.
+- **Sentex.** A sentence and the one context it holds in. The KB stores sentexes, and gives each one an integer handle.
+- **Rule.** A sentence with variables: `(implies antecedent consequent)`. The KB stores a rule as a sentex, so a rule is retracted the way a fact is.
+- **Justification.** A record that a rule concluded one sentex from others. A conclusion with no justification left is withdrawn.
+- **Belief.** The sentexes the engine holds true now. A stored sentex is not always believed: a stronger sentex can defeat it, and an exception can block the firing that concluded it.
+
+A sentence is a closed Clojure s-expression: ground, or a rule whose variables are implicitly universal. A possibly-open formula is a *pattern*, and reaches the engine as a goal or inside a rule, never as a stored fact.
+
+A sentex canonicalizes into one of two records, split so a fact does not carry the rule-only slots: a `LiteralSentex` holds `[sentence context id strength]`, and a `RuleSentex` adds `[antecedent consequent varmap engines defeasible effect]`. **A rule is a sentex too**, indexed additionally by its antecedent and consequent predicates, so it gets a handle, truth maintenance and retraction for free.
+
+A **handle** is the integer id a stored sentex or justification is referenced by, allocated in assertion order. A **justification** is antecedent handles plus an informant, pointing at a conclusion and carrying the strength it confers; the JTMS reads these to label each sentex IN or OUT. Sentences identical up to variable names, antecedent order, symmetric argument order or comparison direction dedup to one handle ([canonicalization.md](docs/canonicalization.md)).
+
+A sentex is **believed** at a context C when it is IN, no `defeat` in force at C removes it, no `except` C sees hides it, and C sees its context through `genlCx`. A read that names no context answers at the sentex's own context ([glossary](docs/glossary.md)).
+
+Transitivity is not done with rules. The `genl` closure over types and predicates, the `genlCx` closure over contexts, and the equality partition behind `rewriteOf` / `sameAs` / `equals` are cached and recomputed when an edge changes ([taxonomy.md](docs/taxonomy.md), [equality.md](docs/equality.md)).
+
+The shipped ontology holds in three tiers of contexts. CxUniverse holds the whole upper ontology, every file under `resources/kb/upper/`. Each middle theory under `resources/kb/middle/` is a context below CxUniverse, and CxWell sees seven of them: not CxRealWorld, which sees CxWell, and not the two opt-in theories. A sync keeps CxUniverse's premises to what the shipped files state, so an author's content goes into a context of its own ([contexts.md](docs/contexts.md#the-context-topology)).
+
+Five properties hold across the engine:
+
+- **Order independence** — the same knowledge in any order yields the same beliefs. Belief is a function of current state, however the engine maintains it, and every tie-break keys on content, never on a handle. The property is about belief over the stored knowledge: `try-assert` refuses a clashing write, so arrival order decides what it stores.
+- **Locality** — no operation recomputes the whole graph; a relabel is scoped to the affected region with the rest held fixed.
+- **Context scoping** — a read sees what its context sees, up the `genlCx` ancestor set: facts, rules, taxonomy edges and definitional checks alike.
+- **Belief filtering** — a stored sentex is not a believed one. Matching, closures and cached relations answer from belief, and a raw index read goes through `reads/in-…` (the IN label alone) or `reads/as-stored-…`, which name the reading the caller gets.
+- **Separated state** — knowledge lives in the KB, belief-free indexes live in the IndexStore, and belief and every structure that reads it live outside both. The IndexStore holds only what is stored. A cache filled at a read may sit anywhere, and declares the writes that retire it like every other structure.
+
+A subsystem that holds one of the five short states where and why on its own page, and [defenses.md](docs/defenses.md#where-the-five-properties-stop) lists every such place.
+
+Assert known-true content with `{:strength :monotonic}`. The default is `:default`, which is most of a common-sense KB, and a default is defeasible at the edges.
+
 ## Documentation
 
-[docs/](docs/README.md) carries one note per subsystem. Four to start with:
-[kbs.md](docs/kbs.md) to get a KB in front of you, [api.md](docs/api.md) for the calls,
-[naming.md](docs/naming.md) for the spellings the KB enforces, and
-[contexts.md](docs/contexts.md) for what a read can see.
-[glossary.md](docs/glossary.md) defines the vocabulary. When something does not do what
-you meant — an empty query, a rule that will not fire, a KB holding facts nobody asserted
-— [troubleshooting.md](docs/troubleshooting.md) is indexed by symptom. If you already
-think in Cyc, answer set programming, Prolog or a production rule engine,
-[arriving.md](docs/arriving.md) maps that vocabulary onto this one, a page each:
-[Cyc](docs/from-cyc.md), [ASP](docs/from-asp.md), [Prolog](docs/from-prolog.md),
-[production rules](docs/from-production-rules.md).
+- [docs/arriving.md](docs/arriving.md) — the engine docs entry point: the orientation page from Cyc, answer set programming, Prolog, defeasible logic or a production rule engine ([Cyc](docs/from-cyc.md), [ASP](docs/from-asp.md), [Prolog](docs/from-prolog.md), [production rules](docs/from-production-rules.md)), and the facts that hold whatever you arrived from.
+- [The textbook](https://github.com/vaelii/vaelii-edu/releases) — *Vaelii: Ontology, Inference, and Truth Maintenance*: the chapters in reading order, and the book and course slides as PDFs on each release.
+- [Where to start](https://vaelii.com/learn/) — the reading order for the site and the textbook.
+- [docs/README.md](docs/README.md) — the map: every task, and one line on every page.
+- [docs/glossary.md](docs/glossary.md) — every term the documentation uses.
+- Four starting pages: [kbs.md](docs/kbs.md) to get a KB in front of you, [api.md](docs/api.md) for the calls, [naming.md](docs/naming.md) for the spellings the KB enforces, and [contexts.md](docs/contexts.md) for what a read can see.
+- [docs/troubleshooting.md](docs/troubleshooting.md) — indexed by symptom: an empty query, a rule that will not fire, a KB holding facts nobody asserted.
+- [CHANGELOG.md](CHANGELOG.md) — every release's changes, by class.
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) — the build, the conventions, and the contributor
-terms. Commits are signed off under the [DCO](DCO), and a first pull request prompts
-for the [CLA](legal/ICLA.md). Security reports go through
-[.github/SECURITY.md](.github/SECURITY.md) rather than the issue tracker.
+[CONTRIBUTING.md](CONTRIBUTING.md) — the build, the conventions, and the contributor terms. Commits are signed off under the [DCO](DCO), and a first pull request prompts for the [CLA](legal/ICLA.md). Security reports go through [.github/SECURITY.md](.github/SECURITY.md) rather than the issue tracker. The org-wide [Code of Conduct](https://github.com/vaelii/.github/blob/main/CODE_OF_CONDUCT.md), [Support](https://github.com/vaelii/.github/blob/main/SUPPORT.md) and [Governance](https://github.com/vaelii/.github/blob/main/GOVERNANCE.md) apply to every repository.
 
 ## License
 
@@ -202,14 +218,10 @@ Server Side Public License, version 1 ([LICENSE](LICENSE)).
 
 Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 
-The font, Vaelii Mono, is a separate project in the `vaelii-mono` repository
-under the SIL Open Font License 1.1. No font software is under the SSPL, and no
-engine code is in the font repository.
+The font, Vaelii Mono, is a separate project in the `vaelii-mono` repository under the SIL Open Font License 1.1. No font software is under the SSPL, and no engine code is in the font repository.
 
-The SSPL is source-available rather than OSI-approved. The project intends to move to
-an OSI-approved license; the contributor license agreement is what makes that possible
-without re-collecting permission from every contributor.
+The SSPL is source-available rather than OSI-approved. The project intends to move to an OSI-approved license; the contributor license agreement is what makes that possible without re-collecting permission from every contributor.
 
-Cyc and Cycorp are registered trademarks of Cycorp, Inc. Vaelii is not affiliated with,
-endorsed by, or derived from Cycorp — it reads the published OpenCyc distribution
-through a separate plugin, and ships none of it.
+Cyc and Cycorp are registered trademarks of Cycorp, Inc. Vaelii is not affiliated with, endorsed by, or derived from Cycorp — it reads the published OpenCyc distribution through a separate plugin, and ships none of it.
+
+Commercial licensing: support@vaelii.com.

@@ -18,7 +18,7 @@
 (def ^:dynamic *clingo-lib*
   "Library name (resolved via jna.library.path) or absolute path to libclingo.  A blank
   `vaelii.clingo.lib` is unset, as every switch's blank is (`vaelii.impl.config`):
-  `-Dvaelii.clingo.lib=` names no library, and read as one it would ask JNA for a
+  `-Dvaelii.clingo.lib=` names no library, and be taken as one it would ask JNA for a
   library called \"\"."
   (or (some-> (System/getProperty "vaelii.clingo.lib") str/trim not-empty) "clingo"))
 
@@ -164,7 +164,7 @@
                      :optimal (if better? [m] (conj models m)))}))
 
 (defn- drain-models
-  "The models solve handle `h` yields that `retain` keeps, in order, read as each
+  "The models solve handle `h` yields that `retain` keeps, in order, taken as each
    arrives — `{:models [..] :optimum cost-vec :any-optimal? bool}` (see `keep-model`).
 
    `limit` is the solve's budget in seconds (`config/asp-time-limit`; 0 is none).  Each

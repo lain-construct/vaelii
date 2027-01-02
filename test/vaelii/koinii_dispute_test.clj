@@ -225,7 +225,7 @@
 (tu/deftest-kb reopen-clears-both-mark-kinds-in-one-pass
   ;; The reopen walks two mark reads and retracts as it goes.  Both kinds present is the
   ;; case that has the second read running after the first retracts have landed, so the
-  ;; whole mark set is realized before anything is torn down — a live index read is not a
+  ;; whole mark set is realized before anything is torn down — a live index fetch is not a
   ;; snapshot, and a retract in the middle of one is a read of a KB that has moved.
   (cross-agent-clash! kb)
   (let [did (:dispute-id (first (d/disputes-in kb 'CxDeploy)))]

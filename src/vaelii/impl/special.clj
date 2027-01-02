@@ -226,7 +226,7 @@
   "The rules watched under `not` whose negated re-check condition a move at the
   predicates `moved` can reach: `negation-under-moved-closure?` over `moved` and their
   specs.  The specs are the unscoped closure, since a trigger over-approximates
-  (`recheck-declaration`).  One record read per such rule, and none for a KB with none."
+  (`recheck-declaration`).  One record fetch per such rule, and none for a KB with none."
   [kb moved]
   (let [tx    (reasoning/taxonomy kb)
         below (into #{} (mapcat #(tax/specs-global tx %)) moved)]
@@ -310,7 +310,7 @@
 
 (defn- arg-declared-types
   "The types some `(arg pred n T)` or `(argAndRest pred n T)` declares of `pred`'s
-  argument positions, read off the roots, globally, and including `pred`'s
+  argument positions, derived from the roots, globally, and including `pred`'s
   super-predicates (`res/constraining-predicates`)."
   [kb pred]
   (let [idx (:index kb)
@@ -359,25 +359,41 @@
                     (mapcat #(reads/watched-rules-on idx %)))
               cs)))))
 
+(defn different-only-rule?
+  "Is the rule at `rh` re-checked for a `(different …)` antecedent and for nothing else:
+  no `unknown` antecedent, no aggregate, no closed-extent negative and no `exceptWhen`
+  stored naming it?  A merge can only withdraw such a rule's firings, never release one."
+  [kb rh]
+  (when-let [rsx (p/get-sentex (:records kb) rh)]
+    (and (rules/rule? rsx)
+         (rules/has-different? rsx)
+         (not (rules/has-naf? rsx))
+         (not (rules/has-aggregate? rsx))
+         (empty? (rules/closed-extent-recheck-predicates-of (reasoning/taxonomy kb)
+                                                            (sx/sentence-of rsx)))
+         (empty? (provers/stored-exception-metas kb rh)))))
+
 (defn- supported-exception-rules
   "The watched rules with a re-check literal on a predicate a registered `SupportingProver`
   answers from the datum `s` on `pred` (`provers/support-answers-reading`), or on a
-  predicate such an answer's goals reach (`answered-predicates`).  `s` names no argument
-  of the goal it moves, so the caller queues them `:all` (docs/exceptions.md, \"Five
-  channels\")."
+  predicate such an answer's goals reach (`answered-predicates`).  A `different-only-rule?`
+  is left out, because `recheck-equality-edge` re-decides its equality move narrowly.  `s`
+  names no argument of the goal it moves, so the caller queues them `:all`
+  (docs/exceptions.md, \"Five channels\")."
   [kb pred s]
   (if-let [answers (provers/support-answers-reading kb pred s)]
     (let [tx (reasoning/taxonomy kb) idx (:index kb)]
       (into [] (comp (mapcat #(answered-predicates tx %))
                      (distinct)
                      (mapcat #(reads/watched-rules-on idx %))
-                     (distinct))
+                     (distinct)
+                     (remove #(different-only-rule? kb %)))
             answers))
     []))
 
 (defn- recheck-separated-exceptions
   "A membership, a separation or a `genl` edge `sentence` arrived or left and moved which
-  memberships `inherit/claims` reads as denials of a preserved predicate's goal
+  memberships `inherit/claims` means denials of a preserved predicate's goal
   (`inherit/separation-moved-predicates`): queue every rule whose exception mentions one of
   those predicates, `:all` for `recheck-preserving-along`'s reason.  The caller runs
   this only when some rule carries an `exceptWhen`."
@@ -399,7 +415,7 @@
   (`rules/nonempty-recheck-predicates`) with the `{::nonempty types}` marker of the types
   a membership moves (`nonempty-moved-types`), so the settle re-joins the rule per type,
   which an arriving member owes with no firing blocked; an edge queues them
-  `:all-rejoin`.  One re-check index read, shared by a sweep's memberships
+  `:all-rejoin`.  One re-check index fetch, shared by a sweep's memberships
   (`recheck-read`)."
   [kb s]
   (when (provers/nonempty-source? kb s)
@@ -715,7 +731,7 @@
 (defn- index-mention-rules
   "A `(quotedArg P n T)` or `(quotedArgAndRest P n T)` `s` arrived, left or moved in belief:
   post in the re-check index, and queue `:all-rejoin`, every stored rule with an antecedent
-  applying `P` to a compound, since a reader the declaration reaches or leaves reads the
+  applying `P` to a compound, since a view context the declaration reaches or leaves reads the
   compound at the mention in another order (`chain/mention-unread?`).  A no-op for any
   other sentence."
   [kb s]
@@ -733,8 +749,8 @@
   `sup` moves: one concluding on a predicate whose `genls` hold `sub` beside a rule of `ls`
   reading one in the `genls` of `sup` (`chain/converse-lazy-reading?`), and one concluding
   a membership in the `genls` of `sup` beside a type at or below `sub`, with a stored fact,
-  at or below a predicate the reader or `ls` reads without this edge
-  (`chain/unrestated-placements`).  Each functor's readers are read once, and the rules and
+  at or below a predicate the view context or `ls` reads without this edge
+  (`chain/unrestated-placements`).  Each functor's view contexts are read once, and the rules and
   closures over every context, as `chain/lazy-readers` reads them."
   [kb sub sup]
   (let [tx   (reasoning/taxonomy kb)
@@ -776,7 +792,7 @@
           (keys by-c))))
 
 (defn- recheck-lazy-guards
-  "A `genl` edge `s` arrived, left or moved in belief: queue `:all-rejoin` the readers whose
+  "A `genl` edge `s` arrived, left or moved in belief: queue `:all-rejoin` the view contexts whose
   placement it moves (`lazy-guard-readers`), so the settle blocks a firing the edge makes
   a converse reading or a membership its taxonomy holds, and re-joins a firing it no
   longer withholds.  Reads nothing on a store holding no lazy-forward rule."
@@ -816,7 +832,7 @@
   for each predicate `p` in it that is a `reifiable_function`: a permuting mark moving in
   belief on a reifiable function moves the constants its applications are named by
   (`nat-read/sorted-by-at`).  The mark is read unscoped, a superset `chain/reified-fns`
-  narrows to the functions some reader does not believe a mark of."
+  narrows to the functions some view context does not believe a mark of."
   [kb moved]
   (let [tax (reasoning/taxonomy kb)]
     (into moved (comp (filter #(and (symbol? %) (tax/has-prop? tax :reifiable %)))
@@ -826,7 +842,7 @@
 (defn- note-mark-reach!
   "Queue on `:respell` each predicate a statement of whose permuting mark rests on
   `target`, and `[:reifiable f]` each function a statement of whose `reifiable_function`
-  or permuting mark does: a `defeat` or an `except` of `target` moves which readers
+  or permuting mark does: a `defeat` or an `except` of `target` moves which view contexts
   believe the mark with no label moving, and so which spellings the facts under it are
   read in (`chain/reconcile-spellings!`, `chain/reconcile-reified!`).  Reads the supports
   of the marks' statements, so it costs the marks stored and not the facts under them."
@@ -846,10 +862,10 @@
 
 (defn- note-split-marks!
   "Queue on `:respell` each predicate whose permuting marks, and `[:reifiable f]` each
-  function whose `reifiable_function` or permuting mark, some reader does not believe
-  (`res/uniform-marks?`): a `genlCx` edge moves which readers see which defeats and
-  excepts, and so which spellings a fact's readers read.  Reads nothing while no
-  `defeat` or `except` is stored, since every reader then believes every mark."
+  function whose `reifiable_function` or permuting mark, some view context does not believe
+  (`res/uniform-marks?`): a `genlCx` edge moves which view contexts see which defeats and
+  excepts, and so which spellings a fact's view contexts read.  Reads nothing while no
+  `defeat` or `except` is stored, since every view context then believes every mark."
   [kb]
   (when (or (reads/stores-any? (:index kb) sx/defeat-functor)
             (reads/stores-any? (:index kb) sx/except-functor))
@@ -875,7 +891,7 @@
 (defn reask-entries
   "`[rule-handle sentence]` for each justification of `jids` a rule of `rhs` informs: the
   rule and the conclusion it is asked again for (`chain/reask!`).  The JTMS's informant
-  filters first; a justification the JTMS no longer holds is read off its record, so a
+  filters first; a justification the JTMS no longer holds is derived from its record, so a
   caller deleting the justifications reads them first."
   [kb rhs jids]
   (let [recs (:records kb)
@@ -1063,14 +1079,14 @@
 (defn- refusals-reach?
   "Does rule `rh` hold a refusal `hit?` accepts, or an `:overflow` record, which holds no
   entries to test?  The two edge triggers ask it so a rule refused on every firing is
-  not read as a rule that never fired.  Reads `(reasoning/refused kb)` directly, since
+  not taken as a rule that never fired.  Reads `(reasoning/refused kb)` directly, since
   `chain`, which writes it, sits above this namespace."
   [kb rh hit?]
   (let [r (get @(reasoning/refused kb) rh)]
     (if (set? r) (boolean (some hit? r)) (= :overflow r))))
 
 (defn- recheck-contraries-across
-  "A `genlCx` edge moved `(:moved m)` in or out of what readers under `sub` see: a firing
+  "A `genlCx` edge moved `(:moved m)` in or out of what view contexts under `sub` see: a firing
   placed on one side of `(:moved m)` against `(:seen m)` meets or leaves a contrary of its
   inherited claim (`inherit/deniable-in?`) stored on the other.  Queue each such contrary
   with `recheck-preserving-firings`, as its own arrival would, and past `contrary-limit`
@@ -1138,20 +1154,6 @@
   (when-let [j (p/get-justification (:records kb) jid)]
     (names-any? terms (:bindings j))))
 
-(defn different-only-rule?
-  "Is the rule at `rh` re-checked for a `(different …)` antecedent and for nothing else:
-  no `unknown` antecedent, no aggregate, no closed-extent negative and no `exceptWhen`
-  stored naming it?  A merge can only withdraw such a rule's firings, never release one."
-  [kb rh]
-  (when-let [rsx (p/get-sentex (:records kb) rh)]
-    (and (rules/rule? rsx)
-         (rules/has-different? rsx)
-         (not (rules/has-naf? rsx))
-         (not (rules/has-aggregate? rsx))
-         (empty? (rules/closed-extent-recheck-predicates-of (reasoning/taxonomy kb)
-                                                            (sx/sentence-of rsx)))
-         (empty? (provers/stored-exception-metas kb rh)))))
-
 (defn sentence-moved-terms
   "The terms whose `different` the sentence `s` arriving or leaving can flip: the
   equality class of every symbol among its arguments, at any depth, read unscoped.  A
@@ -1202,13 +1204,13 @@
         (some #(names? (:sentence %)) (provers/stored-exception-metas kb rh)))))
 
 (defn- recheck-equality-edge
-  "The equality closure moved (an equality asserted, derived or retracted, or a schematic
+  "The equality closure moved (an equality asserted, derived or retracted, or a ground
   rewrite rule arriving or leaving): queue `:all` each watched rule with a firing or a
   refusal that binds a term of the class `terms`, and each rule an arrival can release
   (`arrival-releasable-rule?`); with `split?`, each rule `names-constant?` finds a term of
   the class in, too.  A `different-only-rule?` takes a `{::merged terms}` marker in place
   of `:all`: the settle re-decides the firings and refusals binding a term of the class
-  and re-joins nothing.  `terms` nil, for a schematic rewrite, queues every watched rule
+  and re-joins nothing.  `terms` nil, for a ground rewrite, queues every watched rule
   `:all`.  See docs/exceptions.md, \"Five channels\"."
   ([kb] (recheck-equality-edge kb nil false))
   ([kb terms] (recheck-equality-edge kb terms false))
@@ -1440,7 +1442,7 @@
 (defn note-except-move!
   "Queue handle `h` on `:except-moves`: an `except` of it stated in `context` arrived,
   left or flipped, so what `h` restates or merges is visible to a different set of
-  readers there and below.  `edge`, a `(genlCx sub super)` edge's `[sub super]`, says the
+  view contexts there and below.  `edge`, a `(genlCx sub super)` edge's `[sub super]`, says the
   move is that edge's and reaches the contexts under `sub` alone (`:scoped`); nil says the
   `except` itself moved (`:whole`).  The settle drains the queue (`drain-except-moves!`,
   `take-except-moves!`)."
@@ -1455,7 +1457,7 @@
   or out of force (`recheck-defeat-target`): each defeat in `closure`, `h`'s consequence
   closure with `h` in it, and each defeat of `h`.  A defeat in the closure rests on `h`
   through a member or a ground of its nogood, and an except of `h` can lower that member's
-  class at a reader (docs/nmtms.md, \"A conflict a reader's excepts lower\").  An except
+  class at a view context (docs/nmtms.md, \"A conflict a view context's excepts lower\").  An except
   moves a defeat's force with no relabel of its target."
   [kb h closure]
   (when (reads/stores-any? (:index kb) sx/defeat-functor)
@@ -1545,7 +1547,7 @@
 (defn recheck-route-gains!
   "Re-check, as an arrival does (`recheck-except`), each stored `except` naming a handle in
   the support, premises passed, of a datum `route-gain-sink` noted since the last call:
-  the route can show the datum, and what rests on it, to a reader the `except` hid it
+  the route can show the datum, and what rests on it, to a view context the `except` hid it
   from.  Empties the note, and reads nothing more when no `except` is stored.  A settle
   pass calls it before it drains the re-check queue, where an arrival posts."
   [kb]
@@ -1567,26 +1569,16 @@
                   :when (jtms/in? tms (:id esx))]
             (recheck-except kb esx)))))))
 
-(defn- genlCx-supporter-summary
-  "The supporter summary `exc/genlCx-except-contexts` reads: the stored `genlCx` facts,
-  either polarity."
-  [kb]
-  (let [idx  (:index kb)
-        recs (:records kb)]
-    {:supports? #(= 'genlCx (nm/functor (some-> (p/get-sentex recs %) sx/body)))
-     :count     (reads/stored-count-with-functor idx 'genlCx)
-     :handles   #(reads/as-stored-with-functor idx 'genlCx)}))
-
 (defn- move-except-contexts
-  "The contexts that split the readers under a moved `genlCx` edge into classes
-  (`exc/genlCx-except-contexts` over the stored `genlCx` facts, either polarity).  When
+  "The contexts that split the view contexts under a moved `genlCx` edge into classes
+  (`exc/genlCx-except-contexts` over what the `genlCx` relation rests on, `tax/context-supporters`).  When
   `seen` is given, only contexts of `seen` are read: an `except` stated outside `seen` is
-  seen by no reader under the edge's `sub` and changes no reader class."
+  seen by no view context under the edge's `sub` and changes no view-context class."
   ([kb] (move-except-contexts kb nil))
   ([kb seen]
    (if (and seen (not (reads/stores-any? (:index kb) sx/except-functor)))
      #{}
-     (exc/genlCx-except-contexts kb (genlCx-supporter-summary kb)
+     (exc/genlCx-except-contexts kb (tax/context-supporters (reasoning/taxonomy kb))
                                  (when seen (force seen))))))
 
 (defn- context-move*
@@ -1596,14 +1588,16 @@
   [kb ctxs sub super off seen]
   (let [idx (:index kb)]
     (tax/context-move (reasoning/taxonomy kb) sub super ctxs
-                      (fn [a b] (not (reads/stored-opposed? idx (list 'genlCx a b))))
+                      (if (map? off)
+                        (:usable? off)
+                        (fn [a b] (not (reads/stored-opposed? idx (list 'genlCx a b)))))
                       off seen)))
 
 (defn context-move
   "What the move of the `genlCx` edge `[sub super]` shows or hides (`tax/context-move`),
-  with the reader classes the stored `except`s on `genlCx` supporters' support split the
-  readers into (`exc/genlCx-except-contexts`).  The `except` read covers the contexts a
-  reader under `sub` sees (`tax/context-seen`).  The walks without the edge do not cross
+  with the view-context classes the stored `except`s on `genlCx` supporters' support split the
+  view contexts into (`exc/genlCx-except-contexts`).  The `except` read covers the contexts a
+  view context under `sub` sees (`tax/context-seen`).  The walks without the edge do not cross
   an edge stored in both polarities, so that edge can only enlarge the answer."
   [kb sub super]
   (let [tax  (reasoning/taxonomy kb)
@@ -1613,7 +1607,7 @@
 (defn recheck-except-ancestors
   "Re-check each `except` the `genlCx` move `m` (`context-move`) moves (`recheck-except`,
   over its target's consequence closure): one stated in a context of the move's raw stratum
-  (`:raw`), where the excepts in force at a reader under the edge's `sub` are read, and
+  (`:raw`), where the excepts in force at a view context under the edge's `sub` are read, and
   the `except` each of those names, whose cascade moves with it.  An edge whose `sub`
   already sees every context stating an `except` re-checks none (`lein perf`'s
   `genlcx-edge-beside-excepted-declarations`, `genlcx-edge-beside-seen-excepts`)."
@@ -1655,7 +1649,7 @@
   predicates declaring a `quotedArg` or `quotedArgAndRest` mention (`res/mention-at`).  Nine
   persistent values, compared by identity first.
 
-  The marks are read unscoped: they decide the stored spelling, which every reader
+  The marks are read unscoped: they decide the stored spelling, which every view context
   shares."
   [tax]
   [(tax/props tax :symmetric) (get @tax :commuting {}) (tax/props tax :reifiable)
@@ -1719,7 +1713,7 @@
 
 ;; In-file cycle through the table: `derived-sentex-added` calls `wff-problems` and
 ;; `wff-violation`, which walk the table whose arms call it.  Four declares close it.
-(declare derived-sentex-added integrate-twin wff-problems wff-violation)
+(declare derived-sentex-added integrate-twin wff-problems wff-violation place-merge!)
 
 (defn taxonomy-generations
   "The `genl` and `genlCx` generations with the rebuild epoch (`tax/relation-epoch`), the
@@ -1778,9 +1772,22 @@
   `partition` for the edge it installs per part (`tax/installed-edges`), and `genlCx`."
   '#{genl genlCx covering separating partition})
 
-(defn- route-sentence?
+(defn places-slice?
+  "Can the stored `sentence` be what a step between two slices rests on, in place of a
+  `genlCx` edge: a map naming a context, or a `contextArgSubrelation` declaration?  The map
+  of an object constant is a fact like any other."
   [sentence]
-  (and (seq? sentence) (contains? route-functors (nm/functor sentence))))
+  (and (seq? sentence)
+       (case (first sentence)
+         natFormula            (nat-read/reified-context-symbol? (second sentence))
+         contextArgSubrelation true
+         false)))
+
+(defn- route-sentence?
+  "Is `sentence` an edge a route names, or what a step between slices rests on?"
+  [sentence]
+  (and (seq? sentence)
+       (or (contains? route-functors (nm/functor sentence)) (places-slice? sentence))))
 
 (defn- edge-functor
   "The functor of the sentex at `h` when it is an edge a route names (`route-functors`),
@@ -1800,6 +1807,12 @@
   [j]
   (dissoc (:bindings j) '?ctx))
 
+(defn- sees-functor?
+  "Does the functor `f` state what one context sees another by: a `genlCx` edge, or a fact
+  a step between two slices rests on?"
+  [f]
+  (or (= 'genlCx f) (contains? tax/slice-functors f)))
+
 (defn- same-pairing?
   "Do `just` and `j` pair their facts with the same literals: equal subsumptions?  A `j`
   with none whose `extra` antecedents name a `genl` edge or a cover was written before
@@ -1807,7 +1820,19 @@
   stops\")."
   [kb just j extra]
   (or (= (:subsumptions just) (:subsumptions j))
-      (and (nil? (:subsumptions j)) (some #(some-> (edge-functor kb %) (not= 'genlCx)) extra))))
+      (and (nil? (:subsumptions j)) (some #(some-> (edge-functor kb %) sees-functor? not) extra))))
+
+(defn same-firing?
+  "Are the justifications `a` and `b` one firing placed at two contexts: one rule over the
+  same facts, bindings and subsumptions, each seen over its own route?"
+  [kb a b]
+  (let [facts (fn [j] (into #{} (remove #(route-edge? kb %)) (:antecedents j)))]
+    (and (firing-informant? kb (:informant a))
+         (= (:informant a) (:informant b))
+         (= (:reading a) (:reading b))
+         (= (:subsumptions a) (:subsumptions b))
+         (= (firing-bindings a) (firing-bindings b))
+         (= (facts a) (facts b)))))
 
 (defn drop-replaced-routes!
   "Drop the justifications the one just added as `just` replaces: the same firing over
@@ -1825,7 +1850,8 @@
          h    (:consequence just)
          nsup (jtms/support-count tms h)]
      (when (and (< 1 nsup)
-                (some #(pos? (reads/stored-count-with-functor (:index kb) %)) route-functors))
+                (some #(pos? (reads/stored-count-with-functor (:index kb) %))
+                      (into route-functors tax/slice-functors)))
        (let [antes    (set (:antecedents just))
              core     (reduce disj antes (or route (filter #(route-edge? kb %) antes)))
              replaced (fn [jid]
@@ -1969,7 +1995,7 @@
   "Take out of the mint family each record a mint justification removed in `removals`
   concluded, once no other mint justification concludes it.  `removals` is a
   `jtms/retract!`-shaped result, whose `:removed-supports` names each removed
-  justification's consequence and informant, read off the network before the removal.  A
+  justification's consequence and informant, derived from the network before the removal.  A
   consequence the removal swept leaves through `retire-mint!`; one still in the network
   is retired here, and its record is the one fetch."
   [kb removals]
@@ -2133,7 +2159,7 @@
                       fresh? (not (justified-mint? kb ent src-handle h2))
                       ;; `was-in?` records whether `h2` is already believed by another support,
                       ;; read before this justification is added.  It is an O(1) fixpoint read
-                      ;; (`jtms/in?`), not an index read, and the cascade below reads it.
+                      ;; (`jtms/in?`), not an index fetch, and the cascade below reads it.
                       was-in? (jtms/in? (reasoning/tms kb) h2)
                       edge-led? (and (not new?) (membership-shaped? sentence)
                                      (exc/edge-read-only? (reasoning/tms kb) h2))]
@@ -2351,16 +2377,16 @@
   `[handle placements]` pairs in content order: the declarations a fact stated in
   `context` meets below it, where they, a `genl` route or a trigger are stated.
 
-  Read off each declaring kind's argument root at `pred` and at each super-predicate the
+  Taken from each declaring kind's argument root at `pred` and at each super-predicate the
   kind's `:props` set names (`tax/props-over`), so the read is bounded by the declarations
   written of `pred`'s ancestors.  The super-predicates are read over every `genl` edge,
   since an edge stated below `context` binds `pred` there; each candidate is asked again
-  from its placement (`checks/declaration-entailments`).  Empty, with no index read, when
+  from its placement (`checks/declaration-entailments`).  Empty, with no index fetch, when
   no `genlCx` edge comes up to `context` (`tax/context-children-global`); CxUniverse
   reads every posting whole.  A posting whose count exceeds `context`'s descendants is
   read narrowed to the contexts that share a descendant with `context`, so a declaration
   in a context no descendant sees is not read.  A `natFormula` fact meets the
-  `resultArg`s written of its expression's function, read off their argument root."
+  `resultArg`s written of its expression's function, derived from their argument root."
   [kb sentence handle context]
   (let [tax  (reasoning/taxonomy kb)
         pred (nm/functor sentence)
@@ -2565,7 +2591,7 @@
 (defn- converse-mark-over?
   "Is a converse mark (`asymmetric` or `anti_symmetric`) on `p` or a predicate `p`
   reaches through `genl` and swap edges?  Unscoped: an arrival trigger reads the KB-wide
-  mark set, a superset over every reader.  The closure is read only when a converse mark
+  mark set, a superset over every view context.  The closure is read only when a converse mark
   is stated somewhere."
   [tax p]
   (let [marked (into #{} (mapcat #(tax/props tax %)) '#{:anti-symmetric :asymmetric})]
@@ -2575,7 +2601,7 @@
 
 (defn- result-arg-extent
   "The stored `natFormula` facts whose expression is an application of the function `f`,
-  read off the term index, which posts the terms of the expression: the extent a
+  derived from the term index, which posts the terms of the expression: the extent a
   `(resultArg f n)` binds."
   [kb f]
   (let [recs (:records kb)]
@@ -2669,7 +2695,7 @@
 
 (defn- mint-only?
   "Is `h` a record the argument entailment alone holds up: no premise support, at least
-  one justification, and every one of them an argument declaration's?  Read off the
+  one justification, and every one of them an argument declaration's?  Taken from the
   network, not the store."
   [kb h]
   (let [tms (reasoning/tms kb)]
@@ -2729,15 +2755,15 @@
             (:id by))
           (checks/subsumed-mint kb (:sentence sx) (:context sx) #(not (rests-on? kb % h))))))))
 
-(def ^:private withdrawal-hint-chunk
-  "`[handle by]` pairs per prefetch hint of the withdrawal loop (`withdrawal-hinter`)."
+(def ^:private mint-hint-chunk
+  "Jids per surplus preflight hint, or `[handle by]` pairs per withdrawal hint."
   256)
 
 (defn- withdrawal-hinter
   "`(fn [pairs] …)` hinting the record store (`cap/prefetcher`) with the records
   `withdrawable-mint` reads for the `[handle by]` pairs: each handle's record, then, for a
   pair with no `by` whose handle is `mint-only?`, the records `checks/subsumed-mint` can
-  fetch (`checks/subsumer-reads`).  Two hints a chunk, since the second is read off the
+  fetch (`checks/subsumer-reads`).  Two hints a chunk, since the second is derived from the
   records the first fetched.  nil when the store does not prefetch."
   [kb]
   (when-let [pf (cap/prefetcher (:records kb))]
@@ -2783,9 +2809,9 @@
             specs))))
 
 (defn- move-groups
-  "The groups of readers the `genlCx` move `m` splits its `:under` into by what each sees
+  "The groups of view contexts the `genlCx` move `m` splits its `:under` into by what each sees
   through the edge alone (`tax/context-move`'s `:gains`), or nil when the sweeps read the
-  whole move: under `checks/*whole-move-sweeps?*`, while an `except` a reader under `sub`
+  whole move: under `checks/*whole-move-sweeps?*`, while an `except` a view context under `sub`
   sees reaches a `genlCx` supporter, or past `tax/move-gain-readers`."
   [m]
   (when-not checks/*whole-move-sweeps?*
@@ -2806,7 +2832,7 @@
 (defn- displaceable-contexts
   "The contexts under the `genlCx` move `m` where a placement can lose its place to a more
   general one: `tax/context-move`'s `:displaced`, or every context under the move's `sub`
-  while an `except` is stated where a reader there sees it, or while the move reads no
+  while an `except` is stated where a view context there sees it, or while the move reads no
   `:displaced`.  An except can hide an ingredient from the more general context that
   would have held the placement."
   [kb m]
@@ -2816,9 +2842,9 @@
       displaced)))
 
 (defn- plain-gain?
-  "`checks/plain-gain?`: may a sweep of a group of readers (`move-groups`) read the facts
-  of its gain `g` in place of what the readers, seeing `seen`, saw?  Then every pair or
-  meeting the move gives such a reader holds a fact stored in `g` and visible to it."
+  "`checks/plain-gain?`: may a sweep of a group of view contexts (`move-groups`) read the facts
+  of its gain `g` in place of what the view contexts, seeing `seen`, saw?  Then every pair or
+  meeting the move gives such a view context holds a fact stored in `g` and visible to it."
   [kb g seen]
   (checks/plain-gain? kb g seen))
 
@@ -2861,7 +2887,7 @@
 
 (defn- withdrawal-candidates
   "The minted records that `sx`, a sentex this settle moved, can have made redundant, as
-  `[handle by]` pairs for `withdrawable-mint`, read off the mint family: a membership
+  `[handle by]` pairs for `withdrawable-mint`, derived from the mint family: a membership
   subsumes the mints about its term, a `genl` edge the edges minted out of `sub`, a
   `genlCx` edge the mints stated under `sub` (the side read is whichever of the mint
   contexts and `tax/context-down` is fewer).  Any other fact reads nothing.  With `plan`
@@ -2926,7 +2952,7 @@
 
 (defn- declaring-predicates
   "The predicates an entailing argument declaration is written of, off the taxonomy's
-  global `:props` sets (`tax/arg-declaration-props`) — no index read — of the declarations
+  global `:props` sets (`tax/arg-declaration-props`) — no index fetch — of the declarations
   of the functors `kinds`.
 
   The `:props` sets are read unscoped, a superset: each declaration they name is read again
@@ -2974,9 +3000,9 @@
   "The stored facts in a context of `seen`, kept by `before?`, naming a term a membership
   stated in `gain` types under a trigger type (`trigger-types`): the third ingredient of
   an `interArg` or homogeneity mint, beside the fact and the declaration, which the facts
-  of `gain` do not reach.  Empty with no index read past one count when no trigger
+  of `gain` do not reach.  Empty with no index fetch past one count when no trigger
   declaration is stored.  The trigger types are read over the unscoped `genl` closure
-  (`tax/genls-global`): the memberships of the gain are read for every reader of a group
+  (`tax/genls-global`): the memberships of the gain are read for every view context of a group
   at once, and a spare fact is drawn again where a missed one is a mint the gain side
   never draws."
   [kb gain seen before?]
@@ -3001,6 +3027,58 @@
                     (distinct))
               xs)))))
 
+(defn- mint-reader
+  "Read a justification by id, returning nil for a missing or non-mint support."
+  [kb]
+  (let [tms (reasoning/tms kb)]
+    (fn [jid]
+      (when-let [j (jtms/justification tms jid)]
+        (when (kb/mint-informant? kb (:informant j)) j)))))
+
+(defn- surplus-test
+  "Does a mint support stand outside its pair's placements?"
+  [kb]
+  (let [cx (fn [h] (:context (p/get-sentex (:records kb) h)))]
+    (fn [j]
+      (when j
+        (let [c     (cx (:consequence j))
+              [f d] (:antecedents j)
+              fc    (cx f)]
+          (and fc (not= c fc) (not-any? #{c} (placements-of-pair kb f d))))))))
+
+(defn- some-surplus?
+  "Hint consequence, fact and declaration for a chunk of supports read from the
+  in-memory TMS. Keep nils: filtering out missing and non-mint supports first could
+  read arbitrarily many chunks to fill one hint."
+  [kb jids]
+  (let [recs     (:records kb)
+        mint     (mint-reader kb)
+        surplus? (surplus-test kb)]
+    (if-let [pf (cap/prefetcher recs)]
+      (let [hint (fn [js]
+                   (pf (into [] (comp (remove nil?)
+                                      (mapcat (fn [{:keys [consequence antecedents]}]
+                                                (cons consequence (take 2 antecedents))))
+                                      (remove nil?)
+                                      (distinct))
+                             js)))]
+        (some surplus? (cap/hinting hint mint-hint-chunk (map mint jids))))
+      (some (comp surplus? mint) jids))))
+
+(defn- any-surplus?
+  "On a whole-store pass asking every mint for withdrawal, the edges are needed only
+  for surplus placements. Every edge candidate comes from a mint posting. If none of
+  those supports is surplus, skip every edge plan. A hit still needs the original
+  plans: the edge may not displace the context where the support was found.
+  Reads every context: a mint support is a stored justification, not a view context's fact."
+  [kb]
+  (let [idx (:index kb)
+        tms (reasoning/tms kb)]
+    (some-surplus? kb (for [c   (reads/as-stored-mint-contexts-global idx)
+                            h   (reads/as-stored-mints-in idx c)
+                            jid (jtms/supports tms h)]
+                        jid))))
+
 (defn surplus-placements
   "The mint justifications, in id order, that a `genlCx` edge among `edges` (sentexes)
   left at a context that is no longer a placement of their fact and declaration
@@ -3012,8 +3090,6 @@
    (when (seq edges)
      (let [tms  (reasoning/tms kb)
            idx  (:index kb)
-           recs (:records kb)
-           cx   (fn [h] (:context (p/get-sentex recs h)))
            jids (fn [e]
                   (let [plan (get plans e)]
                     (if-not plan
@@ -3024,17 +3100,7 @@
                             h   (reads/as-stored-mints-in idx c)
                             jid (jtms/supports tms h)]
                         jid))))]
-       (into (sorted-set)
-             (for [e     edges
-                   jid   (jids e)
-                   :let  [j (jtms/justification tms jid)]
-                   :when (and j (kb/mint-informant? kb (:informant j)))
-                   :let  [c     (cx (:consequence j))
-                          [f d] (:antecedents j)
-                          fc    (cx f)]
-                   :when (and fc (not= c fc)
-                              (not-any? #{c} (placements-of-pair kb f d)))]
-               jid))))))
+       (into (sorted-set) (comp (mapcat jids) (filter (comp (surplus-test kb) (mint-reader kb)))) edges)))))
 
 (defn descent-surplus-placements
   "The mint justifications, in id order, that a record among `moved` left at a context
@@ -3101,6 +3167,14 @@
   (let [[old] (swap-vals! (reasoning/mint-queues kb) dissoc :unpremised)]
     (:unpremised old)))
 
+(defn- step-records
+  "A record without a handle for each step of `steps` that arrived, spelled as the `genlCx`
+  edge it stands for."
+  [{:keys [edges step?]}]
+  (into [] (comp (filter (fn [[a b]] (step? a b)))
+                 (map (fn [[a b]] {:sentence (list 'genlCx a b) :context sx/root-context})))
+        edges))
+
 (defn subsumed-mint-blocks
   "The justifications to block because the records they hold up are redundant:
   `{:blocked #{jid} :withdrawn #{handle}}`, plus `:surplus` (`surplus-placements`) for the
@@ -3112,70 +3186,75 @@
   record a retraction left standing on a derivation alone (`note-unpremised!`).  `asked`
   is the settle's record of the records already asked, so each is asked once per settle.
   `believed?` is belief now.  With `routes?`, `descent-surplus-placements` is asked too.
-  `whole` is the region's size for a `recover`, else nil; with fewer mints stored than
-  that, `moved` is never forced.  See docs/argtypes.md."
-  [kb moved was-in asked believed? routes? whole]
-  (let [tms    (reasoning/tms kb)
-        idx    (:index kb)
-        lost   (drain-unpremised! kb)
-        prune? (and argument/*assertive-arg-types?* checks/*prune-subsumed-mints?*)
-        mints  (when argument/*assertive-arg-types?* (reads/stored-mint-count-global idx))
-        each?  (and whole mints (< mints whole))
-        ask?   #(let [h (:id %)]
-                  (and (nil? (:antecedent %))
-                       (not (contains? @asked h))
-                       ;; the transition, not the region: a record the settle relabelled
-                       ;; without moving subsumes exactly what it subsumed before, and most
-                       ;; of a relabelled region does not move (`jtms/touched-in`)
-                       (believed? h)
-                       (not (contains? was-in h))))
-        moved  (when (and mints (pos? mints))
-                 (seq (if each?
-                        (filter #(and (context-edge-shaped? (:sentence %)) (ask? %))
-                                (keep #(p/get-sentex (:records kb) %)
-                                      (cap/hinting (cap/prefetcher (:records kb))
-                                                   cap/recovery-hint-chunk
-                                                   (reads/as-stored-with-functor idx 'genlCx))))
-                        (filter #(and (ask? %) (subsumer-shaped? (:sentence %))) @moved))))
-        ;; the `genlCx` edges among the moved records, each read per group of the readers
-        ;; it gives a context, without the others (`edge-mint-plan`)
-        edges   (filter #(context-edge-shaped? (:sentence %)) moved)
-        plans   (when (seq edges)
-                  (let [off (into #{} (map #(let [s (:sentence %)] [(nth s 1) (nth s 2)])) edges)]
-                    (into {} (keep #(some->> (edge-mint-plan kb % off) (vector %))) edges)))
-        surplus (into (or (surplus-placements kb edges plans)
-                          (sorted-set))
-                      (when routes? (descent-surplus-placements kb moved)))]
-    (vswap! asked into (map :id) moved)
-    (cond->
-     (when (and prune? (or each? moved (seq lost)))
-       (reduce
-        ;; `:withdrawn` keeps a mint two moved records displace from being withdrawn twice;
-        ;; a mint one of them does not displace is still asked of the next
-        (fn [acc [h by]]
-          (if (or (contains? (:withdrawn acc) h) (not (withdrawable-mint kb h by)))
-            acc
-            (-> acc
-                (update :withdrawn conj h)
-                (update :blocked into
-                        (comp (keep #(jtms/justification tms %)) (map :id))
-                        (jtms/supports tms h)))))
-        {:blocked #{} :withdrawn #{}}
-        (cap/hinting
-         (withdrawal-hinter kb) withdrawal-hint-chunk
-         (concat (if each?
-                   (map (fn [h] [h nil])
-                        (mapcat #(reads/as-stored-mints-in idx %)
-                                (reads/as-stored-mint-contexts-global idx)))
-                   (concat (mapcat #(distinct (withdrawal-candidates kb % (get plans %))) moved)
-                           (edge-route-candidates
-                            kb (filter #(seq (tax/installed-edges (:sentence %))) moved))))
-                 (map (fn [h] [h nil]) lost)))))
-      ;; a placement an edge displaced leaves by a drop of its own justification, so
-      ;; another support of the record keeps it; a dropped one is not also blocked
-      (seq surplus) (-> (or {:blocked #{} :withdrawn #{}})
-                        (update :blocked #(reduce disj % surplus))
-                        (assoc :surplus surplus)))))
+  `whole` is the region's size for a `recover`, else nil; with fewer mints stored, `moved`
+  is never forced.  Each of `steps` (`tax/take-slice-moves!`) is asked what an edge is."
+  ([kb moved was-in asked believed? routes? whole]
+   (subsumed-mint-blocks kb moved was-in asked believed? routes? whole nil))
+  ([kb moved was-in asked believed? routes? whole steps]
+   (let [tms    (reasoning/tms kb)
+         idx    (:index kb)
+         lost   (drain-unpremised! kb)
+         prune? (and argument/*assertive-arg-types?* checks/*prune-subsumed-mints?*)
+         mints  (when argument/*assertive-arg-types?* (reads/stored-mint-count-global idx))
+         each?  (and whole mints (< mints whole))
+         ask?   #(let [h (:id %)]
+                   (and (nil? (:antecedent %))
+                        (not (contains? @asked h))
+                        ;; the transition, not the region: a record the settle relabelled
+                        ;; without moving subsumes exactly what it subsumed before, and most
+                        ;; of a relabelled region does not move (`jtms/touched-in`)
+                        (believed? h)
+                        (not (contains? was-in h))))
+         moved  (when (and mints (pos? mints))
+                  (seq (into (step-records steps)
+                             (if each?
+                               (filter #(and (context-edge-shaped? (:sentence %)) (ask? %))
+                                       (keep #(p/get-sentex (:records kb) %)
+                                             (cap/hinting (cap/prefetcher (:records kb))
+                                                          cap/recovery-hint-chunk
+                                                          (reads/as-stored-with-functor idx 'genlCx))))
+                               (filter #(and (ask? %) (subsumer-shaped? (:sentence %))) @moved)))))
+         ;; the `genlCx` edges among the moved records, each read per group of the view contexts
+         ;; it gives a context, without the others (`edge-mint-plan`)
+         edges   (when (and moved (or (not each?) (any-surplus? kb)))
+                   (filter #(context-edge-shaped? (:sentence %)) moved))
+         plans   (when (seq edges)
+                   (let [pairs (into #{} (map #(let [s (:sentence %)] [(nth s 1) (nth s 2)])) edges)
+                         off   (tax/move-batch kb pairs :mint-sweep steps)]
+                     (into {} (keep #(some->> (edge-mint-plan kb % off) (vector %))) edges)))
+         surplus (into (or (surplus-placements kb edges plans)
+                           (sorted-set))
+                       (when routes? (descent-surplus-placements kb moved)))]
+     (vswap! asked into (keep :id) moved)
+     (cond->
+      (when (and prune? (or each? moved (seq lost)))
+        (reduce
+         ;; `:withdrawn` keeps a mint two moved records displace from being withdrawn twice;
+         ;; a mint one of them does not displace is still asked of the next
+         (fn [acc [h by]]
+           (if (or (contains? (:withdrawn acc) h) (not (withdrawable-mint kb h by)))
+             acc
+             (-> acc
+                 (update :withdrawn conj h)
+                 (update :blocked into
+                         (comp (keep #(jtms/justification tms %)) (map :id))
+                         (jtms/supports tms h)))))
+         {:blocked #{} :withdrawn #{}}
+         (cap/hinting
+          (withdrawal-hinter kb) mint-hint-chunk
+          (concat (if each?
+                    (map (fn [h] [h nil])
+                         (mapcat #(reads/as-stored-mints-in idx %)
+                                 (reads/as-stored-mint-contexts-global idx)))
+                    (concat (mapcat #(distinct (withdrawal-candidates kb % (get plans %))) moved)
+                            (edge-route-candidates
+                             kb (filter #(seq (tax/installed-edges (:sentence %))) moved))))
+                  (map (fn [h] [h nil]) lost)))))
+       ;; a placement an edge displaced leaves by a drop of its own justification, so
+       ;; another support of the record keeps it; a dropped one is not also blocked
+       (seq surplus) (-> (or {:blocked #{} :withdrawn #{}})
+                         (update :blocked #(reduce disj % surplus))
+                         (assoc :surplus surplus))))))
 
 (defn note-departure!
   "Queue `sentex`, leaving the store, when it is a `genlCx` edge, whose `[sub super]` the
@@ -3306,7 +3385,7 @@
   also a route from every type under `sub` and every member of one — the terms
   `edge-route-candidates` asks about when the same record arrives.
 
-  The closures are unscoped: the terms are a superset over every reader, and each
+  The closures are unscoped: the terms are a superset over every view context, and each
   withheld mint is asked again from its own placement."
   [kb sx]
   (let [s (:sentence sx)]
@@ -3343,7 +3422,7 @@
 (defn- departed-context-edge-mints
   "Draw again, at the placements the taxonomy now gives (`pair-placements`), every mint
   pair the `genlCx` move `m` (`context-move`, an edge removed or out) can have kept from a
-  placement under its `sub`: `{:new [handle …] :violations [v …]}`.  The pairs are read off
+  placement under its `sub`: `{:new [handle …] :violations [v …]}`.  The pairs are derived from
   the mint family in the contexts of `:moved`, and only when `:seen` meets `:up`.  With
   subsumed mints pruned, a placement can be withheld instead: the records stored there
   release the terms they name (`released-terms`) and the facts under `sub` draw again,
@@ -3357,7 +3436,7 @@
           idx  (:index kb)
           recs (:records kb)
           cx   #(:context (p/get-sentex recs %))
-          ;; the contexts the edge took from a reader under its `sub`
+          ;; the contexts the edge took from a view context under its `sub`
           lost (sort-by nm/name-key (:moved m))
           seen @(:seen m)
           ;; a fact stated in a lost context's ancestor is in `:up`
@@ -3531,7 +3610,7 @@
 
 (defn call-with-pass-caches
   "`(f)` holding, across the facts a pass over `kb` draws, the admission checks' answers
-  (`*admission-memo*`), each context's reader state (`exc/with-reader-states`) and the
+  (`*admission-memo*`), each context's view-context state (`exc/with-reader-states`) and the
   justification dedup index (`jtms/with-dedup-cache`); the ones already bound are kept."
   [kb f]
   (exc/with-reader-states
@@ -3544,7 +3623,7 @@
   `kinds`, only the entailments of those declaring functors.
 
   The facts naming one term draw the same mints, so the pass holds the admission checks'
-  answers (`*admission-memo*`), each context's reader state (`exc/with-reader-states`)
+  answers (`*admission-memo*`), each context's view-context state (`exc/with-reader-states`)
   and the justification dedup index (`jtms/with-dedup-cache`) across them."
   ([kb facts] (entail-over kb facts nil))
   ([kb facts kinds]
@@ -3661,11 +3740,11 @@
               fs)))))
 
 (defn- move-entail-side
-  "`:gain` when the argument-type sweep of a group of readers (`move-groups`) may read the
-  facts of what the readers gain, `gain`, in place of the facts and declarations of what
-  they saw beside, `below`: `gain` states facts alone and the readers, seeing `seen`, see
+  "`:gain` when the argument-type sweep of a group of view contexts (`move-groups`) may read the
+  facts of what the view contexts gain, `gain`, in place of the facts and declarations of what
+  they saw beside, `below`: `gain` states facts alone and the view contexts, seeing `seen`, see
   no `except` (`plain-gain?`, so no declaration and no `genl` edge there meets a fact the
-  readers saw) and `gain` stores no more than `below`.
+  view contexts saw) and `gain` stores no more than `below`.
   Else `:below`."
   [kb gain seen below]
   (if (and (plain-gain? kb gain seen)
@@ -3688,7 +3767,7 @@
   new common placements (`deduce-placed`, `declarations-meeting`); the settle drops a
   placement left below a more general one (`surplus-placements`).  Off unless
   `*assertive-arg-types?*` and `*entail-moves?*` hold, some predicate declares, and a
-  context of `:moved` stores a sentex older than `:floor`.  Per group of readers
+  context of `:moved` stores a sentex older than `:floor`.  Per group of view contexts
   (`move-groups`) one side is read (`move-entail-side`, `trigger-named-facts`,
   `declared-facts-in`).  `:floor` (`seed-floor`) excludes content that arrived with the
   edge; `:entailed` (a volatile set, one per drain) excludes facts an earlier move drew."
@@ -3709,7 +3788,7 @@
                       (merge-with into (entail-over kb facts) meeting)))]
       (when (shows? (:moved m))
         (if-let [groups (move-groups m)]
-          ;; per group of readers, the facts of the side `move-entail-side` picks
+          ;; per group of view contexts, the facts of the side `move-entail-side` picks
           (reduce (fn [acc {:keys [gain seen below]}]
                     (if-not (shows? gain)
                       acc
@@ -3984,15 +4063,15 @@
         nil))))
 
 (defn- rule-reads-above
-  "A test of a `genl` edge's upper end `super`: does a stored rule read a term at or above
-  `super`, an antecedent on one by `ruled?` (`reads/stored-rule-key-test`, or the stored
-  key set), or an antecedent a re-join family moves when a fact on one arrives
-  (`licensing-functors`)?  These are the readers whose answer a fact below a `(genl sub
-  super)` edge changes.  The closure is global, as the seeds it filters are.  The fn reads
-  the families once and holds each `super`'s answer and the terms whose upward closure
-  meets no key (`tax/genls-global-meets?`), over one still store and taxonomy."
-  [kb tax ruled?]
-  (let [lf     (delay (licensing-functors kb tax ruled?))
+  "A test of a `genl` edge's upper end `super`: does a stored forward or lazy rule read a
+  term at or above `super` (`ruled?`, `provers/forward-rule-key-test`), or one a re-join
+  family moves (`licensing-functors`, filtered by `stored?`)?  A new edge can shorten the
+  route a firing names even when the fact already reached the term, so the test does not
+  ask whether `sub` already reached it.  The closure is global, as the seeds it filters
+  are.  The fn holds each `super`'s answer and the terms whose upward closure meets no key
+  (`tax/genls-global-meets?`), over one still store and taxonomy."
+  [kb tax ruled? stored?]
+  (let [lf     (delay (licensing-functors kb tax stored?))
         missed (volatile! #{})
         memo   (volatile! {})]
     (fn [super]
@@ -4009,11 +4088,11 @@
   "The half of `subsumption-seeds` a negated antecedent is owed for the `[sub super]` pairs
   `edges`, read up `super`'s `genl` closure where the positive half reads down `sub`'s spec
   closure (docs/inference.md, \"Under a negation the fan reverses\").  A pair runs only when
-  a stored rule reads a negated antecedent under `sub`: `ruled?` tests each term of a spec
-  walk the key count bounds (`tax/specs-global-within`), and a larger reach meets
-  `rules/stored-negated-keys`, read once for every pair, from the smaller side.  A
-  functor's believed negative sentexes, decided by the head `not`, are read once.  Spec
-  and `genls` reads are unscoped."
+  a stored forward or lazy rule reads a negated antecedent under `sub`: `ruled?` tests
+  each term of a spec walk the key count bounds (`tax/specs-global-within`), and a
+  larger reach meets `rules/stored-negated-keys`, read once for every pair, from the
+  smaller side.  A functor's believed negative sentexes, decided by the head `not`, are
+  read once.  Spec and `genls` reads are unscoped."
   [kb tx ruled? edges]
   (let [idx    (:index kb)
         recs   (:records kb)
@@ -4049,11 +4128,12 @@
   "`subsumption-seeds` of the `[sub super]` pairs `edges`: the stored keys and each half's
   tests read once for all of them (`rule-reads-above`, `negative-subsumption-seeds`)."
   [kb edges]
-  (if-let [ruled? (reads/stored-rule-key-test (:index kb))]
+  (if-let [stored? (reads/stored-rule-key-test (:index kb))]
     (let [idx    (:index kb)
           tms    (reasoning/tms kb)
           tax    (reasoning/taxonomy kb)
-          above? (rule-reads-above kb tax ruled?)]
+          ruled? (provers/forward-rule-key-test kb stored?)
+          above? (rule-reads-above kb tax ruled? stored?)]
       (into (into [] (comp (filter (fn [[_ super]] (above? super)))
                            (mapcat (fn [[sub _]] (rules/signed-reach tax :down sub)))
                            (distinct)
@@ -4072,10 +4152,10 @@
 (defn subsumption-seeds
   "The stored facts the `genl` edges `sentence` installs newly make matchable, as
   chaining seeds: the taxonomy twin of `lift-existing`.  The edges are
-  `tax/installed-edges`' (a `genl` edge, or one per part of a cover).  The seeds are
-  `sub`'s whole spec subtree, believed only, and per edge only when its `super` passes
-  `rule-reads-above`.  The negated half is `negative-subsumption-seeds`; the removal side is
-  `resubsumption-seeds`.  See docs/inference.md and docs/taxonomy.md."
+  `tax/installed-edges`' (a `genl` edge, or one per part of a cover) and `swap-edges`'.
+  The seeds are `sub`'s whole spec subtree, believed only, and per edge only when its
+  `super` passes `rule-reads-above`.  The negated half is `negative-subsumption-seeds`;
+  the removal side is `resubsumption-seeds`.  See docs/inference.md and docs/taxonomy.md."
   [kb sentence]
   (when-let [edges (seq (sentence-edges sentence))]
     (edges-subsumption-seeds kb edges)))
@@ -4099,13 +4179,17 @@
   like an asserted one, and the facts under it become matchable at the new supertype
   whichever of the two stored it: seeding the handle alone fires the rules keyed on
   `genl`, not the rules the edge connected, so `(wolf Rex)` and a rule on `(animal ?x)`
-  stored before a minted `(genl wolf animal)` would derive nothing in that order only."
-  [kb handles]
-  (if (empty? handles)
-    []
-    (into (vec handles)
-          (mapcat #(some->> (p/get-sentex (:records kb) %) :sentence (subsumption-seeds kb)))
-          handles)))
+  stored before a minted `(genl wolf animal)` would derive nothing in that order only.
+  `respelled` rows seed themselves and add no subsumption seeds; their edges did not
+  change."
+  ([kb handles] (minted-seeds kb handles nil))
+  ([kb handles respelled]
+   (if (empty? handles)
+     []
+     (let [respelled (set respelled)]
+       (into (vec handles)
+             (mapcat #(some->> (p/get-sentex (:records kb) %) :sentence (subsumption-seeds kb)))
+             (remove respelled handles))))))
 
 (defn- transitive-left-ends
   "`a`, and every term that already reached it through believed stored `pred` links — the
@@ -4306,7 +4390,7 @@
   under a rule, as chaining seeds, read from the cheaper of two sides.  `n-edges` is the
   number of such edges `seen` states (`tax/supporter-count-in`).  When `up`'s facts under
   `functors` cost no more postings (`seed-cost`) they are the seeds; otherwise each edge
-  is read as `subsumption-seeds` reads one arriving.  Only handles `before?` keeps are
+  is taken as `subsumption-seeds` reads one arriving.  Only handles `before?` keeps are
   read (`move-seeds`' floor)."
   [kb tx rule-keys seen up functors n-edges before?]
   (if (<= (seed-cost kb up functors) n-edges)
@@ -4314,7 +4398,7 @@
     (let [edges  (into [] (comp (keep #(:sentence (p/get-sentex (:records kb) %)))
                                 (mapcat tax/installed-edges))
                        (seeds-in kb seen tax/edge-installing-functors before?))
-          above? (rule-reads-above kb tx rule-keys)
+          above? (rule-reads-above kb tx rule-keys rule-keys)
           negs   (into #{} (comp (filter vector?) (map second)) rule-keys)
           fs     (into #{} (mapcat (fn [[sub super]]
                                      (let [specs (tax/specs-global tx sub)]
@@ -4331,7 +4415,7 @@
   "The stored facts the `genlCx` move `m` (`context-move`) newly makes matchable, as
   chaining seeds: the context twin of `subsumption-seeds`.  `up` is `super`'s ancestor
   set (`:up`), `seen` what the contexts below `sub` that gain a context see beside it
-  (`:gained-below`; `:below` in the unfiltered arity), `fresh` the contexts some reader
+  (`:gained-below`; `:below` in the unfiltered arity), `fresh` the contexts some view context
   below `sub` sees through the edge alone (`:moved`).  The unfiltered arity seeds every
   such fact of `up` and `seen`.  With `m`'s `:floor` (`seed-floor`), content stored at or
   above the floor arrived after the edge and is excluded.  See docs/contexts.md, \"A
@@ -4510,14 +4594,15 @@
 
 (defn- sighting-seeds
   "`firing-seeds` of the rule firings among `removed-jids` that name a `genlCx` edge in
-  `removed`, less the handles in `removed`.  Every firing records its justification, a
+  `removed`, or what a step between slices rests on (`places-slice?`), less the handles in
+  `removed`.  Every firing records its justification, a
   re-derivation of a stored conclusion included (`chain/place-fact-conclusion`), and a
   firing names the edges its placement saw each ingredient over
   (`chain/visibility-support`), so a firing whose placement the departing edge moved is
-  one of these.  Empty, and no justification record read, unless `removed` holds a
-  `genlCx` edge."
+  one of these.  Empty, and no justification record fetch, unless `removed` holds one."
   [kb removed removed-jids]
-  (let [edges (into #{} (comp (filter #(= 'genlCx (closure-edge-relation (:sentence %))))
+  (let [edges (into #{} (comp (filter #(or (= 'genlCx (closure-edge-relation (:sentence %)))
+                                           (places-slice? (:sentence %))))
                               (map :id))
                     removed)]
     (if (empty? edges)
@@ -4529,7 +4614,7 @@
 (defn- edge-own-mints
   "The records among `removed` whose every justification in `removed-jids` is an
   argument-type mint (`kb/mint-informant?`) of a removed closure edge: the edge is the first
-  antecedent, the fact the declaration typed.  Empty, and no justification record read,
+  antecedent, the fact the declaration typed.  Empty, and no justification record fetch,
   unless `removed` holds a closure edge and something besides it."
   [kb removed removed-jids]
   (let [edges (into #{} (comp (filter #(closure-edge-relation (:sentence %))) (map :id)) removed)]
@@ -4568,7 +4653,8 @@
 (defn departed-edge-seeds
   "The chaining seeds a settle owes the records among `handles` that hold witness edges
   (`witness-edge?`) and went IN to OUT: `resubsumption-seeds` for an edge that
-  lost belief rather than its record.  Runs per edge only when a dependent is now OUT
+  lost belief rather than its record.  One that places slices (`places-slice?`) owes the
+  antecedents of the firings resting on it (`firing-seeds`).  Runs per edge only when a dependent is now OUT
   (docs/nmtms.md, \"Where the layer stops\")."
   [kb handles]
   (let [tms (reasoning/tms kb)
@@ -4576,21 +4662,24 @@
                           (some (fn [jid]
                                   (when-let [j (jtms/justification tms jid)]
                                     (not (jtms/in? tms (:consequence j)))))
-                                (jtms/dependents tms h)))]
+                                (jtms/dependents tms h)))
+        recs (:records kb)
+        rejoin (fn [h]
+                 (let [s (:sentence (p/get-sentex recs h))]
+                   (cond (witness-edge? s) (departed-edge-rejoin kb s)
+                         (places-slice? s) (firing-seeds kb (keep #(p/get-justification recs %)
+                                                                  (jtms/dependents tms h))
+                                                         #{h} #(not (jtms/in? tms %))))))]
     (into []
           ;; the dependents are a network read and the record a store fetch, so the filter
           ;; that drops nearly every departed datum runs first
           (comp (filter lost-dependent?)
-                (keep (fn [h]
-                        (let [s (:sentence (p/get-sentex (:records kb) h))]
-                          (when (witness-edge? s) s))))
-                (distinct)
-                (mapcat #(departed-edge-rejoin kb %))
+                (mapcat rejoin)
                 (distinct))
           handles)))
 
 (defn- handle-twins
-  "The live twins a merge has already made of sentex `orig`, a reader's copies among
+  "The live twins a merge has already made of sentex `orig`, a view context's copies among
   them: `[{:twin :informant :witnesses :reader}]`.  A twin is the `:consequence` of a
   `rewriteOf`- or `except`-informant justification whose first antecedent is `orig`
   (`justify-twin!`).  Empty when `orig` has no twin, and for an equality sentence, which
@@ -4657,7 +4746,7 @@
 (defn- justify-twin!
   "Justify a migrated twin `twin-handle` by `[orig-handle & w]` under `informant` for each
   witness `w` in `witnesses`: `[equality]` under `rewriteOf` for a twin, `[equality except]`
-  under `except` for a reader's copy (`migrate-into`).  One justification per witness, each
+  under `except` for a view context's copy (`migrate-into`).  One justification per witness, each
   conferring `:monotonic`, so `conferred-class` caps the twin at its weakest antecedent.
   Idempotent (`has-justification?`)."
   [kb orig-handle twin-handle informant witnesses]
@@ -4748,17 +4837,19 @@
       (migrate-handle-metas kb target twin informant witnesses reader))))
 
 (defn bearing-equalities
-  "The handles of every equality edge and schematic rewrite rule that could bear on
+  "The handles of every equality edge and ground rewrite rule that could bear on
   `sentence`: the supporters across the whole **class** of each merged symbol it names
-  (docs/equality.md, \"The reader is not the fact's own context\"), unbelieved ones
-  included, since each candidate reader re-reads belief and visibility.  Empty when no
+  (docs/equality.md, \"The view context is not the fact's own context\"), unbelieved ones
+  included, since each candidate view context re-reads belief and visibility.  Empty when no
   symbol of `sentence` is merged and no rule applies, decided before any class walk or
-  record read: the assert path offers every sentex to migration."
+  record fetch: the assert path offers every sentex to migration."
   [kb sentence]
   (let [tx      (reasoning/taxonomy kb)
         merged? (tax/merged-term-pred tx)
         terms   (when merged? (sx/symbols-where merged? sentence))
-        rules   (filterv #(rewrite/rule-applies? % sentence) (tax/rewrite-rules tx))]
+        ac      (res/ac-operators-in kb nil)
+        mention (res/mention-at kb tx)
+        rules   (filterv #(rewrite/rule-applies? % sentence ac mention) (tax/rewrite-rules tx))]
     (if (and (empty? terms) (empty? rules))
       #{}
       (into #{}
@@ -4769,7 +4860,7 @@
 (defn- except-contexts
   "The contexts holding an `except` of one of the handles `ehs` or of a handle one of them
   rests on (`exc/support`), read by target (`reads/as-stored-naming-by-context`).  Empty
-  on one count read for a KB storing no `except`."
+  on one count fetch for a KB storing no `except`."
   [kb ehs]
   (let [idx (:index kb)
         tms (reasoning/tms kb)]
@@ -4787,14 +4878,14 @@
   `except` of one.  Migration passes a stored sentex's own; a guard passes its placement
   and its substituted condition (`chain/guard-solutions`).
 
-  **The reader is not the fact's own context.**  A merge holds where it is visible, and
+  **The view context is not the fact's own context.**  A merge holds where it is visible, and
   who reads the fact is any context below it — each electing a representative over a
   different set of visible edges (`tax/scoped-class`).  A single normal form computed
-  at the fact's context serves only that one reader; one computed globally serves none
-  reliably, since it can be elected by an edge no reader of the fact inherits.  So the
+  at the fact's context serves only that one view context; one computed globally serves none
+  reliably, since it can be elected by an edge no view context of the fact inherits.  So the
   parties are `tax/meet-closure` of the fact's context with the equalities' — the same
   enumeration a qualitative network takes (docs/qcn.md) and for the same reason.  The
-  contexts holding an `except` of one of those equalities are parties too: a reader
+  contexts holding an `except` of one of those equalities are parties too: a view context
   below the fact that reads the except sees less than the fact's context, and
   `migrate-into` stores the fact's spelling there when the fact's context supersedes it.
 
@@ -4802,11 +4893,11 @@
   nothing of it to restate.  Ordered most-general first, by the size of the context's
   own up-closure and then by name — a content-keyed order, so which twin a duplicate
   form collapses into cannot depend on arrival.  The fact's own context leads
-  explicitly rather than by that key: it is the only reader that supersedes, and two
+  explicitly rather than by that key: it is the only view context that supersedes, and two
   mutually-visible contexts have up-closures of a size that would otherwise let a name
   decide which of them is the fact's.
 
-  **No equality bearing on the sentence means no reader**, and that is the presence check:
+  **No equality bearing on the sentence means no view context**, and that is the presence check:
   nothing can restate it, so migration reads no closure and runs no rewrite.  One equality
   context closes almost as fast — `meet-closure` of a comparable pair is the pair, and
   the filter leaves the fact's own context alone."
@@ -4825,7 +4916,7 @@
             compare)))))
 
 (defn- copy-witnesses
-  "The `[equality except]` witnesses of a reader's copy of `sentex` in `reader`, sorted:
+  "The `[equality except]` witnesses of a view context's copy of `sentex` in `reader`, sorted:
   each equality among `cands` that is believed and stated where the sentex's own context
   sees it, paired with each believed `except` of it or of a handle it rests on
   (`exc/support`) stated in a context `reader` sees and the sentex's own context does
@@ -4858,7 +4949,7 @@
   form is inadmissible on the derivation path (`checks/derivation-violation`, or
   malformed).  A form closing a cycle through negation is recorded as a refusal under
   `[:restatement id]` instead (`record-fact-refusal!`).  An arbitrable clash is admitted:
-  the twin is stored and its clash decided at each reader like any stored clash."
+  the twin is stored and its clash decided at each view context like any stored clash."
   [kb sentex reader form informant witnesses]
   (let [existing (kb/find-sentex-handle kb form reader)
         v        (when-not existing
@@ -4887,9 +4978,9 @@
   `{:form <normal form> :new [h] :superseded [[datum reason]] :violations [v]}`, or nil
   when `reader`'s election leaves the sentence alone, rests on nothing it believes, or
   reproduces a form `placed` already holds somewhere `reader` can see — that twin is
-  already this reader's answer and a second copy would report the fact twice.
+  already this view context's answer and a second copy would report the fact twice.
 
-  A reader strictly below the sentex's context whose election leaves the sentence alone
+  A view context strictly below the sentex's context whose election leaves the sentence alone
   because it reads an `except` of an equality the sentex's context rewrites under gets a
   **copy**: the sentex's own spelling stored in `reader`, justified by `[sentex equality
   except]` under informant `except` (`copy-witnesses`).  The sentex's context supersedes
@@ -4901,6 +4992,7 @@
   (let [sentence  (sx/sentence-of sentex)
         tx        (reasoning/taxonomy kb)
         vis       (res/visible-supporter-fn kb reader)
+        rep       (res/representative-term kb vis sentence)
         rewritten (sx/canon (kb/rewrite-term* kb sentence vis))
         ;; each witness also names the `genlCx` edges `reader` sees the sentex and the
         ;; witness through, so retracting one withdraws the restatement and a surviving
@@ -4910,24 +5002,32 @@
                           via  #(checks/visibility-support kb % reader)]
                       (map (fn [w] (into (vec w) (distinct) (concat seen (mapcat via w)))) ws)))]
     (when-not (some (fn [[c f]] (and (= f rewritten) (tax/sees? tx reader c))) placed)
-      ;; the equalities incident on a term of the sentence, and the schematic rewrite
+      ;; the equalities incident on a term of the sentence, and the ground rewrite
       ;; rules that normalize a subterm of it
-      (let [rule-hs (for [{:keys [handle] :as rule} (tax/rewrite-rules tx)
-                          :when (rewrite/rule-applies? rule sentence)]
-                      handle)
-            cands   (concat (mapcat #(tax/equality-supporters tx %)
-                                    (filter symbol? (tree-seq sequential? seq sentence)))
-                            rule-hs)]
+      (let [ac        (res/ac-operators-in kb vis)
+            mention   (res/mention-at kb tx)
+            rule-hs   (for [{:keys [handle] :as rule} (res/rewrite-rules-in kb vis)
+                            :when (rewrite/rule-applies? rule rep ac mention)]
+                        handle)
+            pctx-vis  (res/visible-supporter-fn kb (:context sentex))
+            pctx-rep  (res/representative-term kb pctx-vis sentence)
+            pctx-ac   (res/ac-operators-in kb pctx-vis)
+            copy-hs   (for [{:keys [handle] :as rule} (res/rewrite-rules-in kb pctx-vis)
+                            :when (rewrite/rule-applies? rule pctx-rep pctx-ac mention)]
+                        handle)
+            cands     (concat (mapcat #(tax/equality-supporters tx %)
+                                      (filter symbol? (tree-seq sequential? seq sentence)))
+                              rule-hs copy-hs)]
         (if (= rewritten (sx/canon sentence))
           (when-let [ws (seq (copy-witnesses kb sentex reader cands))]
             (let [r (store-restatement kb sentex reader rewritten 'except (sighted ws))]
               (cond-> (dissoc r :handle)
                 (:handle r) (assoc :superseded [[(:handle r) {}]]))))
-          ;; a twin's witness names, for each term the reader's election displaces, every
-          ;; equality on one path from it to its representative, and each schematic rule
+          ;; a twin's witness names, for each term the view context's election displaces, every
+          ;; equality on one path from it to its representative, and each ground rule
           ;; that normalizes a subterm, so dropping any one withdraws the twin and a
           ;; surviving path draws it again (`rederive-descended`).  One witness per choice
-          ;; of supporter along the paths (`tax/path-alternatives`); the reader whose
+          ;; of supporter along the paths (`tax/path-alternatives`); the view context whose
           ;; restatement this is believes all of them
           (let [displaced (kb/displaced-terms* kb sentence vis)
                 ws        (reduce (fn [acc path] (for [a acc, alt (tax/path-alternatives path)] (into a alt)))
@@ -4942,7 +5042,7 @@
                   (assoc :superseded [[(:id sentex) displaced]]))))))))))
 
 (defn- migrate-at-readers
-  "`migrate-sentex`'s restatement once per reader whose election differs."
+  "`migrate-sentex`'s restatement once per view context whose election differs."
   [kb sentex]
   (-> (reduce (fn [acc reader]
                 (if-let [r (migrate-into kb sentex reader (:placed acc))]
@@ -4961,17 +5061,20 @@
   (`kb/context-home`).  The twin holds the sentence as `home` elects it.  Its
   justification names the original, the equalities of one path from the context to `home`
   as CxUniverse sees them, and those of one path per term the sentence displaces.  The
-  original is superseded, and a new twin takes its own readers' restatements
+  original is superseded, and a new twin takes its own view contexts' restatements
   (`migrate-at-readers`)."
   [kb sentex home]
   (let [ctx       (:context sentex)
         tx        (reasoning/taxonomy kb)
         sentence  (sx/sentence-of sentex)
         vis       (res/visible-supporter-fn kb home)
+        rep       (res/representative-term kb vis sentence)
         rewritten (sx/canon (kb/rewrite-term* kb sentence vis))
         displaced (kb/displaced-terms* kb sentence vis)
-        rule-hs   (for [{:keys [handle] :as rule} (tax/rewrite-rules tx)
-                        :when (and (rewrite/rule-applies? rule sentence) (vis handle))]
+        ac        (res/ac-operators-in kb vis)
+        mention   (res/mention-at kb tx)
+        rule-hs   (for [{:keys [handle] :as rule} (res/rewrite-rules-in kb vis)
+                        :when (rewrite/rule-applies? rule rep ac mention)]
                     handle)
         paths     (cons (tax/scoped-path-supporters tx ctx home (res/visible-supporter-fn kb sx/root-context))
                         (keep (fn [[t r]] (tax/scoped-path-supporters tx t r vis)) displaced))
@@ -4988,7 +5091,7 @@
 
 (defn migrate-sentex
   "Restate one stored sentex under its terms' representatives: in its context's home when
-  CxUniverse's equalities retire the context (`migrate-home`), else once per reader whose
+  CxUniverse's equalities retire the context (`migrate-home`), else once per view context whose
   election differs (`migrate-into`; docs/equality.md, \"What a merge does\").  `{:new
   [handles] :superseded [[datum reason]] :violations [v]}`.  Each twin is re-canonicalized
   through find-or-create and checked as a derivation (`checks/derivation-violation`).  Only
@@ -5007,7 +5110,7 @@
     (keep #(p/get-sentex (:records kb) %) (reads/as-stored-in-context (:index kb) t))))
 
 (defn- migrate-class
-  "Restate every stored rewritable sentex naming a term of `terms` that some reader's
+  "Restate every stored rewritable sentex naming a term of `terms` that some view context's
   election retires (`tax/retirable?`), the global representative included, whatever its
   label, and every one stored in a context of `terms` whose extent is restated elsewhere
   (`displaced-extent`).  Walking the whole class re-migrates when a late `rewriteOf` moves
@@ -5034,8 +5137,19 @@
       (recheck-equality-edge kb (set class))
       (migrate-class kb class))))
 
+(defn rule-index-key
+  "The term index key a ground rule's left side probes: the left side itself, except that
+  a ground application of an associative AC operator probes the functor, since its redex
+  may be a subset of a wider flat application (`rewrite/reduct`)."
+  [kb lhs]
+  (let [ac (res/ac-operators-in kb nil)
+        f  (when (sequential? lhs) (first lhs))]
+    (if (and f (contains? (get ac f #{}) :associative))
+      f
+      lhs)))
+
 (defn- migrate-matching
-  "Migrate every rewritable stored sentex naming `key`, a rule's `rewrite/rule-key`: the
+  "Migrate every rewritable stored sentex naming `key`, a ground rule's index key: the
   candidate set for the rule.  The key is present in every occurrence of the redex, so
   the term index gives a superset; `migrate-sentex` recomputes each sentence's normal form
   and twins only the ones that actually change.  Same shape as `migrate-class`, keyed by
@@ -5046,36 +5160,19 @@
           {:new [] :superseded [] :violations []}
           (filter #(kb/rewritable-sentex? kb %) (kb/find-sentexes kb key))))
 
-(defn- confluence-violations
-  "Non-confluent conflicts the just-cached rule `handle` forms with the other active
-  rewrite rules, as violation entries for the ledger — **detection, not completion**
-  (docs/equational.md).  A `:non-confluent` entry names the two rules and the two
-  forms a shared term normalizes to, so the author sees that two schematic equations
-  disagree; the engine still gives a deterministic normal form, so nothing is dropped."
-  [kb sentex handle lhs rhs]
-  (let [new-rule {:handle handle :lhs lhs :rhs rhs}]
-    (for [nj (rewrite/non-joining-pairs new-rule (tax/rewrite-rules (reasoning/taxonomy kb)))]
-      {:violation :non-confluent
-       :rule      handle
-       :with      (:with nj)
-       :sentence  (:sentence sentex)
-       :message   (str "non-confluent schematic rewrite rules " handle " and " (:with nj)
-                       ": a shared term normalizes to both " (pr-str (:form-a nj))
-                       " and " (pr-str (:form-b nj)))})))
-
 (defn- integrate-rewrite-rule
-  "A rewrite rule's add arm (docs/equational.md).  It orients the equation into a
+  "A ground rewrite rule's add arm (docs/equational.md).  It orients the equation into a
   terminating rewrite (`rewrite/equation-rule`), caches it belief-following in the
   taxonomy, and migrates every stored sentex it normalizes to a justified twin, the shape
-  `integrate-equality` has for a symbol merge.  A non-confluent conflict with an existing
-  rule goes into the migration result's `:violations`, which `assert` files.  Returns the
-  migration result so the twins seed chaining."
+  `integrate-equality` has for a symbol merge.  Returns the migration result so the twins
+  seed chaining."
   [kb sentex handle]
-  (let [[lhs rhs] (rewrite/equation-rule (:sentence sentex))]
+  (let [[lhs rhs] (rewrite/equation-rule (:sentence sentex))
+        vis       (res/visible-supporter-fn kb (:context sentex))
+        key-lhs   (res/representative-term kb vis lhs)]
     (tax/add-rewrite-rule (reasoning/taxonomy kb) handle lhs rhs (:context sentex))
     (recheck-equality-edge kb)
-    (update (migrate-matching kb (rewrite/rule-key lhs))
-            :violations into (confluence-violations kb sentex handle lhs rhs))))
+    (migrate-matching kb (rule-index-key kb key-lhs))))
 
 (defn- equality-wff-problems
   "`wff/equality-problems` for the `rewriteOf` / `sameAs` / `equals` sentence `s`.  Under
@@ -5102,24 +5199,26 @@
   "The three equality relations' add arm on every entry point, asserted or derived.
   Returns the migration result `{:new :superseded :violations}`, which the derivation
   path seeds chaining with and files (docs/equality.md, \"A rule concluding one of the
-  three relations merges\").  A schematic `(equals L R)` goes to
+  three relations merges\").  A ground compound `(equals L R)` or `(sameAs L R)` goes to
   `integrate-rewrite-rule`, and so does a `(rewriteOf T E)` with `T` an argument of a
   ground `E` (`rewrite/equation-rule`).  A compound `E` is a NAT reify-to-term
   declaration the partition holds no part of (`equality-entry`)."
   [kb sentex handle]
   (let [s (:sentence sentex) [_ a b] s]
     (cond
-      (rewrite/schematic-equation? s) (integrate-rewrite-rule kb sentex handle)
+      (rewrite/ground-compound-equation? s)
+      (when (rewrite/equation-rule s) (integrate-rewrite-rule kb sentex handle))
+      (and (contains? '#{equals sameAs} (first s)) (not (sx/ground-term? s))) nil
       (sequential? b)                 (when (= 'rewriteOf (first s))
                                         (tax/mark-compound-rewrite (reasoning/taxonomy kb) a handle (:context sentex))
                                         (when (rewrite/equation-rule s) (integrate-rewrite-rule kb sentex handle)))
       :else                           (integrate-equality kb sentex handle))))
 
 (defn- believed-restatements
-  "Every believed equality sentex and schematic rewrite rule stated in one of `ctxs`, as
+  "Every believed equality sentex and ground rewrite rule stated in one of `ctxs`, as
   `{:context :terms}`: an equality contributes the retirable members of its arguments'
   classes (`migrate-class`'s candidates), a rule its LHS head (`migrate-matching`'s).
-  Read off the equality predicates' extents ending in `ctxs` and the rule cache, so the
+  Taken from the equality predicates' extents ending in `ctxs` and the rule cache, so the
   cost follows the merges stated in `ctxs` and not every standing merge."
   [kb ctxs]
   (let [tx   (reasoning/taxonomy kb)
@@ -5139,9 +5238,8 @@
                                                    (filter #(tax/retirable? tx %)))
                                              (rest (:sentence sx)))})))
                 (sort kb/equality-predicates))
-          (comp (filter #(and (contains? ctxs (:context %))
-                              (sequential? (:lhs %)) (symbol? (first (:lhs %)))))
-                (map (fn [r] {:context (:context r) :terms #{(rewrite/rule-key (:lhs r))}})))
+          (comp (filter #(contains? ctxs (:context %)))
+                (map (fn [r] {:context (:context r) :terms #{(rule-index-key kb (:lhs r))}})))
           (tax/rewrite-rules tx))))
 
 (defn- restated-terms-in
@@ -5164,7 +5262,7 @@
   "When the `genlCx` move `m` (`context-move`) shows contexts, restate the sentexes the
   widened ancestor set newly exposes to a merge: the edge-arriving-last order
   (docs/equality.md, \"A late `genlCx` edge is a third arrival order\").  Both halves
-  run: a merge in the shown contexts meets the facts the readers already saw, and a fact
+  run: a merge in the shown contexts meets the facts the view contexts already saw, and a fact
   there meets the merges they already saw.  Each half is enumerated from the merges
   through the term index."
   [kb m]
@@ -5172,9 +5270,9 @@
         [sub super]   (:edge m)]
     (when (and (symbol? sub) (symbol? super)
                (or (seq (tax/equality-edges tx)) (seq (tax/rewrite-rules tx))))
-      (let [;; the contexts some reader under `sub` sees through the edge alone
+      (let [;; the contexts some view context under `sub` sees through the edge alone
             above   (:moved m)
-            ;; every context a reader under `sub` sees, each reading the merges and the
+            ;; every context a view context under `sub` sees, each reading the merges and the
             ;; facts of its own ancestor set
             readers @(:seen m)
             rs      (believed-restatements kb (into readers above))
@@ -5206,7 +5304,7 @@
         [d (cond-> (kb/displaced-terms* kb sentence visible?) home (assoc ctx home))]))))
 
 (defn- reader-copies
-  "The reader's copies of datum `d` (`migrate-into`): the consequences of the `except`
+  "The view context's copies of datum `d` (`migrate-into`): the consequences of the `except`
   justifications whose first antecedent is `d`."
   [kb d]
   (let [tms (reasoning/tms kb)]
@@ -5218,9 +5316,9 @@
           (jtms/dependents tms d))))
 
 (defn- retired-copy
-  "The supersession entry `[d {}]` for a reader's copy `d` whose reason is gone, or nil.
+  "The supersession entry `[d {}]` for a view context's copy `d` whose reason is gone, or nil.
   A copy (`migrate-into`) restates an original its own context supersedes, and it is
-  retired once one of its originals is no longer displaced: the reader then reads that
+  retired once one of its originals is no longer displaced.  The view context then reads that
   original, and the copy would report the fact a second time.  A datum that is a premise,
   or holds any justification besides a copy's, is not retired.  Nil on one deref for a
   KB storing no `except`."
@@ -5235,15 +5333,15 @@
         [d {}]))))
 
 (defn- displacement
-  "The supersession entry for datum `d`: `spelling-displacement`'s, or a retired reader's
+  "The supersession entry for datum `d`: `spelling-displacement`'s, or a retired view context's
   copy's (`retired-copy`), or nil."
   [kb visible-for d]
   (or (spelling-displacement kb visible-for d) (retired-copy kb visible-for d)))
 
 (defn- with-copies
-  "`ds` followed by the reader's copies of each (`reader-copies`): a copy's retirement
+  "`ds` followed by the view context's copies of each (`reader-copies`): a copy's retirement
   reads its original's displacement (`retired-copy`), so a reconcile that examines the
-  original examines its copies.  `ds` alone on one count read for a KB storing no
+  original examines its copies.  `ds` alone on one count fetch for a KB storing no
   `except`."
   [kb ds]
   (if-not (reads/stores-any? (:index kb) sx/except-functor)
@@ -5401,10 +5499,10 @@
 
 (defn reconcile-removed-supersession!
   "The supersession reconcile `sentex` leaving the store owes, from the removal choke
-  point: the full pass for a `genlCx` edge or a schematic rewrite rule while any spelling
-  is superseded, and the narrowed one over `sentex` and the classes it moved for a
-  superseded datum or an equality sentence.  A superseded datum leaving drops its entry,
-  and an equality leaving gives back the spellings its class displaced."
+  point: the full pass for a `genlCx` edge or a ground rewrite rule while any spelling is
+  superseded, and the narrowed one over `sentex` and the classes it moved for a superseded
+  datum or an equality sentence.  A superseded datum leaving drops its entry, and an
+  equality leaving gives back the spellings its class displaced."
   [kb sentex]
   (let [held (jtms/superseded (reasoning/tms kb))
         s    (sx/sentence-of sentex)]
@@ -5460,7 +5558,7 @@
 
 (defn- edge-joins
   "What the `genlCx` edge `[sub super]` can have joined into a collision, for
-  `nat/collision-merges`.  `:shown` holds the contexts a reader under `sub` sees through the
+  `nat/collision-merges`.  `:shown` holds the contexts a view context under `sub` sees through the
   edge alone (`context-move`'s `:moved`).  `:terms` holds the terms a merge or rewrite rule
   stated there puts in play, and the arguments of each equality this write derived
   (`*producer-moves*`' `:derived`)."
@@ -5585,11 +5683,11 @@
            (seq (tax/functional-in-arg-over tax f)))))
 
 (defn- merge-readers
-  "The readers a merge of `sentence`, stored in `context`, is derived at: `tax/context-down`
+  "The view contexts a merge of `sentence`, stored in `context`, is derived at: `tax/context-down`
   of `context`, narrowed to `readers` when given, most general first (by ancestor-set size,
-  then name).  A reader below one that placed the merge sees it and skips the pair, so the
-  merge lands at the most general readers that see the pair in every arrival order.  At
-  CxUniverse the readers are CxUniverse and every context storing a fact of a predicate
+  then name).  A view context below one that placed the merge sees it and skips the pair, so the
+  merge lands at the most general view contexts that see the pair in every arrival order.  At
+  CxUniverse the view contexts are CxUniverse and every context storing a fact of a predicate
   under one above the functor: a partner's context sees the pair."
   [kb tax sentence context readers]
   (nm/sort-by-content-key (juxt #(count (tax/context-up tax %)) nm/print-key)
@@ -5605,7 +5703,7 @@
 
 (defn- derive-at-readers
   "The body `derive-functional-equalities` and `derive-antisymmetric-equalities` share:
-  nil unless the family's KB-wide `declares?` holds; then `derive-in` run at every reader
+  nil unless the family's KB-wide `declares?` holds; then `derive-in` run at every view context
   of `merge-readers` when `relevant?` admits the functor, else at `context` alone."
   [kb sentence context handle readers declares? relevant? derive-in]
   (let [tax (reasoning/taxonomy kb)]
@@ -5618,9 +5716,9 @@
         (derive-in kb sentence context handle)))))
 
 (defn derive-functional-equalities
-  "`derive-functional-equalities-in` run from every reader at or below `context`
+  "`derive-functional-equalities-in` run from every view context at or below `context`
   (`merge-readers`).  `readers`, when given, narrows that set; only
-  `equate-under-context-edge-via` passes it.  Two presence checks precede the reader
+  `equate-under-context-edge-via` passes it.  Two presence checks precede the view context
   sweep: `tax/functional-family-declared?` and `functional-mark-relevant?`."
   ([kb sentence context handle] (derive-functional-equalities kb sentence context handle nil))
   ([kb sentence context handle readers]
@@ -5751,7 +5849,7 @@
                 (boolean (some marked (into straight swapped))))))))
 
 (defn derive-antisymmetric-equalities
-  "`derive-antisymmetric-equalities-in` run from every reader at or below `context`, with
+  "`derive-antisymmetric-equalities-in` run from every view context at or below `context`, with
   the presence checks and the `readers` narrowing `derive-functional-equalities` takes."
   ([kb sentence context handle] (derive-antisymmetric-equalities kb sentence context handle nil))
   ([kb sentence context handle readers]
@@ -5824,7 +5922,7 @@
   declaring none.
 
   Read unscoped: the candidate rows `decide/offer!` keeps are a superset over every
-  reader."
+  view context."
   [tax p]
   (boolean (or (seq (tax/props-over tax :functional p))
                (seq (tax/functional-in-arg-over tax p))
@@ -5889,7 +5987,7 @@
 
 (defn- functional-collision-slot
   "`[via n args]` of the functional collision justification `j` over the members `ms`:
-  the mark's predicate and position, read off the `functional` or `functionalInArg`
+  the mark's predicate and position, derived from the `functional` or `functionalInArg`
   declaration among its antecedents, and the arguments of a member.  nil when no
   antecedent declares the mark."
   [recs j ms]
@@ -6028,7 +6126,7 @@
 (defn- covered-copies
   "The collision justifications of each merge `(equals a b)` supporting an edge of
   `term`'s equality class that the supporters stored above its context `c` cover: `a` and
-  `b` are one class as `c` sees the merges (`res/same-class-in?`, the reader's own skip
+  `b` are one class as `c` sees the merges (`res/same-class-in?`, the view context's own skip
   test), read over the supporters stored in a context that `c` sees and that does not see
   `c`."
   [kb tax term]
@@ -6055,7 +6153,7 @@
   "The collision justifications, in id order, of every merge copy `covered-copies` finds
   in a class the equality partition moved since the last call (`tax/take-equality-moves!`
   as `:covers`, every merged term after a `recover`'s replay) or in the class of a merge
-  of `moved` (`move-covered-merges`).  A reader that sees a pair in one class derives no
+  of `moved` (`move-covered-merges`).  A view context that sees a pair in one class derives no
   merge of it, so a covered copy is one that an arrival order placing the more general
   merges first never stores (docs/equality.md, \"A merge copy that a more general merge
   covers is dropped\").  nil when no merge mark is declared; the moved terms are taken
@@ -6098,8 +6196,8 @@
   "The informants other than a mint's of the derivations that cite the `genl` edges they
   descended through and the `genlCx` edges they see their ingredients through, mapped to
   how each is drawn again for the fact at the head of its antecedents.  A merge's
-  restatement, a reader's copy (`migrate-into`) and a collision merge
-  (`place-collision-merges!`) name the `genlCx` edges their reader sees the original
+  restatement, a view context's copy (`migrate-into`) and a collision merge
+  (`place-collision-merges!`) name the `genlCx` edges their view context sees the original
   through."
   '{functional     :functional
     anti_symmetric :anti-symmetric
@@ -6206,8 +6304,9 @@
         facts (fn [antes]
                 (filter (fn [h]
                           (when-let [s (:sentence (p/get-sentex recs h))]
-                            (not (contains? '#{genl genlCx functional functionalInArg anti_symmetric}
-                                            (nm/functor s)))))
+                            (not (or (places-slice? s)
+                                     (contains? '#{genl genlCx functional functionalInArg anti_symmetric}
+                                                (nm/functor s))))))
                         antes))
         tasks (into []
                     (comp (mapcat (fn [j]
@@ -6216,7 +6315,9 @@
                                       (case kind
                                         :entailment [[kind (nth antes 0) (nth antes 1)]]
                                         (:migration :slice-lift) [[kind (first antes) nil]]
-                                        :collision (let [[a b] (facts antes)] [[kind a b]])
+                                        :collision (let [ms (filterv #(= 'natFormula (nm/functor (:sentence (p/get-sentex recs %))))
+                                                                     antes)]
+                                                     (for [a ms, b ms :when (< (long a) (long b))] [kind a b]))
                                         (map (fn [src] [kind src nil]) (facts antes))))))
                           (distinct))
                     justs)
@@ -6260,8 +6361,8 @@
 (defn storage-context
   "The context a fact whose functor is `pred` is stored in when written in `context`:
   CxUniverse for a `forced_decontextualized_predicate`, `context` otherwise.  The mark is
-  read KB-wide: a storage context decides what the store holds, which every reader
-  shares, so no reader's view may move it.  `assert-entry/storage-context` stores with
+  read KB-wide: a storage context decides what the store holds, which every view context
+  shares, so no context's view may move it.  `assert-entry/storage-context` stores with
   it, and `unary-entailments` places a declaration's arity-class memberships with it."
   [kb pred context]
   (if (and pred (tax/has-prop? (reasoning/taxonomy kb) :forced-decontextualized pred))
@@ -6799,13 +6900,13 @@
 
 (defn- equality-arrival-sweep
   "The migration an equality sentex's arrival runs, run again over what is stored now:
-  `migrate-matching` over a rewrite rule's `rewrite/rule-key`, `migrate-class` over a
+  `migrate-matching` over a ground rewrite rule's index key, `migrate-class` over a
   ground merge's class."
   [kb sentence]
   (let [[_ a b] sentence]
     (cond
       (rewrite/equation-rule sentence)
-      (migrate-matching kb (rewrite/rule-key (first (rewrite/equation-rule sentence))))
+      (migrate-matching kb (rule-index-key kb (first (rewrite/equation-rule sentence))))
 
       (and (symbol? a) (symbol? b))
       (let [tx (reasoning/taxonomy kb)]
@@ -6929,7 +7030,7 @@
                   (merge-with into
                               (when (seq mints) (drop-hidden-mints! kb mints (constantly true)))
                               (when (seq moved) (drop-hidden-mints! kb moved under))))
-          ;; the except moved what the readers under `sub` see, not the edge, so the
+          ;; the except moved what the view contexts under `sub` see, not the edge, so the
           ;; sweep reads the whole move rather than its gain (`move-groups`)
           drawn (reduce (fn [acc [sub super]]
                           (merge-with into acc
@@ -6950,9 +7051,9 @@
 (defn- except-move-terms
   "The terms whose occurrences an `except` of one of `targets` can re-spell: for every
   equality sentex in the targets' forward consequence closure, a ground merge's class and
-  a schematic equation's LHS head — `migrate-class`'s and `migrate-matching`'s candidate
+  a ground rewrite rule's index key — `migrate-class`'s and `migrate-matching`'s candidate
   keys.  The closure is walked because an equality can rest on the excepted handle (a
-  merge a `functional` mark derived), and a reader that cannot see the handle cannot see
+  merge a `functional` mark derived), and a view context that cannot see the handle cannot see
   what rests only on it.  A target that is itself an `except` adds its own target, since
   the meta-exception cascade moves that one's visibility."
   [kb targets]
@@ -6972,7 +7073,7 @@
                 (mapcat (fn [[_ a b :as s]]
                           (cond
                             (not (kb/equality-sentence? s))    nil
-                            (rewrite/equation-rule s)       [(rewrite/rule-key (first (rewrite/equation-rule s)))]
+                            (rewrite/equation-rule s)       [(rule-index-key kb (first (rewrite/equation-rule s)))]
                             (and (symbol? a) (symbol? b))   (into (set (tax/equiv-class tx a))
                                                                   (tax/equiv-class tx b))))))
           seen)))
@@ -7131,11 +7232,11 @@
                              " unmerged for this edge")}})
 
 (defn- below-sweep-side
-  "The contexts whose stored facts a merge sweep reads on the side of what the readers
+  "The contexts whose stored facts a merge sweep reads on the side of what the view contexts
   already saw: `below`, the contexts they see that `super` does not, or all of `seen`
   when one of `below` states a cached relation (`pr/cached`: a mark, a `genl` edge, an
   equality) or an `except`, any of which can make a pair of facts `super` sees clash at a
-  reader and not at `super`."
+  view context and not at `super`."
   [kb below seen]
   (if (states-any-of? kb (conj pr/cached sx/except-functor) below)
     seen
@@ -7144,12 +7245,12 @@
 (defn- move-merge-candidates
   "The `[sentex readers]` pairs a merge sweep of the `genlCx` move `m` hands its `derive`,
   kept when `relevant?` admits the functor (`stored-facts-in-ancestors` over `roots`).
-  Per group of readers that gain one set of contexts (`move-groups`) the sweep reads one
+  Per group of view contexts that gain one set of contexts (`move-groups`) the sweep reads one
   side: the gain's facts when the gain states facts alone (`plain-gain?`) and stores no
-  more than the other side, else the facts of what the readers saw outside `super`'s
-  ancestor set (`below-sweep-side`).  A group's candidates go with the readers of every
-  group its readers see (`:seen`).  With no groups, `below-sweep-side` of the whole move
-  at every reader of `:under`."
+  more than the other side, else the facts of what the view contexts saw outside `super`'s
+  ancestor set (`below-sweep-side`).  A group's candidates go with the view contexts of every
+  group its view contexts see (`:seen`).  With no groups, `below-sweep-side` of the whole move
+  at every view context of `:under`."
   [kb m relevant? roots]
   (if-let [groups (move-groups m)]
     (let [gainers (into #{} (mapcat :readers) groups)]
@@ -7173,7 +7274,7 @@
   jointly visible hands each `move-merge-candidates` pair to the family's `derive` in its
   own context, and files the budget's cut as `prop`'s truncation.  `declares?` is the
   family's KB-wide presence check and `relevant?` keeps the facts a mark of it can reach.
-  `derive` takes a fifth argument, the readers whose ancestor set the edge changed."
+  `derive` takes a fifth argument, the view contexts whose ancestor set the edge changed."
   [kb m declares? relevant? derive prop]
   (let [tax         (reasoning/taxonomy kb)
         [sub super] (:edge m)]
@@ -7192,12 +7293,12 @@
 
 (defn equate-under-context-edge
   "When a `(genlCx sub super)` edge arrives, derive the equalities a `(functional …)`
-  mark licenses over facts the readers under `sub` newly see together: the context twin
+  mark licenses over facts the view contexts under `sub` newly see together: the context twin
   of `equate-under-edge`.  Hands each stored fact of `:seen` that
   `functional-mark-relevant?` admits to `derive-functional-equalities` at its own context.
   Free for a KB that declares nothing functional.  Budgeted
   (`budgeted-context-edge-candidates`) and idempotent.  The equality rests on the `genlCx`
-  edges its reader sees each fact and the declaration through (`pair-antecedents`)."
+  edges its view context sees each fact and the declaration through (`pair-antecedents`)."
   [kb m]
   (equate-under-context-edge-via
    kb m
@@ -7234,7 +7335,7 @@
 
 (defn- reconcile-move
   "What the `genlCx` move `m` (`context-move`, an edge active now) means for the equality
-  closure and the argument-type entailments: the sentexes the readers under `sub` newly
+  closure and the argument-type entailments: the sentexes the view contexts under `sub` newly
   see restated under a standing merge (`migrate-under-context-edge`), the merges the same
   widening licenses (`equate-under-context-edge`, `antisym-equate-under-context-edge`),
   and the derivations the declarations it shows draw (`entail-under-context-edge`).
@@ -7258,6 +7359,19 @@
   "False while a write asserted with `{:chain? false}` settles: the drain re-checks what a
   `genlCx` move moves and seeds no chaining from it (`drain-context-moves!`)."
   true)
+
+(def ^:dynamic *steps-due?*
+  "True in the settles that follow a write's own (`nat-maintenance/settle-computed-edges`).
+  The settle of the map a mint stores chains nothing, so it leaves the steps the new slice
+  makes for the first of those, which seeds as the write that minted the slice does."
+  false)
+
+(defn steps-due?
+  "Does this settle's drain owe a read of the steps between slices that moved
+  (`tax/slice-moves?`)?"
+  [kb]
+  (and (or *steps-due?* (not nat-read/*minting?*))
+       (tax/slice-moves? (reasoning/taxonomy kb))))
 
 (defn producer-moves
   "A fresh value for a write entry point to bind `*producer-moves*` to."
@@ -7424,7 +7538,7 @@
   "Every family a `genlCx` move re-checks, read by `drain-context-moves!` with the move's
   `context-move` value.  `:on` names the kinds of move a row reads: `:shown` an edge
   stored or relabelled and active now, `:hidden` one removed or out, `:excepted` an active
-  edge an `except` that moved reaches the support of (the readers under the except's
+  edge an `except` that moved reaches the support of (the view contexts under the except's
   context gain or lose it).  `:stratum` names the sets of the move the row reads
   (`:raw`, the excepts in force; `:effective`, fact visibility), and `:run` takes the KB
   and the move and answers `{:seeds [handle …] :covered [handle …] :mig {:new :superseded
@@ -7460,6 +7574,11 @@
                           #(not-empty (into [] (remove edge?) %)))]
     (filterv edge? (:departed old))))
 
+(defn- in-name-order
+  "The `[sub super]` pairs `edges` as a set in content order."
+  [edges]
+  (into (sorted-set-by #(compare (mapv nm/name-key %1) (mapv nm/name-key %2))) edges))
+
 (defn- moved-edges
   "The `genlCx` edges `[sub super]` moved since the last call of this settle, in content
   order: for each lower end of `ends` (`tax/moves-since`), the stored `genlCx` facts out
@@ -7479,16 +7598,32 @@
                         (when (and s (context-edge-shaped? s) (symbol? (nth s 2)))
                           [(nth s 1) (nth s 2)])))]
     (vswap! read into hs)
-    (into (sorted-set-by #(compare (mapv nm/name-key %1) (mapv nm/name-key %2)))
-          (concat (keep #(edge (p/get-sentex recs (first %))) hs)
-                  (keep edge departed)))))
+    (in-name-order (concat (keep #(edge (p/get-sentex recs (first %))) hs)
+                           (keep edge departed)))))
+
+(defn- except-roots
+  "The handles an `except` of which arrived, left or flipped since the last drain
+  (`:except-moves`' `:whole`), each with the handles down its except cascade."
+  [kb]
+  (let [recs   (:records kb)
+        target #(some-> (p/get-sentex recs %) :sentence kb/except-target)]
+    (into #{} (mapcat #(take-while some? (iterate target %))) (:whole @(reasoning/except-moves kb)))))
+
+(defn- excepted-steps
+  "For each handle a moved `except` reaches (`except-roots`, through the consequence
+  closure) that places slices, the steps resting on it (`tax/supported-steps`)."
+  [kb]
+  (when (seq (:whole @(reasoning/except-moves kb)))
+    (let [tax (reasoning/taxonomy kb)]
+      (into [] (keep #(tax/supported-steps tax %))
+            (sort (jtms/consequence-closure (reasoning/tms kb) (except-roots kb)))))))
 
 (defn- excepted-edges
   "The active `genlCx` edges `[sub super]` whose supporter rests on a handle an `except`
   of which arrived, left or flipped since the last drain (`:except-moves`' `:whole`),
   or on a handle down that handle's except cascade, through the consequence closure, in
   content order.  An edge is active when the unscoped relation holds it: the move is read
-  for every reader under its `sub` (`context-move`), so no one reader's view decides it."
+  for every view context under its `sub` (`context-move`), so no one context's view decides it."
   [kb]
   (let [whole (:whole @(reasoning/except-moves kb))]
     (when (seq whole)
@@ -7496,8 +7631,7 @@
             recs   (:records kb)
             tax    (reasoning/taxonomy kb)
             sups   (set (reads/as-stored-with-functor (:index kb) 'genlCx))
-            target #(some-> (p/get-sentex recs %) :sentence kb/except-target)
-            roots  (into #{} (mapcat #(take-while some? (iterate target %))) whole)]
+            roots  (except-roots kb)]
         (into (sorted-set-by #(compare (mapv nm/name-key %1) (mapv nm/name-key %2)))
               (comp (filter #(contains? sups %))
                     (keep #(:sentence (p/get-sentex recs %)))
@@ -7527,21 +7661,24 @@
         [since first?] (decide/take-edge-cursor! kb)
         departed       (take-departed-edges! kb)
         rebuilt?       (and since (< (tax/relation-gen tax :genlCx) since))
-        ends           (if (and since (not rebuilt?)) (tax/moves-since tax :genlCx since) #{})]
+        steps          (when (steps-due? kb) (tax/take-slice-moves! tax))
+        ends           (into (if (and since (not rebuilt?)) (tax/moves-since tax :genlCx since) #{})
+                             (map first) (:edges steps))]
     (if (and (empty? ends) (empty? departed) (empty? (:whole @(reasoning/except-moves kb))))
       {:reach (delay (cond rebuilt? {:all? true} since {:under #{} :below #{}})) :first? first?}
       (let [idx      (:index kb)
-            moved    (moved-edges kb ends departed read)
-            ups      (into [] (mapcat (fn [l] (map #(vector l %) (tax/context-parents-global tax l))))
+            moved    (into (moved-edges kb ends departed read) (:edges steps))
+            batch    (tax/move-batch kb moved :drain steps)
+            ups      (into [] (mapcat (fn [l] (map #(vector l %) (tax/context-walk-parents tax l))))
                            ends)
             shared   (delay (tax/pass-reach tax (into (set ups) moved)))
             excepts? (reads/stores-any? idx sx/except-functor)
-            sups     (when excepts? (genlCx-supporter-summary kb))
+            sups     (when excepts? (tax/context-supporters (reasoning/taxonomy kb)))
             _        (note-producer-moves! :edges moved)
             memo     (volatile! {})
             ;; each move's gains are read without every edge this drain moved: a context
             ;; two of them reach is gained through neither alone
-            move     (fn [[sub super]]
+            move     (fn [[sub super] batch]
                        (or (get @memo [sub super])
                            ((vswap! memo assoc [sub super]
                                     (let [edge [sub super]
@@ -7550,14 +7687,14 @@
                                           ctxs (if excepts?
                                                  (exc/genlCx-except-contexts kb sups @seen)
                                                  #{})]
-                                      (context-move* kb ctxs sub super moved seen)))
+                                      (context-move* kb ctxs sub super batch seen)))
                             [sub super])))
             ;; a delay: the placement reach reads the pass's `:under` and `:below` only
             ;; when a pass holds a placement candidate
             reach    (delay
                        (cond
                          rebuilt?     {:all? true}
-                         (nil? since) nil
+                         (and (nil? since) (nil? steps)) nil
                          :else
                          (let [sh @shared]
                            {:under (tax/context-down-union tax ends)
@@ -7565,29 +7702,34 @@
             created (delay (jtms/touched-new (reasoning/tms kb)))
             ;; the facts `entail-under-context-edge` drew for an earlier move of this drain
             entailed (volatile! #{})
-            ms     (-> (mapv #(let [m (assoc (move %) :entailed entailed)]
+            ms     (-> (mapv #(let [m (assoc (move % batch) :entailed entailed)]
                                 (if (:active? m)
                                   [:shown (assoc m :floor (seed-floor kb % @created))]
                                   [:hidden m]))
                              moved)
                        (into (comp (remove (set moved))
-                                   (map #(vector :excepted (assoc (move %) :entailed entailed))))
-                             (excepted-edges kb)))
-            steps  (vec (for [[kind m] ms
+                                   (map #(vector :excepted (assoc (move % batch) :entailed entailed))))
+                             (excepted-edges kb))
+                       (into (mapcat (fn [{:keys [edges] :as steps}]
+                                       (let [batch (tax/move-batch kb edges :drain steps)]
+                                         (for [e (in-name-order edges) :when (not (contains? moved e))]
+                                           [:excepted (assoc (move e batch) :entailed entailed)]))))
+                             (excepted-steps kb)))
+            runs   (vec (for [[kind m] ms
                               {:keys [on run]} move-families
                               :when (contains? on kind)]
                           [m run]))
             ;; a step boundary is a point a shutdown can stop the write at, as a settle
             ;; pass's is, and a drain past `progress/first-line-ms` logs its progress
-            out    (if (empty? steps)
+            out    (if (empty? runs)
                      []
                      (with-open [r (progress/start ::context-moves
                                                    (str "settle: read " (count ms) " genlCx moves, by family")
-                                                   (count steps))]
+                                                   (count runs))]
                        (into [] (map (fn [[m run]]
                                        (dur/check-abort!)
                                        (let [x (run kb m)] (progress/tick! r) x)))
-                             steps)))]
+                             runs)))]
         (when (seq ms) (note-split-marks! kb))
         ;; the moves a write's report reads the reach of (`settle-finish`)
         (when (and observe/*write-record* (seq ms))
@@ -7595,9 +7737,87 @@
         {:reach  reach
          :first? first?
          :moves  (mapv second ms)
+         :steps  steps
          :seeds  (into [] (mapcat :seeds) out)
          :covered (into [] (mapcat :covered) out)
          :mig    (apply merge-with into {:new [] :superseded [] :violations []} (keep :mig out))}))))
+
+(defn- step-justifications
+  "The ids of the justifications that can rest on the step from the slice `a` up to the
+  slice `b`, in id order.  Each names a map of each slice and a declaration ordering them
+  (`tax/step-supporters`).  The producer's own are left out: they rest on the three as facts."
+  [kb a b]
+  (let [tms        (reasoning/tms kb)
+        [as bs ds] (tax/step-supporters (reasoning/taxonomy kb) a b)
+        cites      (fn [hs] (into #{} (mapcat #(jtms/dependents tms %)) hs))]
+    (into (sorted-set) (comp (filter (cites bs)) (filter (cites ds))
+                             (remove #(= 'contextArgSubrelation (:informant (jtms/justification tms %)))))
+          (cites as))))
+
+(defn drop-off-steps!
+  "Drop each justification that can rest on a step of `off`, the steps a loop turned off
+  (`tax/take-slice-moves!`), whose supporters all still stand.  Returns `{:removed r :seeds
+  hs :rederive js}`: the merged `jtms/drop-justification!` results, the antecedents of the
+  firings dropped, and the other derivations, each to draw again over a route that is left
+  (`rederive-descended`).  nil when none was."
+  [kb off]
+  (when-let [jids (seq (into (sorted-set) (mapcat (fn [[a b]] (step-justifications kb a b))) off))]
+    (let [tms  (reasoning/tms kb)
+          recs (:records kb)
+          js   (into [] (keep #(p/get-justification recs %)) jids)]
+      {:removed  (reduce (fn [acc jid]
+                           (if (nil? (jtms/justification tms jid)) ; swept by a drop before it
+                             acc
+                             (let [r (jtms/drop-justification! tms jid)]
+                               (p/delete-justification! recs jid)
+                               (merge-with into acc r))))
+                         nil (map :id js))
+       :seeds    (into [] (comp (filter #(firing-informant? kb (:informant %))) (mapcat :antecedents) (distinct)) js)
+       :rederive (filterv #(edge-descended-kind kb (:informant %)) js)})))
+
+(defn ordered-both-ways
+  "The pairs of contexts a believed `contextsOrderedBothWays` in CxUniverse names, each a
+  set: one functor count while none is stored."
+  [kb]
+  (when (pos? (long (reads/stored-count-with-functor (:index kb) 'contextsOrderedBothWays)))
+    (into #{} (comp (filter #(exc/unwithdrawn-own? kb %))
+                    (keep #(p/get-sentex (:records kb) %))
+                    (filter #(and (sx/positive-fact? %) (= sx/root-context (:context %))))
+                    (map #(set (rest (:sentence %)))))
+          (reads/as-stored-with-functor (:index kb) 'contextsOrderedBothWays))))
+
+(defn rest-on-edge!
+  "Name the stored `genlCx` edge `edge` from the slice `a` to the slice `b` in each
+  justification that rests on the containment it now decides (`tax/step-supporters`), in
+  place of what the containment rested on.  A handle the justification needs for another
+  slice stays.  Each justification is added in its new form before the old one is dropped,
+  so nothing leaves belief.  Returns the merged `jtms/drop-justification!` results, for the
+  caller to apply (`integrate/apply-removals!`), or nil when none was rewritten."
+  [kb a b edge]
+  (let [tms   (reasoning/tms kb)
+        recs  (:records kb)
+        [as bs ds] (tax/step-supporters (reasoning/taxonomy kb) a b)
+        own   (into (set as) bs)
+        maps? (fn [h] (and (not (contains? own h)) (places-slice? (:sentence (p/get-sentex recs h)))
+                           (not (contains? ds h))))
+        jids  (step-justifications kb a b)
+        under (delay (exc/support tms edge (constantly false)))]
+    (reduce (fn [acc jid]
+              (let [j     (p/get-justification recs jid)
+                    antes (:antecedents j)]
+                (if (or (nil? j) (some #{edge} antes) (contains? @under (:consequence j)))
+                  acc
+                  (let [kept (if (some maps? antes)
+                               antes
+                               (remove #(or (contains? own %) (contains? ds %)) antes))
+                        j2   (assoc j :id (p/next-id recs)
+                                    :antecedents (vec (kb/antecedent-order kb (distinct (concat kept [edge])))))]
+                    (p/put-justification recs j2)
+                    (jtms/add-justification tms j2)
+                    (let [r (jtms/drop-justification! tms jid)]
+                      (p/delete-justification! recs jid)
+                      (merge-with into acc r))))))
+            nil jids)))
 
 (defn drain-context-moves!
   "Once a settle pass: read the `genlCx` moves since the placement cursor
@@ -7607,14 +7827,16 @@
   closures (`decide/unscoped-closures`); the active edges an `except` that moved reaches
   are moves of their own (`excepted-edges`).  `read` is the settle's volatile of supporter
   labels drained.  Each row a move runs is a step (`dur/check-abort!`), and a drain past
-  `progress/first-line-ms` logs a line per doubling.  Returns `{:reach :first? :moves
-  :seeds :covered :mig}`, `:moves` the `context-move` values.  A rebuild takes the
-  departures, leaves the cursor and runs no row.  See docs/contexts.md, \"One context move\"."
+  `progress/first-line-ms` logs a line per doubling.  A step between slices that moved is a
+  move too (`tax/take-slice-moves!`, `:steps`).  Returns `{:reach :first? :moves :steps :seeds
+  :covered :mig}`.  A rebuild takes the departures, leaves the cursor and runs no row."
   [kb read rebuilding?]
   (if rebuilding?
     ;; the cursor is left for the first pass that places, which owes every placement;
     ;; the inherited clashes a rebuild reads start from an emptied memo
-    (do (take-departed-edges! kb) {:reach (delay nil) :first? false})
+    (do (take-departed-edges! kb)
+        (tax/take-slice-moves! (reasoning/taxonomy kb))
+        {:reach (delay nil) :first? false})
     (drain-moves! kb read)))
 
 (defn- stored-declarations
@@ -7650,7 +7872,7 @@
 
 (defn- prop-entry
   "The arms for a predicate-metadata mark (`(transitive P)`, `(symmetric P)`, …), which
-  differ only in the `:props` key they maintain, read off `functor`'s declaration
+  differ only in the `:props` key they maintain, derived from `functor`'s declaration
   (`pr/prop-kind`).  `skip` is the set of predicates whose property is the engine's own to
   compute (the `closure-relations` genl and genlCx): their prop is not marked, applied
   identically on integrate, disintegrate and rebuild.  The `:derived` facet is argued on
@@ -7697,7 +7919,7 @@
 
 (defn- forcing-entry
   "`prop-entry`'s arms for a forced-monotonic declaration `(functor P)`, each followed by
-  the switch when P joins or leaves the forced-monotonic set over every reader or the
+  the switch when P joins or leaves the forced-monotonic set over every view context or the
   baseline set (`decide/forced-monotonic?`, `decide/global?`, so a baseline member never
   switches):
   `checks/force-reach!` rewrites the forced memberships over what P reaches, and the
@@ -7728,21 +7950,23 @@
 
 (def ^:private equality-entry
   "One entry-shape for all three equality relations; whether a preferred term is named
-  is read off the sentence by `kb/preferred-term` inside the arms.  Two compound shapes
-  are not a symbol merge: `(rewriteOf T E)` with a compound `E` is a NAT reify-to-term
-  declaration (docs/nat.md), maintained as a supported presence guard, and as the ground
-  rule `E → T` when `T` is an argument of `E`; `(equals L R)` with a variable-bearing compound side is a schematic
-  equational rule.  Both rules are cached in the taxonomy's rewrite-rule set
-  (docs/equational.md).  `wff/equality-problems` waves both through.  The add arm is
-  `integrate-equality-sentex`, which the derivation path calls too."
+  is derived from the sentence by `kb/preferred-term` inside the arms.  Two compound shapes
+  are not a symbol merge.  `(rewriteOf T E)` with a compound `E` is a NAT reify-to-term
+  declaration (docs/nat.md), maintained as a supported presence guard and as the ground
+  rule `E → T` when `T` is an argument of `E`.  A ground `(equals L R)` or `(sameAs L R)`
+  over structural NATs or evaluated function terms is a ground rewrite rule.  Rewrite
+  rules are cached in the taxonomy's rewrite-rule set (docs/equational.md).
+  `wff/equality-problems` waves them through; `integrate-equality-sentex` is the add arm."
   {:integrate    integrate-equality-sentex
    ;; the merge (or rule) survives while any other sentex still asserts it; the last supporter's removal splits the class and returns the displaced spellings, which owes the re-check trigger
    :disintegrate (fn [kb sx]
                    (let [s (:sentence sx) [_ a b] s]
                      (cond
-                       (rewrite/schematic-equation? s)
-                       (do (tax/del-rewrite-rule! (reasoning/taxonomy kb) (:id sx))
-                           (recheck-equality-edge kb))
+                       (rewrite/ground-compound-equation? s)
+                       (when (rewrite/equation-rule s)
+                         (tax/del-rewrite-rule! (reasoning/taxonomy kb) (:id sx))
+                         (recheck-equality-edge kb))
+                       (and (contains? '#{equals sameAs} (first s)) (not (sx/ground-term? s))) nil
                        (sequential? b) (when (= 'rewriteOf (first s))
                                          (tax/unmark-compound-rewrite! (reasoning/taxonomy kb) a (:id sx))
                                          (when (rewrite/equation-rule s)
@@ -7761,9 +7985,10 @@
    :rebuild      (fn [tax {s :sentence id :id ctx :context}]
                    (let [[_ a b] s]
                      (cond
-                       (rewrite/schematic-equation? s)
-                       (when-let [[lhs rhs] (rewrite/orient a b)]
+                       (rewrite/ground-compound-equation? s)
+                       (when-let [[lhs rhs] (rewrite/equation-rule s)]
                          (tax/add-rewrite-rule tax id lhs rhs ctx))
+                       (and (contains? '#{equals sameAs} (first s)) (not (sx/ground-term? s))) nil
                        (sequential? b) (when (= 'rewriteOf (first s))
                                          (tax/mark-compound-rewrite tax a id ctx)
                                          (when-let [[lhs rhs] (rewrite/equation-rule s)]
@@ -7951,11 +8176,11 @@
                      (tax/mark-sibling-disjoint tax c id ctx))
      :wff          wff/sibling-disjoint-problems}
     ;; `(orthogonal x y)` exempts nothing and fills no cache: `decide.related` reports its
-    ;; clash with a genl edge or with a separation a reader sees.
+    ;; clash with a genl edge or with a separation a view context sees.
     'orthogonal
     {:wff          wff/type-pair-problems}
     ;; `(siblingDisjointException x y)` exempts one pair from the separation marks — the
-    ;; plain add/drop `disjoint` has, keyed as the same unordered pair.  A reader reads the
+    ;; plain add/drop `disjoint` has, keyed as the same unordered pair.  A view context reads the
     ;; exemption where it reads the separation (`membership/sync-memberships`).
     'siblingDisjointException
     {:integrate    (fn [kb sx h]
@@ -7986,7 +8211,7 @@
      :wff          wff/functional-in-arg-problems}
     ;; The three commutativity relations (docs/canonicalization.md) are cached, because the
     ;; canonicalizer reads them on every assert, and share one group descriptor
-    ;; (`sentex/commuting-components`).  The mark is read off the literal's exact functor
+    ;; (`sentex/commuting-components`).  The mark is derived from the literal's exact functor
     ;; (`res/kb-sentex`, `tax/commuting-groups`).  `commutative` installs its group here
     ;; and not through a core.txt rule, which would be a cycle (docs/canonicalization.md).
     'commutative
@@ -8065,6 +8290,21 @@
                      (when (and (symbol? f) (integer? n) (pos? n))
                        (tax/add-distinct tax f n id ctx)))
      :wff          wff/commutative-in-arg-and-rest-problems}
+    'natFormula
+    (let [slice (fn [{[_ k e] :sentence ctx :context}]
+                  (when (and (= ctx sx/root-context) (nat-read/reified-context-symbol? k)
+                             (sequential? e) (symbol? (first e)))
+                    [k e]))]
+      {:integrate    (fn [kb sx h]
+                       (when-let [[k e] (slice sx)]
+                         (tax/add-extent (reasoning/taxonomy kb) k e h (:context sx))
+                         nil))
+       :disintegrate (fn [kb sx]
+                       (when-let [[k e] (slice sx)]
+                         (tax/del-extent! (reasoning/taxonomy kb) k e (:id sx))))
+       :rebuild      (fn [tax sx]
+                       (when-let [[k e] (slice sx)]
+                         (tax/add-extent tax k e (:id sx) (:context sx))))})
     'inverse {:integrate    (fn [kb sx h]
                               (let [[_ p q] (:sentence sx)]
                                 (tax/add-inverse (reasoning/taxonomy kb) p q h (:context sx))))
@@ -8142,9 +8382,18 @@
     'reifiable_function   (assoc (reifiable-entry) :wff wff/function-decl-problems)
     'unreifiable_function (assoc (prop-entry 'unreifiable_function) :wff wff/function-decl-problems)
     ;; `(contextArgSubrelation F pos R)` and `(contextArgGenlCx F pos)` order `F`-contexts
-    ;; (docs/context-nat.md).  Read through the index per producer run, so each entry is the
-    ;; wff arm alone.
-    'contextArgSubrelation {:wff wff/context-arg-subrelation-problems}
+    ;; (docs/context-nat.md).  Read through the index per producer run; the first also marks
+    ;; the positions `tax/slices-around` reads.
+    'contextArgSubrelation
+    {:integrate    (fn [kb sx h]
+                     (let [[_ f pos r] (:sentence sx)]
+                       (tax/add-slice-order (reasoning/taxonomy kb) f pos r h (:context sx))))
+     :disintegrate (fn [kb sx]
+                     (let [[_ f pos r] (:sentence sx)]
+                       (tax/del-slice-order! (reasoning/taxonomy kb) f pos r (:id sx))))
+     :rebuild      (fn [tax {[_ f pos r] :sentence id :id ctx :context}]
+                     (tax/add-slice-order tax f pos r id ctx))
+     :wff          wff/context-arg-subrelation-problems}
     'contextArgGenlCx {:wff wff/context-arg-genlcx-problems}
     ;; `(functionCorrespondingPredicate F P N)` is read by the reify through the index
     ;; (docs/nat.md), so the entry is the wff arm alone.
@@ -8220,7 +8469,7 @@
 (defn- declared-half
   "The half of a table entry `vaelii.impl.predicates` owns: the `:props` kind a mark
   maintains, and whether the entry's arms run on the derivation path as well as the assert
-  path.  Both are read off the declaration (the argument is on the facet in `predicates`)."
+  path.  Both are derived from the declaration (the argument is on the facet in `predicates`)."
   [term]
   (cond-> {}
     (pr/prop-kind term)         (assoc :prop (pr/prop-kind term))
@@ -8580,7 +8829,7 @@
 
 (defn- time-slice-justification-ids
   "The ids of the `time-slice-informant` justifications resting on the fact handle `h`
-  that conclude `context`'s membership, read off `h`'s dependents.  A classification fact
+  that conclude `context`'s membership, derived from `h`'s dependents.  A classification fact
   `h` is also an antecedent of the memberships of the contexts holding its facts."
   [kb h context]
   (let [tms  (reasoning/tms kb)
@@ -8940,11 +9189,11 @@
   :note "`{kind handle}`, the index's `[:mint-rules]` family read once (`kb/mint-rule-table`); the store and removal of a rule of `kv/mint-rules`, a wipe, `reindex` and the import's record phase drop it (`kb/forget-mint-rules!`), and a fill installs only over the generation it read"})
 
 (caches/register-derived
- {:id :K14 :label "Rule presence per engine and stored-length rule presence" :kind :cache :keyed-by :value :reads [:index]
+ {:id :K14 :label "Rule presence per engine, stored-length rule presence, rule-move cache and declared argument types" :kind :cache :keyed-by :value :reads [:index]
   :holds-content? false
   :retired-by {:stored :W :removed :W :recover :W :cleared :W}
   :computed :read :imaged? false :at [[:engine-rules]]
-  :note "whether the rule extent's `[:lazy]` and `[:one-justification]` nodes count a rule (`kb/stores-engine-rule?`), and whether the rule index files a rule under `storedTupleLength` (`provers/length-read?`), each read once; the store and removal of a rule taking `:lazy` or `:one-justification`, an engines join adding one, a wipe, `reindex` and the import's record phase drop them (`kb/forget-engine-rules!`), the store and removal of a rule reading `storedTupleLength` drop `:length?`, and a fill installs only over the generation it read"})
+  :note "whether the rule extent's `[:lazy]`, `[:one-justification]` and `[:backward]` nodes count a rule (`kb/stores-engine-rule?`, `provers/backward-rule?`), whether the rule index files a rule under `storedTupleLength` (`provers/length-read?`), the chaining rules' consequent constants and unsafe antecedent keys (`provers/rule-cache`), and the instance types the stored `arg` and `argAndRest` facts name (`provers/backward-arg-types`, belief unread), each read once; the store and removal of a rule taking `:lazy`, `:one-justification` or `:backward`, an engines join adding one, a wipe, `reindex` and the import's record phase drop them (`kb/forget-engine-rules!`), the store and removal of a rule reading `storedTupleLength` drop `:length?`, a rule move drops `:rule-cache` and keeps `:backward-types` and its counts, an `arg` or `argAndRest` fact move updates those counts, and a fill installs only over the generation it read"})
 
 (caches/register-derived
  {:id :Q1 :label "Exception re-check queue" :kind :queue :keyed-by :handle :reads [:records]

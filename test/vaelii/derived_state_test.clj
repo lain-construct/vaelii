@@ -91,7 +91,7 @@
       (v/assert kb (list 'genlCx CxB CxA) U mono)
       (v/assert kb (list 'disjoint aa bb) U)
       (v/assert kb (list 'sameAs hi lo) U)
-      ;; a rule whose guard a later fact moves, read at a reader below its placement
+      ;; a rule whose guard a later fact moves, read at a view context below its placement
       (v/assert kb (list 'exceptWhen (list qq '?x)
                          (list 'set/forwardRule (list 'implies (list pp '?x) (list rr '?x))))
                 CxA)
@@ -169,7 +169,7 @@
   (set (for [r (:rows (caches/derived-state)) [f :as at] (:at r) :when (next at)] f)))
 
 (defn- key-shape
-  "Key `k` with every symbol in it, a reader, written `::caches/reader`, as a location
+  "Key `k` with every symbol in it, a view context, written `::caches/reader`, as a location
   writes it."
   [k]
   (cond (symbol? k) ::caches/reader
@@ -480,13 +480,13 @@
         seen    (measured statics #(do (scenario! (scenario-kb)) (.incrementAndGet counter)))]
     (is (= {"example/write-count" #{"example/write-count"}} (coupled [] seen {})))))
 
-(deftest an-exception-covers-the-shared-state-and-none-of-its-per-kb-readers
+(deftest an-exception-covers-the-shared-state-and-none-of-its-per-kb-view-contexts
   (let [rows [{:id :Z1 :scope :process :kind :counter :var "#'vaelii.impl.example/clock"}
               {:id :Z2 :scope :kb :kind :cache :reads [:Z1]}
               {:id :Z3 :scope :kb :kind :cache :reads [:Z2]}]]
     (is (= {:Z2 #{"example/clock"}}
            (coupled rows {:moved #{"example/clock"} :idle #{}} {"example/clock" "shared"}))
-        "the counter's reader with the var behind it, and not the row computed from that reader")))
+        "the counter's view context with the var behind it, and not the row computed from that view context")))
 
 ;; ---- the counters ----------------------------------------------------------
 

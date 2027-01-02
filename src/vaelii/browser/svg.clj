@@ -231,19 +231,24 @@
                    [[] (- (/ total 2.0))]
                    items))))
 
-(defn- wrap
-  "`nodes` cut into lines in order, each of at most `cap` nodes and at most `width` along
-  the cross axis with `gap` between boxes.  A node wider than `width` has a line to
-  itself."
-  [lr? nodes cap width gap]
-  (if (empty? nodes)
+(defn- line-width
+  "The cross-axis width of `items` on one line, `gap` between neighbours."
+  [lr? items gap]
+  (+ (reduce + 0 (map #(vsize lr? %) items))
+     (* gap (max 0 (dec (count items))))))
+
+(defn- wrap-block
+  "`items` cut into lines of at most `cap` items and `width` along the cross axis, each
+  line holding only `items`."
+  [lr? items cap width gap]
+  (if (empty? items)
     []
-    (first (reduce (fn [[ls w] n]
-                     (let [l (peek ls), w' (+ w gap (vsize lr? n))]
+    (first (reduce (fn [[ls w] it]
+                     (let [l (peek ls), w' (+ w gap (vsize lr? it))]
                        (if (and (seq l) (or (>= (count l) cap) (> w' width)))
-                         [(conj ls [n]) (vsize lr? n)]
-                         [(conj (pop ls) (conj l n)) (if (seq l) w' (vsize lr? n))])))
-                   [[[]] 0] nodes))))
+                         [(conj ls [it]) (vsize lr? it)]
+                         [(conj (pop ls) (conj l it)) (if (seq l) w' (vsize lr? it))])))
+                   [[[]] 0] items))))
 
 (defn- mean [xs] (when (seq xs) (/ (reduce + 0.0 xs) (count xs))))
 
@@ -293,24 +298,41 @@
                     (list (want (dec n))) (range (- n 2) -1 -1))]
     (mapv (fn [a b] (/ (+ a b) 2.0)) ltr rtl)))
 
+(defn- label-item
+  "A group's frame label as a layout item: its lines, its measured width and height."
+  [groups g]
+  (let [ls (:lines (groups g))]
+    {:term [::label g] :group g :kind :label :lines ls
+     :w (even-up (reduce max 0 (map small-text-w ls)))
+     :h (* small-line-h (count ls))}))
+
 (defn- slot-lines
   "The slots of a layered drawing along its layer axis: each layer's ordered nodes cut into
-  lines (`wrap`), each line `{:layer :first? :items}`.  A group's frame label is an item of
-  its own, before the group's first member."
+  lines, each line `{:layer :first? :items}`.  A group's nodes form one block with its
+  frame label before its first member.  A block that fits one line shares it with its
+  neighbours; a block too wide for one line gets lines of its own, so its frame encloses
+  nothing else."
   [lr? ordered groups cap width gap]
-  (vec (for [layer (sort (keys ordered))
-             [i line] (map-indexed vector (wrap lr? (ordered layer) cap width gap))]
-         {:layer layer :first? (zero? i)
-          :items (vec (mapcat (fn [prev n]
-                                (let [g (:group n)]
-                                  (if (and g (not= g (:group prev)))
-                                    (let [ls (:lines (groups g))]
-                                      [{:term [::label g] :group g :kind :label :lines ls
-                                        :w (even-up (reduce max 0 (map small-text-w ls)))
-                                        :h (* small-line-h (count ls))}
-                                       n])
-                                    [n])))
-                              (cons nil line) line))})))
+  (vec (mapcat
+        (fn [layer]
+          (let [lines (loop [blocks (partition-by #(or (:group %) (:term %)) (ordered layer))
+                             lines [], line []]
+                        (if-let [blk (first blocks)]
+                          (let [g     (:group (first blk))
+                                items (if g (cons (label-item groups g) blk) blk)
+                                all   (into line items)]
+                            (if (and (<= (count all) cap) (<= (line-width lr? all gap) width))
+                              (recur (rest blocks) lines all)
+                              (let [wrapped (wrap-block lr? items cap width gap)]
+                                (if (and (seq line) (= 1 (count wrapped)))
+                                  (recur (rest blocks) (conj lines line) (vec (first wrapped)))
+                                  (recur (rest blocks)
+                                         (into (cond-> lines (seq line) (conj line))
+                                               (butlast wrapped))
+                                         (vec (last wrapped)))))))
+                          (cond-> lines (seq line) (conj line))))]
+            (map-indexed (fn [i items] {:layer layer :first? (zero? i) :items items}) lines)))
+        (sort (keys ordered)))))
 
 (defn- with-dummies
   "`slots` with a zero-width dummy item in every slot an edge passes through, and each
@@ -510,10 +532,10 @@
      :frames (vec (for [[g {:keys [lines]}] (sort-by (comp :rank val) groups)
                         :let [members (filter #(= g (:group %)) (vals placed))]
                         :when (seq members)
-                        :let [s   (slot-ix (:term (first members)))
-                              x0  (- (reduce min (map #(- (:x %) (/ (:w %) 2.0)) members)) frame-pad)
-                              x1  (+ (reduce max (map #(+ (:x %) (/ (:w %) 2.0)) members)) frame-pad)
-                              lbl (placed [::label g])]]
+                        :let [slots (distinct (map #(slot-ix (:term %)) members))
+                              x0    (- (reduce min (map #(- (:x %) (/ (:w %) 2.0)) members)) frame-pad)
+                              x1    (+ (reduce max (map #(+ (:x %) (/ (:w %) 2.0)) members)) frame-pad)
+                              lbl   (placed [::label g])]]
                     (if lr?
                       (let [y0 (- (reduce min (map #(- (:y %) (/ (:h %) 2.0)) members)) frame-pad)
                             y1 (+ (reduce max (map #(+ (:y %) (/ (:h %) 2.0)) members)) frame-pad)]
@@ -521,11 +543,13 @@
                          :label (str/join " " lines) :lines lines
                          :label-at [(- (:x lbl) (quot (:w lbl) 2))
                                     (- (:y lbl) (quot (:h lbl) 2))]})
-                      {:x (rnd x0) :y (rnd (- (us s) (/ (band s) 2.0) frame-pad))
-                       :w (rnd (- x1 x0)) :h (long (+ (band s) (* 2 frame-pad)))
-                       :label (str/join " " lines) :lines lines
-                       :label-at [(- (:x lbl) (quot (:w lbl) 2))
-                                  (- (:y lbl) (quot (:h lbl) 2))]})))}))
+                      (let [y0 (- (reduce min (map #(- (us %) (/ (band %) 2.0)) slots)) frame-pad)
+                            y1 (+ (reduce max (map #(+ (us %) (/ (band %) 2.0)) slots)) frame-pad)]
+                        {:x (rnd x0) :y (rnd y0)
+                         :w (rnd (- x1 x0)) :h (long (- y1 y0))
+                         :label (str/join " " lines) :lines lines
+                         :label-at [(- (:x lbl) (quot (:w lbl) 2))
+                                    (- (:y lbl) (quot (:h lbl) 2))]}))))}))
 
 (defn column
   "Place measured `nodes` in a vertical column, stacked `gap` apart and centred on `y`.
@@ -1098,7 +1122,7 @@
 (def ^:private node-corner
   "The corner radius of a node box.  A box rather than a capsule: a label is set flush
   left-to-right inside a rectangle, where a fully-rounded end takes the width a long term
-  needs and makes two adjacent nodes read as one shape."
+  needs and makes two adjacent nodes appear as one shape."
   3)
 
 (defn- node-el

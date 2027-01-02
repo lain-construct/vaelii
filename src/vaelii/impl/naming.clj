@@ -105,7 +105,7 @@
 
 (def ^:private disambiguator-re
   "A **sense**: a word, a `-`, and the disambiguator (`abrasive-grit`), split on the last
-  dash (docs/naming.md).  The first character is `[a-z._]`, since the reader reads a
+  dash (docs/naming.md).  The first character is `[a-z._]`, since the view context reads a
   leading digit as a number and a leading `'` as the quote macro; the word half admits
   no capital, and the disambiguator starts alphanumeric and carries no dash and no
   capital."
@@ -316,14 +316,6 @@
       (contains? sx/constraint-rule-wrappers h)
       (contains? sx/modifier-wrappers h)))
 
-(defn- exception-query-conjuncts
-  "The conjunct literals of an `exceptWhen` query, inside a `(set/monotonic Q)` wrapper
-  when it has one: a vector is a conjunction, anything else one literal.  Read without
-  canonicalizing, so a refused sentence interns no symbol."
-  [q]
-  (let [q (if (and (seq? q) (= sx/strength-wrapper (first q)) (= 2 (count q))) (second q) q)]
-    (if (vector? q) q [q])))
-
 (defn applied-literals
   "The `[role literal]` pairs of `sentence` as written: every position that applies
   something to arguments, tagged with the `literal-roles` key of the wrapper it sits in.
@@ -344,13 +336,17 @@
 
          (sx/variable? h) [[role form]]
 
-         (rule-wrapper? h) (applied-literals role (second form))
+         (rule-wrapper? h)
+         (if (and (contains? sx/constraint-rule-wrappers h) (= 3 n)
+                  (integer? (second form)))
+           (applied-literals role (nth form 2))
+           (applied-literals role (second form)))
 
          ;; `(exceptWhen <query> <rule-or-handle>)`: the query's conjuncts, then the rule
          (and (= sx/except-wrapper h) (= 3 n))
-         (into (vec (mapcat #(applied-literals :exception %)
-                            (exception-query-conjuncts (second form))))
-               (applied-literals role (nth form 2)))
+         (let [[conjuncts _] (sx/read-exception-query (second form))]
+           (into (vec (mapcat #(applied-literals :exception %) conjuncts))
+                 (applied-literals role (nth form 2))))
 
          (and (= sx/not-functor h) (= 2 n)) (applied-literals role (second form))
 
@@ -369,6 +365,10 @@
 
          ;; `(ist Ctx S)`: S is the literal, and `ist-context-problems` checks Ctx
          (and (= sx/ist-functor h) (= 3 n)) (applied-literals role (nth form 2))
+
+         ;; a priority-tagged soft constraint's normalized consequent
+         (and (= sx/soft-priority-marker h) (= 3 n))
+         (applied-literals role (nth form 2))
 
          ;; negation as failure: `(unknown S)` and `(thereExists <vars> S)` wrap a
          ;; query, and a head `(exists <vars> C)` wraps the consequent it quantifies

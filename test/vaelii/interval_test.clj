@@ -53,7 +53,7 @@
 
 (def ^:private derived-composition
   "The composition table computed from `by-endpoints`: lay out three intervals every way
-  they can be laid out, read off the three relations, and record that r1 ∘ r2 admits r3."
+  they can be laid out, derived from the three relations, and record that r1 ∘ r2 admits r3."
   (delay
     (reduce (fn [tbl [a b c]]
               (update-in tbl [(relation-of a b) (relation-of b c)]
@@ -257,7 +257,7 @@
       (is (contains? (set (map '?y (v/query kb (list 'subintervalOf T1 '?y) C {:max-depth 1})))
                      'Forever)))))
 
-(tu/deftest-kb a-membership-moves-a-typed-containment-for-its-readers-in-every-order
+(tu/deftest-kb a-membership-moves-a-typed-containment-for-its-view-contexts-in-every-order
   ;; `(time_point P1)` keeps `(subintervalOf P1 P2)` from holding, and no support handle
   ;; names the membership, so its arrival and departure have to reach the forward rule
   ;; and the exception reading the containment.  Each order asserts every sentence, reads

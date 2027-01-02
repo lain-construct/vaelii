@@ -239,13 +239,13 @@
   is genuinely stored.
 
   Two sources, matching the two ways `rewrite-term` displaces a sentence: a **symbol
-  merge** (walk the equality classes for every member's sentexes) and a **schematic
+  merge** (walk the equality classes for every member's sentexes) and a **ground
   rewrite** (a stored sentex the rule's LHS head reaches whose normal form differs).
   `supersession-map` re-derives the actual displacement — `rewrite-term` normalizes both
   — so this only has to name candidates.
 
   It names them by **class membership alone**, without asking whether the global
-  election displaces the term.  Displacement is the *reader's*, and the global answer is
+  election displaces the term.  Displacement is the *view context's*, and the global answer is
   not a superset of the scoped ones: a term can be the head of its whole class and still
   be retired inside a context whose visible edges elect someone else, when the
   `rewriteOf` that made it preferred is one that context cannot see.  Filtering here
@@ -259,7 +259,7 @@
          :when (kb/rewritable-sentex? kb sx)]
      [(:id sx) {}])
    (for [{:keys [lhs]} (tax/rewrite-rules (reasoning/taxonomy kb))
-         sx (kb/find-sentexes kb (first lhs))
+         sx (kb/find-sentexes kb (special/rule-index-key kb lhs))
          :when (kb/rewritable-sentex? kb sx)]
      [(:id sx) {}])))
 
@@ -276,7 +276,7 @@
   relabels the adds run, not a separate whole-graph pass.
 
   **An inert record gets no node**, as `assert-inert` mints none: the image a build writes
-  and the one a recover writes then hold one node set, and the readers that tell an inert
+  and the one a recover writes then hold one node set, and the view contexts that tell an inert
   record by its missing node (`io.text`'s export, `core/retract!`) read a recovered KB as
   they read the live one.  The mark is read only for the records left without a node once
   the premises and justifications are in, which are the inert records and the
@@ -413,7 +413,7 @@
       ;; is why it sits inside the same deferral: dropping an edge can dissolve a component.
       ;; `*defer-cycle-scc?*` extends the same deferral to a cycle-closing edge, which
       ;; `activate` otherwise repairs eagerly per edge (O(V+E) each) for a `placement-rep`
-      ;; reader no recovery step runs before `restore-depths`; the single repair below
+      ;; view context no recovery step runs before `restore-depths`; the single repair below
       ;; computes `:scc` for the whole replay instead (see the var).
       (binding [tax/*defer-depths?*    true
                 tax/*defer-cycle-scc?* true]
@@ -691,7 +691,7 @@
 (defn trust-installed!
   "Keep the image just installed into `kb`, written under engine source `image-source`
   other than this build's, as `:recover? :trust` asks: no rebuild runs, and the close-time
-  image refresh and a seal (`vaelii.impl.seal`) record `image-source` again, read off
+  image refresh and a seal (`vaelii.impl.seal`) record `image-source` again, derived from
   `:derived-source` in `(:unrecovered kb)`, so the image goes on naming the source its
   belief was last derived under in full, until a `recover` re-derives it under this one.
   The settles this KB runs move belief under this build wherever they reach.  `ms` is the
@@ -752,8 +752,9 @@
       (let [t0 (System/nanoTime)
             ;; the install is the open's longest silent step at scale; a browser load shows
             ;; this line as its card's note until the outcome below replaces it
-            _  (trove/log! {:level :info :id ::reasoning-image-installing
-                            :msg (str (reasoning-image/kb-name kb) ": installing the reasoning image")})
+            _  (when-not kb/*fork-opening?*
+                 (trove/log! {:level :info :id ::reasoning-image-installing
+                              :msg (str (reasoning-image/kb-name kb) ": installing the reasoning image")}))
             {:keys [reasoning reason source image-source image]}
             (reasoning-image/install! kb (if (or kb/*background-belief?* kb/*trust-source?*)
                                            #{:source-differs}
@@ -761,9 +762,10 @@
             ms #(/ (- (System/nanoTime) t0) 1e6)]
         (case reasoning
           :installed
-          (do (trove/log! {:level :info :id ::reasoning-image-installed
-                           :msg (format "%s: installed the reasoning image in %.1f s"
-                                        (reasoning-image/kb-name kb) (/ (double (ms)) 1e3))})
+          (do (when-not kb/*fork-opening?*
+                (trove/log! {:level :info :id ::reasoning-image-installed
+                             :msg (format "%s: installed the reasoning image in %.1f s"
+                                          (reasoning-image/kb-name kb) (/ (double (ms)) 1e3))}))
               ;; carried into the next image this KB writes, which no recover precedes
               (swap! (:unrecovered kb) assoc :last-recover (:recover image))
               (reasoning-image/register-close! kb source))

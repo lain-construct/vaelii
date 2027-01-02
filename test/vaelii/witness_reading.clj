@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.witness-reading
   "How many stored firings rest on a reachability witness that placed them lower than
-  another route would have, and how many a reader loses while still reaching — the one
+  another route would have, and how many a view context loses while still reaching — the one
   implementation `lein bench-witness` prints and `witness_shortfall_test` holds at zero.
 
   A forward firing that climbed the taxonomy names **one** path per reachability in its
@@ -11,7 +11,7 @@
   (docs/contexts.md, \"The consumers, and what each of them may reach\").  A second route
   carries no second justification, so where the named path is the constraint that decided
   the placement, the firing lands below the contexts another route would have reached, and
-  a reader that reads the named path as withdrawn reads the firing as withdrawn with it.
+  a view context that reads the named path as withdrawn reads the firing as withdrawn with it.
 
   The counts per corpus, taken after the settle, and each broken out by the kind of
   witness — `preserve` for a step a `transitiveInArg` claim moved along, `subsume` for a
@@ -24,16 +24,16 @@
     above     those of `binding` for which a strictly more general context reaches the
               same two terms over the same relation on its own believed edges: the
               firings a witness chosen to place highest would move up
-    lost      firings some reader reads as withdrawn where that reader still reaches the
+    lost      firings some view context treats as withdrawn where that view context still reaches the
               witness's two terms — the same shortfall, actual rather than potential
-    silent    those of `lost` whose sentence the reader then believes through no other
+    silent    those of `lost` whose sentence the view context then believes through no other
               sentex: the readings a caller sees change
 
   The corpora here are the shapes the counts are about: two routes between the same
   ends, a long one stated in the general context and a short one in a specific context,
   optionally with a long-route edge per chain scoped-defeated in the specific one; and
   `generated-siblings`, a route split across two sibling contexts beside one that covers
-  it at every reader, which is the surplus the covering test keeps.
+  it at every view context, which is the surplus the covering test keeps.
   Each takes `term`, a `(fn [role base] symbol)`, so the bench can spell the literal names
   and a test can mint net-neutral temporaries."
   (:require [vaelii.core :as v]
@@ -91,7 +91,7 @@
 
 (defn- adjacency
   "`{a {b #{handle}}}` over the believed `rel` facts stored in the KB, with each edge's
-  supporters kept: an edge one context states twice is one entry, and a reader drops the
+  supporters kept: an edge one context states twice is one entry, and a view context drops the
   edge only where it reads every supporter as withdrawn."
   [kb rel]
   (reduce (fn [m h]
@@ -125,7 +125,7 @@
 (defn- reaches?
   "Does `reader` reach `b` from `a` over `adj`, using only the edges it sees and believes,
   and none of the handles in `skip`?  Breadth-first over the same adjacency `inherit/fact-reach`
-  walks, so a true answer names a route the reader can state its own reasons for."
+  walks, so a true answer names a route the view context can state its own reasons for."
   [kb adj reader a b skip]
   (let [tx      (reasoning/taxonomy kb)
         usable? (fn [hs]
@@ -189,10 +189,10 @@
                 ps)))))
 
 (defn- lost-at-readers
-  "`{kind {:lost n :silent n}}` — firings resting on a witness edge a reader does not
-  believe, where that reader still reaches the two ends of each witness path it lost an
-  edge of, and the subset whose sentence the reader believes nowhere else.  Asked per path and not per edge, since the
-  route that survives commonly bypasses the lost edge's own two terms.  Every context is asked, since a reader below a vantage is
+  "`{kind {:lost n :silent n}}` — firings resting on a witness edge a view context does not
+  believe, where that view context still reaches the two ends of each witness path it lost an
+  edge of.  `:silent` counts the subset whose sentence the view context believes nowhere else.  Asked per path and not per edge, since the
+  route that survives commonly bypasses the lost edge's own two terms.  Every context is asked, since a view context below a vantage is
   where a scoped defeat lands."
   [kb adj-of]
   (let [tms (reasoning/tms kb)
@@ -301,7 +301,7 @@
 (defn- defeat-long-routes
   "With `:defeated?`, a scoped defeat of one long-route edge per chain — `(edge i)` — stated
   in the short route's context: that context still reaches every chain's ends over its own
-  edge, so a firing it reads as withdrawn is `lost`."
+  edge, so a firing it means withdrawn is `lost`."
   [kb n short edge {:keys [defeated?]}]
   (when defeated?
     (v/with-deferred-settle kb
@@ -375,10 +375,10 @@
      (defeat-long-routes kb n short (fn [i] (list (pts i) ((ts i) 2) ((ts i) 1))) opts))))
 
 (defn generated-siblings
-  "Two routes the covering test keeps apart although every reader of one reads the other:
+  "Two routes the covering test keeps apart although every view context of one reads the other:
   a one-edge route stated in `CxX`, and a two-edge route whose edges are stated one each in
   the siblings `CxSA` and `CxSB`, whose only common descendant `CxSD` also sees `CxX`.  The
-  route stated in `CxX` covers the split one at every reader, and no single context of the
+  route stated in `CxX` covers the split one at every view context, and no single context of the
   split route sees `CxX` — the case `tax/floor-covers?` answers no to — so the split route
   places a firing in `CxSD` below the `CxX` firing.  `n` chains of three types each."
   ([kb term n] (generated-siblings kb term n {}))

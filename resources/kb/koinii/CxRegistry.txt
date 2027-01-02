@@ -18,7 +18,7 @@
 (genl registered_agent agent)
 
 (comment displayNameOf
-         "(displayNameOf ?agent ?name) means that ?name is the human-readable label for ?agent. Declared functional: one display name to an agent, so a second, different label is not a second fact but a correction (retract the old, assert the new). The stable id is what everything else keys on; the display name is for a reader.")
+         "(displayNameOf ?agent ?name) means that ?name is the human-readable label for ?agent. Declared functional: one display name to an agent, so a second, different label is not a second fact but a correction (retract the old, assert the new). The stable id is what everything else keys on; the display name is for a person.")
 (binary_predicate displayNameOf)
 (set/monotonic (instance_relation_predicate displayNameOf))
 (arg displayNameOf 1 registered_agent)

@@ -46,7 +46,7 @@
     (testing "the query node is A's, in A's own context"
       (is (= 'CxAtlas (:context (v/sentex kb qh))))
       (is (= 'AgentAtlas (sa/responder-of kb qh))))
-    (testing "recover what answered A's question, and who said it — read off the ANSWER"
+    (testing "recover what answered A's question, and who said it — derived from the ANSWER"
       (let [as (sa/answers-to kb qh)            ; a plain query, wherever the answer was posted
             a  (first as)]
         (is (= 1 (count as)) "exactly one answer to the query")

@@ -294,7 +294,7 @@
 
 ;; The join asks a kind goal at the contexts of the head's memberships, which hold no
 ;; source of the prover's, so the firing lands where the membership and the fact meet.
-(tu/deftest-kb a-head-kind-stated-in-a-context-classifies-for-its-readers-only
+(tu/deftest-kb a-head-kind-stated-in-a-context-classifies-for-its-view-contexts-only
   (v/assert kb (list 'unreifiable_function Quote) 'CxUniverse)
   (doseq [kind-first? [true false]]
     (tu/with-terms [dog said asserter Tom CxA CxReader CxOther]

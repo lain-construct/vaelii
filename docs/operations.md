@@ -161,10 +161,11 @@ lein cli repl --starter                                                    # int
 - **Commands:** `assert`, `assert-rule`, `match` (`sentexes-matching`, sentences only),
   `query`, `query?`, `ask`, `prove`, `provable?`, `retract`, `why`, `why-not`, `in`,
   `isa`, `types-of`, `describe`, `handle-of`, `types`, `contexts`, `conflicts`,
-  `contradictions`, `quality`, `load`, `export`, `diff`, `upgrade`, `run`, `repl`. `--depth n` is how the line says how far to expand rules,
+  `contradictions`, `quality`, `slow-sentexes`, `theory-root`, `load`, `export`, `diff`, `upgrade`, `run`,
+  `repl`. `--depth n` is how the line says how far to expand rules,
   and `query` without one expands none. A sentence is
   written as an EDN string (`'(dog Muffet)'`), a context as a symbol, a handle as an
-  integer, and a path as itself — an argument that reads as no EDN form is kept as the
+  integer, and a path as itself — an argument that is no EDN form is kept as the
   string it already was, which is what `/var/lib/vaelii` is. **One argument is one
   form**: a second in the same argument is refused (`:bad-args`, naming the command)
   rather than dropped, since `assert '(dog Muffet) (cat Felix)' CxWell` otherwise stored
@@ -237,6 +238,18 @@ lein cli repl --starter                                                    # int
   depth and taxonomy coverage among its seven readings — as Markdown rather than as data,
   because seven distributions pretty-printed are not a reading anybody takes
   ([quality.md](quality.md)).
+- **`slow-sentexes`** measures one retract and one assert of each retractable premise
+  sentex (mint rules excluded) on an in-memory fork and prints Markdown with the slowest
+  retract and assert rows. It compares kb-wide belief answers and defeat-class sets with
+  the base after each add-back, reports how many add-backs changed the stored sentex
+  count, and skips premises whose retract is refused (`:uncleared-forcing`). `--top <n>`
+  sets the rows per section (default 10); `--limit <n>` measures only the first `n`
+  premise sentexes; `--no-belief` skips the belief snapshot. The KB is not changed, and a
+  columnar index refuses the fork (`:unforkable-index`).
+- **`theory-root [<dir>]`** prints the theory root report as EDN: `:root`, `:counts` and
+  `:engine`. A `<dir>` operand names the store; without one, `--dir`, `--starter` or the
+  in-memory default names the KB. The selection, the record digest and the Merkle tree are
+  [sync.md](sync.md).
 - **`export <dir>`** writes the KB out as a portable dump (`vaelii.core/export!`) and
   prints the writer's summary. `--variant
   records|records+index`, `--compression gzip|xz|none`. **`--format text`** writes a text
@@ -281,7 +294,8 @@ lein cli repl --starter                                                    # int
   anywhere; `--strength` is `assert` and `assert-rule`'s, `--depth` is `query`, `query?`
   and `run`'s, `--variant` and `--compression` are `export`'s, `--format` is `export` and
   `run`'s, `--context` is
-  `describe`'s, `--nearest` is `why-not`'s, and `repl` carries all of
+  `describe`'s, `--nearest` is `why-not`'s, `--top`, `--limit` and `--no-belief` are
+  `slow-sentexes`'s, and `repl` carries all of
   them because its options are fixed at session start and each line reuses them. `help`
   prints the owner beside each flag, and the refusal names what the command does read.
 - **`repl`** holds the KB in-process, so a memory KB accumulates for the session. Each
@@ -296,14 +310,14 @@ lein cli repl --starter                                                    # int
   stderr, or turns the dial down (`VAELII_LOG_LEVEL=error`).
 
 `dispatch` takes args already parsed to data, so the shell (which `edn`-reads each argv
-string) and the REPL (which reads forms off the line) share one command table.
+string) and the REPL (which parses forms off the line) share one command table.
 
 ### Run files
 
 A **run file** (`.vae`) holds KB forms in the text KB format
 ([kbs.md](kbs.md#text-you-exported-yourself)) and directives written as EDN tags.
 `lein cli run <file.vae>` runs one: it restores the base the file names, asserts every
-form, and then answers every read. `vaelii.host.run/read-run-file` reads the file, and
+form, and then answers every read. `vaelii.host.run/read-run-file` loads the file, and
 every file it includes, into `{:base :entries :reads :files}`: the entries `load-text!`'s
 pass asserts, each `[form context]` carrying its `{:file :line}` as metadata, and the reads
 in file order. `run-in` asserts the entries into a KB and answers the reads.
@@ -323,7 +337,7 @@ in file order. `run-in` asserts the entries into a KB and answers the reads.
 |---|---|---|
 | `#base` | `core`, `upper` or `starter` | names the KB a run starts from: `core.txt` with `interface-rules.txt`, every `kb/upper/` file, or the upper and middle layers. A second `#base` naming another base is refused |
 | `#context` | a context name that is not a query context | sets the context the forms after it assert into, to the end of its file. A form before any `#context` asserts into `CxMain` |
-| `#include` | a path string, read against the including file's directory | reads a run file at the context and `#solve` map in force at the `#include`, and its `#context`s and `#solve`s end with it. A directory or a `.txt` file is read as a text KB, each form in the context its file names |
+| `#include` | a path string, read against the including file's directory | reads a run file at the context and `#solve` map in force at the `#include`, and its `#context`s and `#solve`s end with it. A directory or a `.txt` file is taken as a text KB, each form in the context its file names |
 | `#solve` | a map of `answer-sets` options ([solving.md](solving.md#the-asp-reading-of-a-program)) | sets the options the solve reads after it run under, to the end of its file. Each read takes the options its reading reads, and `:project true` projects onto the read's own pattern |
 | `#show` | a sentence or pattern | prints each instance of the pattern `query-status` answers at the context in force where it is written, one per line, in content order |
 | `#truth` | a sentence holding no variable | prints `argue`'s verdict at that context, then the sentence: `true`, `false`, `unknown` or `contradiction` |
@@ -332,7 +346,7 @@ in file order. `run-in` asserts the entries into a KB and answers the reads.
 | `#brave` | a sentence or pattern | prints each instance of the pattern true in some optimal answer set, one per line |
 | `#cautious` | a sentence or pattern | prints each instance true in every optimal answer set, one per line |
 
-The tags are read by `clojure.edn` with `tagged-literal` as its default reader, so a run
+The tags are read by `clojure.edn` with `tagged-literal` as its default data-reader function, so a run
 file runs no code. A refused directive is `:bad-directive`, carrying `:file`, `:line` and
 a `:mismatch`:
 
@@ -443,7 +457,7 @@ VAELII_API_TOKEN=… lein serve 4200 /var/lib/vaelii --listen 0.0.0.0   # off-ma
   every browser write a 403, so pass the browser's `Host` through.
 - **Wire format is EDN.** A sentence is a symbol s-expression — `(dog Muffet)`, `?x` —
   which EDN round-trips losslessly; JSON would mangle the symbols. Bodies are read with
-  `clojure.edn/read-string`, which has no reader-eval, so an untrusted body cannot run
+  `clojure.edn/read-string`, which has no read-eval, so an untrusted body cannot run
   code. The daemon and the client write a body with `guard/edn-str`, which releases
   `*print-length*` and `*print-level*`, so a caller's print bound elides no sentence.
 - **The protocol is one endpoint.** `POST /op` with `{:op <keyword> :args [...]}` returns
@@ -549,7 +563,7 @@ VAELII_API_TOKEN=… lein serve 4200 /var/lib/vaelii --listen 0.0.0.0   # off-ma
   what realizes a lazy result, so it runs *inside* the lock the daemon serializes ops
   with. [why inside the lock](defenses.md#a-read-that-crosses-the-wire-is-realized-inside-the-write-monitor)
   A read therefore waits for the whole of the op ahead of it: behind one `:assert-many`
-  it waits for the whole batch, so a loader sharing the daemon with readers sets their
+  it waits for the whole batch, so a loader sharing the daemon with view contexts sets their
   wait by the size of the batches it sends. `GET /health` is outside the monitor and
   answers throughout.
 - **An op runs on a thread the HTTP server does not own.** The Jetty worker that read the
@@ -607,7 +621,7 @@ VAELII_API_TOKEN=… lein serve 4200 /var/lib/vaelii --listen 0.0.0.0   # off-ma
   be matching on where the daemon's code lives.  `:unauthorized`
   (401, the token), `:not-edn`
   (415 for a missing or wrong content-type — the guard above — and 400 for a body
-  that does not read as EDN), `:cross-origin` (403), `:bad-host` (400),
+  that does not parse as EDN), `:cross-origin` (403), `:bad-host` (400),
   `:body-too-large` (413), `:bad-args` (400 — the wrong number of args for the op, or
   an `:args` that is not a sequence; an arity error raised by a call inside the op is a
   fault of the daemon and answers 500 `:internal-error`), `:unknown-op` (400, with the
@@ -707,7 +721,7 @@ VAELII_API_TOKEN=… lein serve 4200 /var/lib/vaelii --listen 0.0.0.0   # off-ma
   daemon supplies a KB to every row of `serve/ops`; `serve/kbless-ops` is the list of
   the rows that drop it, held as data because two generators read the table and both have
   to know whether an op's first `vaelii.core` parameter is the KB or an argument.
-- **Three reads are for a reader rather than a program** (`:describe`, `:why-not` with
+- **Three reads are for a view context rather than a program** (`:describe`, `:why-not` with
   `{:nearest n}`, `:kb-diff` — [api.md](api.md)). `:describe` matters most over the wire:
   a remote client rendering a term otherwise asks a dozen questions about it and pays a
   round trip for each, and this answers them together. `:why-not` needs no table entry of
@@ -804,6 +818,9 @@ VAELII_API_TOKEN=… lein serve 4200 /var/lib/vaelii --listen 0.0.0.0   # off-ma
   | `ist` | — | It is `assert` with its arguments reordered: `:assert` of `(ist Ctx S)` stores the same sentex |
   | `rename-terms!`, `rename-term!`, `merge-terms!`, `merge-term!`, `copy-terms`, `copy-term`, `remove-terms!`, `remove-term!` | — | `:term-edit-plan` answers the batch each runs, and `:edit` of its `:batch` applies the batch under the grant's checks. A token grant holds a write to the contexts its request names, and a term operation writes in every context a premise using the term is stored in |
   | `register-modal-predicate` | — | `:assert` of `(modal_predicate pred)` in the context is the same write, and answers a handle where this answers the KB |
+  | `theory-digests`, `theory-root` | 4 | `theory-digests` streams every premise and inert sentex, and `theory-root` hashes them (cached by the store's change clock). A request sets no bound on a 10M-record theory; the CLI `theory-root` and `vaelii.impl.io.theory` answer in process |
+  | `digest-handles` | — | It reads one base content digest's handles from the content-digest index family for the sync commands; no wire op needs it |
+  | `semantic-key`, `semantic-key-digest`, `semantic-key-facts`, `find-by-semantic-key`, `resolve-equality-requirement` | 4 | Each computes over the KB's equality partition, sense links and the functor or rule extent, with no bound a request can set; `vaelii.impl.io.semantic` answers in process, like `theory-root` and `digest-handles` |
 
   Every row stays reachable in the process that called `open-kb`, and the lifecycle rows
   through the CLI and `vaelii.starter` as well.
@@ -845,7 +862,7 @@ it replaces the shared token: a request presents a token the table holds or is a
 **401** `:unauthorized`, exactly as a wrong shared token is, and `VAELII_API_TOKEN` in the
 daemon's environment is unread. Each caller presents its own token as `:token` (or its own
 `VAELII_API_TOKEN`), so the client needs no change. A table that is not a readable file,
-does not read as EDN, names no token, or holds a grant with a key outside the three is
+does not parse as EDN, names no token, or holds a grant with a key outside the three is
 refused at start (`:bad-token-table`, exit **2**), before the KB is opened. A table also
 satisfies the rule that `--listen` with an address requires a credential.
 
@@ -889,7 +906,7 @@ again after the write:
     every `(ist Ctx S)` consequent with **400**, so no rule concludes into a context through one;
   - for a `defn*` fact and for a fact a stored generator's antecedent matches, the contexts
     of each rule the engine writes for it (`sx/defn-companion-rules`, `serve/generated-rules`),
-    read as a rule's. Every stored generator is read, in whatever context it is stated, so
+    taken as a rule's. Every stored generator is read, in whatever context it is stated, so
     a `genlCx` edge stored later makes no generator visible that the check skipped. A rule
     is placed as the engine places a firing that climbed the `genl` closure
     (`chain/placements-over`): in the fact's context when that context sees every edge of
@@ -900,12 +917,12 @@ again after the write:
     antecedent its predicate reaches over an odd number of swap edges (`genlInverse` edges
     and both directions of an `inverse` declaration, docs/inference.md);
   - for a `genl` or `genlInverse` edge, the contexts of each rule a stored generator writes
-    for a stored fact the edge connects to the generator's antecedent, read as a rule's, in
+    for a stored fact the edge connects to the generator's antecedent, taken as a rule's, in
     each context the fact's own check places it in once the edge is stored and did not place
     it in before (`serve/edge-generated-rules`), so the verdict is the same whichever of the
     fact and the edges is written last. A rule concluding an edge with a variable term may
     connect any fact, so each antecedent the edge could reach is read with nothing bound.
-    An `inverse` declaration is not read as an edge here. The store lifts it into
+    An `inverse` declaration is not taken as an edge here. The store lifts it into
     CxUniverse, and the check names CxUniverse for it (`special/lifts-to-universe?`).
 
   A grant's bound covers the rules its own writes make the engine write at the time of the
@@ -972,7 +989,7 @@ again after the write:
   `:max-derivations`, so a re-chain the bound ends is refused **400** `{:type
   :interrupted}` before the write starts.
   `:add-provenance` on a handle naming no stored sentex is refused too, since provenance
-  written there first would read as the sentex's own.
+  written there first would be taken as the sentex's own.
 - `:export` runs only under an admin grant: it writes the whole KB to a directory on the
   server's host.
 
@@ -990,7 +1007,7 @@ holds the same rule. `import!` keeps the key, so a backup restored or a store mo
 a dump keeps its principals. `import!`'s `:drop-principal? true` drops the key from every
 provenance map the dump carries, and koinii's `deref/pull!` passes it: a peer's principals
 were recorded by no daemon of the pulling operator's choosing. So a `:principal` in provenance
-names the token that wrote the sentex, and koinii's majority count reads it for that
+names the token that wrote the sentex, and koinii's majority count fetches it for that
 ([koinii.md](koinii.md#identity-and-the-write-boundary)). The provenance merge records the
 principal of the last stored write of a sentence, a re-assert included.
 
@@ -1028,7 +1045,7 @@ the asking one, and `:abduce-discard` and `:clear-caches` take any token in the 
   so a remote naming / disjointness refusal is indistinguishable from a local one. The client mints
   two `:type`s of its own, for what the wire hands it that the daemon never typed:
   `:daemon-error` (an `{:ok false}` with no usable `:type` — the fallback holds even
-  against `:type nil`) and `:bad-reply` (a reply that does not read as EDN, or reads
+  against `:type nil`) and `:bad-reply` (a reply that does not parse as EDN, or reads
   as something other than a map — a proxy's HTML error page, a truncated body).
 - **Every refusal carries `:status`**, the HTTP status it came back under, beside the
   `:type` a caller discriminates on. The status is the coarse split described above —
@@ -1066,14 +1083,10 @@ the asking one, and `:abduce-discard` and `:clear-caches` take any token in the 
   `call` still reaches any op in `serve/op-names` directly, which is what the change
   feed (`serve/feed-ops`, no `vaelii.core` fn behind it) and an op newer than the client
   both need.
-- **`assert!` and `assert-rule!` are deprecated spellings** of `assert` / `assert-rule`
-  on `vaelii.host.client`, kept because a caller outside this repo may hold them.
-  Identical in every other respect: `!` means *irreversible* ([api.md](api.md)) and an
-  assertion is neither, `retract!` taking it back.
 - **`blocked-justifications`** is the read a remote proof tree needs and no per-handle
   call answers: the ids a rule exception currently blocks, every antecedent IN and
   supporting nothing ([exceptions.md](exceptions.md)). Blocking lives in the network
-  rather than in a record, so without this op an attached reader draws a blocked
+  rather than in a record, so without this op an attached view context draws a blocked
   justification as supporting.
 - **`watch` / `poll` / `unwatch` / `watchers` are the change feed** ([feed.md](feed.md)),
   and the one place the client's shape differs from `vaelii.core`'s: in process `watch`
@@ -1083,7 +1096,7 @@ the asking one, and `:abduce-discard` and `:clear-caches` take any token in the 
   (let [{:keys [token cursor]} (c/watch conn)]          ; or (c/watch conn goal ctx)
     (loop [c cursor]
       (let [{:keys [events cursor lagged]} (c/poll conn token c {:wait-ms 20000})]
-        (when (pos? lagged) (resync!))                  ; the ring outran this reader
+        (when (pos? lagged) (resync!))                  ; the ring outran this view context
         (run! render! events)
         (recur cursor))))
   ```
@@ -1147,7 +1160,7 @@ the whole file when it *parses* it: the token is declared required, so a bare
 
 `Dockerfile` builds in two stages and ships the second: Leiningen resolves and
 `lein uberjar` runs in a Temurin 25 JDK stage, and what reaches the runtime image is a
-Temurin 25 JRE and the jar. The uberjar needs no checkout and no local artifact — every `:dependencies` entry
+Temurin 25 JRE, the `clasp` package and the jar. The uberjar needs no checkout and no local artifact — every `:dependencies` entry
 resolves from a public repository, and so does every `+with-` profile — so the image builds
 from a clean clone. The `PROFILES` build argument names the profiles the jar is built with:
 `docker build --build-arg PROFILES=+with-postgres,+with-sqlite -t vaelii .` gives an image
@@ -1203,8 +1216,10 @@ solver and when nippy's LZ4 compressor calls `sun.misc.Unsafe`, and
 - **The image sets `VAELII_LOG_LEVEL=info`**, which installs the engine's one-line backend.
   Unset, the engine installs none, and Trove's own console backend prints at `:info`
   ([Logging](#logging--a-dial-and-what-is-behind-it)).
-- **No ASP solver is installed.** `set-solver` is `:stub` unless asked otherwise, and the
-  stub is in-process ([asp.md](asp.md)).
+- **The image installs `clasp`**, the subprocess ASP solver, from Ubuntu universe. The
+  daemon finds the executable on `PATH`, and AUTO mode routes every solve to it because
+  the image carries no `libclingo` ([asp.md](asp.md#getting-a-solver)). `set-solver` stays
+  `:stub` until the KB asks for `:asp`.
 
 A client reaches it with the same token from its own environment:
 
@@ -1214,6 +1229,50 @@ A client reaches it with the same token from its own environment:
 (c/health conn)                                          ; => {:ok true}
 (c/assert conn '(dog Muffet) 'CxNaturalWorld)
 ```
+
+## A systemd unit — the daemon on a host
+
+A host without a container runs the daemon from the uberjar under systemd. Build the jar
+with `lein uberjar` and copy `target/uberjar/vaelii-*-standalone.jar` to
+`/opt/vaelii/vaelii.jar`. Create the service user with
+`useradd --system --home-dir /var/lib/vaelii --shell /usr/sbin/nologin vaelii`, write
+`VAELII_API_TOKEN=<hex>` to `/etc/vaelii/vaelii.env` (mode 600, the output of
+`openssl rand -hex 32`), and install the unit as `/etc/systemd/system/vaelii.service`:
+
+```ini
+[Unit]
+Description=Vaelii daemon
+After=network.target
+
+[Service]
+User=vaelii
+Group=vaelii
+StateDirectory=vaelii
+Environment=VAELII_LOG_LEVEL=info
+EnvironmentFile=/etc/vaelii/vaelii.env
+ExecStart=/usr/bin/java --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow -XX:+UseCompactObjectHeaders -cp /opt/vaelii/vaelii.jar clojure.main -m vaelii.host.serve 4200 /var/lib/vaelii
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+- **The entry point and flags are the container's.** `ExecStart` runs the class and the
+  three JDK 25 flags the Dockerfile's `ENTRYPOINT` gives. On JDK 21, drop
+  `--sun-misc-unsafe-memory-access=allow` and `-XX:+UseCompactObjectHeaders`: the first
+  exists from JDK 23, and JDK 21 refuses to boot with it.
+- **`StateDirectory=vaelii` creates `/var/lib/vaelii`** owned by the service user, and
+  that directory is the store the daemon opens. The `:disk` backend takes the store's
+  single-writer lock, so one unit runs per store.
+- **The daemon binds loopback**, since `ExecStart` names no `--listen`. To publish it, add
+  `--listen 0.0.0.0` to `ExecStart` and `VAELII_ALLOWED_HOSTS` to the env file: `--listen`
+  drops the `Host` allowlist, and the token the unit already carries satisfies the
+  non-loopback bind.
+- **No `-Xmx` is set.** A JVM on Linux reads the unit's cgroup limit, so `MemoryMax=` is
+  the ceiling; add `-Xmx` to `ExecStart` for a fixed heap. `VAELII_HEAP` belongs to the
+  start scripts and does not reach this unit.
+- **`Restart=on-failure` restarts the daemon after a crash or a non-zero exit.** systemd's
+  start limit stops a restart loop when the configuration is wrong.
 
 ## A mesh of seats
 
@@ -1345,7 +1404,7 @@ VAELII_LOG_LEVEL=debug lein serve 4200 /var/lib/vaelii   # the level this proces
   starting, a catalog loading, the posture a server bound in. `:debug` is the boundary
   of each run plus the disk store's own open: what a chaining run concluded and how long
   it took, what a settle cost in passes and what it found, the rule a dropped conclusion
-  came from (the `:warn` line names it by *handle*, which is not a thing a log reader can
+  came from (the `:warn` line names it by *handle*, which is not a thing a person reading the log can
   look up), and the lock, cache and premise-set lines the durable store writes as it
   opens. Nothing logs at `:trace`; the level exists so a host application's own
   statements have a floor below the engine's.
@@ -1369,7 +1428,7 @@ recover: add the justifications: done, 1,000,000 in 8.3 min
 - **The count is the loop's own unit**: sentexes, justifications, frames, rules,
   passes, bytes or MB, as the label says. A label opens with the operation it belongs to
   (`recover:`, `settle:`, `import:`, `export:`, `reindex:`, `open:`, `compact:`,
-  `quality:`, `integrity:`, `starter:`, `sync:`), so `grep 'recover:'` over the log
+  `quality:`, `integrity:`, `slow-sentexes:`, `starter:`, `sync:`), so `grep 'recover:'` over the log
   follows one operation. A step on one store's files opens with the store's directory
   name instead (`kb-2026-10-18/index: read the token log`), since an open, an import and
   a close all run it. A loop whose total is unknown before it ends (a forward chaining
@@ -1380,7 +1439,7 @@ recover: add the justifications: done, 1,000,000 in 8.3 min
   console silent for 15 s has a line above it naming the step that runs. A loop over a
   total of 0 items schedules no timer, and a closed loop's timer task leaves the timer's
   queue when the loop closes.
-- **The estimate waits for 0.1% of the loop.** A rate read off fewer items names hours
+- **The estimate waits for 0.1% of the loop.** A rate derived from fewer items names hours
   for a loop that ends in minutes.
 - **A rate change logs a line outside the schedule.** When the projected total time
   (elapsed plus left) halves or doubles against the last line's, at least 15 s after
@@ -1401,8 +1460,8 @@ recover: add the justifications: done, 1,000,000 in 8.3 min
 ### Neither server logs a request
 
 Jetty logs through SLF4J, and every entry point that runs one — `lein run -m
-vaelii.web`, `lein serve`, `lein browser`, `lein test`, and the standalone jar `lein
-uberjar` builds — carries a no-op binding, `org.slf4j/slf4j-nop`, that silences Jetty's
+vaelii.web`, `lein serve`, `lein browser`, `lein test-parallel`, and the standalone jar
+`lein uberjar` builds — carries a no-op binding, `org.slf4j/slf4j-nop`, that silences Jetty's
 lifecycle output and its request log with it, rather than leaving SLF4J to print a "no
 providers" line on every start. It lives in the `:dev` and `:uberjar` Leiningen
 profiles, not top-level `:dependencies`: the same rule the log dial above holds to
@@ -1443,16 +1502,16 @@ name. A misspelt *variable* can be asked nothing at all, which is why these need
 
 Three things hold for every row:
 
-- **A value outside the domain is refused, not read as the other branch.** The
+- **A value outside the domain is refused, not taken as the other branch.** The
   properties `vaelii.impl.config` reads are checked at `open-kb` (`config/check!`), so
   `vaelii.disk.fsync=always` fails the open naming itself rather than silently selecting
   the three-second tick. The ASP three are in that sweep too, which is why they are read
-  through `config` rather than where they are used: a misspelt backend read as a bare
+  through `config` rather than where they are used: a misspelt backend taken as a bare
   keyword matched no arm and ran **auto**, and a non-numeric byte cutoff threw from a
   cache at the first solve. Both now refuse at the same entry point as everything else. `VAELII_MAX_BODY_BYTES` and `VAELII_LOG_LEVEL` refuse at
   namespace load, each being the root value of a var. **Every** switch is in that sweep
   and not the ones somebody remembered to list: `check!` walks `config/switches`, one row
-  per reader, and a reader with no row fails the build rather than going unchecked.
+  per view context, and a view context with no row fails the build rather than going unchecked.
 - **The boolean switches share one vocabulary**: `true` `1` `on` `yes` and `false` `0`
   `off` `no`, case-insensitively, and nothing else. A blank value is *unset* — an
   exported-but-empty variable is the shell's way of saying nothing.
@@ -1470,7 +1529,7 @@ so where they sit.
 NNN and read down*, and the number is rounded to a multiple of ten. An exact line was
 checked exactly and drifted the moment anything above it was edited — a comment six
 screens up failed the surface test with a diff that had nothing to do with
-configuration, and the fix was always to retype a line number no reader used.
+configuration, and the fix was always to retype a line number no one used.
 
 The rule the test applies is **floor ≤ the file's first mention of the switch**, which
 is what makes the tolerance real and the check still worth running. Insertion above
@@ -1489,14 +1548,14 @@ the read still found one of them. Set a new floor by rounding the first mention 
 |---|---|---|---|---|
 | `VAELII_API_TOKEN` | `src/vaelii/host/guard.clj:140+` | any string; blank or whitespace-only is unset | unset | The one shared bearer token: with it set every daemon request carries `Authorization: Bearer …` or is answered 401, and a client and an attached browser present it from their own environment. |
 | `VAELII_TOKEN_TABLE` | `src/vaelii/host/guard.clj:200+` | the path of an EDN file mapping each token to `{:principal <symbol> :writes #{<context> …} :admin? <boolean>}`; blank or whitespace-only is unset | unset | The per-principal token table: set, it replaces `VAELII_API_TOKEN`, and a write op lands only in the contexts the presenting token's grant names ([The token table](#the-token-table)). A file that does not check stops the daemon at start. |
-| `VAELII_ALLOWED_HOSTS` | `src/vaelii/host/guard.clj:30+` | comma-separated host **names**; a port on an entry is read as the name alone, and a value naming nothing is unset | unset | The `Host` headers a server answers, overriding the list the bind address implies. Entries are compared in the form a `Host` header is, so `kb.example.com:8080` and `kb.example.com` are one entry. |
+| `VAELII_ALLOWED_HOSTS` | `src/vaelii/host/guard.clj:30+` | comma-separated host **names**; a port on an entry is taken as the name alone, and a value naming nothing is unset | unset | The `Host` headers a server answers, overriding the list the bind address implies. Entries are compared in the form a `Host` header is, so `kb.example.com:8080` and `kb.example.com` are one entry. |
 | `VAELII_MAX_BODY_BYTES` | `src/vaelii/host/guard.clj:160+` | a positive whole number of bytes; blank is unset | `16777216` (16 MiB) | The request-body ceiling both servers refuse above, with 413. |
 | `VAELII_MAX_QUERY_MS` | `src/vaelii/impl/config.clj:330+` | a whole number of milliseconds, 0 or more | `30000` | The wall clock a served read may name. A request may name less and is refused (`:over-ceiling`, 400) for naming more; a read naming none is given this, one sent with no option map or a nil one included. `0` lifts the ceiling. |
 | `VAELII_MAX_QUERY_DEPTH` | `src/vaelii/impl/config.clj:340+` | a whole number of rule expansions, 0 or more | `256` | The rule-expansion depth `:query`, `:query?`, `:query-status`, `:argue`, `:prove`, `:provable?` and `:prove-within` may name, refused the same way; the three provers fill an absent one with it. `0` lifts it. |
 | `VAELII_INTEGRITY_MAX_WORK` | `src/vaelii/impl/config.clj:460+` | a whole number of cooperative query units, 0 or more | `10000` | The `:max-work` a served `:kb-integrity` may name, refused the same way; a request naming none is given this. `0` lifts it. |
 | `VAELII_INTEGRITY_MAX_RESULTS` | `src/vaelii/impl/config.clj:470+` | a whole number of findings, 0 or more | `1000` | The `:max-results` a served `:kb-integrity` may name, held the same way as `VAELII_INTEGRITY_MAX_WORK`. `0` lifts it. |
 | `VAELII_MAX_WRITE_MS` | `src/vaelii/impl/config.clj:470+` | a whole number of milliseconds, 0 or more | `0` | The wall clock a served chaining write may name (`serve/write-bounds`). `0`, the default, sets no ceiling. Set, a request may name less and is refused (`:over-ceiling`, 400) for naming more, a write naming none is given this, and a write the clock ends is refused `:interrupted` and rolled back ([inference.md](inference.md#stopping-a-run)). |
-| `VAELII_REQUEST_PATHS` | `src/vaelii/impl/config.clj:430+` | the boolean vocabulary | `false` | Whether a served request may name a path for the server to read or write. Off, a wire `:kb-diff` side names a KB the server serves and a string naming none is refused (`:path-not-served`, 403), a wire `:export` is refused the same way, and the browser's `/kbs/load` and `/kbs/export` refuse a `dir` (`:path-not-served`) and write under the catalog's `write-root`; on, the string is read as a text KB on the server's host, `:export` writes the directory it names, and the two routes take a `dir`. |
+| `VAELII_REQUEST_PATHS` | `src/vaelii/impl/config.clj:430+` | the boolean vocabulary | `false` | Whether a served request may name a path for the server to read or write. Off, a wire `:kb-diff` side names a KB the server serves and a string naming none is refused (`:path-not-served`, 403), a wire `:export` is refused the same way, and the browser's `/kbs/load` and `/kbs/export` refuse a `dir` (`:path-not-served`) and write under the catalog's `write-root`; on, the string is taken as a text KB on the server's host, `:export` writes the directory it names, and the two routes take a `dir`. |
 | `VAELII_SANDBOX_MAX` | `src/vaelii/impl/config.clj:440+` | a whole number ≥ 1 | `256` | How many browser sandboxes a KB holds. Opening one more resets the sandbox the eviction table ranks lowest ([web.md](web.md#how-many-sandboxes-a-kb-holds)). Read at each admission. |
 | `VAELII_SANDBOX_IDLE_MINUTES` | `src/vaelii/impl/config.clj:450+` | a whole number of minutes ≥ 1 | `1440` | How long a browser sandbox may go unused before an admission resets it ahead of every used one. |
 | `VAELII_SANDBOX_KEY` | `src/vaelii/browser/sandbox.clj:80+` | any string; blank or whitespace-only is unset | unset (32 random bytes per process) | The key the browser's sandbox cookies are tagged with (HMAC-SHA256). Set it to keep sessions across a restart or across replicas behind one name; unset, a restart re-mints every cookie. |
@@ -1571,7 +1630,7 @@ representation nobody chose.
 | `VAELII_ARBITRATE_CONSTRAINTS` | `src/vaelii/impl/config.clj:290+` | none — the domain is empty and every value is refused | unset | **Refused, not read.** No switch chooses whether a definitional clash is refused: the KB stores it, decides it and reports it ([nmtms.md](nmtms.md#1-order-independence)). `config/check!` reads it at every `open-kb`, so a variable left set fails the open with `:unknown-option`. |
 | `VAELII_ASSERTIVE_ARG_TYPES` | `src/vaelii/impl/config.clj:230+` | the boolean vocabulary | `true` | Whether the argument constraints entail types as well as constrain them; `=0` opts out to the constraint-only reading ([argtypes.md](argtypes.md)). |
 | `VAELII_PRUNE_SUBSUMED_MINTS` | `src/vaelii/impl/config.clj:230+` | the boolean vocabulary | `true` | Whether a minted argument type gives way to a membership the KB believes more specifically, storing about a tenth fewer sentexes for the same answers; `=0` opts out and stores every mint ([argtypes.md](argtypes.md)). |
-| `VAELII_ASP_SOLVER` | `src/vaelii/impl/config.clj:270+` | `clingo` `clasp` | unset | Which ASP backend solves. Unset is auto: in-process clingo when it loads, else clasp. A name outside that list is refused rather than read as auto. |
+| `VAELII_ASP_SOLVER` | `src/vaelii/impl/config.clj:270+` | `clingo` `clasp` | unset | Which ASP backend solves. Unset is auto: in-process clingo when it loads, else clasp. A name outside that list is refused rather than taken as auto. |
 | `vaelii.asp.solver` | `src/vaelii/impl/config.clj:50+` | `clingo` `clasp` | unset | The same choice, and it is read **first**. |
 | `VAELII_CLINGO_MAX_BYTES` | `src/vaelii/impl/config.clj:280+` | a whole number of bytes, 0 or more | `3000` | The program size above which auto mode routes a plain-ASP program to clasp even where clingo loads. |
 | `VAELII_ASP_SOLVE_LIMIT` | `src/vaelii/impl/config.clj:370+` | a whole number of conflicts, 0 or more | `100000` | How many conflicts one ASP solve may spend before its search stops; 0 sets no limit. Both backends take it as clasp's `--solve-limit` and search on one thread under a fixed seed, so a solve that meets it meets it on every machine and under any load. A solve it stops is no answer, as at the time limit: the edge solver decides nothing, an imperative refuses with `:solver-failed`, and a `:label` solve holding a model returns it as best-effort ([asp.md](asp.md#the-solve-limit)). |
@@ -1628,7 +1687,7 @@ CI sets these too; nothing in a deployment does.
 | `GATE_JOBS` | `scripts/gate.sh:60+` | a whole number | unset | The test stage's shard count. **Not frozen** — see below. |
 | `TEST_MIN_JOBS` | `scripts/lib/slots.sh:110+` | a whole number | a third of the box's slot base, or `3` when that is more (`scripts/lib/slots.sh`) | The fewest shards `lein test-parallel` (and so `lein gate`'s test stage) starts when no `--jobs` or `GATE_JOBS` names a count. The load-aware count subtracts every vaelii JVM running, an idle REPL or server included, and at one shard the suite takes over 50 minutes. Under `GATE_MAX_CONCURRENT`'s default of 2, two sharded suites at this floor take at most two thirds of a base of 9 or more, and a matrix or a REPL has the rest. The slot rule's memory term (`scripts/lib/slots.sh`, the `VAELII_TEST_HEAP` row) lowers a count below this floor. **Not frozen.** |
 | `PERF_TOLERANCE` | `scripts/gate.sh:60+` | a multiplier (`1.5`) | unset | Passed through to `lein perf --tolerance`, for a loaded box. **Not frozen.** |
-| `GATE_MAX_CONCURRENT` | `scripts/lib/slots.sh:280+` | a whole number; `0` disables | `2` | How many sharded suites run at once across every clone and worktree on the box: a `lein gate` test stage, or a `lein test-parallel` run outside `lein gate`. Each holds one `gate-lock.<i>` file in `VAELII_BOX_STATE_DIR`, and the `lein test-parallel` a `lein gate` runs takes no second slot. A run over the cap waits for a slot, naming the holders and their checkouts once a minute; `lein gate` runs lint meanwhile. The shard count is read after admission. **Not frozen.** |
+| `GATE_MAX_CONCURRENT` | `scripts/lib/slots.sh:280+` | a whole number; `0` disables | `2` | How many sharded suites run at once across every clone and worktree on the box: a `lein gate` test stage, or a `lein test-parallel` run outside `lein gate`. Each holds one `gate-lock.<i>` file in `VAELII_BOX_STATE_DIR`, and the `lein test-parallel` a `lein gate` runs takes no second slot. A run over the cap waits for a slot, naming the holders and their checkouts once a minute; `lein gate` runs lint meanwhile. The shard count is read after admission. A `lein release-gate` run takes the second slot too when one is free, and while it holds both its test stage may run up to 6 shards (`GATE_SECOND_SLOT_SHARDS`). **Not frozen.** |
 | `GATE_NO_WAIT` | `scripts/lib/slots.sh:280+` | any non-empty value | unset | Makes `lein gate` and `lein test-parallel` exit 75 instead of waiting when every gate slot is held, or while another suite holds `mem-admit`. **Not frozen.** |
 | `VAELII_BOX_STATE_DIR` | `scripts/lib/slots.sh:140+` | a directory | `$XDG_STATE_HOME/vaelii`, else `~/.local/state/vaelii` | Where `lein perf` and `lein perf-ab` hold `perf-lock`; sharded suites hold `gate-lock.<i>`; a sharded suite, and `lein test-matrix` before each batch of launches, holds `mem-admit` from its memory read until the JVMs it started run; and a model server's launcher writes `memory-claims/<name>`, `<pid> <GiB>`, the size that process may grow to, which the memory read charges less what the process holds. Every clone and worktree on the box reads the same directory, so one perf run measures at a time across them, `GATE_MAX_CONCURRENT` caps the suites across them, and one run at a time reads the free memory. The matrix lock and its queue stay in each clone's `.git/vaelii-matrix/`, because a queued line names a commit of that clone. |
 | `PERF_NO_WAIT` | `scripts/lib/slots.sh:280+` | any non-empty value | unset | Makes `lein perf` and `lein perf-ab` exit 75 instead of waiting while another perf run holds `perf-lock`. **Not frozen.** |
@@ -1650,7 +1709,7 @@ The rows marked **Not frozen** are the names the contract test does not freeze, 
 regex can tell apart: `${VAELII_…}` in a shell script is name-shaped enough for one
 pattern, and `${GATE_JOBS}` is indistinguishable from every local variable the script
 has. A few names outside the net, named as such, is a better trade than a test that
-parses shell. The scripts also honour `NO_COLOR`, `CI` and `TERM` — conventions, read as
+parses shell. The scripts also honour `NO_COLOR`, `CI` and `TERM` — conventions, taken as
 inputs to the colour decision and not knobs of this project's.
 
 **How the count and verdict lines tally.** An `NSCOUNT` line reads `clojure.test`'s
@@ -1683,7 +1742,7 @@ There is no **read replica** — no way to tail a change log and re-derive belie
 another node. That would need a changelog or event-sourcing layer, and the engine has
 none: a durable store records the records, not the sequence of edits that produced
 them. The change feed is not that and does not become it: an event names the belief one
-settle moved, in `preview`'s entry shapes, and a reader that missed events is told it
+settle moved, in `preview`'s entry shapes, and a view context that missed events is told it
 missed them rather than handed what it would need to reconstruct them.
 
 There is no **server-sent-events route and no websocket**. The feed crosses the wire as a

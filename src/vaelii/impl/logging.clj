@@ -123,7 +123,7 @@
 (defn drops?
   "Does `taoensso.trove/*log-fn*` drop every message at `level`?  True when it is nil, or
   when it is the backend `set-level` installs and the dial stands above `level`.  A
-  backend this namespace did not install is read as keeping every level."
+  backend this namespace did not install is taken as keeping every level."
   [level]
   (let [f trove/*log-fn*]
     (or (nil? f) (and (installed? f) (not (enabled? level))))))

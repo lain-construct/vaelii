@@ -298,9 +298,9 @@
                   in? jtms/in?
                   found (with-redefs [jtms/in? (fn [t h] (swap! probes inc) (in? t h))]
                           (@#'special/lazy-guard-readers probe-kb seed seed))]
-              (is (= expected (set found)) "the edge reaches every applicable forward reader")
+              (is (= expected (set found)) "the edge reaches every applicable forward view context")
               (is (= exceptions @probes)
-                  (str "one belief check per exception, independent of " readers " readers")))))))))
+                  (str "one belief check per exception, independent of " readers " view contexts")))))))))
 
 (tu/deftest-kb an-edit-batch-of-edges-builds-each-stored-rule-node-once
   (tu/with-terms [hub exc p sub1 sub2 sub3 CxEdit]
@@ -320,7 +320,7 @@
 (tu/deftest-kb a-genl-edge-check-builds-no-excepted-rule-the-edge-does-not-reach
   ;; Four rules read `top` and conclude predicates nothing reads; the excepted rules read
   ;; `hub`, under which the spoke rules conclude.  An edge under `top` reaches the four
-  ;; readers of `top` and none of the excepted rules, so its check builds the same four
+  ;; view contexts of `top` and none of the excepted rules, so its check builds the same four
   ;; nodes with two excepted rules stored and with six.
   (tu/with-terms [hub top CxWide]
     (let [except! (fn [] (v/assert kb (tu/except-rule (list (tu/tmp-type "exc") '?x)
@@ -345,7 +345,7 @@
 (tu/deftest-kb a-genl-edge-check-builds-no-rule-when-no-rule-concludes-below-its-lower-end
   ;; Rules read `top` and conclude predicates nothing reads, and one excepted rule keeps
   ;; the check past its first fast path.  No rule concludes the edge's fresh lower end, so
-  ;; the edge adds no graph edge, and the check builds no node with 2 readers above it
+  ;; the edge adds no graph edge, and the check builds no node with 2 view contexts above it
   ;; and with 8.
   (tu/with-terms [top CxUnconcluded]
     (v/assert kb (tu/except-rule (list (tu/tmp-type "exc") '?x) [(list (tu/tmp-type "base") '?x)]
@@ -376,7 +376,7 @@
     @n))
 
 (defn- chain-edge-reads
-  "Rule-index reads of the check on `(genl p6 p0)` over a chain of six rules, rule i
+  "Rule-index fetches of the check on `(genl p6 p0)` over a chain of six rules, rule i
   reading `p<i>` and concluding `p<i+1>`, with `width` spec types under every `p<i>`.  The
   edge closes a positive cycle through all six rules, so the check walks the whole chain
   and accepts it."
@@ -402,7 +402,7 @@
 ;; ---- the walk from the edge against the whole graph ------------------------
 ;; The check walks once, against the edges, from the rules reading a predicate at or
 ;; above the edge's supertype.  The oracle builds the probe's whole graph forwards, each
-;; reader's spec closures to the rules concluding into them, and looks for a negative
+;; view context's spec closures to the rules concluding into them, and looks for a negative
 ;; edge whose head reaches its tail.  The store is stratified, so a cycle in the probe's
 ;; graph runs through the edge, and the two give the same verdict for every candidate
 ;; edge; the walk's cycle runs through the edge, and is the same content in either
@@ -430,7 +430,7 @@
     (boolean (some (fn [[kind u v]] (and (= :neg kind) (reach? v u))) edges))))
 
 (defn- label-content
-  "A cycle with each `rule#<handle>` label read as the rule's sentence and context."
+  "A cycle with each `rule#<handle>` label taken as the rule's sentence and context."
   [kb cycle]
   (mapv #(if-let [[_ h] (re-matches #"rule#(\d+)" %)]
            (let [sx (p/get-sentex (:records kb) (parse-long h))]

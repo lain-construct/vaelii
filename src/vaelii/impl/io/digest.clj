@@ -4,9 +4,10 @@
   "The **content digest** of a stored sentex: `\"sha256:\"` and the 64 lowercase hex
   characters of a SHA-256 over the sentex's context, sign and canonical sentence, encoded
   by `encode!`.  A `(sentexHandle n)` inside the sentence digests as the identity of the
-  record `n` names, so two stores holding one sentex compute one digest for it.  A digest
-  is a checksum and locates nothing: a delta carries one per reference, and a merge
-  compares it with the digest of the sentex the reference resolves to.  See
+  record `n` names, so two stores holding one sentex compute one digest for it.  A delta
+  carries one per reference, and a merge compares it with the digest of the sentex the
+  reference resolves to.  The `:content-digest` index family keys theory records by this
+  base content digest (docs/sync.md).  See
   docs/storage.md, \"Content digests\"."
   (:require [vaelii.impl.protocols :as p]
             [vaelii.impl.sentex :as sx])
@@ -176,7 +177,7 @@
   ^bytes [^bytes data]
   (.digest (MessageDigest/getInstance "SHA-256") data))
 
-(defn- hex
+(defn hex
   "Lowercase hex of a byte array."
   [^bytes b]
   (apply str (map #(format "%02x" %) b)))

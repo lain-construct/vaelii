@@ -148,7 +148,7 @@
 (defn- governing
   "The contexts storing a fact on a trigger of `net` or on a predicate specializing one,
   closed under `tax/meet-closure`: every context whose network differs from the
-  networks of the contexts it sees through `genlCx`.  Read off the predicate extent's
+  networks of the contexts it sees through `genlCx`.  Taken from the predicate extent's
   children, so the cost is the contexts, not the facts."
   [kb net]
   (let [tx  (reasoning/taxonomy kb)
@@ -176,7 +176,7 @@
   triggers at each governing context that sees its context.  A `genlCx` edge, a `genl` edge
   into a trigger and an `except` hiding a fact move every governing context of the
   networks.  `again` receives the members of each placed `(contradicts …)` among `hs`,
-  which the settle reads as moved."
+  which the settle means moved."
   [kb nets gov hs again]
   (let [tx   (reasoning/taxonomy kb)
         recs (:records kb)

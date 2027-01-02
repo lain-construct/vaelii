@@ -52,7 +52,7 @@ does not believe the declaration is inert: the fact sits in its `cx/` context, a
 naming that constant answers it, and a read naming the application refuses until
 CxUniverse believes the declaration.
 
-The check reads the declaration in CxUniverse, the context every reader reads the slot's
+The check reads the declaration in CxUniverse, the context every view context reads the slot's
 `natFormula` map in ([nat.md](nat.md#what-reification-does-not-cover)). A declaration
 stated in CxUniverse admits the slot. A declaration stated in any other context admits
 no read, since CxUniverse sees no other context
@@ -137,7 +137,7 @@ predicate names an object.
 context by content.** Its `nat/` constant `K` is minted with the result types every object
 constant gets, so `(context K)` is stored and believed, and nothing refuses or contradicts
 it: no stored disjointness separates `context` from what a `nat/` constant is, and a clash
-read off the spelling is not placed. The constant is a term in a sentence, so the naming
+derived from the spelling is not placed. The constant is a term in a sentence, so the naming
 check refuses it in a context slot and `wff/genlCx-problems` refuses it as a `genlCx`
 argument. Nothing equates `K` with `K′`.
 
@@ -176,7 +176,7 @@ stores in, the stored one or the one the expression's content names, and mints n
 for a symbol.
 
 A slot write takes its constant as an argument's write does, from a stated `natFormula`
-row of the slot as written alone ([nat.md](nat.md#a-nat-resolves-under-the-readers-merges)).
+row of the slot as written alone ([nat.md](nat.md#a-nat-resolves-under-the-view-contexts-merges)).
 A fact written through a merged slot therefore answers in the slice it was written
 through once the merge is retracted, in every arrival order
 (`context_nat_test/a-fact-written-through-a-merged-slot-answers-at-its-own-slice-once-the-equality-goes`).
@@ -203,7 +203,7 @@ declared after a slot was minted leaves that constant as it was minted.
 
 A believed `(contextArgCalendarSpelling F p)` respells each calendar time in no zone at
 argument `p` before the slot takes its canonical form (`datetime/calendar-spelling`). The
-spelling is read off the time's extent, so it is a function of the expression alone:
+spelling is derived from the time's extent, so it is a function of the expression alone:
 
 | the time | its spelling |
 |---|---|
@@ -261,9 +261,25 @@ the edge's justification over it (`drop-departed!`). The defeat retracted, the p
 reads the map or the declaration as an arrival and builds the edge again
 (`context_nat_test/a-denied-map-or-declaration-orders-no-context-until-the-denial-goes`).
 
+**Two times whose own bounds order them store no edge.** `(CxTimeFn CxMonad (MonthFn 2000
+1))` lies in `(CxTimeFn CxMonad (YearFn 2000))` by the two terms alone, and the taxonomy
+answers that from its index of literal times
+([taxonomy.md](taxonomy.md#the-index-of-literal-times)), so storage grows with the number of
+slices and not with the pairs of them. The producer stores no edge for a pair the index
+orders when one declaration is the pair's one reason (`indexed-pair?`), and decides nearly
+every pair of literal times from their bounds with no route built (`pair-settler`). A second reason, such
+as a stated `(subtimeOf (MonthFn 2000 1) (YearFn 2000))` beside a `subtimeOf` declaration,
+stores the edge with each reason's justification, so a conclusion over the pair outlives
+either one. So does a sentence that names the edge: `(except (genlCx K1 K2))` needs a handle,
+so `assert` stores the computed edge first (`store-indexed-edge!`), and stating `(genlCx K1
+K2)` adds the computed justification beside the premise. An edge stored that way carries its
+computed reason, so it stays when the `except` or the premise goes and leaves with the
+declaration or either `natFormula` map. What rested on the containment is rewritten to
+rest on the edge (`chain/rest-on-stored-edge!`), so an `except` of the edge hides it.
+
 `vaelii.impl.context-nat` reads the declarations and the context NATs of `F` from the
 store, groups the contexts that agree on every undeclared argument, and for each ordered
-pair whose differing arguments each stand in a declared `R` **materializes** the `genlCx`
+other pair whose differing arguments each stand in a declared `R` **materializes** the `genlCx`
 edge. Its justification names the two `natFormula` maps, the declaration at each differing
 position and the evidence there, one justification per choice of declaration.
 The edge is a **justified** derived sentex, made the way `special/deduce-lift` makes a
@@ -325,7 +341,7 @@ them reaches. The walks are shared with the comparisons of the pairs
 (`point-order/with-memo`, `lein perf`'s `context-nat-instant-order-append` and
 `context-nat-calendar-link-append`).
 
-A time around a slice is read off the months on one side of its bounds, every month a
+A time around a slice is derived from the months on one side of its bounds, every month a
 context NAT's map or a link fact names a point in up to the earlier bound or from the later
 one, so that read grows with the months on the side it takes. A time inside a slice whose
 two bounds lie in different frames is read the same way.
@@ -354,7 +370,7 @@ producer reads the moves of at most eight settles per pass
 runs a second pass. A pass that reaches the cap logs
 `:vaelii.impl.nat-maintenance/producer-rounds`, and the slices nested below the last level
 it ordered stay unordered. An `except` or a `defeat` a teardown removes gives its target
-back with no relabel, so its target is read as an arrival.
+back with no relabel, so its target is taken as an arrival.
 
 A fact stored into a context that already exists creates no pair and sweeps nothing
 (`lein perf`'s `context-nat-existing-context`), and a retraction that moves no context and
@@ -370,14 +386,15 @@ some, those at or above its super (`context-nat-edge-beside-slices`). The mainte
 reconcile at the tail of `assert` and behind the same presence check, `nat/any-reified-constants?`:
 the in-memory `reifiable_function` marks, then one O(1) `natFormula` functor count, since a
 context slot mints with no declaration. A KB that has minted nothing pays that count and
-neither the hook nor the `any-context-declarations?` index read.
+neither the hook nor the `any-context-declarations?` index fetch.
 
 ### Two contexts ordered both ways
 
 `genlCx` is a partial order, so the producer builds no edge from `Ka` to `Kb` when the
 stored edges already reach `Ka` from `Kb` (`tax/genlCx-stored?-global`), when the two are
 one class (`kb/context-home`), or when CxUniverse stores `(contextsOrderedBothWays Ka Kb)`.
-There it reads the routes from `Kb` to `Ka` (`reconcile-pair`):
+A `genlCx` edge that leaves releases each pair a path through it kept from building
+(`release-suppressed`). There it reads the routes from `Kb` to `Ka` (`reconcile-pair`):
 
 - Each route whose handles other than a declaration's are `:monotonic`, paired with each
   such route back, justifies `(equals Ka Kb)` in CxUniverse under the
@@ -389,8 +406,8 @@ There it reads the routes from `Kb` to `Ka` (`reconcile-pair`):
 - With no such pair, a merge would rest on `:default` evidence, which
   [reference.md](reference.md#invariants-the-reference-states) invariant 8 refuses. Each
   route paired with each route back justifies `(contextsOrderedBothWays Ka Kb)` in
-  CxUniverse, and the producer drops its edges between the two. Neither slice sees the
-  other, in either arrival order.
+  CxUniverse, and the producer drops its edges between the two. The index of literal times
+  gives no step between them either. Neither slice sees the other, in either arrival order.
 - With no route back, the edge is built, unless the closure orders the pair the other way
   through a third context, which derives nothing.
 
@@ -428,7 +445,7 @@ oracle:
   the position's only route;
 - for `subintervalOf` and `subtimeOf`, the **order over time points**
   ([time.md](time.md#the-order-over-time-points-vaeliiimplpoint-order)), between two times
-  not both calendar ones. Each time is read as its start and end points, and a symbol also
+  not both calendar ones. Each time is taken as its start and end points, and a symbol also
   as a named moment, `[t t]`; an `InstantFn` moment is `[t t]` alone. `subintervalOf` holds
   when the upper time's start lies at or before the lower's and the lower's end at or
   before the upper's. `subtimeOf` holds of a moment at or after the upper time's start and
@@ -436,7 +453,7 @@ oracle:
   to have no gap. A time has none when it is a calendar term, or a member of
   `time_interval`, `uninterrupted_time`, `time_point` or a type below one, stated or
   through its function's `(result F t)` declaration (`unbroken-routes`). The membership,
-  the declaration and the `genl` edges reaching the type are read as CxUniverse believes
+  the declaration and the `genl` edges reaching the type are taken as CxUniverse believes
   them, since the edge they support is stored there, and they support the route beside
   the paths. A membership stated in another context, the monad included, orders nothing
   (`temporal_capability_test/a-time-is-read-unbroken-only-by-a-typing-cxuniverse-believes`). A moment lies inside a time with gaps through a stated piece: each believed
@@ -533,7 +550,8 @@ teardown removed. The liveness question is what differs, because a `cx/` constan
 somewhere sentexes *are* as well as something sentences name. It is orphaned when all
 three of these are empty:
 
-- **its extent** — nothing is stored in its context slot;
+- **its extent** — nothing is stored in its context slot but conclusions that rest on its
+  own `natFormula` map, such as one a slice holds because it sees two wider ones;
 - **its mentions** — no stored sentence names it as a term;
 - **its edges** — no stored `genlCx` edge mentions it.
 
@@ -542,7 +560,7 @@ fact still sits in the slot and a relabel can restore it.
 
 **A computed edge is not one of the three.** The structural edges above are derived from
 the two contexts' own `natFormula` maps, so reading one as a reference makes an ordered
-pair immortal — each end held up by an edge read off the other. The discriminant is
+pair immortal — each end held up by an edge derived from the other. The discriminant is
 **authorship**, as it is for an object NAT's materialized result types: the producer
 deduces under the `contextArgSubrelation` informant and nothing else does, so an edge that
 is no premise and whose every support carries that informant is the engine's own wiring.
@@ -558,7 +576,7 @@ object NAT standing inside a collected context's expression is the round after t
 
 An **empty** context goes even while a spec of it is live, and that is the reading and not
 an edge case: a year holding nothing, named by nothing and wired only by what the producer
-computed answers no reader, and stating a fact for it again re-mints it and recomputes the
+computed answers no view context, and stating a fact for it again re-mints it and recomputes the
 edge down to its January.
 
 ### What triggers it, and what it costs
@@ -571,9 +589,9 @@ sources goes last is the retraction that collects, and the end state is the same
 order.
 
 Each candidate costs one **`count-in-context`**, an O(1) secondary-root read on every
-backend ([indexing.md](indexing.md)), and — only when that is zero — one inverted-term-index
-read over the constant's own footprint. So a live context holding a million facts costs a
-count rather than a million record fetches. The sweep sits behind
+backend ([indexing.md](indexing.md)), and — only when that is zero or every sentex there is a
+derived one — one inverted-term-index read over the constant's own footprint. The read of the
+extent ends at the first stated fact. The sweep sits behind
 `nat/any-reified-constants?`, so a KB that has minted no constant pays one `natFormula`
 functor count per teardown and nothing else.
 
@@ -612,7 +630,7 @@ nothing until the expression is used again.
   where 2001 begins — by the calendar clock, which answers `startOf` / `endOf` with an
   `(InstantFn Y M D h m s)` term and stores nothing ([time.md](time.md), "The calendar
   clock"). Nothing here reads the clock's answers, and the oracle compares calendar
-  moments by their fields: the two mechanisms share the field reader in
+  moments by their fields: the two mechanisms share the field view context in
   `vaelii.impl.datetime` and nothing else, and they agree exactly — `b`'s fields being a
   prefix of `a`'s is the same claim as `a`'s bounds lying inside `b`'s, so the `genlCx`
   edge this page produces and the `subintervalOf` the clock answers hold of the same pairs.

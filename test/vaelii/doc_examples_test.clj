@@ -6,7 +6,7 @@
   Nothing else evaluates them.  `scripts/check-doc-drift.py` reads the pages as text,
   and its E13 asks only whether a block *balances* — so an example may name a fn that
   no longer exists, pass a map key the entry point now refuses, or print a value the engine
-  stopped producing, and read as current for as long as nobody pastes it.  This
+  stopped producing, and be taken as current for as long as nobody pastes it.  This
   namespace pastes it.
 
   **The marker is opt-in, and the exception list is why.**  A block runs here when its
@@ -50,7 +50,7 @@
 
   The scratch namespace a block runs in has `clojure.core` referred and `v` /
   `starter` aliased, exactly as the README's own first line requires them; a block
-  needing anything else requires it itself, in the block, where a reader can see it."
+  needing anything else requires it itself, in the block, where a view context can see it."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -194,7 +194,10 @@
           (alias 'starter 'vaelii.starter)
           (doseq [{:keys [form expectation]} (forms-of body)]
             (let [value (eval form)]
-              (when expectation (swap! values conj value))))))
+              (when expectation
+                (swap! values conj (if (instance? clojure.lang.ISeq value)
+                                     (doall value)
+                                     value)))))))
       {:values @values}
       (catch Throwable t {:values @values :error t})
       (finally (remove-ns nsym)))))

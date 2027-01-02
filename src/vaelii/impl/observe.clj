@@ -31,7 +31,7 @@
 (defn install!
   "Register the add/remove observers (called by `rete` when it engages).
 
-  Two atoms written in two steps, which is sound because every caller and every reader is
+  Two atoms written in two steps, which is sound because every caller and every view context is
   the writing thread, under the single-writer contract (docs/storage.md).  Nothing beside
   the writer can land between the two."
   [add-fn remove-fn]
@@ -133,7 +133,7 @@
   changed. Three places bump it: the two store choke points (`kb/create-sentex`,
   `integrate/sentex-removed!`), every mutating `jtms` entry point (before and after,
   `jtms/moving`), and a watch on the taxonomy's atom. `core/clear!` and `reindex/reindex`
-  bump by hand. Coarse: it says only that something in the store moved, so a reader keyed
+  bump by hand. Coarse: it says only that something in the store moved, so a view context keyed
   on it re-derives more often than it must and never less. Bare, not `!`: it destroys nothing."
   [^Clock c]
   (.incrementAndGet ^AtomicLong (.-changes ^StoreCounts (.-own c))))
@@ -253,7 +253,7 @@
 
 (defn registry
   "The open holds on the KB holding clock `c`, as one value.  Every open and every close
-  replaces it, so a reader
+  replaces it, so a view context
   that reads it before and after a read of live state, and finds the same value both
   times, knows no hold opened or closed in between."
   [c]
@@ -282,8 +282,8 @@
 (defn open-hold!
   "Open hold `h` over the network whose KB holds clock `c`: move `c`, then register `h`,
   after which every thread that owns no hold reads the belief `h` keeps.  The clock moves
-  first so a cache entry a held reader installs under this hold carries a clock value no
-  earlier hold's reader used (`change-clock`)."
+  first so a cache entry a held view context installs under this hold carries a clock value no
+  earlier hold's view context used (`change-clock`)."
   [h c]
   (note-change c)
   (let [holds (holds-of c)]
@@ -349,29 +349,29 @@
   (resetVals [this v] (keep-value! this a) (.resetVals a v)))
 
 (defn held-atom
-  "An atom holding `v` that keeps its value for the readers of a hold on the KB holding
+  "An atom holding `v` that keeps its value for the view contexts of a hold on the KB holding
   clock `c` (`hold-atom!`)."
   [c v]
   (HeldAtom. (atom v) (AtomicReference. nil) c))
 
 (defn hold-atom!
-  "Keep `ha`'s current value for the readers of hold `h`, until `release-atom!`."
+  "Keep `ha`'s current value for the view contexts of hold `h`, until `release-atom!`."
   [^HeldAtom ha h]
   (.set ^AtomicReference (.-held ha) {:hold h :value (.deref ^clojure.lang.Atom (.-a ha))})
   nil)
 
 (defn release-atom!
-  "Stop keeping a value for a hold's readers: every deref reads `ha`'s own value."
+  "Stop keeping a value for a hold's view contexts: every deref reads `ha`'s own value."
   [^HeldAtom ha]
   (.set ^AtomicReference (.-held ha) nil)
   nil)
 
 (defn change-clock
   "The current value of clock `c`, a KB's (`new-clock`): its store's change count plus its
-  fork base's. A reader records what it derived under this and re-derives when it has
+  fork base's. A view context records what it derived under this and re-derives when it has
   moved. A thread that reads held belief (`held-reader?`) reads `-1 - clock` instead, so
   what it derives under the hold never shares an entry with the writer's. `open-hold!`
-  moves the clock, so two holds' readers do not share one either."
+  moves the clock, so two holds' view contexts do not share one either."
   ^long [^Clock c]
   (let [n (changes c)]
     (if (held-reader? c) (- -1 n) n)))
@@ -395,7 +395,7 @@
 
 (def ^:private generation-key
   "Where the cache's **generation** lives: a counter stepped at every wholesale clear,
-  so a reader that recorded it can tell whether the entries it saw filled are still
+  so a view context that recorded it can tell whether the entries it saw filled are still
   the entries the map holds.  Beside the cache key for the same reason the cache key is
   there — a keyword cannot collide with a `[sentence context]` key."
   ::generation)
@@ -435,8 +435,8 @@
 (defn cache-generation
   "Which filling of the handle cache is current under `cache-key`, a counter that steps at
   every wholesale clear, or nil when no cache is bound or it was filled under another key.
-  A cache nothing has filled yet is claimed for `cache-key` here at generation 1, so a reader
-  can record the filling before the first store lands. For a reader whose claim rests on every
+  A cache nothing has filled yet is claimed for `cache-key` here at generation 1, so a view context
+  can record the filling before the first store lands. For a view context whose claim rests on every
   store since some moment being in the cache (`kb/find-sentex-handle`'s authority memo): an
   equal generation says no clear has happened since."
   [cache-key]
@@ -570,7 +570,7 @@
 
 ;; ---- what this extension point holds, declared -------------------------------------
 ;;
-;; One resident cache a reader can count, and three bound for the length of a step and
+;; One resident cache a view context can count, and three bound for the length of a step and
 ;; garbage when it returns.  The three are registered all the same, so a page listing the
 ;; caches says when each can be counted.  docs/caches.md.
 

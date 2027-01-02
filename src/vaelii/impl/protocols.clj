@@ -23,7 +23,7 @@
   The durable ground truth: everything else the KB holds is derived from it.
 
   **Every read method is counted** (`vaelii.impl.profile`'s `:fetches`), because a
-  record read is not an index read and no index tally can stand in for one: a probe that
+  record fetch is not an index fetch and no index tally can stand in for one: a probe that
   narrows to a single `lookup` and then pages a record per candidate handle costs almost
   nothing by `:reads` and everything by this.  Every implementation tallies its own kind
   on the protocol method, so the number counts what a *caller* asked for and not what a
@@ -241,7 +241,7 @@
 
 (def every-context
   "The `ctxs` a family read passes to read every context.  A `family-*` method given nil
-  for `ctxs` throws, so a read past a reader's ancestor set is spelled where a lint can see
+  for `ctxs` throws, so a read past a view context's ancestor set is spelled where a lint can see
   it (docs/storage.md, \"The family methods\")."
   ::every-context)
 
@@ -289,7 +289,7 @@
   ;; pattern); `pos-terms` is a seq of `[pos term]`, and empty reads `pred`'s predicate
   ;; extent.  `contexts`, a set or nil, scopes the read to the handles stated in those
   ;; contexts: the argument roots and the predicate extent end in the context, so a
-  ;; reader passes its ancestor set and no leaf it cannot see is read.  Nil reads every
+  ;; view context passes its ancestor set and no leaf it cannot see is read.  Nil reads every
   ;; context.
   (sentexes-with-args    [store pred pos-terms] [store pred pos-terms contexts]
     "Handles with functor `pred` AND each `[pos term]`, stated in one of `contexts` when it is a set.")

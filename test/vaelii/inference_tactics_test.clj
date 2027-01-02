@@ -42,7 +42,7 @@
   [sess]
   (loop [acc []]
     ;; a frontier entry is `[estimate content id]` — the content is the tie-break, and
-    ;; what a pop order is read off is the node the id names
+    ;; what a pop order is derived from is the node the id names
     (if-let [[_ _ id] (first @(:queue sess))]
       (let [n (get @(:nodes sess) id)]
         (inf/step! sess)
@@ -68,7 +68,7 @@
 ;; ---- the base term -------------------------------------------------------
 
 (tu/deftest-kb the-base-term-is-the-plan-the-query-would-run
-  ;; One cost model, two readers: a node ordering that disagreed with the join plan it is
+  ;; One cost model, two view contexts: a node ordering that disagreed with the join plan it is
   ;; about to run would be a cost model arguing with itself (docs/inference.md).
   (tu/with-terms [dog parentOf CxBase]
     (tu/with-terms [BsTom BsRex BsMuffet]
@@ -121,13 +121,13 @@
            (:type (try (tac/strategy :nonesuch) (catch clojure.lang.ExceptionInfo e (ex-data e))))))))
 
 (tu/deftest-kb the-defaults-are-themselves-a-normalized-strategy
-  ;; `tactics/defaults` is public, and the readers of a strategy map read it directly —
+  ;; `tactics/defaults` is public, and the view contexts of a strategy map read it directly —
   ;; `child-bias` multiplies `:motivation` by `:motivation-weight`, so a `defaults` without
   ;; the three signs makes `strategy`'s output the only map anything may be handed.
   (testing "it carries the signs of the tactician it names"
     (is (= (select-keys (:ground-first tac/tacticians) [:depth-sign :tree-sign :motivation])
            (select-keys tac/defaults [:depth-sign :tree-sign :motivation]))))
-  (testing "so a reader works on it without going through `strategy` first"
+  (testing "so a view context works on it without going through `strategy` first"
     (is (number? (tac/child-bias tac/defaults true)))
     (is (zero? (tac/child-bias tac/defaults true))
         ":ground-first has no opinion about a productive node's children")
@@ -358,7 +358,7 @@
         (doseq [t inf/default-racers]
           (is (= union (answers kb goals CxPort t 4))
               (str "racer " t " does not agree with the union")))
-        (testing "racing readers writes nothing"
+        (testing "racing view contexts writes nothing"
           (is (= before (tu/content-count kb))))
         (testing "and an incomplete racer is refused rather than raced"
           (is (= :incomplete-racer

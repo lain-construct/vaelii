@@ -258,7 +258,7 @@
         (is (= ::something-else (var-get matcher)) "the sweep's replacement is what is installed")
         (tu/with-shipped-config
           (is (identical? reference (var-get matcher))
-              "and inside it the shipped reader is what answers"))))))
+              "and inside it the shipped view context is what answers"))))))
 
 ;; ---- sole-answer ---------------------------------------------------------
 
@@ -266,7 +266,7 @@
   ;; The harness's own refusal, in this namespace's sense: what `sole-answer` must not do
   ;; is accept a two-answer set and hand back one of them, which is `first`'s whole
   ;; behaviour and the reason the call sites moved off it.
-  (testing "one answer comes back, and nothing is asserted about the reader"
+  (testing "one answer comes back, and nothing is asserted about the view context"
     (is (= '{?d 3} (tu/sole-answer ['{?d 3}]))))
   (testing "an empty set is not an answer either"
     (is (= :fail (:type (last (recorded #(tu/sole-answer [])))))))

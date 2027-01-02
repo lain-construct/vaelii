@@ -136,6 +136,12 @@
       (swap! refs (fn [m] (into {} (filter (fn [[_ r]] (some? (.get ^java.lang.ref.WeakReference r)))) m))))
     alive))
 
+(defn followed?
+  "Does `store` have any live mounted follower to notify?"
+  [store]
+  (boolean (when-let [refs (refs-at (store-key store))]
+             (seq (prune-refs refs)))))
+
 (defn register!
   "Have `store`'s writes append their handle deltas to `f`'s queue."
   [store f]
@@ -196,48 +202,56 @@
   "Append handle delta `event` for handle `h` to every mounted fork's queue on `store`,
   retaining old sentex `old` under a fresh event token in the fork's index overlay for a
   follower whose `needs-old?` predicate answers true.  A replacement event carries
-  `:replaced?` metadata."
-  [store event _h old]
-  (when-let [refs (refs-at (store-key store))]
-    (doseq [f (prune-refs refs)]
-      (let [o (when (and old (when-let [pred @(:needs-old? f)] (pred)))
-                @(:old-index f))
-            lock (when o (:lock o))]
-        (if lock
-          (locking lock
-            (when-not @(:closed? f)
-              (let [tok (next-old-token)]
-                (okv/remember-old! o tok old)
-                (swap! (:queue f) conj
-                       (vary-meta event assoc :replaced? true :old-token tok)))))
-          (swap! (:queue f) conj event)))))
-  nil)
+  `:replaced?` metadata; `inert?` marks the old record as inert for the fork's old-digest
+  snapshot."
+  ([store event h old] (note-store-removed! store event h old false))
+  ([store event _h old inert?]
+   (when-let [refs (refs-at (store-key store))]
+     (doseq [f (prune-refs refs)]
+       (let [o (when (and old (when-let [pred @(:needs-old? f)] (pred)))
+                 @(:old-index f))
+             lock (when o (:lock o))
+             ev (cond-> event inert? (vary-meta assoc :old-inert? true))]
+         (if lock
+           (locking lock
+             (when-not @(:closed? f)
+               (let [tok (next-old-token)]
+                 (okv/remember-old! o tok old)
+                 (swap! (:queue f) conj
+                        (vary-meta ev assoc :replaced? true :old-token tok)))))
+           (swap! (:queue f) conj ev)))))
+   nil))
 
 (defn note-store-removals!
-  "Append each `[event h old]` to every mounted fork's queue on `store`, in one swap per
-  fork, retaining each non-nil `old` under a fresh event token for a follower whose
-  `needs-old?` predicate answers true."
+  "Append each `[event h old inert?]` (or `[event h old]`) to every mounted fork's queue on
+  `store`, in one swap per fork, retaining each non-nil `old` under a fresh event token for
+  a follower whose `needs-old?` predicate answers true."
   [store entries]
   (when (seq entries)
     (when-let [refs (refs-at (store-key store))]
       (doseq [f (prune-refs refs)]
         (let [o (when (when-let [pred @(:needs-old? f)] (pred)) @(:old-index f))
-              lock (when o (:lock o))]
+              lock (when o (:lock o))
+              entries (mapv (fn [[event h old inert?]]
+                              [event h old (boolean inert?)]) entries)]
           (if lock
             (locking lock
               (when-not @(:closed? f)
                 (let [[events olds]
-                      (reduce (fn [[events olds] [event _h old]]
+                      (reduce (fn [[events olds] [event _h old inert?]]
                                 (let [tok (when (and old o) (next-old-token))
                                       event' (cond-> event
                                                (some? old) (vary-meta assoc :replaced? true)
-                                               tok (vary-meta assoc :old-token tok))]
+                                               tok (vary-meta assoc :old-token tok)
+                                               inert? (vary-meta assoc :old-inert? true))]
                                   [(conj events event')
                                    (if tok (conj olds [tok old]) olds)]))
                               [[] []] entries)]
                   (when (seq olds) (okv/remember-olds! o olds))
                   (swap! (:queue f) into events))))
-            (swap! (:queue f) into (map first entries)))))))
+            (swap! (:queue f) into (map (fn [[event _ _ inert?]]
+                                          (cond-> event inert? (vary-meta assoc :old-inert? true)))
+                                        entries)))))))
   nil)
 
 (defn drain!
@@ -247,7 +261,7 @@
     old))
 
 (defn- holds-rebase-lock?
-  "Does the current thread hold the fork's rebase lock, as a reader or as its writer?"
+  "Does the current thread hold the fork's rebase lock, as a view context or as its writer?"
   [kb]
   (when-let [^java.util.concurrent.locks.ReentrantReadWriteLock l
              (some-> (:records kb) :rebase-lock)]

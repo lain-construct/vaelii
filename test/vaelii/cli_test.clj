@@ -9,6 +9,7 @@
             [clojure.pprint :as pp]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [taoensso.trove :as trove]
             [vaelii.browser.catalog :as catalog]
             [vaelii.cli :as pcli]
             [vaelii.core :as v]
@@ -147,14 +148,14 @@
     (is (= :monotonic (v/defeat-class kb (v/handle-of kb (list cat Felix) CxCli))))))
 
 (deftest read-arg-keeps-a-path-a-path
-  (testing "an argv string that reads as EDN is data — a sentence, a context, a handle"
+  (testing "an argv string that parses as EDN is data — a sentence, a context, a handle"
     (is (= (list 'dog 'Muffet) (cli/read-arg "assert" "(dog Muffet)")))
     (is (= 'CxNaturalWorld (cli/read-arg "assert" "CxNaturalWorld")))
     (is (= 3 (cli/read-arg "why" "3"))))
-  (testing "and one that reads as none is the string it already was, which is what an
+  (testing "and one that means none is the string it already was, which is what an
             absolute filesystem path is: /var/lib/vaelii has two slashes and is no symbol"
     (is (= "/var/lib/vaelii" (cli/read-arg "load" "/var/lib/vaelii"))))
-  (testing "a path the reader *does* accept comes back as a symbol, so a command taking
+  (testing "a path the view context *does* accept comes back as a symbol, so a command taking
             one reads it as text either way — which is why the path arms coerce"
     (is (= "./kbs/a-dump" (str (cli/read-arg "export" "./kbs/a-dump")))))
   (testing "and one argument is one form: a second is refused rather than dropped"
@@ -218,7 +219,7 @@
     (let [d (tu/temp-dir "vaelii-cli-" "load" "-")
           f (io/file d (str CxLoad ".txt"))]
       (try
-        (spit f (str ";; a comment, which the reader skips\n"
+        (spit f (str ";; a comment, which the view context skips\n"
                      (pr-str (list dog Muffet)) "\n"
                      (pr-str (list cat Felix)) "\n"))
         (let [r (cli/dispatch kb "load" [(.getPath f)] {})]
@@ -878,3 +879,11 @@
           (is (= '[(dog Rex)] (map :sentence (:added (edn/read-string (:out r)))))
               "the answer is the comparison of the two text KBs")))
       (finally (tu/rm-rf! root)))))
+
+(deftest a-command-that-succeeds-stops-the-agent-pool
+  (let [stopped (atom 0)]
+    (with-redefs [cli/run         (constantly 0)
+                  shutdown-agents #(swap! stopped inc)]
+      (with-redefs [trove/*log-fn* trove/*log-fn*]
+        (cli/-main "help")))
+    (is (= 1 @stopped))))

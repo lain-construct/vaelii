@@ -146,7 +146,7 @@
 (defn- used-spellings
   "Semantic target spellings and map witnesses; quoting is not an application use.
   Reads modal marks globally: whether a payload is a mention is sentence syntax,
-  not the reader's belief-projection policy (docs/belief.md)."
+  not the view context's belief-projection policy (docs/belief.md)."
   [kb names mappings form]
   (let [modal (:modal (tax/mention-marks (reasoning/taxonomy kb)))]
     (letfn [(used? [seen x]
@@ -167,7 +167,7 @@
       (used? #{} form))))
 
 (defn- proof-placements
-  "Readers and equality/topology witnesses for a use spelling and original conclusion."
+  "The view contexts and equality/topology witnesses for a use spelling and original conclusion."
   [kb target spelling sentence base local-handles]
   (let [tx (reasoning/taxonomy kb)
         probe (list 'and sentence (list 'equals target spelling))
@@ -181,9 +181,12 @@
                          [(tax/scoped-path-supporters tx target spelling visible?)])
                        (keep (fn [[a b]] (tax/scoped-path-supporters tx a b visible?))
                              (kb/displaced-terms* kb sentence visible?)))
-                rule-handles (into #{} (keep #(when (and (visible? (:handle %))
-                                                         (rewrite/rule-applies? % sentence)) (:handle %)))
-                                   (tax/rewrite-rules tx))
+                ac           (res/ac-operators-in kb visible?)
+                mention      (res/mention-at kb tx)
+                rep          (res/representative-term kb visible? sentence)
+                rule-handles (into #{} (keep #(when (rewrite/rule-applies? % rep ac mention)
+                                                (:handle %)))
+                                   (res/rewrite-rules-in kb visible?))
                 alternatives (reduce (fn [acc path]
                                        (for [a acc, b (tax/path-alternatives path)] (into a b)))
                                      [rule-handles] paths)]

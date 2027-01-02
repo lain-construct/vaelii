@@ -895,7 +895,7 @@
 
 (tu/deftest-kb a-forward-chain-option-nothing-reads-is-refused
   ;; Every key `forward-chain` takes sets a bound or reports progress on one, so the
-  ;; silent-default failure is a run with no ceiling: `{:max-derivation n}` reads as no
+  ;; silent-default failure is a run with no ceiling: `{:max-derivation n}` means no
   ;; key at all and the fixpoint runs unbounded — the exact run the option was written
   ;; to prevent.  Wire-reachable, too: the daemon's `:forward-chain` op passes its args
   ;; straight through.
@@ -906,7 +906,7 @@
       (is (= [:max-derivation] (:unknown (ex-data e))))
       (is (re-find #":max-derivations" (ex-message e))
           "the message lists what forward-chain does read")))
-  (testing "a non-map opts is refused rather than read as no bounds"
+  (testing "a non-map opts is refused rather than be taken as no bounds"
     ;; The keyword is the point — the refusal is what this asserts — so the
     ;; type mismatch clj-kondo sees is the test's subject, not a defect.
     #_{:clj-kondo/ignore [:type-mismatch]}

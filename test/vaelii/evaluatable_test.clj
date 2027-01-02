@@ -85,7 +85,7 @@
     (v/add-evaluatable kb quotient / {:result :first})
     (testing "an ordinary computation binds"
       (is (= [{'?q 3}] (v/ask kb (list quotient '?q 6 2)))))
-    (testing "a division by zero throws inside the fn and reads as no solution"
+    (testing "a division by zero throws inside the fn and means no solution"
       (is (= [] (v/ask kb (list quotient '?q 1 0))))
       (is (not (v/ask? kb (list quotient '?q 1 0)))))))
 

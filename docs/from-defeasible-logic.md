@@ -29,14 +29,14 @@ because it changes what `ask?` returns.
 | superiority `r' > r` | `(exceptWhen <body of r'> r)` | an exception on the inferior rule ([below](#superiority-compiles-into-exceptwhen)) |
 | `¬p` | `(not p)` | a stored sentex with its own handle, believed or not like any other |
 | conflicting (mutually exclusive) literals | `disjoint`, `functional`, `asymmetric`, `irreflexive`, arity | each declaration forms a nogood the settle decides as it decides `p` against `(not p)` → [nmtms.md](nmtms.md#what-qualifies-as-a-nogood) |
-| a rule with variables, read as its ground instances | `?x` | rules match first-order; nothing grounds a theory before inference |
+| a rule with variables, taken as its ground instances | `?x` | rules match first-order; nothing grounds a theory before inference |
 | `+Δq` | `q` believed with defeat-class `:monotonic` | `(v/defeat-class kb h)` |
 | `+∂q` | `q` believed with defeat-class `:default` | |
 | `−∂q` | `q` not believed | `why-not` names the reason, `:excepted` or `:defeated` → [api.md](api.md) |
 | `−Δq` | `q` not believed at `:monotonic` | |
 | the conclusions of a theory | belief at a context | recomputed region-locally after every write, never by a full pass → [nmtms.md](nmtms.md#2-locality) |
 | modal literal `BEL p`, `OBL p` | `(believes Agent p)` | a projection into the agent's context; no operator conversions and no modal logic → [belief.md](belief.md) |
-| an XML or plain-text theory file | none | no reader for the format ships → [arriving.md](arriving.md#what-these-pages-are-not) |
+| an XML or plain-text theory file | none | no parser for the format ships → [arriving.md](arriving.md#what-these-pages-are-not) |
 
 ## Facts and the strict part
 
@@ -241,7 +241,7 @@ argument and asserts no rival → [exceptions.md](exceptions.md#semantics).
 - Modal defeasible logic: operator conversions, and conflicts between modalities such as
   an obligation against a prohibition. `believes` and `knows`
   project into agent contexts and stop there → [belief.md](belief.md)
-- A reader for SPINdle's XML or text theory format
+- A parser for SPINdle's XML or text theory format
 
 ## What you gain
 

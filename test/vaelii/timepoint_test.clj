@@ -8,7 +8,7 @@
 
   Each world is data — contexts, labelled facts, questions with their expected answers,
   and consistency checks — and every world-local name is replaced by a fresh temporary
-  before it is asserted, so the worlds read as written and the test stays net-neutral.
+  before it is asserted, so the worlds taken as written and the test stays net-neutral.
 
     [:before p q]   `argue` over (instantBefore p q): :true, :false or :unknown
     [:at X t]       `argue` over (includesInstant X t)
@@ -287,7 +287,7 @@
 
 ;; ---- the terms alone ----------------------------------------------------
 
-(deftest the-inclusion-reader-is-registered-by-name
+(deftest the-inclusion-prover-is-registered-by-name
   (is (some #{:includes-instant} (v/reasoners))))
 
 (tu/deftest-kb a-calendar-point-orders-against-an-instant-with-nothing-stated

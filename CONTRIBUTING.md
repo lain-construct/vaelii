@@ -15,7 +15,7 @@ in-memory, and the durable one is a directory.
 ```bash
 lein deps
 lein repl          # a REPL with vaelii.core loaded
-lein test          # the suite (see §5 — it owns two space numbers, so one run at a time)
+lein gate          # lint and the test suite in parallel (see §5 — the suite owns two space numbers, so one run at a time)
 lein browser       # the one to work in: a REPL with the browser running in it, on :3000
 ```
 
@@ -94,6 +94,7 @@ lands an index, TMS or inference change prints "slow owed" (§5).
 `PERF_TOLERANCE` on a loaded machine.
 
 You do not need the lint binaries to build, run or test; only to run `lein gate` locally.
+`lein test-parallel` runs the test stage alone without them.
 
 **Two of those checks are ratchets: each stops the build rather than printing at you.**
 A **reflection or auto-boxing warning fails the build** — `reflect` compiles `src` and
@@ -113,8 +114,9 @@ workflows, and neither is anything you cannot run yourself: `lint` is `lein lint
 `test` is the suite at `:default` on the two ends of the durability axis — everything
 in RAM, and everything on disk. Both run with a read-only token and read no secret, so
 a pull request from a fork runs them in full. A comment reading exactly `/rerun`, from
-the pull request's author or a maintainer, reruns the failed jobs at the pull request's
-head commit.
+the pull request's author or a maintainer, reruns the failed jobs of the pull request's
+failed or cancelled runs at its head commit. `/rerunall` reruns all jobs of those runs,
+including the jobs that passed.
 
 What the pull-request path leaves out, the `deep` workflow picks up: the `^:slow`
 tests, which carry more than half the suite's assertions; the `^:multi-jvm` and `^:fuzz`
@@ -135,9 +137,11 @@ index, records or recovery still owes those runs locally — a bug that shows up
 `disk-columnar` should reach you in the pull request, not the next morning. A change
 touching inference, matching or retrieval owes the sweep for the same reason: the
 retrieval paths disagreeing is exactly the kind of thing only that run can see.
-`./scripts/test-matrix.sh` (`lein test-matrix`) is how to pay both at once — the nine
-backends and the seven sweeps concurrently, one JVM each, ~13 minutes rather than the ~55
-the two single-axis scripts take in sequence.
+`./scripts/test-matrix.sh --owed` (`lein test-matrix --owed`) is how to pay both at once
+for a change: it runs the configurations the changed files owe, the nine backends and the
+seven sweeps concurrently, one JVM each. The full `lein test-matrix` runs all sixteen
+configurations (~13 minutes rather than the ~55 the two single-axis scripts take in
+sequence); it is for a release, a tag, or a change to the record/index interface.
 
 ## 2. Project layout, and the one rule that matters
 
@@ -604,6 +608,24 @@ pronoun points at. Eight rules:
    view", the view context). `window` stays for a span of time (a grace window, a retry
    window), and `gate` for the `lein gate` tool.
 
+   **`read` names a KB read with belief**, the counterpart of a write with settle. The
+   other senses take their own words, held by review rather than the lint:
+
+   | Word | What it actually is | Write |
+   |---|---|---|
+   | reader | the context a read is answered at | **view context**, **asking context**, or **context**; plural **the contexts that see it** |
+   | reader | a function that reads a store or index | **read function**, **accessor**, **read entry point**, or the function's name |
+   | reader | a caller or consumer of a record, API or rule | **caller**, **consumer**, **the rules that read it** |
+   | reader | a format parser or plugin | **parser**, **format plugin**, **decoder**; the identifiers `foreign/reader`, `:no-foreign-reader` and `reader map` stay |
+   | reader | a person using the browser or reading docs | **user**, **visitor**, **the person reading** |
+   | reader | a thread reading beside a writer | **concurrent caller**, **a read on another thread** |
+   | reader | a solver's answer reader | **answer decoder** |
+   | reads | interprets | **means**, **interprets as**, **evaluates to** |
+   | reads | parses or loads | **parses**, **loads**, **decodes** |
+   | reads | fetches from the store or index | **fetches**, **looks up** |
+   | read | a raw store or index retrieval | **fetch**, **lookup** |
+   | read | the belief-filtered retrieval | **read** (`Read walk`, `View`); name the `vaelii.impl.reads` entry points in full |
+
 5. **Mechanism first, reason second.** State what the code does, then why.
 6. **One claim per sentence.** No second claim chained onto the first with a subordinate
    clause. The prose check's P7 flags a sentence of 40 or more words.
@@ -689,16 +711,21 @@ too, with the migration.
 ## 5. Testing
 
 ```bash
-lein test                        # the :default selector, memory stores — the routine loop
-lein test :all                   # ...plus the ^:slow half
-lein test :slow                  # only the marked ones
+lein gate                        # lint and the test suite in parallel — the routine loop
+lein gate --all                  # ...plus the ^:slow half
+lein test-parallel               # the test suite alone, sharded across JVMs
+lein test-parallel :all          # ...plus the ^:slow half
+lein test-parallel :slow         # only the marked ones
+lein test-matrix --owed          # the configurations the changed files owe
+lein perf --owed                 # the perf checks the pending change owes
 lein test-multi-jvm              # the cross-process tests — opt-in, in neither of the above
 lein test-fuzz                   # the exhaustive truncation sweep — likewise opt-in
 lein test-full-kb [KB-DIR]       # the probes of a full-size KB on disk — likewise opt-in
 lein test-red                    # the specified-but-not-built tests — opt-in, fails on one that passes
 lein test-backends               # the whole suite once per backend (all nine)
 lein test-sweeps                 # ...and once per sweep (all seven)
-lein test-matrix                 # both at once, concurrently — ~13 min, not ~55.
+lein test-matrix                 # both at once, concurrently — ~13 min, not ~55. For a release,
+                                 # a tag, or a record/index change; --owed runs only what is owed.
                                  # Shuffled launch order, seed printed; `--ordered`
                                  # schedules the longest first instead
 lein test-matrix --covered=<a>..<b>
@@ -708,6 +735,13 @@ lein test-matrix --covered=<a>..<b>
 lein test-shuffle                # all sixteen in a seeded random order, memory first,
                                  # stopping at the first red — the fresh-angle smoke walk
 ```
+
+**Do not run a plain `lein test`.** It runs the whole suite in one JVM; `lein gate` runs
+the lint and the same suite sharded across JVMs, and `lein test-parallel` runs the suite
+alone the same way. Run `lein gate` before a pull request, and `lein test-matrix --owed`
+and `lein perf --owed` for what a change owes. The full `lein test-matrix` runs all
+sixteen configurations; it is for a release, a tag, or a change to the record/index
+interface.
 
 **Tests are integration tests against the storage backend**, not unit tests over
 mocks — the in-memory stores by default, with no external dependency.
@@ -740,17 +774,18 @@ mocks — the in-memory stores by default, with no external dependency.
   the runners check against `config_expected_delta` rather than print for a reader to
   compare, since a configuration that ran fewer assertions than the others is green.
 - **`lein gate` runs the memory pair and only that one**, so a change touching storage,
-  the index, records, recovery or overlay owes `./scripts/test-backends.sh` a run
-  before it lands. A durable-store bug is invisible to the one backend `lein gate`
-  exercises, which is the whole reason there are nine.
-- **`./scripts/test-sweeps.sh` is the other axis**, and a change touching inference,
-  the TMS or context retrieval owes it the same run. Six switches re-run the suite
+  the index, records, recovery or overlay owes `lein test-matrix --owed` before it
+  lands: it runs the nine backends. A durable-store bug is invisible to the one backend
+  `lein gate` exercises, which is the whole reason there are nine.
+- **The sweeps are the other axis**, and a change touching inference, the TMS or
+  context retrieval owes `lein test-matrix --owed` the same run; `lein test-sweeps`
+  runs all seven alone. Six switches re-run the suite
   through an alternative implementation of something the engine otherwise picks for
   itself — the persistent-map JTMS, the sweep chainer, the node engine, one of its
   tacticians, the reference nested context retrieval, the planner turned off — and each
   is a cost decision rather than a semantic one. A seventh runs the argument
   declarations as constraints only. All seven must be failing-set-identical with each
-  other and with a plain `lein test`, and their assertion counts are identical too: where an assertion
+  other and with the default run (`lein test-parallel`), and their assertion counts are identical too: where an assertion
   asserts an artifact of one implementation (`prove`'s multiplicity, a depthless `query`),
   the test asserts the expectation of the engine in force, read off
   `tu/query-engine-override`, rather than standing aside — so `config_expected_delta`
@@ -760,8 +795,8 @@ mocks — the in-memory stores by default, with no external dependency.
   (`deep.yml`) — the local
   scripts cost wall time and nothing else, so they are the required run and CI is
   the confirmation.
-- **`^:slow` marks a test costing about a second or more on its own**, and `lein test`
-  skips those by default. On 2026-10-30 the 98 `^:slow` tests carried
+- **`^:slow` marks a test costing about a second or more on its own**, and
+  `lein test-parallel` and `lein gate` skip those by default. On 2026-10-30 the 98 `^:slow` tests carried
   381,179 of the 815,316 assertions `:all` ran (46.8%), and a
   change to the files they drive owes them: when the diff about to land touches the
   index, the TMS or inference (`SLOW_OWED_RE` in `scripts/gate.sh`), a `lein gate`
@@ -784,7 +819,7 @@ mocks — the in-memory stores by default, with no external dependency.
   process boundary makes visible and nothing else does: the single-writer lock refusing
   a second JVM, the OS releasing that lock when a killed one exits, a KB opened cold
   over a directory another process wrote, and the daemon and CLI contending for one
-  directory. **Nothing runs them for you** — not `lein test`, not `:all`, not
+  directory. **Nothing runs them for you** — not `lein test-parallel`, not `:all`, not
   `lein gate`. `lein test-multi-jvm` does, and so does `deep`. Fork `java -cp` rather than
   `lein`, give each child its own temp directory, and handshake on a marker rather than
   a sleep.
@@ -847,7 +882,7 @@ mocks — the in-memory stores by default, with no external dependency.
   for*, so on a green run they were two thirds of the output and none of it a verdict.
   The `:test` profile's `:injections` raise the floor, through the engine's own dial
   (`vaelii.core/set-log-level`) rather than a copy of it. `VAELII_TEST_LOG_LEVEL=info
-  lein test` puts them back, which is what a red run wants; it takes the same five
+  lein test-parallel` puts them back, which is what a red run wants; it takes the same five
   levels the dial does — `:error :warn :info :debug :trace` — so `=debug` adds the run
   boundaries (what a chaining run concluded, what a settle cost, the rule behind a
   dropped conclusion) and anything else fails the run by name rather than silencing it.
@@ -856,7 +891,7 @@ mocks — the in-memory stores by default, with no external dependency.
   conclusions by construction and every `fresh-kb` opens over the space the row before it
   filled, so `lein perf` printed 1,307 log lines around its verdicts. `:bench` raises the
   floor, and `VAELII_BENCH_LOG_LEVEL=info lein perf` puts it back.
-- **Never read a piped test run's exit status.** `lein test 2>&1 | tail -30` reports `tail`'s exit
+- **Never read a piped test run's exit status.** `lein test-parallel 2>&1 | tail -30` reports `tail`'s exit
   status, always 0, so a red suite reads as green *and* the failure list is truncated
   out of the log. Redirect to a file, read the status, then grep it.
 
@@ -965,9 +1000,14 @@ remote shell. See [`.github/SECURITY.md`](.github/SECURITY.md).
   is a rebase and not a rejection — re-author under the person who signs off, drop the
   trailers naming anyone else, force-push.
 - **One change per commit** where feasible. Bundle related cleanups.
-- **Run `lein gate` before pushing** (§1.1), plus `lein test-matrix` if you touched
+- **Run `lein gate` before pushing** (§1.1), plus `lein test-matrix --owed` if you touched
   storage, the index, records, recovery, overlay, inference, the TMS or retrieval, and
   `lein gate --all` when `lein gate` prints "slow owed".
+- **Iterate as a draft, then mark it ready.** A draft pull request asks nobody for
+  review. On a draft, the `draft-memory` and `draft-disk` checks run first the tests
+  the test history (§5) says have failed before, so a regression among them shows in
+  minutes. The full suite still runs on every push. Mark the pull request ready for
+  review when you want the full gate judged and the change reviewed.
 - **A red `weights` check names a namespace your change made slower.** The check
   compares each namespace's time on CI with `develop`'s, after the runner's speed is
   accounted for. It fails a namespace that took 2x or more of the expected time and 60 s

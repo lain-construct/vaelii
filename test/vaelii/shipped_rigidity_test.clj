@@ -278,9 +278,11 @@
 (tu/deftest-kb made-things-stuffs-and-media-are-time-invariant-and-dwelling-and-access-time-varying
   (all-of-kind kb 'time_invariant_relation
                '[made natural formation machine vehicle building container furniture
-                 clothing substance metal_stuff stone wood glass_stuff mercury organization]
+                 clothing substance metal_stuff stone wood mercury organization]
                'CxUniverse)
   (all-of-kind kb 'time_agnostic_relation '[food] 'CxUniverse)
+  ;; An annealed metallic glass crystallizes and goes on existing.
+  (all-of-kind kb 'time_varying_relation '[glass_stuff] 'CxUniverse)
   (all-of-kind kb 'time_varying_relation '[dwelling] 'CxSocial)
   (all-of-kind kb 'time_invariant_relation
                '[running_software command_line_tool mcp_tool information
@@ -576,7 +578,7 @@
     (vals (into {} (map (juxt #(subvec % 0 3) identity)) @seen))))
 
 (defn- answers
-  "The `?v` bindings of `goal` in `ctx`, read as the audits read (`ask-prepared`)."
+  "The `?v` bindings of `goal` in `ctx`, taken as the audits read (`ask-prepared`)."
   [kb goal v ctx]
   (into #{} (keep #(get % v)) (qq/ask-prepared kb goal ctx)))
 
@@ -636,7 +638,7 @@
                  (str "(" k " ?x) claims what (" k " x) denies in " reader)))
            (is (pos? @claimed) "an open member ask names an instance of the population")))
        (testing (str "every predicate and arity a stored fact uses: ten facts each, each "
-                     "position, pair and the whole tuple opened, fifty answers, every reader "
+                     "position, pair and the whole tuple opened, fifty answers, every view context "
                      "that sees the fact")
          (let [recs   (:records kb)
                facts  (->> (p/sentex-ids recs)
@@ -663,7 +665,7 @@
            (is (some #(< 3 (second %)) (keys facts)) "and some take more than three arguments")
            (is (pos? @compared) "an open answer is compared with the bound ask it fills in")
            (is (empty? denied) (str "open answers bound asks deny: " (pr-str denied)))))
-       (testing "every relation of fixed arity opened whole, ten answers, in CxUniverse and each integrity reader"
+       (testing "every relation of fixed arity opened whole, ten answers, in CxUniverse and each integrity view context"
          (let [goals  (into [] (comp (mapcat (fn [r]
                                                (for [p    (answers kb '(relation ?p) '?p r)
                                                      :let [n (when (symbol? p) (v/relation-arity kb p))]
@@ -688,7 +690,7 @@
 (tu/deftest-kb ^:slow every-reading-of-the-type-specified-audit-finds-the-same
   ;; `type-specified-violations` reads eligibility before memberships and classifies an
   ;; instance its members' open asks return with no bound ask.  Every audit the integrity
-  ;; sweep runs from both readers finds the same in all four readings, status and gap
+  ;; sweep runs from both view contexts finds the same in all four readings, status and gap
   ;; included.  Each is read under the sweep's eligibility and with every instance
   ;; eligible.  The starter's findings are empty, and the second leaves relations
   ;; unclassified.

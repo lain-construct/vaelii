@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.asp-edge-test
   "`vaelii.impl.asp.edge`: the encoding over hand-built `Program`s (minimal defeat, caller
-  priority, content-keyed ties), the readers' handling of a result that is not an answer,
+  priority, content-keyed ties), the view contexts' handling of a result that is not an answer,
   and, on a live KB, that installing `edge-solver` leaves a represented dilemma undecided
   under every arrival order.  Each test runs only with an ASP backend reachable, since
   without one `edge-solver` is `local-solver`.
@@ -163,7 +163,7 @@
           (is (empty? (:violated r))))))))
 
 (deftest the-asp-solver-does-not-decide-a-nixon-diamond
-  ;; the engine hands a default/default rebuttal to no solver, so belief reads as it does
+  ;; the engine hands a default/default rebuttal to no solver, so belief means it does
   ;; with the stub
   (when asp?
     (tu/with-neutral-kb [kb tu/fresh]
@@ -300,7 +300,7 @@
             (is (empty? (:defeat r)) "not one side, not both — none")
             (is (= :solver-failed (:type (ex-data (:error r)))))
             (is (= status (:status (ex-data (:error r)))))))
-        (testing (str "and the imperative readers refuse " status " as :solver-failed")
+        (testing (str "and the imperative answer decoders refuse " status " as :solver-failed")
           (doseq [f [#(edge/kept-of (edge/translate two-choices)
                                     {:status status :atoms []})
                      #(edge/enumerate-optima two-choices)
@@ -343,7 +343,7 @@
             (is (= :solver-failed (:type (ex-data (:error r)))))))))))
 
 (deftest a-backend-that-throws-does-not-unwind-the-arbitration
-  ;; the three ways a backend fails all read as one decided-nothing result
+  ;; the three ways a backend fails all taken as one decided-nothing result
   (doseq [[what thrown expected-type]
           [["clingo's chk!"      (ex-info "clingo solve failed: out of memory"
                                           {:type :solver-failed :op "solve"})   :solver-failed]

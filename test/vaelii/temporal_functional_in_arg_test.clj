@@ -45,7 +45,7 @@
   (v/assert kb '(contextArgSubrelation CxCalFn 2 subintervalOf) U))
 
 (defn- fillers
-  "The `the_best` fillers a reader in `ctx` sees, sorted so the reading is order-blind."
+  "The `the_best` fillers a view context in `ctx` sees, sorted so the reading is order-blind."
   [kb ctx]
   (sort (map (comp str '?x) (v/ask kb '(the_best ?x) ctx))))
 
@@ -71,7 +71,7 @@
 (tu/deftest-kb the-filler-arrival-order-does-not-decide-the-computed-merge
   ;; The other half of the reported order-dependence: January's filler first, the year's
   ;; second.  A second route reaches the pair in this ordering — the year's own assert
-  ;; runs `derive-functional-equalities`, which sweeps every reader below the context it
+  ;; runs `derive-functional-equalities`, which sweeps every view context below the context it
   ;; is handed — so the edge's sweep is not the only thing that could merge here.  That
   ;; is what makes the year-first ordering above a *divergence* rather than a flat
   ;; absence: one arrival order has a second route and the other has none, so the same
@@ -123,7 +123,7 @@
   ;; The issue's "analogous gap", and the one that loses knowledge outright rather than
   ;; declining to add any.  The merge is stated in January and the fact lives in the
   ;; year, so when the computed edge makes the year visible from January the record is
-  ;; spelled the way a context that could not see the merge stored it: January's reader
+  ;; spelled the way a context that could not see the merge stored it: January's view context
   ;; asks after the representative and misses, and the displaced spelling is no longer
   ;; believed from there either — the fact reads back under *neither* name.
   (dimension! kb)

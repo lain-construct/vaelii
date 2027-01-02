@@ -21,7 +21,7 @@
 ;; Keyed by KB object identity and holding each KB weakly: an identity `WeakReference`
 ;; drained through a `ReferenceQueue`, since neither an `IdentityHashMap` (strong keys)
 ;; nor a `WeakHashMap` (value equality) fits.  Synchronized, because the store observer
-;; hooks fire on whichever thread is writing and a racing rehash can spin a reader.  Each
+;; hooks fire on whichever thread is writing and a racing rehash can spin a view context.  Each
 ;; alpha is also a registered cache (`:rete-alpha`), rebuilt from the store on next use.
 (defonce ^:private ^java.util.Map registry
   (java.util.Collections/synchronizedMap (java.util.HashMap.)))

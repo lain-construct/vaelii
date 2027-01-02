@@ -101,7 +101,7 @@ The removed half carries defeat, supersession and the dependency-directed sweep,
 equality merge restated it), `:unsupported` (its last witness went). A batch that only
 adds can still fill it. A tagged rule's drop is none of the three. It deletes a
 justification, or a conclusion below a cover, only where the covering conclusion holds the
-sentence at every reader ([inference.md](inference.md)), so the context of a deleted
+sentence at every view context ([inference.md](inference.md)), so the context of a deleted
 conclusion still believes its sentence. Neither half reports the drop, and
 `edit-with-consequences!` reports none either
 (`preview_test/a-preview-predicts-the-edit-when-the-batch-makes-a-tagged-rule-s-drop-below-a-cover`).
@@ -234,7 +234,7 @@ a previewed edge reads none
 
 The violations ledger keeps an entry filed on **another thread** while the batch ran. The
 qualitative, metric and sign calculi file an inconsistency from inside a read, so a
-`query` on a reader thread can file one during a preview. The batch records each entry
+`query` on another thread can file one during a preview. The batch records each entry
 its own thread files (`vaelii.impl.violations/*batch-entries*`), and both `:violations`
 and the rollback read that set.
 
@@ -265,6 +265,7 @@ that throws after writing). The two entry points differ in **when** they roll ba
 | a `:remove` | `jtms/suspend-premise`, restored | suspended and settled, restored by a rollback; then a real teardown, never reached by one |
 | `settle`'s sweep | off for the batch | on, as for any write |
 | a tagged rule's drop | owed for the batch | owed for the adds, made in the committed phase |
+| a conclusion over two slices resting on the edge the batch stored between them | owed for the batch | owed for the adds, made in the committed phase |
 | a preserving witness's drop | off for the batch and the rollback | owed for the adds, made in the committed phase; off in a rollback |
 | the placement sync's stale drops | off for the batch | on, as for any write |
 | the change feed | off for the whole preview | off for the rollback; the batch's own event is never delivered |
@@ -295,9 +296,9 @@ belief change with no relabel behind it, a supersession flip, is folded into the
 
 Belief **before** is read *after* the rollback, on the restored KB, so the two readings
 need no snapshot: a candidate believed now was believed before, and a handle the rollback
-took away reads as not believed.
+took away means not believed.
 
-`:contradictions` is read off the touched set. With the batch in force,
+`:contradictions` is derived from the touched set. With the batch in force,
 `clashes/opened` takes the placed `(contradicts …)` sentexes among the handles the batch
 relabelled, stored or suspended, and reads the report of each of their nogoods over every
 placement of its sentence (`clashes/placements-of`, at the sentence's own index path under

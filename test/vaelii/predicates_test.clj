@@ -49,7 +49,7 @@
 
 (deftest the-declaration-reconstructs-the-special-table
   ;; `special/entries` is a **join** now: the functor list, its order, each `:prop` kind
-  ;; and each `:derived?` are read off the declaration, and `special/check-declarations`
+  ;; and each `:derived?` are derived from the declaration, and `special/check-declarations`
   ;; refuses a `:cached` or `:checked` disagreement at namespace load.  So what this
   ;; deftest proves has changed from what the values *are* to that the join is wired to
   ;; them — the same thing `special-table-test/the-live-table-passes-its-own-check`
@@ -92,7 +92,7 @@
             generated rather than written, so the two cannot say different things"
     (is (every? #(s/valid? ::vspec/prop-kind %) (pr/prop-kinds)))
     (is (not (s/valid? ::vspec/prop-kind :declares-max-cardinality))))
-  ;; The three lists below are *read off* the declaration now, so a test that derives
+  ;; The three lists below are *derived from* the declaration now, so a test that derives
   ;; them from it and compares proves the wiring and nothing about the values.  Each
   ;; therefore states its value as a literal first — small enough to write out, and the
   ;; only place left that says what it is — and asserts the derivation second, which is what
@@ -122,7 +122,7 @@
 (deftest the-declaration-reconstructs-the-belief-lists
   (testing ":migrates is the set of relations whose own assertion is a merge"
     (is (= kb/equality-predicates (pr/by-facet :migrates))))
-  (testing ":arbitrable, read as the violation kind each names, is checks/arbitrable-kinds"
+  (testing ":arbitrable, taken as the violation kind each names, is checks/arbitrable-kinds"
     ;; A `:pred-position` declaration is a *generalization* of a mark off its fixed slot,
     ;; so its breach carries the mark's kind rather than one of its own: a
     ;; `functionalInArg` violation is a `:functional` violation, arbitrated identically,
@@ -145,12 +145,12 @@
   ;; one of five mechanisms, and none of them a settle sweep.
   ;;
   ;; The separations, the covers and the `genl` and `genlCx` edges reach at the read: a
-  ;; reader finds a membership nogood from the term the memberships name
+  ;; view context finds a membership nogood from the term the memberships name
   ;; (`membership/term-nogoods`), through the separations it reads.  `arity`, `arityMin` and
-  ;; the exact-arity memberships reach at the read too: a reader decides a tuple whose
+  ;; the exact-arity memberships reach at the read too: a view context decides a tuple whose
   ;; length a late binding breaks from the candidate index (`vaelii.impl.decide`).
   ;; `irreflexive`, `anti_symmetric` and the tuple marks reach at the read: a late mark
-  ;; offers the stored tuples to the candidate index and a reader decides what it convicts.
+  ;; offers the stored tuples to the candidate index and a view context decides what it convicts.
   ;;
   ;; The argument constraints reach through `special/entail-existing`, which *mints*
   ;; rather than convicting, being open-world, and runs only when
@@ -180,7 +180,7 @@
   "What `settle`'s call site hands the validator — the cross-layer reads a bottom
   namespace cannot make for itself.
 
-  Read off that call site rather than copied from it.  A copy is two spellings of one
+  Taken from that call site rather than copied from it.  A copy is two spellings of one
   fact with nothing joining them, which is the defect this whole validator exists to
   refuse: every negative case below would go on passing against a map the engine had
   stopped handing it, and a list added to the live map would be one these tests never
@@ -211,7 +211,7 @@
         (is (= '#{quotedArg arg argArg genlArg interArg interArgEqual args argsGenl argAndRest
                   argAndRestGenl quotedArgAndRest interArgs interArgAndRest}
                (:declared data))
-            "and the throw names both sets, so the reader sees which half is missing")))
+            "and the throw names both sets, so the view context sees which half is missing")))
     (testing "and the other direction — a list naming a spelling nothing declares"
       (is (= :family-list
              (:mismatch (refusal {:argument-constraint
@@ -237,7 +237,7 @@
 
   A recorded exception rather than a suppression, as `:stops-short` is: the test below
   refuses an entry that has stopped being true, so one cannot outlive its reason.  Every
-  derived entry has the same reason: a list read off the declarations is the rule
+  derived entry has the same reason: a list derived from the declarations is the rule
   already satisfied, and comparing a derivation with what it derives from checks the
   `=` operator."
   '{argument/declaration-functors
@@ -373,8 +373,8 @@
                                                            :inert "nothing reads it"})]])))))))
 
 (deftest the-four-arbitrable-marks-say-what-they-are-read-through
-  ;; The claim `check-facets` requires, read as content rather than as presence: five
-  ;; spellings arbitrate, and `arity` is decided at the reader instead.
+  ;; The claim `check-facets` requires, taken as content rather than as presence: five
+  ;; spellings arbitrate, and `arity` is decided at the view context instead.
   (doseq [t (pr/by-facet :arbitrable)]
     (is (string? (:opposing-read (pr/entry t))) (str t " must claim it")))
   (is (not (contains? (pr/by-facet :arbitrable) 'arity))))

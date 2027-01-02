@@ -3,8 +3,8 @@
 (ns vaelii.impl.settle
   "Belief settling: the pass that relabels the TMS and runs the `exceptWhen` re-check
   queue to a joint fixpoint with belief (`pass-work`, `block-work`, `apply-pass!`), the
-  seed readers a pass gathers, `settle-finish` and `settle`.  A pass calls `recheck`;
-  what a reader reads of the clashes is `vaelii.impl.clashes`.  The top engine layer,
+  seed view contexts a pass gathers, `settle-finish` and `settle`.  A pass calls `recheck`;
+  what a view context reads of the clashes is `vaelii.impl.clashes`.  The top engine layer,
   below `vaelii.core`.  See docs/nmtms.md."
   (:require [taoensso.trove :as trove]
             [vaelii.impl.chain :as chain]
@@ -107,7 +107,7 @@
   `add-premise`, and `settle`'s drop of a firing over a retired spelling
   (`withdraw-retired-firings!`).  It sets the `belief-moved?` condition (docs/nmtms.md,
   \"What `settle-finish` reconciles\").  The caller binds this flag instead of a check that
-  tests the region for a taxonomy sentex, because that test would cost a record read per
+  tests the region for a taxonomy sentex, because that test would cost a record fetch per
   region member on every settle for a path only `preview` takes."
   false)
 
@@ -257,13 +257,20 @@
   "The chaining seeds the pass's `genlCx` moves owe (`special/drain-context-moves!`): the
   facts they make matchable and the twins and mints their sweeps wrote.  The supersessions
   the sweeps found are reconciled, the violations reported and the existence derivations
-  the moves withdrew removed (`special/existence-under-moves`) here."
-  [kb {:keys [seeds mig moves]}]
+  the moves withdrew removed (`special/existence-under-moves`) here, and so is what rested
+  on a step between slices a loop turned off (`special/drop-off-steps!`), its ingredients
+  seeded again."
+  [kb {:keys [seeds mig moves steps]}]
   (some->> (special/existence-under-moves kb moves) (integrate/apply-removals! kb))
   (when (seq (:superseded mig))
     (special/refresh-supersessions kb (:superseded mig)))
   (violations/report kb (:violations mig))
-  (into (vec seeds) (special/minted-seeds kb (:new mig))))
+  (let [{:keys [removed rederive] lost :seeds} (special/drop-off-steps! kb (:off steps))]
+    (some->> removed (integrate/apply-removals! kb))
+    (-> (vec seeds)
+        (into (special/minted-seeds kb (:new mig)))
+        (into (filter #(jtms/known-datum? (reasoning/tms kb) %)) lost)
+        (into (when (seq rederive) (special/rederive-descended kb rederive))))))
 
 (defn- released-subsumed
   "The mints a record leaving belief or the store no longer lets the KB withhold, as new
@@ -322,16 +329,17 @@
   "The mint justifications this settle withdraws, and the records they held up:
   `special/subsumed-mint-blocks` over `moved`, the delay of the region's sentexes
   `released-subsumed` reads too.  A `recover`'s region, the whole store, is passed as its
-  size, so the mints are read instead of the region where fewer are stored."
-  [kb region moved was-in believed? asked]
+  size, so the mints are read instead of the region where fewer are stored.  `steps` is
+  the drain's (`special/drain-context-moves!`)."
+  [kb region moved was-in believed? asked steps]
   (let [whole (when (and *rebuilding?* discovery/*whole-store-region?*) (count @region))]
-    (or (special/subsumed-mint-blocks kb moved was-in asked believed? (not *rebuilding?*) whole)
+    (or (special/subsumed-mint-blocks kb moved was-in asked believed? (not *rebuilding?*) whole steps)
         {:blocked #{} :withdrawn #{}})))
 
 (defn- removed-moves
   "`[target context]` for each handle moved by a sentex the removal record holds
   (`integrate/*removed-sink*`) that was IN when the settle began (`was`,
-  `jtms/touched-in`), read off its sentence (`kb/placed-targets`) since its record is gone."
+  `jtms/touched-in`), derived from its sentence (`kb/placed-targets`) since its record is gone."
   [kb was]
   (if-let [sink integrate/*removed-sink*]
     (into #{} (mapcat (fn [sx] (when (contains? was (:id sx))
@@ -344,7 +352,7 @@
   "`[stored removed]` over the placed handles of `region` (the touched set) that move a
   handle with no relabel (`kb/placed-targets`): `stored` holds those IN now and not when
   the settle began, and `removed` holds `[target context]` for each handle moved by one
-  IN when the settle began and OUT now or gone from the store, the gone ones read off the
+  IN when the settle began and OUT now or gone from the store, the gone ones derived from the
   removal record (`removed-moves`)."
   [kb region]
   (let [tms  (reasoning/tms kb)
@@ -402,6 +410,7 @@
              observe/*reach-memo*          nil
              observe/*held-values*         nil
              tax/*visible-neighbours-cache* nil
+             tax/*move-ancestors*          nil
              inherit/*memo*                nil
              exc/*routes*                  nil]
      ~@body))
@@ -431,7 +440,7 @@
   "The handles the `genlCx` edge moves `ms` (`special/context-move`) can move the forced-monotonic
   reading of: for each predicate a believed declaration stated in a context a move shows
   or hides makes forced-monotonic (`decide/declared`), its stored facts and their stored denials
-  stated under that move's edge.  A reader under the edge gains or loses the declaration,
+  stated under that move's edge.  A view context under the edge gains or loses the declaration,
   and the read walk alone hides a void firing and re-decides a denial's defeat there."
   [kb ms]
   (let [declared (decide/declared (reasoning/taxonomy kb))]
@@ -460,7 +469,7 @@
   can be exempt (`exempt?`) and its functor is interpreted or a disjoint metatype, the
   memberships of every type under a symbol it names and the handles naming a term of
   each symbol's equality class (`decide/exempt-at?`'s inputs).  The types are read over
-  every context's `genl` edges, a superset of what any reader sees, and each handle's
+  every context's `genl` edges, a superset of what any view context sees, and each handle's
   reading is then decided at its own context."
   [k sx exempt?]
   (let [s   (sx/sentence-of sx)
@@ -770,7 +779,7 @@
 
 (defn rechain-exception-rules
   "Re-chain the stored, believed forward rules among `rule-handles` over their whole
-  extent, to re-derive what a released exception suppressed, and re-join the readers of
+  extent, to re-derive what a released exception suppressed, and re-join the view contexts of
   each lazy-forward rule among them (`chain/lazy-readers`).  A firing whose conclusion
   stands or whose exception still holds places nothing.  Each rule costs one join over its
   extent, so callers pass the released rules rather than the queued ones
@@ -793,7 +802,7 @@
   as an assert pays (docs/nmtms.md, \"A revived datum is a datum the agenda has not
   seen\").  Uses `chain`, not `chain-all`, as `rechain-exception-rules` does."
   [kb seeds]
-  ;; `distinct`: each genlCx move of a pass seeds the facts its readers see, and on a
+  ;; `distinct`: each genlCx move of a pass seeds the facts its view contexts see, and on a
   ;; loaded ontology those are the same facts for every move
   (let [live (into [] (comp (distinct)
                             (filter (fn [d] (let [h (if (special/bound-rejoin? d) (second d) d)]
@@ -897,7 +906,7 @@
         (when (or sink in-sink fed?)
           (let [tms    (reasoning/tms kb)
                 ;; the KB as it stood when the write record opened; with none open, a
-                ;; handle reads as hidden before the write as it reads now
+                ;; handle means hidden before the write as it reads now
                 pk     (when observe/*write-record* (kb/prior-kb kb))
                 moved  (-> @extra (into @region))
                 moved  (into moved (report-reach kb pk moved))
@@ -919,6 +928,7 @@
               (when sink    (swap! sink into moved))
               (when in-sink (swap! in-sink into (remove #(contains? filed %)) was-in)))
             (when fed?    (feed/note-region! kb moved was-in)))))
+      (tax/settle-slices! (reasoning/taxonomy kb) #(exc/unwithdrawn-own? kb %) (delay (special/ordered-both-ways kb)))
       (discovery/note-touched! kb @extra)
       (kb/note-reach-touched! kb)
       (jtms/reset-touched! (reasoning/tms kb))
@@ -1053,7 +1063,7 @@
         ;; the other direction of the subsumption question: the mints a membership
         ;; arriving this settle has made redundant, whose justifications this pass blocks
         ;; so the sweep collects the records
-        wdrawn  (subsumed-blocks kb region rsx was-in believed? (:subsumption asked))
+        wdrawn  (subsumed-blocks kb region rsx was-in believed? (:subsumption asked) (:steps moves))
         ;; the mint placements a `genlCx` edge arriving this settle left below a more
         ;; general one, and the merge copies a more general merge covers
         dropped (drop-surplus-placements!
@@ -1219,7 +1229,7 @@
        :idle? (fn [kb _] (nil? (:inherited @(reasoning/nogood-candidates kb))))}
       {:id :no-context-move :cost :atom
        :arms #{#'special/drain-context-moves! #'context-move-seeds}
-       :idle? (fn [kb _] (not (decide/edge-moved? kb)))}
+       :idle? (fn [kb _] (not (or (decide/edge-moved? kb) (special/steps-due? kb))))}
       {:id :no-placement-queued :cost :atom :arms #{#'chain/place-nogoods! #'arity-class-seeds}
        :idle? (fn [kb _] (not (chain/placement-queued? kb)))}
       {:id :no-covered-merge :cost :taxonomy
@@ -1467,11 +1477,11 @@
 (defn- respelled-seeds
   "Drain the `:respell` queue through `chain`'s reconciles, value syncs and `sync-meets!`,
   and return the handles each made as `[respelled valued]`.  The queue holds predicates
-  whose permuting marks moved, `[:row h]` rows a write stored while their readers disagree
+  whose permuting marks moved, `[:row h]` rows a write stored while their view contexts disagree
   on a mark, `[:mention p]` predicates whose mention mark moved, `[:reifiable f]` functions
   whose reifiable or permuting mark moved, `[:correspondence f p]` declarations stored or
   removed and `[:excepted-correspondence …]` ones an `except` moved, `[:reifiable-use f]`
-  functions used while their readers disagree, `[:corresponded f]` functions a `genlCx` move
+  functions used while their view contexts disagree, `[:corresponded f]` functions a `genlCx` move
   can re-spell rules through, `[:named-valued t]` and `[:named-valued t s]` targets,
   `[:valued k]`, `[:valued-fn f]` and `[:valued-facts f]` constants
   (`nat-read/note-values`), and `[:meet E]` meet applications.  A rebuild clears the queue.  With `*sweep?*` off the queue waits for
@@ -1515,7 +1525,7 @@
   return the hold, or nil when nothing is held: on a rebuild, and when a hold is open on
   the network already.  The network (`jtms/hold!`) and the candidate index, whose
   inherited clashes the settle re-finds (`observe/hold-atom!`), are held before
-  `observe/open-hold!` registers the hold, so a reader switches to both at once (docs/nmtms.md, \"Two representations of the same
+  `observe/open-hold!` registers the hold, so a view context switches to both at once (docs/nmtms.md, \"Two representations of the same
   network\")."
   [kb]
   (when-not *rebuilding?*
@@ -1529,7 +1539,7 @@
 
 (defn- publish-belief!
   "Publish what the settle decided under `held` (`hold-belief!`'s answer): close the hold,
-  so every reader reads the belief the settle reached in one step, then drop what the
+  so every view context reads the belief the settle reached in one step, then drop what the
   network and the candidate index kept for it."
   [held]
   (when-let [[tms h sd clock] held]
@@ -1556,7 +1566,8 @@
                                              (integrate/removal-sink
                                               (exc/placed-reads? kb)))
                 observe/*write-record*   (write-record kb)
-                observe/*route-gain-sink* (special/route-gain-sink kb)]
+                observe/*route-gain-sink* (special/route-gain-sink kb)
+                kb/*respelled-handles* (or kb/*respelled-handles* (volatile! #{}))]
         (try
           (loop [round 1, dropped? false, rechain? false]
             (let [seeds   (volatile! #{})
@@ -1565,12 +1576,15 @@
                   ;; a later round's region is what the drop moved, not the whole store
                   {:keys [retired converged?]}
                   (binding [*unmerged-sink*       seeds
+                            tax/*move-ancestors* (volatile! nil)
                             *rechain-queued?*    rechain?
                             *relabelled-before?* (or *relabelled-before?* dropped?)
                             discovery/*whole-store-region?* (and discovery/*whole-store-region?*
                                                                  (= 1 round))]
                     (settle* kb))
                   [respelled valued] (respelled-seeds kb)
+                  _       (when (seq respelled)
+                            (vswap! kb/*respelled-handles* into respelled))
                   back    (into (vec @seeds) respelled)
                   dropped (withdraw-retired-firings! kb retired)]
               (cond

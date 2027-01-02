@@ -174,7 +174,7 @@
         (let [result (v/edit-with-consequences! kb {:add [[(list dog Rex) CxExt]] :remove []})
               html   (str (h/html (web/stored-sentexes env result)))]
           (is (str/includes? html (str Rex)))))
-      (testing "read-form reads EDN and answers nil for what does not read"
+      (testing "read-form parses EDN and answers nil for what does not read"
         (is (= (list dog Rex) (web/read-form (pr-str (list dog Rex)))))
         (is (nil? (web/read-form "(unclosed")))))))
 
@@ -213,7 +213,7 @@
                        :contradictions [] :bounded? false})]
     (is (str/includes? capped "cut short"))
     (is (str/includes? capped (str @#'bweb/preview-max-results))
-        "a reader told the answer is partial should be told where it stopped")
+        "a view context told the answer is partial should be told where it stopped")
     (is (not (str/includes? whole "cut short")))
     (testing "and either way, that nothing was stored"
       (is (str/includes? whole "Nothing here is stored")))))

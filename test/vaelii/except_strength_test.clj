@@ -34,7 +34,7 @@
          (finally (run! tu/rm-rf! dirs)))))
 
 (defn- half-classes
-  "`[rule-class exception-class]` for the one excepted rule in `ctx` — read off the
+  "`[rule-class exception-class]` for the one excepted rule in `ctx` — derived from the
   records, since a strength is a fact about the premise rather than about the sentence."
   [kb ctx]
   (let [sxs (v/sentexes-in-context kb ctx)]

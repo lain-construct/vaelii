@@ -238,8 +238,8 @@
         (is (re-find #"already loaded" (:body r2)))))))
 
 (deftest a-choice-the-option-does-not-offer-is-refused-rather-than-loaded
-  ;; A `:choice` reaches `keyword` and then a reader's `case`, so a value nothing offers
-  ;; takes that reader's own default in silence — at a setting nobody chose, on the one
+  ;; A `:choice` reaches `keyword` and then a view context's `case`, so a value nothing offers
+  ;; takes that view context's own default in silence — at a setting nobody chose, on the one
   ;; action here nobody watches finish.  Refused at the entry point instead, in the shape every
   ;; other catalog refusal takes: a 200 carrying the note, since an error status is a
   ;; swap htmx never makes.

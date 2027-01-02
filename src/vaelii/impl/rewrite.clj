@@ -1,26 +1,17 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.rewrite
-  "The pure term algebra of schematic equational rewriting: Knuth-Bendix orientation,
-  one-way matching, normalization of argument terms, and critical-pair detection.  It
-  takes the oriented rules as data and reads no store, taxonomy or belief, and it
-  requires only `vaelii.impl.sentex`.  See docs/equational.md."
+  "The pure term algebra of ground equational rewriting: Knuth-Bendix orientation,
+  one-way matching and normalization of argument terms.  It takes the oriented rules as
+  data and reads no store, taxonomy or belief, and it requires only
+  `vaelii.impl.sentex`.  See docs/equational.md."
   (:require [vaelii.impl.sentex :as sx]))
 
 ;; ---- term structure ------------------------------------------------------
 
-(defn- rewritable-subterms
-  "Every subterm of `term` that `normalize` can rewrite **at**: `term` itself, and the
-  same of each of its arguments, never a compound in functor position, since `normalize`
-  never descends into the head."
-  [term]
-  (if (sequential? term)
-    (cons term (mapcat rewritable-subterms (rest term)))
-    (list term)))
-
 (defn term-size
   "The KBO unit weight of `term`: the count of symbol / variable / number leaves,
-  functors included.  `(fatherOf (fatherOf ?x))` is 3, `(grandfather_of ?x)` is 2."
+  functors included.  `(FatherOfFn (FatherOfFn ?x))` is 3, `(GrandfatherFn ?x)` is 2."
   [term]
   (if (sequential? term) (reduce + 0 (map term-size term)) 1))
 
@@ -110,7 +101,7 @@
 
 (defn orient
   "Orient `(equals l r)` into a terminating rewrite `[big small]` by `kbo>`, or nil when
-  the sides are KBO-incomparable: a permutative equation such as `(rel ?x ?y) = (rel ?y
+  the sides are KBO-incomparable: a permutative equation such as `(RelFn ?x ?y) = (RelFn ?y
   ?x)`, or one whose variable condition fails both ways."
   [l r]
   (cond
@@ -118,11 +109,100 @@
     (kbo> r l) [r l]
     :else nil))
 
-;; ---- one-way matching + substitution -------------------------------------
+(defn- ac-ops
+  "The AC marks `ac` records for `f`, or nil."
+  [ac f]
+  (when (and ac (symbol? f)) (get ac f)))
+
+(defn- ac-root
+  "`term`'s root reshaped under the AC operators `ac`: an associative functor's arguments
+  that apply the same functor are spliced in, then a commutative functor's arguments are
+  sorted by `sx/cmp-term`.  A quoting functor's application is held as written.  Returns
+  `term` itself when nothing moved."
+  [ac term]
+  (if-not (and ac (sequential? term) (seq term))
+    term
+    (let [f   (first term)
+          ops (ac-ops ac f)]
+      (if (or (nil? ops) (sx/quoting-functor? f))
+        term
+        (let [args (rest term)
+              args (if (contains? ops :associative)
+                     (into [] (mapcat #(if (and (sequential? %) (= f (first %))) (rest %) [%])) args)
+                     (vec args))
+              args (if (contains? ops :commutative)
+                     (vec (sort sx/cmp-term args))
+                     args)]
+          (if (and (= (count args) (count (rest term)))
+                   (every? true? (map identical? args (rest term))))
+            term
+            (apply list f args)))))))
+
+(defn ac-normalize
+  "`term` in AC normal form under `ac` (`{functor #{:commutative :associative}}`): each
+  argument normalized first, then the root spliced and sorted by `ac-root`.  Returns
+  `term` itself when nothing moved, so a KB with no AC operator pays only the nil check."
+  [ac term]
+  (if-not ac
+    term
+    (if (and (sequential? term) (seq term))
+      (if (sx/quoting-functor? (first term))
+        term
+        (let [args  (rest term)
+              args' (map #(ac-normalize ac %) args)]
+          (if (every? true? (map identical? args args'))
+            (ac-root ac term)
+            (ac-root ac (apply list (first term) args')))))
+      term)))
+
+(defn- ac-combine
+  "The term a group of flattened arguments denotes under functor `f`: the one argument
+  itself, or `(f args…)` in AC normal form."
+  [f ac args]
+  (if (= 1 (count args))
+    (first args)
+    (ac-root ac (apply list f args))))
+
+(defn- non-empty-subsets
+  "Every non-empty subset of `(range n)`, as index vectors, lazily."
+  [n]
+  (letfn [(go [i acc]
+            (lazy-seq
+             (if (= i n)
+               (when (seq acc) (list acc))
+               (concat (go (inc i) acc)
+                       (go (inc i) (conj acc i))))))]
+    (go 0 [])))
+
+(defn- k-subsets
+  "Every size-`k` subset of `(range n)`, as ascending index vectors, lazily, smallest
+  subsets first."
+  [n k]
+  (letfn [(go [start k acc]
+            (lazy-seq
+             (cond
+               (zero? k) (list acc)
+               (> (+ start k) n) nil
+               :else (mapcat (fn [i] (go (inc i) (dec k) (conj acc i)))
+                             (range start (- n k -1))))))]
+    (go 0 k [])))
+
+(def ^:private ac-match-limit
+  "The most candidate assignments one AC match explores before it gives up; a guard for a
+  pathologically wide application, never reached by the ordinary small arities."
+  8192)
+
+(defn- ac-step?
+  "Count one explored assignment against the AC match guard."
+  [steps]
+  (<= (vswap! steps inc) ac-match-limit))
 
 (def ^:private no-match ::no-match)
 
-(defn- match*
+(defn- match-plain*
+  "One-way syntactic match of `pattern` against `subject` under `sigma`, the shape the
+  rewrite algebra had before AC matching; the fast path for a pattern naming no AC
+  operator."
   [pattern subject sigma]
   (cond
     (= sigma no-match)  no-match
@@ -132,21 +212,194 @@
       (assoc sigma pattern subject))
     (and (sequential? pattern) (sequential? subject))
     (if (= (count pattern) (count subject))
-      (reduce (fn [sig [p s]] (match* p s sig)) sigma (map vector pattern subject))
+      (reduce (fn [sig [p s]] (match-plain* p s sig)) sigma (map vector pattern subject))
       no-match)
     (or (sequential? pattern) (sequential? subject)) no-match
     :else (if (= pattern subject) sigma no-match)))
 
-(defn match
-  "One-way match of `pattern` (a rule LHS, whose variables may bind) against
-  `subject` (a term, possibly variable-bearing): the substitution σ of the pattern's
-  variables with `(subst pattern σ) = subject`, or nil.  Only the pattern's variables
-  bind — a variable in the subject is treated as an opaque constant — so a rule never
-  captures a query's variables, and since orientation forbids an RHS variable absent
-  from the LHS, σ binds every variable the RHS will substitute."
+(defn- match-plain
   [pattern subject]
-  (let [r (match* pattern subject {})]
+  (let [r (match-plain* pattern subject {})]
     (when (not= r no-match) r)))
+
+;; Genuine in-file cycle: `match-ac-args` and `match-term-all` recurse through each other.
+(declare match-term-all)
+
+(defn- match-ac-args
+  "Match flattened pattern arguments `ps` against flattened subject arguments `ss` under
+  the functor `f`'s AC marks `ops`, extending `sigma`.  A variable pattern argument
+  consumes a non-empty subset of the subject arguments under an associative functor (a
+  contiguous block when only associative), combined under `f`; every other pattern
+  argument consumes exactly one.  Without associativity the arguments pair by a bijection.
+  Returns every extension, in deterministic order."
+  [ps ss f ops ac sigma steps]
+  (let [ps     (vec ps)
+        ss     (vec ss)
+        comm?  (contains? ops :commutative)
+        assoc? (contains? ops :associative)]
+    (cond
+      assoc?
+      (letfn [(assoc-go [ps ss sigma]
+                (cond
+                  (empty? ps)
+                  (if (empty? ss) [sigma] [])
+
+                  (not (ac-step? steps))
+                  []
+
+                  :else
+                  (let [p        (first ps)
+                        rest-ps  (rest ps)
+                        min-need (count rest-ps)
+                        var?     (sx/variable? p)]
+                    (cond
+                      (and var? comm?)
+                      (let [n (count ss)]
+                        (if (< n (inc min-need))
+                          []
+                          (reduce
+                           (fn [acc idxs]
+                             (if-not (ac-step? steps)
+                               (reduced acc)
+                               (let [idxs     (set idxs)
+                                     chosen   (mapv #(nth ss %) idxs)
+                                     rest-ss  (vec (keep-indexed
+                                                    (fn [i s] (when-not (contains? idxs i) s))
+                                                    ss))
+                                     combined (ac-combine f ac chosen)]
+                                 (if (< (count rest-ss) min-need)
+                                   acc
+                                   (reduce (fn [acc2 sg] (into acc2 (assoc-go rest-ps rest-ss sg)))
+                                           acc
+                                           (match-term-all p combined ac sigma steps))))))
+                           [] (non-empty-subsets n))))
+
+                      (and var? (not comm?))
+                      (let [n     (count ss)
+                            max-k (- n min-need)]
+                        (if (pos? max-k)
+                          (reduce
+                           (fn [acc k]
+                             (if-not (ac-step? steps)
+                               (reduced acc)
+                               (let [chosen   (subvec ss 0 k)
+                                     rest-ss  (subvec ss k)
+                                     combined (ac-combine f ac chosen)]
+                                 (reduce (fn [acc2 sg] (into acc2 (assoc-go rest-ps rest-ss sg)))
+                                         acc
+                                         (match-term-all p combined ac sigma steps)))))
+                           [] (range 1 (inc max-k)))
+                          []))
+
+                      (and (not var?) comm?)
+                      (if (empty? ss)
+                        []
+                        (reduce
+                         (fn [acc j]
+                           (if-not (ac-step? steps)
+                             (reduced acc)
+                             (let [rest-ss (into (subvec ss 0 j) (subvec ss (inc j)))]
+                               (if (< (count rest-ss) min-need)
+                                 acc
+                                 (reduce (fn [acc2 sg] (into acc2 (assoc-go rest-ps rest-ss sg)))
+                                         acc
+                                         (match-term-all p (nth ss j) ac sigma steps))))))
+                         [] (range (count ss))))
+
+                      :else
+                      (if (empty? ss)
+                        []
+                        (let [rest-ss (subvec ss 1)]
+                          (if (< (count rest-ss) min-need)
+                            []
+                            (reduce (fn [acc sg] (into acc (assoc-go rest-ps rest-ss sg)))
+                                    []
+                                    (match-term-all p (first ss) ac sigma steps)))))))))]
+        (vec (distinct (assoc-go ps ss sigma))))
+
+      comm?
+      (if (not= (count ps) (count ss))
+        []
+        (letfn [(comm-go [ps ss sigma]
+                  (cond
+                    (empty? ps) (if (empty? ss) [sigma] [])
+                    (not (ac-step? steps)) []
+                    :else
+                    (reduce
+                     (fn [acc j]
+                       (if-not (ac-step? steps)
+                         (reduced acc)
+                         (let [rest-ss (into (subvec ss 0 j) (subvec ss (inc j)))]
+                           (reduce (fn [acc2 sg] (into acc2 (comm-go (rest ps) rest-ss sg)))
+                                   acc
+                                   (match-term-all (first ps) (nth ss j) ac sigma steps)))))
+                     [] (range (count ss)))))]
+          (vec (distinct (comm-go ps ss sigma)))))
+
+      :else [])))
+
+(defn- match-term-all
+  "Every substitution extending `sigma` under which `pattern` matches `subject` modulo the
+  AC operators `ac`."
+  [pattern subject ac sigma steps]
+  (cond
+    (not (ac-step? steps)) []
+    (sx/variable? pattern)
+    (if (contains? sigma pattern)
+      (if (= (get sigma pattern) subject) [sigma] [])
+      [(assoc sigma pattern subject)])
+    (and (sequential? pattern) (sequential? subject)
+         (seq pattern) (seq subject)
+         (= (first pattern) (first subject))
+         (sx/quoting-functor? (first pattern)))
+    (if (= (count pattern) (count subject))
+      (reduce (fn [sigmas [p s]]
+                (if (empty? sigmas)
+                  sigmas
+                  (into [] (mapcat #(match-term-all p s nil % steps)) sigmas)))
+              [sigma] (map vector (rest pattern) (rest subject)))
+      [])
+    (and (sequential? pattern) (sequential? subject)
+         (seq pattern) (seq subject)
+         (= (first pattern) (first subject)))
+    (let [f   (first pattern)
+          ops (ac-ops ac f)]
+      (if ops
+        (match-ac-args (rest pattern) (rest subject) f ops ac sigma steps)
+        (if (= (count pattern) (count subject))
+          (reduce (fn [sigmas [p s]]
+                    (if (empty? sigmas)
+                      sigmas
+                      (into [] (mapcat #(match-term-all p s ac % steps)) sigmas)))
+                  [sigma] (map vector (rest pattern) (rest subject)))
+          [])))
+    (or (sequential? pattern) (sequential? subject)) []
+    :else (if (= pattern subject) [sigma] [])))
+
+(defn- has-ac?
+  "Does `term` apply an AC operator `ac` at any depth, outside a quoting functor?"
+  [ac term]
+  (boolean
+   (and ac (sequential? term) (seq term)
+        (not (sx/quoting-functor? (first term)))
+        (or (ac-ops ac (first term))
+            (some #(has-ac? ac %) (rest term))))))
+
+(defn match
+  "One-way match of `pattern` (a rule LHS, whose variables may bind) against `subject`:
+  the substitution σ of the pattern's variables with `(subst pattern σ) = subject`, or
+  nil.  Only the pattern's variables bind, and a variable in the subject is an opaque
+  constant.  With the AC operator map `ac` (`{functor #{:commutative :associative}}`), the
+  match is modulo AC: associative applications flatten, commutative arguments pair in any
+  order, and a variable at an associative application matches a non-empty group of
+  arguments combined under the functor."
+  ([pattern subject] (match pattern subject nil))
+  ([pattern subject ac]
+   (let [p (ac-normalize ac pattern)
+         s (ac-normalize ac subject)]
+     (if (has-ac? ac pattern)
+       (first (match-term-all p s ac {} (volatile! 0)))
+       (match-plain pattern s)))))
 
 (defn- subst
   "`term` with each variable replaced by its binding in `sigma` (an unbound variable
@@ -166,37 +419,112 @@
   rewrite, so a partly-normalized form can only *miss*, never match wrongly."
   4096)
 
+(defn- ac-subterm-candidates
+  "The subterms of an associative application `term` a rule whose LHS applies the same
+  functor may rewrite at, as `{:candidate c :wrap f}` pairs, the whole term first.
+  `term` is put in AC normal form first, so the candidate set does not depend on the
+  written argument order.  Under a commutative functor any non-empty subset of the
+  flattened arguments forms a subterm; without commutativity only a contiguous block does.
+  Commutative candidates come smallest subset first in a content-determined order and are
+  bounded at `ac-match-limit`.  `wrap` rebuilds the application around the rewritten
+  subterm."
+  [ac term ops]
+  (let [term  (ac-root ac term)
+        f     (first term)
+        args  (vec (rest term))
+        n     (count args)
+        comm? (contains? ops :commutative)
+        whole {:candidate term :wrap identity}
+        parts (take ac-match-limit
+                    (if comm?
+                      (for [k    (range 1 n)
+                            idxs (k-subsets n k)
+                            :let [chosen   (mapv #(nth args %) idxs)
+                                  idx-set  (set idxs)
+                                  leftover (vec (keep-indexed
+                                                 (fn [i a] (when-not (contains? idx-set i) a))
+                                                 args))]
+                            :when (seq leftover)]
+                        {:candidate (ac-combine f ac chosen)
+                         :wrap (fn [rhs] (ac-root ac (apply list f (concat leftover [rhs]))))})
+                      (for [i (range n)
+                            j (range i n)
+                            :when (not (and (zero? i) (= j (dec n))))
+                            :let  [block  (subvec args i (inc j))
+                                   prefix (subvec args 0 i)
+                                   suffix (subvec args (inc j))]
+                            :when (or (seq prefix) (seq suffix))]
+                        {:candidate (ac-combine f ac block)
+                         :wrap (fn [rhs] (ac-root ac (apply list f (concat prefix [rhs] suffix))))})))]
+    (cons whole
+          (sort (fn [a b]
+                  (let [c (sx/cmp-term (:candidate a) (:candidate b))]
+                    (if (zero? c)
+                      (compare (pr-str (:candidate a)) (pr-str (:candidate b)))
+                      c)))
+                parts))))
+
 (defn- reduct
-  "The term `rule` rewrites `term` to at its root, or nil when its LHS does not match."
-  [{:keys [lhs rhs]} term]
-  (when-let [sigma (match lhs term)]
-    (subst rhs sigma)))
+  "The term `rule` rewrites `term` to at its root, or nil when its LHS does not match.
+  Under an associative AC functor a rule whose LHS applies the same functor also rewrites
+  a subset (or contiguous block) of the flattened arguments, the rest of the application
+  kept around the rewritten subterm."
+  [{:keys [lhs rhs]} term ac]
+  (let [ops (when (and ac (sequential? term) (seq term) (sequential? lhs) (seq lhs)
+                       (= (first term) (first lhs)))
+              (ac-ops ac (first term)))
+        ops (when (and ops (contains? ops :associative)) ops)]
+    (if ops
+      (some (fn [{:keys [candidate wrap]}]
+              (when-let [sigma (match lhs candidate ac)]
+                (ac-normalize ac (wrap (subst rhs sigma)))))
+            (ac-subterm-candidates ac term ops))
+      (when-let [sigma (match lhs term ac)]
+        (ac-normalize ac (subst rhs sigma))))))
 
 (defn- rewrite-root
   "Rewrite `term` at its root with the first applicable rule, or nil when none
   applies.  `rules` is a seq of `{:lhs :rhs}` oriented pairs."
-  [rules term step]
+  [rules term step ac]
   (some (fn [rule]
-          (when-let [red (reduct rule term)]
+          (when-let [red (reduct rule term ac)]
             (when step (step rule))
             red)) rules))
 
 (defn normalize
   "The normal form of `term` under the oriented `rules`: rewrite innermost subterms to
   a fixpoint, then the root, repeating until nothing applies.  Terminates by the
-  reduction order (each root rewrite strictly decreases size); the guard is a pure
-  safety net. The optional internal `step` receives each actually chosen rule,
-  including recursive and second-step rewrites; the value algorithm is shared."
-  ([rules term] (normalize rules term nil))
-  ([rules term step]
+  reduction order (each root rewrite moves strictly down the KBO order); the guard is a
+  pure safety net. The optional internal `step` receives each actually chosen rule,
+  including recursive and second-step rewrites; the value algorithm is shared.  With the
+  AC operator map `ac`, each term is put in AC normal form (`ac-root`) before a rule is
+  tried and after a rewrite.  `mention-at`, `(fn [functor position] -> bool)`, holds a
+  position as written: no AC reshaping happens inside it."
+  ([rules term] (normalize rules term nil nil nil))
+  ([rules term step] (normalize rules term step nil nil))
+  ([rules term step ac] (normalize rules term step ac nil))
+  ([rules term step ac mention-at]
    (loop [term term, guard 0]
      ;; `(seq term)` as well as `sequential?`: an empty list has no functor to keep, and
      ;; rebuilding it as `(apply list (first term) …)` would hand back `(nil)` — a term the
      ;; caller never wrote, in a form that then keys and matches as itself.
      (let [term' (if (and (sequential? term) (seq term))
-                   (apply list (first term) (map #(normalize rules % step) (rest term)))
-                   term)]
-       (if-let [red (and (< guard normalize-guard) (rewrite-root rules term' step))]
+                   (let [f     (first term)
+                         args  (rest term)
+                         quoted? (sx/quoting-functor? f)
+                         args' (map-indexed (fn [i a]
+                                              (let [held? (or quoted?
+                                                              (and mention-at (mention-at f (inc i))))]
+                                                (normalize rules a step
+                                                           (when-not held? ac)
+                                                           (when-not held? mention-at))))
+                                            args)]
+                     (if (every? true? (map identical? args args'))
+                       term
+                       (apply list f args')))
+                   term)
+           term' (ac-root ac term')]
+       (if-let [red (and (< guard normalize-guard) (rewrite-root rules term' step ac))]
          (recur red (inc guard))
          term')))))
 
@@ -205,21 +533,22 @@
   Only actually chosen rules contribute, not rules merely applicable to the initial
   input or unrelated reader-visible equations. An unhandled pure rule contributes
   no stored handle."
-  [rules term]
-  (let [handles (volatile! #{})
-        form (normalize rules term #(when-let [h (:handle %)] (vswap! handles conj h)))]
-    [form @handles]))
+  ([rules term] (normalize-with-support rules term nil nil))
+  ([rules term ac] (normalize-with-support rules term ac nil))
+  ([rules term ac mention-at]
+   (let [handles (volatile! #{})
+         form (normalize rules term #(when-let [h (:handle %)] (vswap! handles conj h)) ac mention-at)]
+     [form @handles])))
 
 (def equality-relations
   "The equality relations, whose argument positions are **mentions**: `(equals A B)`
   relates two names and uses neither as a term.  `normalize-sentence` and
   `rule-applies?` leave those positions as written, at any depth.  Normalizing them
-  would restate what the sentence says: under `(equals (fatherOf (fatherOf ?x))
-  (grandfather_of ?x))`, the denial `(not (equals (fatherOf (fatherOf Tom))
-  (grandfather_of Tom)))` would become `(not (equals (grandfather_of Tom)
-  (grandfather_of Tom)))`, a denial of reflexivity.  Ground congruence reads the same
-  set (`res/equality-mention-heads` is this var), and `kb/equality-predicates` mirrors
-  it."
+  would restate what the sentence says: under the ground rule `(equals (FatherOfFn Aa)
+  (GrandfatherFn Aa))`, the denial `(not (equals (FatherOfFn Aa) (GrandfatherFn Aa)))`
+  would become `(not (equals (GrandfatherFn Aa) (GrandfatherFn Aa)))`, a denial of
+  reflexivity.  Ground congruence reads the same set (`res/equality-mention-heads` is
+  this var), and `kb/equality-predicates` mirrors it."
   '#{rewriteOf sameAs equals})
 
 (defn- holds-equality-relation?
@@ -243,207 +572,142 @@
   '#{natFormula})
 
 (defn- map-argument-terms
-  "`sentence` with `f` applied to each argument term `normalize-sentence` reduces.  An
-  argument holding no equality relation is one such term.  An equality relation is
-  left as written.  Any other compound holding one keeps its head, and its arguments
-  are taken the same way, so `(not (equals …))` and a rule's `(and (equals …) …)` keep
-  their equality literals while every other literal beside them normalizes."
-  [f sentence]
-  (letfn [(arg [t]
-            (cond
-              (not (holds-equality-relation? t))      (f t)
-              (contains? equality-relations (first t)) t
-              :else                                    (apply list (first t) (map arg (rest t)))))
-          (payload [t] (if (and (sequential? t) (seq t)) (apply list (first t) (map arg (rest t))) (arg t)))]
-    (if (contains? payload-predicates (first sentence))
-      (apply list (first sentence) (concat (map arg (butlast (rest sentence))) [(payload (last sentence))]))
-      (apply list (first sentence) (map arg (rest sentence))))))
-
-(defn- argument-terms
-  "The terms `map-argument-terms` applies its function to, in the same walk."
-  [sentence]
-  (letfn [(arg [t]
-            (cond
-              (not (holds-equality-relation? t))      [t]
-              (contains? equality-relations (first t)) []
-              :else                                    (mapcat arg (rest t))))]
-    (when (sentence-argument? sentence)
-      (if (and (contains? payload-predicates (first sentence)) (sequential? (last sentence)))
-        (concat (mapcat arg (butlast (rest sentence))) (mapcat arg (rest (last sentence))))
-        (mapcat arg (rest sentence))))))
+  "`sentence` with `f` applied to each argument term `normalize-sentence` reduces.  `f`
+  receives the containing application's functor, the term's 1-based position among that
+  application's arguments, whether the position is held (`mention-at` names it or a
+  containing position is held), and the term.  An argument holding no equality relation
+  is one such term; an equality relation is left as written.  Any other compound holding
+  one keeps its head.  It takes its arguments the same way with its own functor and child
+  positions, so `(not (equals …))` and a rule's `(and (equals …) …)` keep their equality
+  literals while every other literal beside them normalizes."
+  [f mention-at sentence]
+  (letfn [(held-at [parent i inherited]
+            (or inherited (boolean (and mention-at (mention-at parent i)))))
+          (arg [parent i inherited t]
+            (let [held? (held-at parent i inherited)]
+              (cond
+                (not (holds-equality-relation? t))       (f parent i held? t)
+                (contains? equality-relations (first t)) t
+                :else                                    (let [tf (first t)]
+                                                           (apply list tf
+                                                                  (map-indexed
+                                                                   (fn [j a]
+                                                                     (arg tf (inc j) held? a))
+                                                                   (rest t)))))))
+          (payload [parent i inherited t]
+            (let [held? (held-at parent i inherited)]
+              (if (and (sequential? t) (seq t))
+                (let [tf (first t)]
+                  (apply list tf
+                         (map-indexed (fn [j a] (arg tf (inc j) held? a)) (rest t))))
+                (f parent i held? t))))]
+    (let [sf (first sentence)]
+      (if (contains? payload-predicates sf)
+        (apply list sf
+               (concat (map-indexed (fn [j a] (arg sf (inc j) false a)) (butlast (rest sentence)))
+                       [(payload sf (count (rest sentence)) false (last sentence))]))
+        (apply list sf (map-indexed (fn [j a] (arg sf (inc j) false a)) (rest sentence)))))))
 
 (defn normalize-sentence
   "Normalize a **sentence** `(pred arg…)`: rewrite each argument as a term, leaving the
-  predication's functor and shape untouched.  A schematic equation is about denoting
-  terms, which live in argument position; a predication is an assertion, not a term.
+  predication's functor and shape untouched.  An equation is about denoting terms, which
+  live in argument position; a predication is an assertion, not a term.
   An equality relation's arguments are not rewritten, at the top or nested
-  (`equality-relations`).  A no-op when `rules` is empty."
-  [rules sentence]
-  (if (and (seq rules) (sentence-argument? sentence))
-    (map-argument-terms #(normalize rules %) sentence)
-    sentence))
+  (`equality-relations`).  `mention-at` holds its named positions as written for AC
+  reshaping.  A no-op when `rules` is empty and `ac` is nil."
+  ([rules sentence] (normalize-sentence rules sentence nil nil))
+  ([rules sentence ac] (normalize-sentence rules sentence ac nil))
+  ([rules sentence ac mention-at]
+   (if (and (or (seq rules) ac) (sentence-argument? sentence))
+     (map-argument-terms
+      (fn [_parent _i held? term]
+        (normalize rules term nil (when-not held? ac) (when-not held? mention-at)))
+      mention-at sentence)
+     sentence)))
 
 (defn normalize-sentence-with-support
   "`normalize-sentence` with the handles of the actual term-rewrite steps."
-  [rules sentence]
-  (let [handles (volatile! #{})
-        form (if (and (seq rules) (sentence-argument? sentence))
-               (map-argument-terms
-                (fn [term]
-                  (let [[value hs] (normalize-with-support rules term)]
-                    (vswap! handles into hs)
-                    value)) sentence)
-               sentence)]
-    [form @handles]))
+  ([rules sentence] (normalize-sentence-with-support rules sentence nil nil))
+  ([rules sentence ac] (normalize-sentence-with-support rules sentence ac nil))
+  ([rules sentence ac mention-at]
+   (let [handles (volatile! #{})
+         form (if (and (or (seq rules) ac) (sentence-argument? sentence))
+                (map-argument-terms
+                 (fn [_parent _i held? term]
+                   (let [[value hs] (normalize-with-support rules term
+                                                            (when-not held? ac)
+                                                            (when-not held? mention-at))]
+                     (vswap! handles into hs)
+                     value))
+                 mention-at sentence)
+                sentence)]
+     [form @handles])))
 
-;; ---- schematic-equation detection ----------------------------------------
+;; ---- ground compound equations -------------------------------------------
 
-(defn schematic-equation?
-  "Is `sentence` a schematic equational rule: an `(equals L R)` with a compound side and a
-  variable?  A ground `(equals (F a) (F b))` is not one; it reifies to symbols
-  (docs/nat.md).  A compound `sameAs` is refused by `wff`, and a compound `rewriteOf` is a
-  NAT declaration and a ground rule (`equation-rule`)."
-  [sentence]
-  (and (sequential? sentence)
-       (= 'equals (first sentence))
-       (= 3 (count sentence))
-       (some sequential? (rest sentence))
-       (not (sx/ground-term? sentence))))
+(defn ground-compound-equation?
+  "Is `s` a ground `(equals L R)` or `(sameAs L R)` with a compound side — an equality
+  over structural NATs or evaluated function terms, which the rewrite cache handles as a
+  ground rule rather than the symbol partition?"
+  [s]
+  (and (sequential? s)
+       (contains? '#{equals sameAs} (first s))
+       (= 3 (count s))
+       (sx/ground-term? s)
+       (or (sequential? (second s)) (sequential? (nth s 2)))))
 
 (defn equation-rule
   "`[lhs rhs]`, the oriented rewrite the equality sentence `s` caches in the rule set, or
-  nil for a symbol merge and a NAT naming.  A schematic equation is `orient`ed.  A
+  nil for a symbol merge, a tautology and a NAT naming.  A ground compound equality or a
   `(rewriteOf T E)` with `E` a ground application and `T` a symbol among its arguments
   rewrites `E` to `T` (docs/equational.md)."
   [s]
   (cond
-    (schematic-equation? s) (let [[_ a b] s] (orient a b))
+    (ground-compound-equation? s)
+    (let [[_ a b] s] (when (not= a b) (orient a b)))
     (and (sequential? s) (= 'rewriteOf (first s)) (= 3 (count s)))
     (let [[_ t e] s]
       (when (and (symbol? t) (sequential? e) (seq e) (symbol? (first e)) (sx/ground-term? e)
                  (some #{t} (rest e)))
         [e t]))))
 
-(defn rule-key
-  "The term every stored occurrence of a rule's redex names: the left side `lhs` itself
-  when ground, else its head."
-  [lhs]
-  (if (sx/ground-term? lhs) lhs (first lhs)))
+(defn- applies-in-term?
+  "Does `rule` rewrite `term` or a subterm of it, with `ac` available except at positions
+  `mention-at` holds and inside a quoting functor?"
+  [rule term ac mention-at]
+  (or (some? (reduct rule term ac))
+      (when (and (sequential? term) (seq term))
+        (let [f       (first term)
+              quoted? (sx/quoting-functor? f)]
+          (boolean
+           (some (fn [[i a]]
+                   (let [held? (or quoted? (and mention-at (mention-at f (inc i))))]
+                     (applies-in-term? rule a (when-not held? ac) (when-not held? mention-at))))
+                 (map-indexed vector (rest term))))))))
+
+(defn- applies-in-sentence?
+  "`applies-in-term?` over the sentence arguments `normalize-sentence` reduces, holding a
+  mention position `mention-at` names as written."
+  [rule sentence ac mention-at]
+  (if-not (sentence-argument? sentence)
+    false
+    (let [applied? (volatile! false)]
+      (map-argument-terms
+       (fn [_parent _i held? term]
+         (when (and (not @applied?)
+                    (applies-in-term? rule term (when-not held? ac) (when-not held? mention-at)))
+           (vreset! applied? true))
+         term)
+       mention-at sentence)
+      @applied?)))
 
 (defn rule-applies?
   "Does the oriented rule `{:lhs …}` rewrite some argument subterm of `sentence`?  Asked
-  at exactly the positions `normalize` reduces at (`rewritable-subterms`, outside the
-  `equality-relations` arguments), so a rule justifies only the twins it rewrote."
-  [rule sentence]
-  (boolean (some #(some (fn [st] (reduct rule st)) (rewritable-subterms %))
-                 (argument-terms sentence))))
-
-;; ---- confluence surfacing: critical pairs between rules ------------------
-;; Detection, not completion (docs/equational.md, "Confluence — surfaced, not
-;; completed").  A rule's overlap with itself is not reported: one syntactic term always
-;; normalizes one way.
-
-(defn- resolve-var
-  "`t` with a bound variable followed to the **end** of its chain.  One binding may name
-  another — unifying `?a` with `?b` and then `?b` with `?c` leaves `?a → ?b → ?c` — so a
-  single hop can hand back a variable that is itself bound, and reading that as unbound
-  both loses a constraint (the next `assoc` overwrites the binding it should have
-  extended) and hides an occurrence from the occurs check.  Terminates because the occurs
-  check is what forbids a cyclic chain."
-  [subst t]
-  (if (and (sx/variable? t) (contains? subst t))
-    (recur subst (get subst t))
-    t))
-
-(defn- occurs? [subst v t]
-  (let [t (resolve-var subst t)]
-    (cond
-      (= v t)         true
-      (sequential? t) (some #(occurs? subst v %) t)
-      :else           false)))
-
-(defn- unify*
-  [s t subst]
-  (if (nil? subst)
-    nil
-    (let [s (resolve-var subst s)
-          t (resolve-var subst t)]
-      (cond
-        (= s t)          subst
-        (sx/variable? s) (when-not (occurs? subst s t) (assoc subst s t))
-        (sx/variable? t) (when-not (occurs? subst t s) (assoc subst t s))
-        (and (sequential? s) (sequential? t) (= (count s) (count t)))
-        (reduce (fn [sub [a b]] (unify* a b sub)) subst (map vector s t))
-        :else            nil))))
-
-(defn- unify
-  "The most general unifier of `s` and `t` as a substitution map, or nil.  Two-way (both
-  sides' variables may bind), with an occurs check so a cyclic binding cannot form."
-  [s t]
-  (unify* s t {}))
-
-(defn- resolve-fully
-  "`term` with every variable replaced by its (recursively resolved) binding in
-  `subst` — the substitution applied to a fixpoint, safe because `unify`'s occurs check
-  forbids a cycle."
-  [subst term]
-  (cond
-    (sx/variable? term)  (if (contains? subst term) (recur subst (get subst term)) term)
-    (sequential? term)   (apply list (map #(resolve-fully subst %) term))
-    :else                term))
-
-(defn- rename-rule
-  "A rule with its variables renamed `prefix0`, `prefix1`, … by first occurrence, so two
-  rules being overlapped share no variable names.  RHS variables are a subset of the
-  LHS's (orientation guarantees it), so the LHS numbering covers both."
-  [rule prefix]
-  (let [vars (distinct (sx/form-vars (:lhs rule)))
-        m    (into {} (map-indexed (fn [i v] [v (symbol (str prefix i))]) vars))]
-    {:lhs (subst (:lhs rule) m) :rhs (subst (:rhs rule) m)}))
-
-(defn- positions
-  "Every `[path compound-subterm]` of `term` a rewrite can happen **at**, `path` a vector of
-  child indices and `[]` the whole term: argument positions only, as
-  `rewritable-subterms` reads them."
-  [term]
-  (letfn [(go [t path]
-            (when (and (sequential? t) (seq t))
-              (cons [path t]
-                    (apply concat
-                           (map-indexed (fn [i c] (go c (conj path (inc i)))) (rest t))))))]
-    (go term [])))
-
-(defn- replace-at
-  "`term` with the subterm at `path` replaced by `new`."
-  [term path new]
-  (if (empty? path)
-    new
-    (let [i (first path)]
-      (apply list (map-indexed (fn [j c] (if (= j i) (replace-at c (rest path) new) c)) term)))))
-
-(defn- critical-pairs
-  "The critical pairs where a subterm of `r1`'s LHS overlaps `r2`'s LHS: for each such
-  overlap, `[rewrite r1 at the root, rewrite that subterm with r2]` under the unifier.
-  `r1` and `r2` are renamed to disjoint variables first."
-  [r1 r2]
-  (let [{l1 :lhs rr1 :rhs} (rename-rule r1 "?a")
-        {l2 :lhs rr2 :rhs} (rename-rule r2 "?b")]
-    (for [[path sub] (positions l1)
-          :let [sigma (unify sub l2)]
-          :when sigma]
-      [(resolve-fully sigma rr1)
-       (resolve-fully sigma (replace-at l1 path rr2))])))
-
-(defn non-joining-pairs
-  "The overlaps between `new-rule` and the **other** rules in `all-rules` whose two
-  reducts do not normalize to one form, as `{:with <other handle> :form-a t :form-b t}`.
-  `all-rules`, `new-rule` included, is the active set the reducts are normalized against."
-  [new-rule all-rules]
-  (let [others   (remove #(= (:handle %) (:handle new-rule)) all-rules)
-        rulemaps (map #(select-keys % [:lhs :rhs]) all-rules)]
-    (for [o others
-          [a b] (distinct (concat (critical-pairs new-rule o) (critical-pairs o new-rule)))
-          :let  [na (sx/canon (normalize rulemaps a))
-                 nb (sx/canon (normalize rulemaps b))]
-          :when (not= na nb)]
-      {:with (:handle o) :form-a na :form-b nb})))
+  at exactly the positions `normalize` reduces at (outside the `equality-relations`
+  arguments), so a rule justifies only the twins it rewrote.  `ac` is the AC operator map
+  the match reads; `mention-at` holds its named positions and quoting functors as written,
+  as `normalize` does."
+  ([rule sentence] (rule-applies? rule sentence nil nil))
+  ([rule sentence ac] (rule-applies? rule sentence ac nil))
+  ([rule sentence ac mention-at]
+   (applies-in-sentence? rule sentence ac mention-at)))

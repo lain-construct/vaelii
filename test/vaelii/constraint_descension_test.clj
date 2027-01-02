@@ -87,7 +87,7 @@
      (is (= :arg-genl (tu/kb-write-type #(v/assert kb (list subPartType vehicle_t Rex) 'CxUniverse)))
          "and the same kind under the sub-predicate"))))
 
-(tu/deftest-kb interArg-descends-by-riding-the-same-reader
+(tu/deftest-kb interArg-descends-by-riding-the-same-read-function
   ;; the constraint-only reading: the conviction is the subject
   (tu/without-entailing
    (tu/with-terms [carnivore meat plant eats gnawsOn Rex Chunk]
@@ -259,7 +259,7 @@
 ;; ---- arity -------------------------------------------------------------
 ;;
 ;; The cheapest member of the family: a `fatherOf` tuple *is* a `parentOf` tuple, so its
-;; length is held to what `parentOf` was declared with, and a reader decides a tuple that
+;; length is held to what `parentOf` was declared with, and a view context decides a tuple that
 ;; breaks it (docs/taxonomy.md, "Arity").  It is also the strictest: the other constraints
 ;; narrow going down, so a sub-predicate may add to them, while a length cannot be
 ;; narrowed — so the hierarchy is read where the predicate binds nothing, and two related
@@ -383,7 +383,7 @@
                  (descension-clashes kb))
               (str "the pair is reported, " (name label))))))))
 
-(tu/deftest-kb every-arity-reader-reads-the-same-binding
+(tu/deftest-kb every-arity-read-function-reads-the-same-binding
   ;; One row per spelling of a binding, or of a near-miss.  A `:monotonic` membership binds
   ;; through `:monotonic` `genl` edges to an exact-arity class, and a `:default` membership
   ;; or edge on the path binds nothing (docs/taxonomy.md, "Arity").  Each row reads the
@@ -488,7 +488,7 @@
 
 ;; ---- asymmetric --------------------------------------------------------
 ;;
-;; The converse probe already fanned *down* the hierarchy; only the mark was read off the
+;; The converse probe already fanned *down* the hierarchy; only the mark was derived from the
 ;; exact functor.  So which spelling arrived second decided whether the pair was found.
 
 (tu/deftest-kb an-asymmetric-super-convicts-a-sub-predicate-in-both-orders
@@ -571,7 +571,7 @@
   ;; The two descents are a *set*.  Where the sides share a hop — and the commonest pair
   ;; of all, two fillers of one functor, shares every hop — appending them listed the
   ;; same edge two or three times in the record `derive-equality` stores.  Belief never
-  ;; moved, which is what made it read as cosmetic: an antecedent list is the explanation
+  ;; moved, which is what made it taken as cosmetic: an antecedent list is the explanation
   ;; a caller is handed, and one counting a single edge twice describes a justification
   ;; the KB does not hold.
   (letfn [(antecedents [kb lo hi]
@@ -702,7 +702,7 @@
   ;;
   ;; Two genl-related predicates of different lengths is a hard clash, so the pair that
   ;; makes the point is the one the rule exempts: `unbounded_arity` on the sub releases the
-  ;; match, and the two lengths stand side by side to be read off separately.
+  ;; match, and the two lengths stand side by side to be derived from separately.
   (tu/with-terms [parentOf fatherOf]
     (v/assert kb (list 'binary_predicate parentOf) 'CxUniverse)
     (v/assert kb (list 'unbounded_arity fatherOf) 'CxUniverse)
@@ -738,9 +738,9 @@
     (is (= #{[:default false [[:arity 1]]] [:monotonic false [[:arity 1]]]} readings)
         "inert at either strength, in all six orders")))
 
-(tu/deftest-kb a-binding-a-reader-does-not-see-holds-the-tuple-inert-there-in-every-order
+(tu/deftest-kb a-binding-a-view-context-does-not-see-holds-the-tuple-inert-there-in-every-order
   ;; The declaration is stated in a context the tuple's own does not see until the
-  ;; `genlCx` edge arrives, and a reader beside the tuple's context never sees it: the
+  ;; `genlCx` edge arrives, and a view context beside the tuple's context never sees it: the
   ;; tuple is inert at both.
   (let [readings
         (into #{}

@@ -1,7 +1,7 @@
 # Design defenses
 
 - **Covers:** why a belief-and-contradiction decision is shaped the way it is, and why
-  the alternative a reader would reach for is worse. The argument a how-to doc points at
+  the alternative a person would reach for is worse. The argument a how-to doc points at
   rather than restates.
 - **Not here:** how any of it works — each entry names the subsystem doc that describes
   the mechanism, and assumes you have read it. The vocabulary → [glossary.md](glossary.md).
@@ -35,7 +35,7 @@ The shipped ontology writes each declined rule-macro suggestion as an `acknowled
 record ([integrity.md](integrity.md#what-a-rule-macro-finding-means)). One
 `declined_rule_macro` fact in `CxBiology` took a starter load from 924 computed goals to
 4,956 and from 14.6 to 21.8 s of CPU, measured in paired runs on 2026-11-01. The load solved
-`(wff_expression D)` for that fact's one `D` 116 times in each reader context. No perf case
+`(wff_expression D)` for that fact's one `D` 116 times in each view context. No perf case
 holds these figures.
 
 ## Belief and truth maintenance
@@ -195,7 +195,7 @@ be held to it.
 ### Where the five properties stop
 
 The README states five properties that hold everywhere. The places below are where a
-subsystem holds one of them short, each for a reason its own page states. A reader who
+subsystem holds one of them short, each for a reason its own page states. A person who
 holds a subsystem to the README checks it against this list first. A place that departs
 from a property and is not listed here is a defect, and so is a row whose reason is
 missing. The last column names the test that asserts the departure, or `none`.
@@ -204,26 +204,26 @@ missing. The last column names the test that asserts the departure, or `none`.
 |---|---|---|---|
 | order | a capped read ([anytime.md](anytime.md#the-one-idea-bound-a-lazy-stream-keep-the-tail)) | A `:max-results` cap, or `take` over `ask` or `query`, keeps *k* answers in the order the index holds their handles. Sorting the matches by content first would realize the whole extent the cap bounds. | `order_independence_test/a-capped-answer-is-one-of-the-answers-whichever-fact-arrived-first` |
 | order | a merge sweep past `tax/*exposure-instance-budget*` ([taxonomy.md](taxonomy.md#what-a-declaration-reaches-back-over), [equality.md](equality.md#functional-infers-equality-instead-of-throwing)) | The sweep reads a prefix of its extent in posting order, so which instances a cut sweep examines depends on arrival. Content order would force the extent the budget bounds: sorting the context ancestor set took `retract-context-cycle-scaling` from 0.08 to 0.28 ms/op at 2048 contexts (3.4x growth against a 2x bound), since a context cycle makes the ancestor set the whole graph. Each cut files a `…-truncated` violation (`core/violations`, "Bounded"). | `order_independence_test/a-revived-genl-edge-merges-up-to-the-budget-and-names-the-cut` |
-| order | the justification set ([nmtms.md](nmtms.md#where-the-layer-stops)) | Belief and `why` agree in every order, and the stored routes do not in three cases: an edge defeated in the network and then revived leaves two routes, a descended `functional` or `anti_symmetric` equality keeps the route it first named, and the covering test leaves a firing placed below another in a lattice that splits one route across sibling contexts. Each keeps a justification a reader still reads, or has no second route to replace. | `none` |
+| order | the justification set ([nmtms.md](nmtms.md#where-the-layer-stops)) | Belief and `why` agree in every order, and the stored routes do not in three cases: an edge defeated in the network and then revived leaves two routes, a descended `functional` or `anti_symmetric` equality keeps the route it first named, and the covering test leaves a firing placed below another in a lattice that splits one route across sibling contexts. Each keeps a justification a view context still reads, or has no second route to replace. | `none` |
 | order | a symmetric fold of two bare rows ([canonicalization.md](canonicalization.md#a-mark-arriving-after-the-facts-migrates-them)) | The lower handle survives. The two rows state one proposition, so no belief reads which one stays. | `none` |
 | order | the browser's listings ([web.md](web.md#a-cap-is-not-an-answer-rank-first-then-cap)) | A listing is in handle order, because paging re-slices one sequence at an offset and a content order moves under every write. | `web_test/a-term-with-thousands-of-sentexes-is-walkable-to-the-end` |
 | order | an ASP solve at the time limit ([asp.md](asp.md#the-time-limit)) | Under an installed `:asp` solver, a solve the wall clock stops decides nothing that round, and which solves it stops depends on the machine's speed and load. `VAELII_ASP_SOLVE_LIMIT` stops a search by its conflict count instead, by default at 100,000, at the same point on every machine ([asp.md](asp.md#the-solve-limit)). The time limit stays as the backstop against a process that does not stop, and is the only limit when the solve limit is set to 0. | `asp_aspif_test/a-solve-past-the-time-limit-is-interrupted-not-answered` |
 | order | a goal a `BackingProver` answers ([inference.md](inference.md#backed-predicates)) | The source answers at query time, so the same KB and goal can answer differently at two times with no write. The answer is not stored or relabelled, and no `why` names it. | `none` |
 | locality | an aggregate over a transitive relation ([aggregate.md](aggregate.md#what-it-costs)) | Every arriving `(ancestorOf a b)` re-joins the rule over every node, and each grouping re-reads its ancestor set. | `none` (`lein bench-aggchain` measures it) |
-| locality | the supersession reconcile ([equality.md](equality.md#what-a-merge-does)) | A `genlCx` edge removed, or a schematic rewrite rule removed, re-examines every superseded datum while any is superseded, since either can retire an entry no class move names (`special/reconcile-removed-supersession!`). A `genlCx` edge stored re-examines the superseded datums stored in a context below its `sub` (`special/reconcile-move`). | `none` |
+| locality | the supersession reconcile ([equality.md](equality.md#what-a-merge-does)) | A `genlCx` edge removed, or a ground rewrite rule removed, re-examines every superseded datum while any is superseded, since either can retire an entry no class move names (`special/reconcile-removed-supersession!`). A `genlCx` edge stored re-examines the superseded datums stored in a context below its `sub` (`special/reconcile-move`). | `none` |
 | locality | the structural `genlCx` producer ([context-nat.md](context-nat.md#the-structural-genlcx-producer)) | The reconcile re-runs over every context of a declared function, and pairing one sibling group is O(k²) in it. It runs once per edge, on the transition into belief. | `none` |
 | locality | a `conversionFactor` arriving ([quantity.md](quantity.md#what-a-comparison-rests-on)) | The datum re-joins every forward rule with a comparison antecedent, since nothing connects the unit table to a comparison by predicate. | `computed_support_test/the-unit-table-may-arrive-last` |
 | locality | a metric bound's support ([stp.md](stp.md#what-a-derived-bound-rests-on)) | Past the walk bound, a bound rests on every supporter in its network, a sound superset. The walk is bounded because a successor chain can go round a zero-weight cycle without end. | `none` |
 | locality | the derived-value caches ([caches.md](caches.md#the-bound-a-counted-cache-is-cleared-wholesale)) | A counted cache clears wholesale at its bound or on any state change, never by entry. | `literal_cache_engine_test/an-unrelated-assertion-retires-every-entry` |
-| scoping | the checks a shared structure needs ([contexts.md](contexts.md#where-a-relation-property-is-read-from), [taxonomy.md](taxonomy.md)) | The `genlCx` cycle check, the `genlCx` closure and argument sorting read every context, because each decides a structure every reader shares: a context cycle, the visibility relation, and a sentex's one storage key. The stratification graph fans over the global spec closure, since a narrowed fan would admit an unstratified rule set. Lint E17 holds the allowlist of global closure callers. | `wff_edge_test/genlCx-rejects-a-cycle-through-another-context`, `context_scoping_test/the-genlCx-closure-is-global-on-purpose`, `/argument-sorting-is-a-storage-key-and-so-is-global` |
+| scoping | the checks a shared structure needs ([contexts.md](contexts.md#where-a-relation-property-is-read-from), [taxonomy.md](taxonomy.md)) | The `genlCx` cycle check, the `genlCx` closure and argument sorting read every context, because each decides a structure every view context shares: a context cycle, the visibility relation, and a sentex's one storage key. The stratification graph fans over the global spec closure, since a narrowed fan would admit an unstratified rule set. Lint E17 holds the allowlist of global closure callers. | `wff_edge_test/genlCx-rejects-a-cycle-through-another-context`, `context_scoping_test/the-genlCx-closure-is-global-on-purpose`, `/argument-sorting-is-a-storage-key-and-so-is-global` |
 | scoping | a relation property ([contexts.md](contexts.md#where-a-relation-property-is-read-from)) | A `decontextualized_predicate` declaration is lifted into `CxUniverse`, so every context reads it. A relation's algebra is a claim about the relation, not about a subject matter. | `context_scoping_test/predicate-metadata-is-a-licence-the-whole-kb-holds` |
-| scoping | a NAT's mint ([nat.md](nat.md#typing-an-application-that-is-never-minted)) | The mint reads its result declarations globally and materializes into `CxUniverse`, because what a term denotes does not vary by reader. The check on an application stays scoped. | `arggenl_test/a-result-declaration-a-context-cannot-see-does-not-refuse-it` |
+| scoping | a NAT's mint ([nat.md](nat.md#typing-an-application-that-is-never-minted)) | The mint reads its result declarations globally and materializes into `CxUniverse`, because what a term denotes does not vary by view context. The check on an application stays scoped. | `arggenl_test/a-result-declaration-a-context-cannot-see-does-not-refuse-it` |
 | scoping | the browser's term graph ([web.md](web.md#a-terms-shape-drawn)) | One edge in two contexts is drawn once, and the graph labels no edge with a context. | `none` |
 | belief | levels 0 and 1 ([levels.md](levels.md#operators)) | The two levels answer about storage, so a defeated sentex keeps its handle there. The floor defaults to level 2. | `property_cells_test/levels-read-no-defeated-fact` |
 | belief | `CxEverything` ([contexts.md](contexts.md#cxeverything-syntactic-and-a-named-opt-out-of-belief-filtering)) | The named opt-out reads the store with no belief and no context filter. The as-stored reads (`reads/as-stored-…`, lint E16) and a profile's counts read storage the same way, under names that say so. | `query_context_test/cxeverything-sees-a-defeated-default` |
 | state | the refusal record ([exceptions.md](exceptions.md), [nmtms.md](nmtms.md#3-separated-state)) | Firings a closed extent or a separation refuses are sentences no store holds, so `recover` re-derives them. A firing an argument conviction convicts is stored and held OUT by the argument hold. | `lein lint`'s `derived` check, `HOLDS_CONTENT` |
 | state | the rete matcher's alpha memories ([nmtms.md](nmtms.md#3-separated-state)) | Under `VAELII_RETE=1` or `rete/track!`, the matcher keeps stored facts by functor and argument in its own index beside the IndexStore. | `lein lint`'s `derived` check, `OUTSIDE_INDEX` |
-| belief | a reader thread beside the writer ([storage.md](storage.md#the-single-writer-contract)) | A read takes the postings and then belief per candidate, so a match stored or withdrawn between the two reads is missing. Beside a settle, belief is held but the taxonomy closures are read as the settle moves them. One state per read needs a realized answer and a retry, or a versioned store. | `none` |
+| belief | a concurrent caller beside the writer ([storage.md](storage.md#the-single-writer-contract)) | A read takes the postings and then belief per candidate, so a match stored or withdrawn between the two reads is missing. Beside a settle, belief is held but the taxonomy closures are taken as the settle moves them. One state per read needs a realized answer and a retry, or a versioned store. | `none` |
 
 A quantity comparison in a forward rule reads the unit table at `'?ctx` and is not a row:
 placement puts the conclusion only where the table is visible, so a sibling of the table
@@ -238,9 +238,9 @@ both wrong. (What a *third* one would owe is not restated per implementation:
 
 A dense network cannot simply replace the reference. `RoaringBitmap` is mutable, and
 `jtms_atomicity_test` asserts that a mutation applies all-or-nothing; a mutable bitmap inside
-a persistent value would break `swap!`'s retry and let a reader observe a half-applied
+a persistent value would break `swap!`'s retry and let a view context observe a half-applied
 relabel. So the dense one serializes its writers on the write lock of a `StampedLock`
-and validates its readers against them (below), while the reference one gets its consistent
+and validates its view contexts against them (below), while the reference one gets its consistent
 snapshot from a single deref.
 
 Order independence rests on the backward dependency and the forward propagation being the
@@ -275,7 +275,7 @@ separate one firing placed into two contexts, which the sentence alone leaves ti
 nothing is printed and no ambient `*print-length*` can elide two long sentences to one
 prefix, collapse the key and drop the tie back onto arrival. `solve/content-key` is the
 one printed key of the three, with the print vars bound off, and it alone appends the
-handle — only for a pair a reader cannot otherwise tell apart, since the solver needs a
+handle — only for a pair a view context cannot otherwise tell apart, since the solver needs a
 *total* order to name atoms stably across runs. That last step does not undo the
 rule: two beliefs with an identical content key *say the same thing*, so which one sorts
 first is unobservable, and the handle separates only beliefs that are interchangeable —
@@ -293,7 +293,7 @@ write.
 
 The rule reaches one more shape, which is a read rather than an ordering: taking **one**
 member out of a set. `matches-visible` promises the set of matches and the three extent
-readers (`sentexes-in-context`, `sentexes-with-functor`, `sentexes-with-arg`) answer
+view contexts (`sentexes-in-context`, `sentexes-with-functor`, `sentexes-with-arg`) answer
 everything under one index key — none of them promises which comes first, so a `first` on
 one is a question about what the postings enumerate, and that is arrival order again. A
 caller wanting a single answer orders on content before it takes one, bounds the read and
@@ -316,7 +316,7 @@ inside the comparator, so a key that reads the KB is a taxonomy closure re-read
 
 ### The touched set is a superset, not the flip set
 
-`settle` publishes the region it moved so three readers — a consequence preview, a
+`settle` publishes the region it moved so three view contexts — a consequence preview, a
 consequence report, a change feed ([preview.md](preview.md), [feed.md](feed.md)) — get one
 answer instead of each diffing the believed set at O(KB) per write. A preview built on
 that diff measured 4.4 ms / 41.6 ms / 401 ms at 2.7k / 23k / 224k stored sentexes, against
@@ -346,7 +346,7 @@ is a memo on the recomputation, not an optimization to taste.
 One check per standing pair per settle is quadratic in the clashes a load creates: measured
 at roughly 35 ms an assert with 300 standing definitional clashes against under 10 ms with
 50; `lein perf`'s `clash-arbitration` and `negation-arbitration` hold the per-assert cost
-flat in the standing set. The index is sound because it reads as **values** every input a
+flat in the standing set. The index is sound because it means **values** every input a
 separation reads — the separating and covering part lists and the disjoint metatypes'
 membership (`tax/separation-inputs`) — and the lower end of
 every `genl` edge that moved (`tax/moves-since`), and reads the separations again over the
@@ -427,7 +427,7 @@ below the arriving claim: `specs(a) × specs(b)` per moved fact of a preserved p
 
 Do not add it. On a 4-way, 3-deep hierarchy under each of two roots, with 85 types below
 each, that is 85 × 85 = 7,225 candidate tuples for one claim, against the 2 postings the
-visibility question reads off an argument root. The product grows as the square of the
+visibility question derives from an argument root. The product grows as the square of the
 hierarchy below the claim, and the root read does not grow at all.
 
 `anti_transitive` does not enumerate a step that only preservation reaches, for a second
@@ -512,7 +512,7 @@ asks for it ([inherit.md](inherit.md#forward-chaining-on-a-claim-nobody-stored))
 O(standing log standing) comparisons on the path every mutation runs, for a reading nobody
 may ask for: 1.60 ms per assert against 1.07 ms with the sort at the read, on `lein
 perf`'s `negation-arbitration` at 800 standing dilemmas. The cost of the shipped shape is a
-rule: every reader of `conflicts-of`, `contradictions-of` or `contradictions-at` owes the
+rule: every caller of `conflicts-of`, `contradictions-of` or `contradictions-at` owes the
 `ranked` call.
 
 ### A settle hands no nogood to a solver
@@ -526,7 +526,7 @@ the dilemmas' tied, defeasible members as assumptions, and `local-labeling` read
 solver's `:defeat` only as a subtraction from those assumptions.
 
 `set-solver` takes any implementation, so a third-party solver's `:defeat` naming a
-known-true handle would withdraw content the engine knows to be true if it were read as a
+known-true handle would withdraw content the engine knows to be true if it were taken as a
 defeat list. `asp_label_test` covers the surface: a plain rebuttal reaches no solver at
 all, and a monotonic handle is never given an atom.
 
@@ -809,22 +809,22 @@ The `:columnar` and `:dense` index backends hold their mutable state in
 labels its edges from (`vaelii.impl.tokens`), in a bare `HashMap` and `ArrayList` —
 rather than behind a lock or an atom, unlike the
 rest of the engine's single-writer contract. Making them synchronized would buy a
-consistent snapshot for an incidental reader thread — one who reads the index
+consistent snapshot for an incidental caller on another thread — one who reads the index
 concurrently with the writer, such as a browser thread beside a REPL's KB — but the
 engine's own single writer never needs that guarantee, since it is always the
 thread doing the writing. The walk reads these fields at every frontier node, which
 is the index's hottest loop, so paying for a volatile read or a lock acquisition
 there would tax every lookup to protect a case that does not occur under the
 contract the engine actually requires. The cost is pushed onto whoever keeps an
-incidental reader off the writer's thread or behind a synchronizer of their own,
+incidental caller off the writer's thread or behind a synchronizer of their own,
 rather than paid by the writer on every read the walk makes.
 
 The **dense truth-maintenance network** (`:tms :dense`) makes the opposite call, and
 the difference is that it is the *default* — an opt-in index backend can push the
 synchronization cost onto whoever selected it, but a default cannot ask that of every
-KB, so it must honour the incidental-reader guarantee itself. It does, through a
+KB, so it must honour the incidental-caller guarantee itself. It does, through a
 `StampedLock`: point reads run optimistically and validate, so the steady-state read
-stays lock-free like the index walk, while a reader that races a relabel is validated
+stays lock-free like the index walk. A view context that races a relabel is validated
 into a consistent retry rather than left to tear. What the steady-state `in?` pays for
 that is an optimistic read and a validate, and no allocation — the torn case is marked
 with an interned keyword, measured at 0 extra bytes against the unlocked read. The dense
@@ -922,31 +922,31 @@ every leaf a sentence may carry is a type nippy has an id for. So a name in a fi
 name this engine did not write, whatever it turns out to be.
 
 An **expected-version check** holds the wrap to the nippy release it was written against. Only the
-`Serializable` allowlist is a published hook; the other two readers are restricted by wrapping
-nippy's own vars, and nippy's call to `serializable-allowed?` is an implementation detail
+`Serializable` allowlist is a published hook; the other two view contexts are restricted by wrapping
+nippy's own vars, and nippy's call to `thaw-serializable-allowed?` is an implementation detail
 of the same release. A bump that renamed any of the three would fail the namespace at
 load, which is visible enough — but one that kept the names and stopped routing a class name
 through them would install cleanly and cover less, which on a deserialization boundary is
 the worst available outcome. So `thaw/expected-nippy-version` states the release the wrap
-was written against, the resolved dependency is read off its own Maven descriptor, and a
+was written against, the resolved dependency is derived from its own Maven descriptor, and a
 mismatch refuses to load. The cost is one line per upgrade; what it provides is that the three
 attachment points are re-read by a person each time the dependency moves.
 
 One alternative to avoid is to allowlist the classes a *value* may be — nippy's own
-curated set, which admits `java.time.LocalDate` and the throwables. It reads as
+curated set, which admits `java.time.LocalDate` and the throwables. It means
 generous and is the wrong shape twice over: it is an allowlist of what is safe to
 *deserialize* rather than of what this engine *writes*, so it grows whenever the library's
 does; and it blesses leaves whose only durable form is Java serialization, which makes
 every later read of that store open an `ObjectInputStream` to answer a query. The front
 entry point refuses such a leaf instead — `check-encodable` probes a class through this same
-thaw — so what a store can contain and what its readers accept are one decision rather
+thaw — so what a store can contain and what its view contexts accept are one decision rather
 than two that agree today.
 
 ### An EDN manifest is read under a bound, and a torn one is not a rewrite
 
 `meta.edn`, `format.edn`, `layout.edn`, `records.edn`, `report.edn`, `index.edn`, a
 belief image's `manifest.edn` and a machine's `catalog.edn` are read through one bounded
-reader (`dfiles/read-edn-manifest`, `manifest-bytes`), and past
+parser (`dfiles/read-edn-manifest`, `manifest-bytes`), and past
 the bound is a refusal naming the file. The bound is on the **read** rather than on the
 file's stated length, because `File.length` answers 0 for a FIFO and a symlink to one is
 a `slurp` that never ends.
@@ -1106,10 +1106,21 @@ key is kept and the half it cannot is refused, rather than refusing both. The wo
 the refused half is the instantiated rule, one per predicate, or a generator that generates
 them with the functor ground.
 
+An `exceptWhen` query literal is in the antecedent's position: the re-check index posts a
+rule under the predicates its exception reads, and the stratification graph runs its
+negative edges to them, both keyed by predicate. A variable functor there names no key an
+arriving fact can trigger, so the exception would be re-evaluated only when a fact on some
+other predicate arrived. That literal is refused `:not-indexable` too
+([exceptions.md](exceptions.md#a-variable-functor-literal-is-refused)), and the workaround
+is one `exceptWhen` per predicate.
+
 An **inert** rule (`set/inertRule`) is exempt from the antecedent refusal — it runs in
 neither engine, so it promises nothing the index must answer for — and, concluding nothing,
 its own variable consequent stays on the dead `?var0` key rather than the live catch-all,
 so it never surfaces as a phantom concluder for every goal.
+
+The exemption does not reach an `exceptWhen` exception: the exception is a separate
+meta-sentex, stored and posted in the re-check index whichever direction its rule runs.
 
 ### A definitional clash is stored, not refused
 
@@ -1202,8 +1213,8 @@ no second engine computing it beside the closure.
 Which leaves each account free to take the cheaper spelling. `core.txt` ships no inert
 rule: `genl`'s transitivity and the decontextualized-predicate lift are both carried by the
 `comment` on their predicate. Prose describing a closure is a smaller thing to keep true
-than a rule sentence nothing runs, and the argument above only says the account must be
-somewhere a reader finds it, never that it must be a rule. The lift cannot be written as a
+than a rule sentence nothing runs. The argument above only says the account must be
+somewhere a view context finds it, never that it must be a rule. The lift cannot be written as a
 rule at all, because its consequent would be an `(ist CxUniverse …)`, which a rule is
 refused ([contexts.md](contexts.md#ist-find-or-create-in-a-context)).
 
@@ -1267,7 +1278,7 @@ A goal with an open argument — `(disjoint a ?t)` — asks which types are sepa
 from `a`, not whether one candidate is. Testing every type in the KB would answer it,
 but the cost is then a function of the vocabulary rather than of the goal: on an
 imported ontology the vocabulary is six figures ([kbs.md](kbs.md)) where a term's own
-declarations are three or four. The answer is read off `a`'s own declarations instead,
+declarations are three or four. The answer is derived from `a`'s own declarations instead,
 sized by what `a` actually declares rather than by everything the KB knows (see
 [taxonomy.md](taxonomy.md) for `tax/separating-partners`).
 
@@ -1287,9 +1298,9 @@ tangible uninterrupted)` at `:default` and partitions `temporal` into `uninterru
 `made` and `natural` of a monotonic `intermittent` watch that the default edge never
 reached (`ontology_test/the-watch-of-theseus-is-intermittent`).
 
-So `res/separation-denials` asks every edge on both sides to hold at `:monotonic`, read as
+So `res/separation-denials` asks every edge on both sides to hold at `:monotonic`, taken as
 the widest-bottleneck floor, and a disjoint metatype's membership to hold at `:monotonic`
-too. The separation itself answers at either strength while the reader believes it: a `:default` `(disjoint pc pb)` denies `(pb Xy)` from `(pc Xy)` by applying the
+too. The separation itself answers at either strength while the view context believes it: a `:default` `(disjoint pc pb)` denies `(pb Xy)` from `(pc Xy)` by applying the
 default forward, and no contrapositive of it is read. Capping the denial at `:default` and reading the believed inherited membership on the
 denying side would answer more, and it would need a second strength on a read the cover
 family names members off. The engine takes the smaller rule ([taxonomy.md](taxonomy.md),
@@ -1320,7 +1331,7 @@ supported by indexing nested compounds: the trie key and `sentex/index-terms` wo
 so that `(color (FruitFn AppleTree) Red)` is found by its nested `FruitFn` occurrence.
 That change reaches the trie key, the term index and every retrieval that reads them.
 Reification replaces a reifiable application with an atomic constant on the write path,
-so the index holds symbols only and none of those readers changes.
+so the index holds symbols only and none of those view contexts changes.
 
 ### A reified constant is named by its content, in base62
 
@@ -1332,7 +1343,7 @@ name hashed from the expression is the same in every process and after every reb
 
 base64url spells the 96 bits in 16 digits against base62's 17, and its two extra
 characters, `-` and `_`, are the two the argument naming convention
-(`naming/argument-problem`) forbids. A `-` would also read as a `sense` separator. base62 keeps a `nat/` name inside
+(`naming/argument-problem`) forbids. A `-` would also be taken as a `sense` separator. base62 keeps a `nat/` name inside
 the camelCase rule, so a reified constant needs no exemption in the argument check.
 
 ### The mint's natFormula fact does not chain
@@ -1450,22 +1461,22 @@ Defends [contexts.md](contexts.md).
 
 ### A goal every literal of which is computed names no context
 
-A variable context is the **joint** reading: the answer must hold from some one reader's
-`genlCx` ancestor set, and that reader is unified into the variable. Reading the union instead is
-unsound for the reason [the QCN prover fans](#a-variable-context-goal-fans-over-readers-rather-than-reading-one-unioned-network)
+A variable context is the **joint** reading: the answer must hold from some one view context's
+`genlCx` ancestor set, and that view context is unified into the variable. Reading the union instead is
+unsound for the reason [the QCN prover fans](#a-variable-context-goal-fans-over-view-contexts-rather-than-reading-one-unioned-network)
 rather than unioning — a conjunctive read would join a fact in `CxA` to a fact in `CxB`
-when no context sees both, which is an answer no reader of the KB has.
+when no context sees both, which is an answer no view context of the KB has.
 
 One shape is exempt, and it is exempt because the joint reading has nothing to say about
 it. A goal whose every literal is *computed* rather than matched — `different`, `evaluate`,
 `unknown` and the rest of `sentex/deferred-predicates` — rests on no stored fact, so there
-is no witness to pick and no reader that
-could be the one that answers. Fanning it over the readers would be existential over them,
-and a fanned `(unknown X)` is then satisfied by the most ignorant reader in the KB: the
+is no witness to pick and no view context that
+could be the one that answers. Fanning it over the view contexts would be existential over them,
+and a fanned `(unknown X)` is then satisfied by the most ignorant view context in the KB: the
 one context that happens to know nothing about `X` answers for all of them, which turns a
 negation-as-failure question into a search for somebody who has not heard the news. Such a
 goal is read whole-KB. A *mixed* goal needs no exception and gets none: its matched
-literals decide which readers can answer, and the computed ones are evaluated at those.
+literals decide which view contexts can answer, and the computed ones are evaluated at those.
 
 ### A firing placed over a lower route is not retired
 
@@ -1499,7 +1510,7 @@ Routes stated in sibling contexts are a different shape: neither firing is below
 other, and every order stores both
 ([below](#routes-in-sibling-contexts-each-carry-a-firing)).
 
-A justification that records the reachability as a question answered per reader would
+A justification that records the reachability as a question answered per view context would
 make both stores a function of current state; the next entry is why it does not.
 
 ### A justification names a path, and a withdrawn path is re-derived
@@ -1508,10 +1519,10 @@ Defends [nmtms.md](nmtms.md), "Where the layer stops".
 
 A forward firing names one path per reachability it rests on — one firing per route that
 no other route covers ([below](#routes-in-sibling-contexts-each-carry-a-firing)) — and a
-placed `defeat` or an `except` of an edge on it hides the firing from readers that still
-reach over a second route, unless the read walk finds that route. The alternative a reader reaches for is to make the antecedent the **question** —
-`[rel sub super]`, answered per reader against its scoped closure — so no path is named
-and no reader can lose one. Do not. What it costs, measured on the starter and the test
+placed `defeat` or an `except` of an edge on it hides the firing from view contexts that still
+reach over a second route, unless the read walk finds that route. The alternative a view context reaches for is to make the antecedent the **question** —
+`[rel sub super]`, answered per view context against its scoped closure — so no path is named
+and no view context can lose one. Do not. What it costs, measured on the starter and the test
 world (4,799 justifications, 2,615 of them naming a witness):
 
 | | a handle antecedent | a question antecedent |
@@ -1522,13 +1533,13 @@ world (4,799 justifications, 2,615 of them naming a witness):
 | the read walk (`jtms/region-in`) | one fixpoint | a question's validity depends on which edges the same fixpoint forces OUT, so it becomes an interleaved one |
 | durable frame | unchanged | a new antecedent kind: a format change, a fuzz run, a belief-image re-key |
 
-Every reader of a justification's antecedents changes with it — `valid?`, `conferred-class`,
+Every consumer of a justification's antecedents changes with it — `valid?`, `conferred-class`,
 the region walks, the dedup keys and fingerprint, the codec, recovery, the equality
 rewrite, `why`, koinii's adjudication and the browser — and every KB that fires over the
 taxonomy pays the per-test cost, to fix a case that exists only where a scoped defeat or an
 `except` does. The read walk's second-route question (`exc/rerouted`) keeps a justification
 a set of handles, is skipped in a KB that holds neither, and costs one backward claim
-search per justification resting on a hidden handle at the reader.
+search per justification resting on a hidden handle at the view context.
 
 ### A write's report reads the KB before it off a record of what it moved
 
@@ -1589,18 +1600,18 @@ both routes exist names the chosen one. With the claim stated in CxA, a two-edge
 CxA and a one-edge route in CxB, a single witness takes the shorter CxB route and places
 the conclusion in CxD, and CxA reads it in 6 of the 24 arrival orders.
 
-The covering test is sufficient rather than exact. A lattice can make every reader of one
-route's contexts a reader of another's without either set of contexts being seen from the
+The covering test is sufficient rather than exact. A lattice can make every view context of one
+route's contexts a view context of another's without either set of contexts being seen from the
 other — a route split across the siblings CxSA and CxSB, whose only common descendant CxSD
 also sees the CxX that states a second route whole — and the test then keeps both routes.
-The extra firing is placed in CxSD below the CxX one and every reader of it also reads the
+The extra firing is placed in CxSD below the CxX one and every view context of it also reads the
 other, so it changes what is stored and not what is believed, and it is stored in every
 arrival order alike. Measured with `lein bench-witness`, whose "same firing over another
-route" count reads exactly this surplus: 0 of 4,154 sentexes on the starter and 0 of 4,668
+route" count fetches exactly this surplus: 0 of 4,154 sentexes on the starter and 0 of 4,668
 on the test world, and 12 of 162 — one per chain — on `generated-siblings`, the corpus
 built to this shape.
 
-The exact test is cheaper than a reader enumeration. Every reader of a route's contexts is
+The exact test is cheaper than a view context enumeration. Every view context of a route's contexts is
 below one of their *maximal* common descendants (`taxonomy/maximal-common-descendant-contexts`),
 so the other route covers it exactly when each of those maxima sees every context the
 other route asserts in. The floor comparison already answers exactly for a route asserted
@@ -1612,23 +1623,23 @@ the test world. It is not in the engine: on the shipped corpora there is nothing
 drop, and a route dropped by mistake would be an order-dependent belief, which is a worse
 failure than a surplus row. The number of routes returned is bounded by the
 number of distinct floors — the most specific asserting contexts of a route — that no
-other floor covers, and where every edge is stated in contexts one reader sees it is one:
+other floor covers, and where every edge is stated in contexts one view context sees it is one:
 `lein perf`'s `witness-route-search` holds the single-context case linear in the number
 of routes.
 
 ### Post-hoc placement is the default because it is bounded
 
-`CxInference` and a variable context are answered either by fanning over the readers and
+`CxInference` and a variable context are answered either by fanning over the view contexts and
 asking each the ordinary scoped question, or by asking once unscoped and placing each
 answer by what it rested on. The two owe the same answers, so the choice is pure cost — and
 the wrong move is to predict it: read the lattice, guess which will win, dispatch.
 
 That does not work, and the measurement is what says so: which strategy wins is a fact
-about the **data**, not about the lattice. A predictor fitted to lattice shape (reader
+about the **data**, not about the lattice. A predictor fitted to lattice shape (view context
 count, average ancestor set depth) called it right five times in fourteen. Post-hoc's edge is on
 small joins, and it loses on large ones two different ways — a wide flat lattice discards
 most of what the join builds, while a deep one discards nothing and still loses, because a
-quadratic join costs less partitioned across readers than done whole. Only the first is
+quadratic join costs less partitioned across view contexts than done whole. Only the first is
 visible as waste, which is why the meter counts rows *built* rather than rows discarded:
 size is the signal both failures share.
 
@@ -1640,15 +1651,15 @@ then answers whatever was abandoned. A strategy that wins 1.5× to 17× in
 its regime and costs at most about 1.5× outside it, the extra being the bounded probe; on
 a store where every join outgrows the budget it simply *is* the fan, reached after that
 probe. The
-budget is sized off the lattice rather than off the readers for the same reason the bail
-exists: enumerating the readers costs O(the goal's match set), which would put that scan on
+budget is sized off the lattice rather than off the view contexts for the same reason the bail
+exists: enumerating the view contexts costs O(the goal's match set), which would put that scan on
 the one path that never needs it.
 
 The first literal of a join is not metered. Its rows are the answer set's floor and
 multiply nothing, so a budget on them abandons a single-literal read, the one shape on
 which post-hoc always does less work than the fan.
 
-### The visibility seeds are read off the rule index
+### The visibility seeds are derived from the rule index
 
 Defends [contexts.md](contexts.md#the-consumers-and-what-each-of-them-may-reach).
 
@@ -1656,7 +1667,7 @@ A `genlCx` edge owes a re-join of the rules it shows facts to. Walking the ances
 and keeping the facts a rule could match costs a record fetch per sentex in the ancestor
 set, so wiring N contexts under a CxUniverse holding K facts is O(N·K) against O(N+K), and
 a chain D deep is O(D²), because each edge's ancestor set is the whole chain above.
-Measured against the rule-index reads: 3.9× on the first shape, 5× and growing with depth
+Measured against the rule-index fetches: 3.9× on the first shape, 5× and growing with depth
 on the second, and 1.8× on the starter load.
 
 The two conditions on where a rule is stated are the rest of the saving. Measured on the
@@ -1721,10 +1732,10 @@ there never share a name.
 It buys nothing and costs a trap. The use/mention distinction is already carried by which
 predicate you write, so a second set of names restates it; and a declaration naming one of
 them stores clean and convicts nothing, because `quotedArg` reads a type outside the
-syntactic lattice open-world. A refusal would be a mistake a reader is told about. Silence
+syntactic lattice open-world. A refusal would be a mistake a person is told about. Silence
 is one nothing reports.
 
-**The sign refinements are the case that shows why the shared reader has to be shared all
+**The sign refinements are the case that shows why the shared read function has to be shared all
 the way down.** They were added denotation-only, on the reasoning that a sign is a fact
 about a value and `quotedArg` asks about syntax. But they live *below* `integer` in the
 lattice, so they are inside `quotedArg`'s domain and the open-world escape above does not
@@ -1732,7 +1743,7 @@ reach them: the mention check compared a value's bare kind upward against the de
 type and convicted every integer written in such a position. Half a vocabulary is worse
 than two, because the half that is missing does not go quiet — it answers wrongly. A
 value denotes itself, which is the whole reason the kinds are in the `genl` lattice, and
-it is why both readings now go through one reader.
+it is why both readings now go through one read function.
 
 ## Inference and chaining
 
@@ -1998,7 +2009,7 @@ its depth bound, so parity holds up to the bound and not past it, which is why
 
 `plan/est-matches` costs a unary type literal by summing an estimate over the type's
 subtype closure, and `plan/order` asks for that sum once per pick, per plan, per firing
-attempt. `plan/memoizing` caches the index reads inside one plan, but it wraps the reads
+attempt. `plan/memoizing` caches the index fetches inside one plan, but it wraps the reads
 and not `est-matches`, so the traversal and its per-subtype allocation stay. Reading
 `count-at [t']` per subtype directly (`plan/fan-of-roots`) took the fan from 13.2% to 6.8%
 of a forward chaining run at 364 subtypes (`lein bench-hotreads`), and the number it
@@ -2088,7 +2099,7 @@ re-evaluated per firing rather than expanded into ground instances.
 
 A rule set in which one rule's exception depends on what another rule concludes, and
 that second rule's exception depends back on the first, is a cycle through negation —
-the kind of program that admits zero or several stable models. Which model a reader
+the kind of program that admits zero or several stable models. Which model a view context
 gets would depend on arrival order: settle the first rule before the second and one
 model results, settle the other way and a different one might. That breaks the
 order-independence invariant [nmtms.md](nmtms.md) holds non-negotiable — the same
@@ -2124,9 +2135,10 @@ mechanism sitting beside this one; it is this one with nothing to carry.
 
 An **aggregate** carries it too, through the same evaluator: `provers/aggregate-values`
 runs the census body as a joined conjunction, so `(agg/count ?n ?c (and (childOf Bob ?c)
-(asleep ?c)))` counts the children who are asleep. Reducing over `?v` rather than testing
-for a witness changes what is done with the solutions, not how they are found — the join
-produces one witness per solution either way, and the reduction reads `?v` off it.
+(asleep ?c)))` counts the children who are asleep. Reducing over the distinct tuple
+`(?v ?k …)` rather than testing for a witness changes what is done with the solutions.
+The join produces one witness per solution either way. The reduction reads `?v` and the
+uniquifier variables off it.
 
 The line is not the structure of the conjunction but whether the operator reading it threads
 bindings, and both of them do. Still refused is what no join can repair: a
@@ -2220,12 +2232,11 @@ or searched for? Admission stays coarse for the same reason there is no finer ch
 reading a prover's `est-bindings` against the remaining budget would decide on the same
 kind of unmeasured estimate.
 
-The `:search` tier stays in the taxonomy even though the shipped registry occupies none
-of it. The tier is a claim about what a prover **may** cost, not a census of the ones
-that ship — an application prover added through `add-prover` can claim it. Rule
-expansion is not the registry's at all, so it is priced by the engine that does it, as
-`query`'s and `prove-within`'s `:max-depth` — a bound on depth rather than a claim about
-cost.
+The `:search` tier is a claim about what a prover **may** cost, not a census of the ones
+that ship. `EqualityUnificationProver` claims it, and an application prover added through
+`add-prover` can claim it too. KB rule expansion is not the registry's at all, so it is
+priced by the engine that does it, as `query`'s and `prove-within`'s `:max-depth` — a
+bound on depth rather than a claim about cost.
 
 ### Refusing an unrecognized cost ceiling
 
@@ -2282,7 +2293,7 @@ wants the prefix.
 `describe`'s lists are truncated at `:limit` (50 by default), and each carries `:sorted?`.
 Sorting before truncating costs O(n log n) in the closure's size, and the OpenCyc import
 has about 114,000 types with `thing` reaching nearly all of them as subtypes
-([kbs.md](kbs.md#opencyc-40-which-you-supply)), while a reader asks for fifty. So
+([kbs.md](kbs.md#opencyc-40-which-you-supply)), while a user asks for fifty. So
 `describe-sortable` (1000) bounds what a list realizes and sorts; past it the list is in
 the closure's own order and `:sorted?` is false. The alternative — sort the whole closure,
 then take — pays that sort on every `describe` of a large type. The alternative of never
@@ -2337,16 +2348,16 @@ conflicted region, so what the KB stores does not depend on the order the facts 
 in. `try-assert` refuses the write instead
 ([qcn.md](qcn.md#support-what-an-entailed-relation-rests-on)).
 
-### A variable context goal fans over readers rather than reading one unioned network
+### A variable context goal fans over view contexts rather than reading one unioned network
 
 A goal whose context is a variable means "in some context", the same reading every other
 prover gives it, and the tempting implementation is to read every context's facts into a
 single network and ask that. It is unsound: `(ntpp A B)` asserted in one context and
 `(ntpp B D)` asserted in an incomparable one compose for nobody, since no context
 inherits both, yet a single wildcard network holds them together and reports `A ⊏ D` — a
-relation no reader of the KB actually sees. The prover instead fans over the readers (the
+relation no view context of the KB actually sees. The prover instead fans over the view contexts (the
 fact-holding contexts closed under where they meet) and unions their answers, so every
-binding it yields is entailed for a reader that genuinely exists.
+binding it yields is entailed for a view context that genuinely exists.
 
 Reading only where facts are stated, rather than wherever is convenient, is a soundness
 rule rather than a cost decision, and the two read the same on a KB that never retracts
@@ -2481,7 +2492,7 @@ instead of a refusal — a dropped, timed-out, or foreign token, and a cursor th
 malformed or already ahead of what the subscription has delivered, all look like "nothing
 new happened yet" from the wire. That is the tempting shortcut, and it is wrong for
 exactly the reason a refusal exists at all: a feed that has stopped and answers
-`{:events []}` is a feed its reader believes is still running, and a reader that believes
+`{:events []}` is a feed its view context believes is still running, and a view context that believes
 a dead subscription is live never resubscribes, never notices it has stopped receiving
 events, and silently falls behind forever. Refusing by name — with a `:type` the client
 can act on, by dropping the subscription or re-subscribing with a fresh cursor — costs
@@ -2613,11 +2624,11 @@ half of the pair.
 
 A term page's concept graph draws itself on every render — server-drawn, no click, no
 route, no state recording whether it is shown — rather than sitting behind a reveal
-button a reader clicks to see it. A reveal button looks like the safer default: nothing
-is spent until a reader asks. It is not, because it buys a saved read from the readers
-who never click it and charges a whole extra round trip to the readers who do — the read
+button a user clicks to see it. A reveal button looks like the safer default: nothing
+is spent until a view context asks. It is not, because it buys a saved read from the view contexts
+who never click it and charges a whole extra round trip to the view contexts who do — the read
 it defers is one the page already paid for in its own index groups and closures, so
-deferring it saves nothing there and only adds a request most readers would end up
+deferring it saves nothing there and only adds a request most view contexts would end up
 making anyway. A route to reveal it would also mean a `show=0` parameter, a
 collapsed-versus-expanded fragment, and a second entry point rendering the same picture
 with different chrome — three things to keep in sync for a feature that is otherwise one

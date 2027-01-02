@@ -112,10 +112,10 @@ be confused with that clean shape even when only one sparse category is present.
 specified category is exactly `all-specified-violations`, including its typed declaration
 gaps; it is composed, not reimplemented.
 
-Stored Specified obligations check every known reader seeing the requirement and an
+Stored Specified obligations check every known view context seeing the requirement and an
 ordinary defining home, as described in [predall.md](predall.md). The result cap counts
-canonical declaration keys, not readers. Completed findings remain available if a later
-reader audit exhausts the work or time limit. Incomplete defining support is an explicit
+canonical declaration keys, not view contexts. Completed findings remain available if a later
+view context audit exhausts the work or time limit. Incomplete defining support is an explicit
 gap, not an exemption. A native-only registry declaration
 has no stored defining context and retains the querying-context audit.
 
@@ -132,7 +132,7 @@ A definition finding is not one `contradictions` reports. `contradictions` repor
 settled, represented default dilemmas already present in the truth-maintenance state. A computed
 definition condition is evaluated only when queried, so its latent clash has no stored
 pair for `contradictions` to enumerate. `kb-integrity` asks the bounded definition
-question without changing the meaning or cost of the existing reader.
+question without changing the meaning or cost of the existing view context.
 
 The sweep stores and files nothing. Aggregate diagnostics raised only because a
 definition condition was evaluated are redirected to an audit-local sink, preserving
@@ -185,9 +185,9 @@ The pass has these limits:
 - **Members of the classifier only.** A membership in a union of members, such as
   `possibly_time_invariant_relation`, does not classify: the requirement names the
   classifier, and the union is not one of its members.
-- **Defining readers, not global bookkeeping.** A declaration is checked where it meets
-  an instance's ordinary defining context, including descendant readers where the
-  declaration remains believed. Classification is read in that same reader, so a
+- **Defining view contexts, not global bookkeeping.** A declaration is checked where it meets
+  an instance's ordinary defining context, including descendant view contexts where the
+  declaration remains believed. Classification is read in that same view context, so a
   sibling's membership cannot discharge the obligation. Literal `Quote` and nested
   sentences do not define their contents; ordinary function arguments do. Generated
   lifts, arity-class copies and NAT bookkeeping alone create no ordinary home, and a
@@ -198,9 +198,9 @@ The pass has these limits:
   :term t :handles #{…}}` rather than silently exempting the term. Eligibility is read
   for every instance before its classification. A classified instance with incomplete
   support reports no gap, since it is no violation whatever its eligibility.
-- **One open read per member, then bound asks.** In each reader the pass asks `(K ?x)`
+- **One open read per member, then bound asks.** In each view context the pass asks `(K ?x)`
   once for each member `K` before it classifies its first instance. An exempt instance is
-  not classified, so a reader whose instances are all exempt asks no open read. An
+  not classified, so a view context whose instances are all exempt asks no open read. An
   eligible instance one of those answers names is classified. Every other eligible
   instance asks `(K x)` of each member in turn. When any member's open read throws
   something other than a budget or deadline signal, no instance is classified from the
@@ -281,9 +281,13 @@ There is no complement type or closed-world completion. A positive eternal mark 
 yes, explicit `(not (eternal_predicate P))` records a decided no, and the absence of both
 leaves the meaning open. Absence of a promotion does not itself authorize a negative assertion.
 
-The taxonomy-law family is time-agnostic and explicitly non-eternal: a subsumption or
-separation can be valid only within a temporal slice while its types retain their
-meanings. Closed-world grants (global and per-argument spellings) and abducibility
+The taxonomy-law family is time-agnostic and explicitly non-eternal: it relates types of
+any rigidity, and a subsumption or separation of two types whose instances can change
+type, such as two roles, can hold within one period only. `disjoint_metatype` and
+`separatedByType` are the exceptions. A classifier either one marks keeps its members
+apart by what each kind is, so both are time-invariant. Their arguments are predicates,
+which are sempiternal, so both are eternal too. Closed-world grants (global and
+per-argument spellings) and abducibility
 are time-varying inference permissions, explicitly non-eternal. As time-varying predicates they
 fail the bridge's invariant-membership condition. `modal_predicate`, by
 contrast, is eternal: modal projection is part of the marked predicate's meaning,
@@ -306,7 +310,7 @@ Algebraic rule macros are eternal and decontextualized: `reflexive`, `irreflexiv
 `idempotent`, like the canonicalization properties `commutative`, `commutativeInArgs`,
 their specializations (including `symmetric` and `equivalence_relation`) and the runtime
 spelling `commutativeInArgAndRest`. A mark stated in any context is lifted into
-`CxUniverse`, so it holds for every reader.
+`CxUniverse`, so it holds for every view context.
 
 `transitiveInArg` and its inverse are explicitly non-eternal and keep their own
 rigidity marks. Functional constraints remain eternal and
@@ -316,7 +320,7 @@ contracts. Equality predicates `sameAs`, `equals` and `different` share one rigi
 kind and are eternal, as canonical `rewriteOf` is: identity and distinctness do not
 hold at one time and fail at another. `different` stays a unique-name-assumption reading
 of the equality closure the asking context sees; its eternal mark says nothing about
-that reader-local closure. These classifications do
+that view-context-local closure. These classifications do
 not implement cross-time propagation or change the engine's identity closure.
 
 The time-slice and monad vocabulary (`cxMonadOf`, `cxTimeOf`, `genlMonad`,
@@ -414,7 +418,7 @@ The pass has these limits:
   `argAndRest`, …) relate positions rather than typing one. Comparing any of them
   against an `arg` type would compare different levels, so none is read here.
 - **`genl` and `genlInverse` edges.** A `genlInverse` edge is read out of a predicate
-  `kb/relation-arity` reads as binary, at positions 1 and 2 swapped. The demanded types
+  `kb/relation-arity` means binary, at positions 1 and 2 swapped. The demanded types
   above its general are read through the `genl` closure only, so a second `genlInverse`
   edge further up contributes nothing. `inverse` and the other relation-to-relation forms
   are not read.
@@ -448,7 +452,7 @@ reads). A type is rooted when any of those contexts reaches `thing`. `core.txt` 
 `(decontextualized_predicate unary_predicate)`, so a type declared in a middle theory
 such as CxTra is declared in CxUniverse too, and every context sees the declaration. The
 type's `genl` edges stay in CxTra, its defining context, so the sweep reads them there.
-A reader that does not see CxTra still finds the type rooted.
+A view context that does not see CxTra still finds the type rooted.
 
 The pass has these limits:
 
@@ -511,7 +515,7 @@ believed declarations it rests on.
 The pass has these limits:
 
 - **Candidate terms, not a census.** The caller's candidate set bounds the pass, as it
-  bounds the `thing` pass. A candidate is read as a type when `kb/relation?` does not read
+  bounds the `thing` pass. A candidate is taken as a type when `kb/relation?` does not read
   it as a relation and it is declared with arity one or is the subtype of a visible `genl`
   edge; an individual and a relation of two or more places are skipped.
 - **Covers over a supertype or over `thing`.** Every visible `covering` or `partition`
@@ -631,7 +635,7 @@ A sentence that uses a constant entails memberships of it: `(genl X retired)` ma
 `retired` a `predicate` through `genl`'s argument declaration, `(genlArg ranks 1 retired)`
 marks it `unary_predicate`, and `(dimensionOf Meter Length)` makes `Meter` a
 `unit_of_measure` ([argtypes.md](argtypes.md)). Each of those memberships rests on the
-use alone, so a constant nobody declared reads as declared to every check that asks for a
+use alone, so a constant nobody declared means declared to every check that asks for a
 membership. The sweep reports a candidate whose every membership is such an entailment:
 
 ```clojure
@@ -653,11 +657,21 @@ A candidate is declared by one of these:
   justification whose informant is not an argument declaration: neither a mint (`arg`, `genlArg`, `argAndRest` and the other kinds
   `kb/mint-informant?` names) nor the `declaredType` mark a declaration gives the
   type it names. A membership a rule concludes counts as stated where the audit context
-  believes and sees each antecedent of the firing.
+  believes and sees each antecedent of the firing. A stated membership of any member of
+  the candidate's equality class declares the candidate. The class is read as the audit
+  context sees the merges. The merge restates a stated membership under the class
+  representative and supersedes the stated spelling, so a membership stated under the
+  representative or under an alias declares every member of the class
+  ([equality.md](equality.md#what-a-merge-does)). A membership the audit context defeats
+  or excepts declares nothing in any spelling, and a merge the audit context does not see
+  declares only the spelling that carries the membership.
 - **A stated arity.** An arity binding of the term's own (`(arity P n)`, `arityMin`, an
   exact-arity class or `unbounded_arity`) held the same way, with each antecedent believed
   at its own context, and read the same at every context
-  as `kb/relation-arity` reads it ([taxonomy.md](taxonomy.md#arity)). A length the term
+  as `kb/relation-arity` reads it ([taxonomy.md](taxonomy.md#arity)). A stated arity
+  binding of another member of the equality class as the audit context sees the merges
+  declares the candidate, and the binding is read at its own context as every arity
+  binding is. A length the term
   inherits through `genl` is a use and declares nothing.
 - **A context's spelling.** A `Cx…` name or a `cx/` symbol is a context by spelling
   (`naming/context?`, [context-nat.md](context-nat.md#the-cx-namespace-carries-the-context-role)).
@@ -738,7 +752,7 @@ The pass has these limits:
 - **Every separation, lifted or not.** The separations are read with no exemption at all,
   so a separation an exception lifts still counts. A stated `(orthogonal a b)` exempts
   nothing, so every separation it is reported with is also a clash of the declaration
-  that `conflicts` reports; the sweep names it here as well, beside the ones no reader can
+  that `conflicts` reports; the sweep names it here as well, beside the ones no view context can
   see.
 - **Visible from the audit context.** The declaration and the separating declarations
   are those the audit context sees, so a separation asserted below the audit context is
@@ -1046,7 +1060,7 @@ It is the **entry point's own arm, re-asked** of content already stored
 (`checks/arg-position-violation`), so what the sweep lists and what a `try-assert`
 refuses cannot drift apart: whatever binds a predicate's length for the entry point binds it
 here, and a predicate the KB has bound to no length strands nothing. `interArg` names two
-positions and each is asked. `:via` is the predicate the length was read off — the
+positions and each is asked. `:via` is the predicate the length was derived from — the
 declaration's own where it carries one, the super it inherits from otherwise. `:message`
 is the sentence the check itself wrote, carried rather than re-derived.
 
@@ -1071,7 +1085,7 @@ The pass has these limits:
 - **Believed declarations only.** A stored declaration nobody believes constrains nothing
   for a reason that has nothing to do with the position it names.
 - **Visible from the audit context.** A declaration asserted in a context the audit
-  context cannot see is not read; the length is read as the entry point reads it in the
+  context cannot see is not read; the length is taken as the entry point reads it in the
   declaration's own context.
 
 Each declaration spends one work unit.
@@ -1130,7 +1144,7 @@ The two property marks are read **up** the predicate hierarchy, as every constra
 convicted against them: two `fatherOf` conclusions clash against `(functional parentOf)`.
 A mark's reach is asked at three points — whether the KB declares any, which group a
 conclusion joins, and whether two conclusions share one — and all three go through one
-reader, so a spelling reaches the detector through every read or through none.
+view context, so a spelling reaches the detector through every read or through none.
 
 "Could hold at once" is **shallow**, and five things rule it out: a literal appearing
 under σ together with its own negation or with the negation of a predicate its own is a
@@ -1146,7 +1160,7 @@ application written at any depth typed by its function's `result` and typing its
 arguments by its function's `arg` declarations. Each of the five is a **declaration read**: **no inference is run and no fact
 is consulted.** A pair here is a clash that *could* form rather than one that has — a
 clash already formed is in `(contradictions kb)`, which is the other question and the
-other reader.
+other view context.
 
 A **functional slot** is position *n* of a tuple under a `(functionalInArg P n)` mark,
 read up the predicate hierarchy, and it holds one filler for each value of the rest of the
@@ -1159,7 +1173,7 @@ thing and stay a candidate. The reading names no predicate: it reads the KB's
 core.txt's forward rule concludes. The arity table is the shipped case, through
 `(functional arity)`: `(arity ?p 1)` beside `(arity ?p 2)`, `(arity ?p 1)` beside
 `(equivalence_relation ?p)`, which claims 2 by reaching `binary_predicate` up `genl` and
-is read as `(arity ?p 2)`, and `(arity ?p ?n)` with `(greaterThan ?n 2)` beside
+is taken as `(arity ?p 2)`, and `(arity ?p ?n)` with `(greaterThan ?n 2)` beside
 `(symmetric ?p)` each admit no `?p`, where `(arity ?p 2)` beside `(lessThan 1 ?n)` on the
 same slot stays a candidate. A KB that does not mark a slot functional pairs its fillers
 as two facts that can both hold.
@@ -1292,7 +1306,7 @@ How each pass decides, and its limits:
   part under its whole, or a
   rule-derived edge such as an `intersection`'s. Every node of the `genl` relation is
   read once and grouped by that set, so the pass costs one unit per node. A type is
-  read as the implicit-`genl` pass reads one, so a relation of two places or more is
+  taken as the implicit-`genl` pass reads one, so a relation of two places or more is
   never grouped. Sharing the set is the whole test: an existing type below every shared
   genl, such as an `intersection` over them, is not looked for, and so it appears as a
   member of the group rather than suppressing it.
@@ -1307,7 +1321,7 @@ How each pass decides, and its limits:
   supporter believed there, or when `separating-keys` names any other separation of
   `a`, or a supertype of it, from `b`, or a supertype of it: a `disjoint` over two
   supertypes, a `partition` or `separating` declaration, a `sibling_disjoint` parent or a
-  `disjoint_metatype`. Only premises are read as stated, so a rule's conclusion is never a
+  `disjoint_metatype`. Only premises are taken as stated, so a rule's conclusion is never a
   finding of its own. A supporter derived through the statement itself still counts as
   another supporter, and a statement reached only through a backward rule is not seen.
 - **Partition candidates.** A `covering` declaration, which claims its parts exhaust the
@@ -1319,7 +1333,7 @@ How each pass decides, and its limits:
   divides into the pair is never suggested.
 
 All three read from the audit context, so a declaration or edge it cannot see contributes
-nothing, and an edge stated for a narrower reader that cannot see the other path is
+nothing, and an edge stated for a narrower view context that cannot see the other path is
 still reported from a context that sees both.
 
 ## What a missing-arg finding means

@@ -4,11 +4,11 @@
 
 Please don't open public issues for security vulnerabilities.
 
-Report privately by **email**: support@vaelii.com, with "SECURITY" in the subject line.
+Report privately through either channel:
 
-If GitHub's "Report a vulnerability" button is present on this repository's Security
-tab, that works too and threads the discussion for you. Email is documented first
-because it is the channel that is always there.
+- **GitHub Security Advisories**: use "Report a vulnerability" on this
+  repository (preferred), or
+- **Email**: support@vaelii.com with "SECURITY" in the subject line.
 
 Include what you can: affected version or commit, reproduction steps, and impact.
 Please practice coordinated disclosure — report privately first and allow time for a

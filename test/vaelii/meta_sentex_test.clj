@@ -220,7 +220,7 @@
 
 (tu/deftest-kb except-hides-a-membership-from-the-type-reads-too
   ;; `types-of` and `isa?` are retrieval, not a separate notion of what the KB holds, so
-  ;; they apply the matcher's filter, belief at the reader, which reads the `genlCx`
+  ;; they apply the matcher's filter, belief at the view context, which reads the `genlCx`
   ;; ancestor set and the excepts.  The excepts matter most to the definitional checks, which are built
   ;; on these two: a hidden membership that still answered `types-of` would let
   ;; disjointness refuse a sentence on a ground its context cannot see.

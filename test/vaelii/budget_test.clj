@@ -178,7 +178,7 @@
   ;; `:lookup` ceiling.  This one does not, and the asymmetry is what the meaning of an empty
   ;; result rests on: dropping a `:compute` prover makes a run *under-report*, which is the trade a
   ;; ceiling asks for, while dropping the closed-world one **inverts** it — an empty result
-  ;; for `(unknown S)` reads as "S is derivable" and the run reports `:complete` while
+  ;; for `(unknown S)` means "S is derivable" and the run reports `:complete` while
   ;; saying it.  So both directions are asserted here: with the prover dropped, the second
   ;; assertion would read the same and the first would go quietly false.
   (tu/with-terms [flies Tweety CxFam]
@@ -187,7 +187,7 @@
         (let [r (v/ask-within kb goal CxFam {:max-cost :lookup})]
           (is (= :complete (:status r)))
           (is (= [{}] (:results r))
-              "an empty answer here would read as (flies Tweety) being derivable")))
+              "an empty answer here would be taken as (flies Tweety) being derivable")))
       (v/assert kb (list flies Tweety) CxFam)
       (testing "and a derivable one is not, at the same ceiling"
         (is (empty? (:results (v/ask-within kb goal CxFam {:max-cost :lookup}))))))))
@@ -501,7 +501,7 @@
         (is (= #{Muffet} (set (map #(get % '?x)
                                    (v/prove kb goal CxKeys {:max-depth 1}))))))
       (testing "and a bound that is not the kind of number it names, since one that is
-                not reads as no bound at all"
+                not means no bound at all"
         (is (= :unknown-option (refusal #(v/prove kb goal CxKeys {:max-depth -1}))))
         (is (= :unknown-option (refusal #(v/ask kb goal CxKeys {:max-ms :soon}))))))))
 
@@ -521,7 +521,7 @@
       (is (= [:max-mss] (:unknown (ex-data e))))
       (is (re-find #":max-ms" (ex-message e)) "the right spelling is in the message")
       (is (zero? @pulled) "nothing was realized on the way to the refusal")))
-  (testing "a non-map budget is refused rather than read as unbounded"
+  (testing "a non-map budget is refused rather than be taken as unbounded"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"must be a map"
                           (budget/collect (range 5) :max-results))))
   (testing "each anytime entry point's own accepted bounds pass — ask's three and prove's four"

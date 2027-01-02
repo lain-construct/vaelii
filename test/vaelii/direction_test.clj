@@ -60,7 +60,7 @@
 
 (tu/deftest-kb a-transitivity-rule-is-written-down-inert-while-the-closure-answers
   ;; The pattern `docs/taxonomy.md` describes: transitivity is not run as a rule — the
-  ;; closure answers it — so the rule is written down inert, where a reader looks for it.
+  ;; closure answers it — so the rule is written down inert, where a view context looks for it.
   ;; The closure keeps answering with the rule sitting there, and the rule adds no
   ;; derived sentex of its own: asserting it bare would materialize one per pair.
   (tu/with-terms [animal_ dog_ terrier_ Rex]
@@ -174,14 +174,14 @@
         (is (held? (list vocal Rex)) (str "edge first: " edge-first?))))))
 
 (defn- lazy-voice-world!
-  "The lazy rule `(dog ?x) ⇒ (hasVoice ?x Bark)`, its reader `(hasVoice ?x ?v) ⇒ (vocal ?x)`
+  "The lazy rule `(dog ?x) ⇒ (hasVoice ?x Bark)`, its view context `(hasVoice ?x ?v) ⇒ (vocal ?x)`
   and `(dog Rex)`, all in `cx`."
   [kb cx dog vocal hasVoice Rex Bark]
   (v/assert kb (list 'set/lazyForwardRule (vr/rule-sentence [(list dog '?x)] (list hasVoice '?x Bark))) cx)
   (v/assert kb (list 'set/forwardRule (vr/rule-sentence [(list hasVoice '?x '?v)] (list vocal '?x))) cx)
   (v/assert kb (list dog Rex) cx))
 
-(tu/deftest-kb a-departing-edge-re-joins-the-lazy-reader-whose-membership-it-held
+(tu/deftest-kb a-departing-edge-re-joins-the-lazy-rule-whose-membership-it-held
   (doseq [edge-first? [true false]]
     (tu/with-terms [dog vocal hasVoice Rex Bark CxA]
       (let [stored? #(boolean (when-let [h (v/handle-of kb % CxA)] (v/believed? kb h)))
@@ -191,7 +191,7 @@
         (v/retract! kb (or e0 (edge)))
         (is (stored? (list vocal Rex)) (str "edge first: " edge-first?))))))
 
-(tu/deftest-kb a-departing-edge-re-joins-the-lazy-reader-beside-a-member-of-a-subtype
+(tu/deftest-kb a-departing-edge-re-joins-the-lazy-rule-beside-a-member-of-a-subtype
   (doseq [edge-first? [true false]]
     (tu/with-terms [dog puppy vocal hasVoice Rex Bark CxA]
       (let [held? #(boolean (when-let [h (v/handle-of kb % CxA)] (v/believed? kb h)))
@@ -204,7 +204,7 @@
         (v/retract! kb (or e0 (edge)))
         (is (held? (list vocal Rex)) (str "edge first: " edge-first?))))))
 
-(tu/deftest-kb a-genl-edge-leaves-a-lazy-reader-s-membership-its-taxonomy-holds-unstored-in-either-order
+(tu/deftest-kb a-genl-edge-leaves-a-lazy-rule-s-membership-its-taxonomy-holds-unstored-in-either-order
   (doseq [edge-first? [true false]]
     (tu/with-terms [dog vocal hasVoice Rex Bark CxA]
       (when edge-first? (v/assert kb (list 'genl dog vocal) CxA))
@@ -213,7 +213,7 @@
       (is (nil? (v/handle-of kb (list vocal Rex) CxA)) (str "edge first: " edge-first?))
       (is (v/provable? kb (list vocal Rex) CxA) (str "edge first: " edge-first?)))))
 
-(tu/deftest-kb a-lazy-reader-s-membership-its-taxonomy-holds-stays-unstored-when-a-second-edge-re-joins-the-reader
+(tu/deftest-kb a-lazy-rule-s-membership-its-taxonomy-holds-stays-unstored-when-a-second-edge-re-joins-the-rule
   (tu/with-terms [dog puppy vocal hasVoice Rex Pup Bark CxA]
     (v/assert kb (list 'genl puppy dog) CxA)
     (v/assert kb (list puppy Pup) CxA)
@@ -223,7 +223,7 @@
     (is (nil? (v/handle-of kb (list vocal Rex) CxA)))
     (is (v/provable? kb (list vocal Rex) CxA))))
 
-(tu/deftest-kb a-converse-reader-reads-the-genl-edges-its-placement-context-sees
+(tu/deftest-kb a-converse-view-context-reads-the-genl-edges-its-placement-context-sees
   (doseq [edge-first? [true false]]
     (tu/with-terms [dog vocal hasVoice Rex Bark CxA CxB]
       (let [held? #(boolean (when-let [h (v/handle-of kb % CxA)] (v/believed? kb h)))
@@ -234,7 +234,7 @@
         (when-not edge-first? (edge))
         (is (held? (list vocal Rex)) (str "edge first: " edge-first?))))))
 
-(tu/deftest-kb a-genl-edge-withholds-a-converse-reader-s-firing-in-either-order-until-it-departs
+(tu/deftest-kb a-genl-edge-withholds-a-converse-view-context-s-firing-in-either-order-until-it-departs
   (doseq [edge-first? [true false]]
     (tu/with-terms [dog vocal hasVoice Rex Bark CxA]
       (let [held? #(boolean (when-let [h (v/handle-of kb % CxA)] (v/believed? kb h)))
@@ -246,7 +246,7 @@
           (v/retract! kb e)
           (is (true? (held? (list vocal Rex))) (str "retracted, edge first: " edge-first?)))))))
 
-(tu/deftest-kb a-lazy-rule-s-exception-withholds-its-readers-firings-in-either-order
+(tu/deftest-kb a-lazy-rule-s-exception-withholds-its-view-contexts-firings-in-either-order
   (doseq [exception-first? [true false]]
     (tu/with-terms [dog deaf vocal hasVoice Rex Bark CxA]
       (let [held? #(boolean (when-let [h (v/handle-of kb % CxA)] (v/believed? kb h)))
@@ -286,7 +286,7 @@
       (is (false? (held? (list noted Rex))))
       (is (held? (list noted Kit))))))
 
-(tu/deftest-kb a-lazy-reader-s-re-join-proves-the-lazy-literal-from-the-arriving-membership
+(tu/deftest-kb a-lazy-rule-s-re-join-proves-the-lazy-literal-from-the-arriving-membership
   (tu/with-terms [cat feline noted Tom]
     (let [held? #(boolean (when-let [h (v/handle-of kb % 'CxFam)] (v/believed? kb h)))
           rows  (atom 0)
@@ -312,7 +312,7 @@
     (v/assert kb (list 'set/forwardRule (vr/rule-sentence (if in-lazy? [i] [l i]) (list noted '?c)))
               'CxFam)))
 
-(tu/deftest-kb a-nonempty-lazy-reader-notes-a-type-whose-member-arrives-after-it
+(tu/deftest-kb a-nonempty-lazy-rule-notes-a-type-whose-member-arrives-after-it
   (doseq [in-lazy? [true false]]
     (tu/with-terms [inhabited listed noted dog Fido]
       (let [held? #(boolean (when-let [h (v/handle-of kb % 'CxFam)] (v/believed? kb h)))]
@@ -324,7 +324,7 @@
           (v/retract! kb m)
           (is (false? (held? (list noted dog))) (str "retracted, listed in the lazy rule: " in-lazy?)))))))
 
-(tu/deftest-kb a-membership-re-joins-a-nonempty-lazy-rule-s-readers-over-the-types-it-moves
+(tu/deftest-kb a-membership-re-joins-a-nonempty-lazy-rule-s-view-contexts-over-the-types-it-moves
   (tu/with-terms [inhabited listed noted other Odd]
     (let [rows  (atom 0)
           solve @#'chain/solve-lazy]

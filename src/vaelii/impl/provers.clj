@@ -37,6 +37,7 @@
             [vaelii.impl.rewrite-query :as rewrite-query]
             [vaelii.impl.rules :as rules]
             [vaelii.impl.sentex :as sx]
+            [vaelii.impl.strength :as strength]
             [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.types.prover :as prover-types
              :refer [Prover SupportingProver BackingProver BackingContexts ConjunctiveProver
@@ -49,18 +50,23 @@
 (def cost-tiers
   "First-answer cost tiers, cheapest first: is the answer something you look up, compute,
   or search for?  `:lookup` is a bounded single-step retrieval, `:compute` a fixpoint over
-  stored facts before the first answer, `:search` recursive backward chaining.  The union
-  path orders by `cost-rank`, and `budget`'s `:max-cost` uses it as a ceiling.  No registry
-  member expands a rule, so `:search` is unoccupied."
+  stored facts before the first answer, `:search` recursive backward chaining or a bounded
+  search over the rewrite rules.  The union path orders by `cost-rank`, and `budget`'s
+  `:max-cost` uses it as a ceiling.  `EqualityUnificationProver` is the one `:search`
+  member."
   [:lookup :compute :search])
 
 (def cost-rank (into {} (map-indexed (fn [i t] [t i])) cost-tiers))
 
 ;; Several records reach the engine assembled below them (`unknown`, `thereExists`, an
-;; aggregate, `parse-rule`, `solve-inverted`), so the knot is closed with one forward
-;; declaration.
-(declare parse-rule solve-inverted solve-mirrored registry solve-goal-with est-goal
-         applicable-provers)
+;; aggregate, `parse-rule`, `solve-inverted`), and `ArgTypeProver` runs the registry as the
+;; leaf of its backward proof, so one forward declaration closes the cycle.
+(declare parse-rule solve-inverted solve-mirrored solve-mirrored-with-support solve-inverted-with-support
+         registry solve-goal-with solve-goal
+         solve-goal-with-support est-goal registry-est-override candidate-rules
+         applicable-provers computed-terms-equal? goal-cost-rank lookup-goal
+         lookup-goal-with-support dispatch-provers answers-with-support
+         believed-visible-supporters)
 
 (defn- pvar? [x] (sx/variable? x))
 (def ^:private ground? sx/ground-term?)
@@ -232,6 +238,20 @@
       {:up #(tax/genls tx % context) :down #(tax/specs tx % context) :all (tax/types tx)}
       {:up #(tax/context-up tx %) :down #(tax/context-down tx %) :all (tax/contexts tx)})))
 
+(defn- transitivity-support-sets
+  "The handle sets of the `genl`/`genlCx` edge routes that answer `sub -> super` for the
+  goal predicate `pred` from `asker`.  `#{}` for a reflexive answer or a route with no
+  stored supporter."
+  [tax pred sub super asker]
+  (if (= sub super)
+    [#{}]
+    (let [rel    (if (= pred 'genl) :genl :genlCx)
+          routes (tax/general-reach-supports tax rel sub super
+                                             (if (= pred 'genl) asker sub))]
+      (if (seq routes)
+        (map (fn [route] (into #{} (map first) route)) routes)
+        [#{}]))))
+
 (defrecord TransitivityProver []
   Prover
   (applicable? [_ _ goal _]
@@ -259,7 +279,21 @@
         ;; than two; `{a x b y}` with two equal keys throws a duplicate-key error out of
         ;; a prover.  The closures are reflexive, so the answer is every node held.
         (= a b) (for [x all :when (contains? (up x) x)] {a x})
-        :else (for [x all, y (up x)] {a x b y})))))
+        :else (for [x all, y (up x)] {a x b y}))))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [[pred a b] goal
+          tax (reasoning/taxonomy kb)]
+      (mapcat (fn [bmap]
+                (let [sub   (if (ground? a) a (get bmap a))
+                      super (if (ground? b) b (get bmap b))]
+                  (if (and (symbol? sub) (symbol? super))
+                    [[bmap (into #{} (mapcat identity)
+                                 (transitivity-support-sets tax pred sub super context))]]
+                    [[bmap #{}]])))
+              (solve this kb goal context)))))
 
 (defn slice-parts
   "`[context time natFormula-handle]` of the slice `c`: the arguments of a `(CxTimeFn
@@ -322,7 +356,7 @@
     (walk c #{})))
 
 (defn context-time-parts
-  "The time the context `c` covers, as the reader `context` sees it, split by source:
+  "The time the context `c` covers, as the view context `context` sees it, split by source:
   `{:stated [time …] :map time-or-nil}`.  A context with an empty `:stated` and a nil
   `:map` states no time.  `cached?` false fills no literal-cache entry, for a caller
   reading inside a write.  See docs/time.md."
@@ -332,7 +366,7 @@
     :map    (slice-time kb c context cached?)}))
 
 (defn cx-time-of
-  "The times the context `c` covers, as the reader `context` sees them: the believed
+  "The times the context `c` covers, as the view context `context` sees them: the believed
   `(cxTimeOf c ?t)` facts and the slice time from its `natFormula` map, or no time when
   neither names one.  A stated time that differs from a slice's map time is answered
   beside it, so the two are a contradiction."
@@ -342,6 +376,28 @@
          (remove nil?)
          distinct
          (nm/sort-by-content-key identity))))
+
+(defn- monad-slice-handles
+  "The `natFormula` handles of the `CxTimeFn` chain `monad-of` walks from `c`."
+  [kb c]
+  (loop [c c seen #{} acc #{}]
+    (let [[m _ h] (slice-parts kb c)]
+      (if (and (some? m) (not (contains? seen m)))
+        (recur m (conj seen c) (cond-> acc h (conj h)))
+        acc))))
+
+(defn- genl-monad-support-handles
+  "The `genlCx` route and `natFormula` handles answering `(genlMonad a b)`."
+  [kb a b]
+  (let [tx (reasoning/taxonomy kb)
+        ma (monad-of kb a)
+        mb (monad-of kb b)
+        routes (if (= ma mb)
+                 [[]]
+                 (tax/general-reach-supports tx :genlCx ma mb ma))
+        edges (into #{} (mapcat #(map first %)) routes)]
+    (into (into edges (monad-slice-handles kb a))
+          (monad-slice-handles kb b))))
 
 (defrecord GenlMonadProver []
   Prover
@@ -363,7 +419,19 @@
         (and (ground? a) (ground? b))
         (if (contains? (set (tax/context-up tx (monad-of kb a))) (monad-of kb b)) [{}] [])
         (ground? a) (map (fn [m] {b m}) (sorted (filter monad? (tax/context-up tx (monad-of kb a)))))
-        :else       (map (fn [m] {a m}) (sorted (filter monad? (tax/context-down tx (monad-of kb b)))))))))
+        :else       (map (fn [m] {a m}) (sorted (filter monad? (tax/context-down tx (monad-of kb b))))))))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [[_ a b] goal]
+      (map (fn [bmap]
+             (let [ga (if (ground? a) a (get bmap a))
+                   gb (if (ground? b) b (get bmap b))]
+               [bmap (if (and (symbol? ga) (symbol? gb))
+                       (genl-monad-support-handles kb ga gb)
+                       #{})]))
+           (solve this kb goal context)))))
 
 ;; ---- disjointness -------------------------------------------------------
 
@@ -394,6 +462,17 @@
                       (let [below (tax/specs tx y context)]
                         (filter below (tax/specs tx x context))))
                     (tax/separating-pairs tx context))))
+
+(defn- separation-route-support
+  "The handles of the declaration keys and one `genl` path per link of `route` visible
+  at `context`."
+  [kb route context]
+  (let [tx    (reasoning/taxonomy kb)
+        decls (mapcat #(believed-visible-supporters kb % context) (:keys route))
+        edges (mapcat (fn [[sub super]]
+                        (map first (tax/reach-support tx :genl sub super context)))
+                      (:links route))]
+    (into #{} (concat decls edges))))
 
 (defrecord DisjointnessProver []
   Prover
@@ -430,7 +509,26 @@
         ;; `(disjoint ?x ?x)` — one variable in both places, so one binding; the same
         ;; `Duplicate key` the transitivity prover above states its way past
         (= a b) (map (fn [x] {a x}) (self-disjoint tx context))
-        :else (map (fn [[x y]] {a x b y}) (disjoint-cross tx context))))))
+        :else (map (fn [[x y]] {a x b y}) (disjoint-cross tx context)))))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [tx (reasoning/taxonomy kb)
+          [_ a b] goal
+          sup-for (fn [x y]
+                    (let [routes (tax/separation-routes-held tx x y)
+                          sups   (for [r routes
+                                       :when (not (tax/route-exempted? tx r context))
+                                       :let  [s (separation-route-support kb r context)]
+                                       :when (seq s)]
+                                   s)]
+                      (if (seq sups) sups [#{}])))]
+      (mapcat (fn [bmap]
+                (let [x (if (ground? a) a (get bmap a))
+                      y (if (ground? b) b (get bmap b))]
+                  (map (fn [s] [bmap s]) (sup-for x y))))
+              (solve this kb goal context)))))
 
 ;; ---- the minimal common genls and maximal common specs -------------------
 ;;
@@ -568,7 +666,7 @@
   chain does not overflow the stack."
   [sources step]
   (let [cyclic (volatile! (transient #{}))]
-    ;; the self-edge is read off the successors already in hand: a singleton component
+    ;; the self-edge is derived from the successors already in hand: a singleton component
     ;; is cyclic only through one, and asking `step` again would double the retrievals
     (graph/scc sources
                (fn [v]
@@ -881,7 +979,15 @@
   ;; See `solve-mirrored` for the re-entry bound.
   (solve [_ kb goal context]
     (let [[pred a b] goal]
-      (solve-mirrored kb pred a b context))))
+      (solve-mirrored kb pred a b context)))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [_ kb goal context]
+    (let [[pred a b] goal
+          decls (res/declared-by kb :symmetric pred context)]
+      (map (fn [[b sup]] [b (into sup decls)])
+           (solve-mirrored-with-support kb pred a b context)))))
 
 (defn- inverted-partners
   "The partner predicates `solve-inverted` asks for the binary `goal` or the `(not …)` over
@@ -894,6 +1000,30 @@
       (and (sx/negation? goal) (binary? (second goal)) (symbol? (first (second goal))))
       (tax/inverses-over tx (first (second goal)) context (res/holding-class kb))
       :else #{})))
+
+(defn- believed-visible-supporters
+  "The handles of the flat-cache entry `k`'s supporters `context` sees and believes."
+  [kb k context]
+  (let [tms     (reasoning/tms kb)
+        hidden? (when (and (symbol? context) (not (sx/variable? context)))
+                  (exc/belief-hidden-fn kb context))]
+    (into #{}
+          (filter (fn [h] (and (jtms/in? tms h) (not (and hidden? (hidden? h))))))
+          (tax/visible-supporters (reasoning/taxonomy kb) k context))))
+
+(defn- inverse-declaration-handles
+  "The believed visible handles of the `inverse` declarations that answer `goal` at `context`."
+  [kb goal context]
+  (let [tx (reasoning/taxonomy kb)
+        p  (if (sx/negation? goal) (first (second goal)) (first goal))
+        qs (inverted-partners kb goal context)]
+    (if (and (symbol? p) (seq qs))
+      (into #{}
+            (mapcat identity)
+            (for [s (tax/specs tx p context)
+                  q qs]
+              (believed-visible-supporters kb [:inverse (hash-set s q)] context)))
+      #{})))
 
 (defrecord InverseProver []
   Prover
@@ -909,7 +1039,14 @@
   ;; transitive Q, documented as an afterEvent special case.)  See `solve-inverted`
   ;; for why the delegate list excludes this prover.
   (solve [_ kb goal context]
-    (solve-inverted kb goal context)))
+    (solve-inverted kb goal context))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [_ kb goal context]
+    (let [decls (inverse-declaration-handles kb goal context)]
+      (map (fn [[b sup]] [b (into sup decls)])
+           (solve-inverted-with-support kb goal context)))))
 
 (defrecord ReflexiveProver []
   Prover
@@ -928,7 +1065,14 @@
                  (cond (and (ground? a) (ground? b)) (if (and (= a b) (admits? a)) [{}] [])
                        (ground? a) (if (admits? a) [{b a}] [])
                        (ground? b) (if (admits? b) [{a b}] [])
-                       :else [])))))
+                       :else []))))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [[p] goal
+          decls (res/declared-by kb :reflexive p context)]
+      (map (fn [b] [b decls]) (solve this kb goal context)))))
 
 ;; ---- evaluable predicates (computed, not stored) ------------------------
 
@@ -1261,6 +1405,19 @@
     (integer? declared)               (<= n declared)
     :else                             nil))
 
+(defn- arity-support-handles
+  "The IN arity binding handles, including any `unbounded_arity` release, that answer
+  `admitsArgnum` for `p`; every context, because a relation's length is read the same at
+  every context."
+  [kb p]
+  (let [tms    (reasoning/tms kb)
+        var-hs (into #{}
+                     (keep (fn [[h kind _ _]]
+                             (when (and (= :var kind) (jtms/in? tms h)) h)))
+                     (reads/as-stored-arity-bindings-global (:index kb) p))
+        grounds (or (:grounds (arity/relation-length kb p true)) #{})]
+    (into grounds var-hs)))
+
 (defrecord AdmitsArgnumProver []                 ; the position query over a relation's arity
   Prover
   (applicable? [_ _ goal _]
@@ -1278,7 +1435,13 @@
           var   (arity/released? kb p)]
       (if (true? (admits-position? var (when-not var (:exact (arity/relation-length kb p))) n))
         [{}]
-        []))))
+        [])))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal _]
+    (map (fn [b] [b (arity-support-handles kb (second goal))])
+         (solve this kb goal _))))
 
 ;; ---- different: the unique-name assumption over the equality closure ----
 
@@ -1332,7 +1495,7 @@
       (boolean (seq (res/matches-visible kb (list 'proxy_term term) context)))))
 
 (defn determinateness
-  "The determinateness level of `term` as mentioned at `context`, read off the term and
+  "The determinateness level of `term` as mentioned at `context`, derived from the term and
   not its equality class (core.txt, \"three levels of determinateness\").  A term that is
   no `proxy_term` is `:determinate`; a `proxy_term` is `:indeterminate` when it is a
   skolem constant or a member of `indeterminate_term`, and `:placeholder` otherwise.
@@ -1366,10 +1529,21 @@
   (let [vis (res/visible-supporter-fn kb context)
         rep #(res/representative-term kb vis %)
         v   (vec args)]
-    (and (every? (fn [[a b]] (not (or (= a b) (= (rep a) (rep b)))))
+    (and (every? (fn [[a b]] (not (or (= a b) (= (rep a) (rep b))
+                                      (computed-terms-equal? kb context a b))))
                  (for [i (range (count v)), j (range (inc i) (count v))]
                    [(nth v i) (nth v j)]))
          (not-any? #(class-indeterminate? kb vis % context) v))))
+
+(defn- different-support-handles
+  "The equality edges and rewrite rules `pairwise-distinct?` read for `args` at `context`."
+  [kb context args]
+  (let [tx  (reasoning/taxonomy kb)
+        vis (res/visible-supporter-fn kb context)
+        terms (mapcat #(scoped-equiv-class kb vis %) args)
+        edges (mapcat #(tax/equality-supporters tx %) terms)
+        rules (map :handle (res/rewrite-rules-in kb vis))]
+    (into (into #{} edges) rules)))
 
 (defrecord DifferentProver []
   Prover
@@ -1384,9 +1558,15 @@
   ;; Authoritative: `different` is never stored (`wff` refuses it).
   (completeness [_ _ _ _] 100)
   (solve [_ kb goal context]
-    (if (pairwise-distinct? kb context (rest goal)) [{}] [])))
+    (if (pairwise-distinct? kb context (rest goal)) [{}] []))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (map (fn [b] [b (different-support-handles kb context (rest goal))])
+         (solve this kb goal context))))
 
-;; ---- sameAs / equals: the equality closure, read as a relation ----------
+;; ---- sameAs / equals: the equality closure, taken as a relation ----------
 
 (def ^:private closure-equations
   "The equations the closure answers as a relation: reflexive, symmetric and transitive
@@ -1394,16 +1574,28 @@
   `(rewriteOf P D)` is answered by the stored edge as spelled (`res/goal-held-as-spelled?`)."
   '#{sameAs equals})
 
+(defn- equality-term-normal-form
+  "`term` under the visible equality closure's representatives and ground rewrite rules:
+  the normal form `terms-equal-in?` compares and `aggregate-values` keys tuples by.
+  `rules` and `ac` are `rewrite-rules-in` and `ac-operators-in` for `visible?`."
+  [kb visible? rules ac term]
+  (rewrite/normalize rules (res/representative-term kb visible? term) nil ac))
+
 (defn- terms-equal-in?
   "Do ground terms `a` and `b` reach one normal form as `visible?` sees the merges and the
-  schematic equations?  Each side is a **term**, so it takes the congruence walk and then
-  `rewrite/normalize` at its own root; `res/normal-form` reads its argument as a sentence
-  and would leave the root of a term such as `(fatherOf (fatherOf Tom))` unrewritten."
-  [kb visible? a b]
+  ground rewrite rules, or denote one value under the compute provers?  Each side is a
+  **term**, so it takes the congruence walk and then `rewrite/normalize` at its own root;
+  `res/normal-form` reads its argument as a sentence and would leave the root of a term
+  such as `(FatherOfFn (FatherOfFn Tom))` unrewritten.  `computed-terms-equal?` adds
+  equality over structural NATs and evaluated function terms (docs/equality.md)."
+  [kb visible? context a b]
   (or (= a b)
       (let [rules (res/rewrite-rules-in kb visible?)
-            nf    #(rewrite/normalize rules (res/representative-term kb visible? %))]
-        (= (nf a) (nf b)))))
+            ac    (res/ac-operators-in kb visible?)
+            na    (equality-term-normal-form kb visible? rules ac a)
+            nb    (equality-term-normal-form kb visible? rules ac b)]
+        (or (= na nb)
+            (computed-terms-equal? kb context na nb)))))
 
 (defn- public-class-spellings
   "The scoped identity class, without exposing a spelling retired by a visible rename.
@@ -1422,7 +1614,27 @@
   (cost         [_ _ _ _] :lookup)
   (completeness [_ _ _ _] 100)
   (solve [_ kb goal context]
-    (if (proxy-term? kb (second goal) context) [{}] [])))
+    (if (proxy-term? kb (second goal) context) [{}] []))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [t (second goal)
+          hs (into #{} (map first) (res/matches-visible kb (list 'proxy_term t) context))]
+      (map (fn [b] [b hs]) (solve this kb goal context)))))
+
+(defn- equality-support-handles
+  "The equality edges and rewrite-rule handles `EqualityProver` reads for `a` and `b` at
+  `context`."
+  [kb context a b]
+  (let [tx    (reasoning/taxonomy kb)
+        vis   (res/visible-supporter-fn kb context)
+        terms (distinct (concat (scoped-equiv-class kb vis a)
+                                (scoped-equiv-class kb vis b)
+                                [a b]))
+        edges (mapcat #(tax/equality-supporters tx %) terms)
+        rules (map :handle (res/rewrite-rules-in kb vis))]
+    (into (into #{} edges) rules)))
 
 (defrecord EqualityProver []
   Prover
@@ -1449,9 +1661,164 @@
           vis (res/visible-supporter-fn kb context)]
       (cond
         (and (ground? a) (ground? b))
-        (if (terms-equal-in? kb vis a b) [{}] [])
+        (if (terms-equal-in? kb vis context a b) [{}] [])
         (ground? a) (map (fn [t] {b t}) (public-class-spellings kb vis a))
-        :else       (map (fn [t] {a t}) (public-class-spellings kb vis b))))))
+        :else       (map (fn [t] {a t}) (public-class-spellings kb vis b)))))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [[_ a b] goal]
+      (map (fn [bmap]
+             (let [ga (if (ground? a) a (get bmap a))
+                   gb (if (ground? b) b (get bmap b))]
+               [bmap (equality-support-handles kb context ga gb)]))
+           (solve this kb goal context)))))
+
+(def ^:private paramodulation-max-depth
+  "The most paramodulation steps one E-unification search takes."
+  4)
+
+(def ^:private paramodulation-max-nodes
+  "The most equation states one E-unification search visits."
+  256)
+
+(def ^:private paramodulation-max-solutions
+  "The most answers one E-unification search returns."
+  16)
+
+(defn- term-subterms
+  "Every `[path subterm]` of `term` at which a paramodulation may apply: the term itself
+  and each argument subterm, at any depth, never a variable or a functor position."
+  [term]
+  (letfn [(go [t path]
+            (when-not (pvar? t)
+              (cons [path t]
+                    (when (sequential? t)
+                      (mapcat (fn [i c] (go c (conj path i)))
+                              (range) (rest t))))))]
+    (go term [])))
+
+(defn- replace-subterm
+  "`term` with the subterm at `path` replaced by `new`."
+  [term path new]
+  (if (empty? path)
+    new
+    (let [i (first path)]
+      (apply list (first term)
+             (map-indexed (fn [j c] (if (= j i) (replace-subterm c (rest path) new) c))
+                          (rest term))))))
+
+(defn- alpha-search-term
+  "`term` with every variable outside `gvars` renamed to `?eu0`, `?eu1`, … by first
+  occurrence, so two alpha-equivalent search states share one visited key."
+  [term gvars]
+  (let [m (volatile! {})
+        n (volatile! -1)]
+    (letfn [(rn [t]
+              (cond
+                (pvar? t)
+                (if (contains? gvars t)
+                  t
+                  (or (get @m t)
+                      (let [v (symbol (str "?eu" (vswap! n inc)))]
+                        (vswap! m assoc t v)
+                        v)))
+                (sequential? t) (apply list (map rn t))
+                :else t))]
+      (rn term))))
+
+(defn- freshen-rule
+  "Rule `rule`'s two sides with every variable renamed to one fresh symbol from `counter`,
+  so the two sides share their variables and the rule shares none with the search."
+  [rule counter]
+  (let [vars (distinct (concat (sx/form-variables (:lhs rule))
+                               (sx/form-variables (:rhs rule))))
+        m    (into {} (map (fn [v] [v (symbol (str "?ef" (vswap! counter inc)))])) vars)]
+    [(res/substitute (:lhs rule) m) (res/substitute (:rhs rule) m)]))
+
+(defn- paramodulation-answer
+  "The ground goal-variable bindings of `sigma`, or nil when a goal variable is unbound or
+  a value still holds a variable."
+  [sigma gvars]
+  (let [b (res/resolve-vars sigma gvars)]
+    (when (and (= (set (keys b)) gvars)
+               (every? #(sx/ground-term? (get b %)) gvars))
+      b)))
+
+(defn- solve-e-unification
+  "Answer `goal` `(equals A B)` or `(sameAs A B)` with variables by bounded
+  paramodulation: normalize both sides, unify them, and search applications of the
+  visible rewrite rules in either direction to a subterm until the two sides unify.  Every
+  answer is sound for the equational theory and ground in the goal's variables; the depth,
+  node and solution bounds make the search incomplete (docs/equality.md)."
+  [kb goal context]
+  (let [[_ a b] goal
+        gvars  (sx/form-variables goal)
+        vis    (res/visible-supporter-fn kb context)
+        rules  (res/rewrite-rules-in kb vis)
+        ac     (res/ac-operators-in kb vis)
+        nf     (fn [t] (rewrite/normalize rules (res/representative-term kb vis t) nil ac))
+        fresh  (volatile! 0)
+        [lhs0 rhs0] (mapv nf [a b])
+        start  (res/unify lhs0 rhs0 {})]
+    (if-let [sol (and start (paramodulation-answer start gvars))]
+      [sol]
+      (let [visited (volatile! #{})
+            sols    (volatile! #{})
+            step-key (fn [lhs rhs sigma]
+                       [(alpha-search-term lhs gvars)
+                        (alpha-search-term rhs gvars)
+                        (res/resolve-vars sigma gvars)])]
+        (loop [q (conj clojure.lang.PersistentQueue/EMPTY [lhs0 rhs0 {} 0])]
+          (if (or (empty? q)
+                  (>= (count @sols) paramodulation-max-solutions)
+                  (>= (count @visited) paramodulation-max-nodes))
+            (nm/sort-by-content-key identity @sols)
+            (let [[lhs rhs sigma depth] (peek q)
+                  q (pop q)
+                  k (step-key lhs rhs sigma)]
+              (if (contains? @visited k)
+                (recur q)
+                (do
+                  (vswap! visited conj k)
+                  (when-let [u (res/unify lhs rhs sigma)]
+                    (when-let [sol (paramodulation-answer u gvars)]
+                      (vswap! sols conj sol)))
+                  (if (>= depth paramodulation-max-depth)
+                    (recur q)
+                    (let [children
+                          (for [rule rules
+                                :let [[fl fr] (freshen-rule rule fresh)]
+                                [which side other] [[0 lhs rhs] [1 rhs lhs]]
+                                [path sub] (term-subterms side)
+                                [from to] [[fl fr] [fr fl]]
+                                :let [sigma' (res/unify from sub sigma)]
+                                :when sigma']
+                            (let [side'  (res/substitute side sigma')
+                                  other' (res/substitute other sigma')
+                                  to'    (res/substitute to sigma')
+                                  side'' (nf (replace-subterm side' path to'))
+                                  other'' (nf other')]
+                              (if (zero? which)
+                                [side'' other'' sigma' (inc depth)]
+                                [other'' side'' sigma' (inc depth)])))]
+                      (recur (into q (take 64 children))))))))))))))
+
+(defrecord EqualityUnificationProver []
+  Prover
+  (applicable? [_ kb goal context]
+    (and (binary? goal) (contains? closure-equations (first goal))
+         (let [[_ a b] goal]
+           (and (seq (sx/form-variables goal))
+                (or (sequential? a) (sequential? b))
+                (not (or (and (symbol? a) (pvar? b))
+                         (and (pvar? a) (symbol? b))))
+                (some? (nat-read/resolve-for-read kb goal context))))))
+  (est-bindings [_ _ _ _] 1)
+  (cost         [_ _ _ _] :search)
+  (completeness [_ _ _ _] 50)
+  (solve [_ kb goal context] (solve-e-unification kb goal context)))
 
 (defn- structure-kind
   "The kind `sx/structure-constructors` names for `t`, a ground application of a structure
@@ -1474,12 +1841,16 @@
 
 (defn- same-term-fn
   "`terms-equal-in?` over one read of the rewrite rules, each side's normal form computed
-  once."
+  once, with the compute provers' equality over structural NATs and evaluated functions."
   [kb context]
   (let [vis   (res/visible-supporter-fn kb context)
         rules (delay (res/rewrite-rules-in kb vis))
-        nf    (memoize #(rewrite/normalize @rules (res/representative-term kb vis %)))]
-    (fn [a b] (or (= a b) (= (nf a) (nf b))))))
+        ac    (res/ac-operators-in kb vis)
+        nf    (memoize #(rewrite/normalize @rules (res/representative-term kb vis %) nil ac))]
+    (fn [a b]
+      (or (= a b)
+          (let [na (nf a) nb (nf b)]
+            (or (= na nb) (computed-terms-equal? kb context na nb)))))))
 
 (defn- same-classes
   "`xs` grouped into classes of `same?` items, each a vector in the order `xs` holds them."
@@ -1632,6 +2003,32 @@
                     (and (ground? s) (or (nil? r) (pvar? r))))))
            :else false))))
 
+(defn- structure-terms
+  "`x` and every subterm of it."
+  [x]
+  (if (sequential? x)
+    (cons x (mapcat structure-terms (rest x)))
+    [x]))
+
+(def ^:private structure-mark-kinds
+  [:symmetric :commutative :associative :idempotent :opaque :meet-order :distinct-from])
+
+(defn- structure-support-handles
+  "The equality edges, rewrite rules and canonicalization marks `StructureProver` reads
+  for `goal` at `context`."
+  [kb goal context]
+  (let [tx    (reasoning/taxonomy kb)
+        vis   (res/visible-supporter-fn kb context)
+        terms (structure-terms goal)
+        syms  (into #{} (filter symbol?) terms)
+        edges (mapcat #(tax/equality-supporters tx %) terms)
+        rules (map :handle (res/rewrite-rules-in kb vis))
+        marks (for [kind structure-mark-kinds
+                    sym  syms
+                    h    (res/declared-by kb kind sym context)]
+                h)]
+    (into (into (into #{} edges) rules) marks)))
+
 (defrecord StructureProver []
   Prover
   (applicable? [_ _ goal _] (structure-goal? goal))
@@ -1642,7 +2039,13 @@
   (solve [_ kb goal context]
     (if (contains? sx/structure-relations (first goal))
       (solve-structure-relation kb goal context)
-      (solve-structure-predicate kb goal context))))
+      (solve-structure-predicate kb goal context)))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [sup (structure-support-handles kb goal context)]
+      (map (fn [b] [b sup]) (solve this kb goal context)))))
 
 ;; ---- evaluate: symbolic computation -------------------------------------
 ;; (evaluate ?result <expr>) binds ?result to the value of a symbolic expression,
@@ -1751,7 +2154,7 @@
 (defn membership-route
   "The handles the believed membership at `h`, `(S x)`, rests on as a member of the type
   `c`: `[h]` when `S` is `c`, else `h` followed by one supporter of each `genl` edge on a
-  path from `S` up to `c` that a reader at `context` can use.  nil when `context` sees no
+  path from `S` up to `c` that a view context at `context` can use.  nil when `context` sees no
   path up to `c`.  The 5-arity takes `S` for an `h` that types a term without being a
   membership."
   ([kb h c context]
@@ -1842,7 +2245,7 @@
   "Does the value `x` exist at `context` when `k` is an existence-bounded predicate there:
   does `context`'s time overlap `x`'s existence factors visible from `context`?  A `k` not
   existence-bounded at `context`, a KB storing no existence mark, and an application with
-  no visible bound are unrestricted.  The reader's times come from `res/read-times`, so a
+  no visible bound are unrestricted.  The view context's times come from `res/read-times`, so a
   slice nobody wrote into answers by its hint.  See docs/time.md, \"Reading a membership
   through the value's existence\"."
   [kb k x context]
@@ -1857,12 +2260,26 @@
   (and (sequential? goal) (= 2 (count goal))
        (let [[k x] goal]
          (and (symbol? k) (not (sx/variable? k))
+              (not (contains? formula-heads k))
               (seq? x) (symbol? (first x)) (not (sx/variable? (first x)))
               (not (contains? formula-heads (first x)))
               (ground? x)
               (nat-read/any-result-declarations? kb)))))
 
-(defrecord ResultTypeProver []              ; (k (F a…)) read off F's declared result types
+(defn- result-type-support-handles
+  "The `result` and `resultArg` declarations and `genl` routes answering `(k x)` at
+  `context`."
+  [kb k x context]
+  (let [tx (reasoning/taxonomy kb)
+        f  (if (sequential? x) (first x) x)
+        rh (map first (res/matches-visible kb (list 'result f '?t) context))
+        ar (when (sequential? x)
+             (map first (res/matches-visible kb (list 'resultArg f '?n) context)))
+        ts (nat-read/visible-result-types kb x context)
+        gh (mapcat (fn [ty] (map first (tax/reach-support tx :genl ty k context))) ts)]
+    (into (into #{} rh) (concat ar gh))))
+
+(defrecord ResultTypeProver []              ; (k (F a…)) derived from F's declared result types
   Prover
   (applicable?  [_ kb goal _] (result-type-goal? kb goal))
   (est-bindings [_ _ _ _] 1)
@@ -1875,7 +2292,14 @@
           ts  (nat-read/visible-result-types kb x context)]
       (if (and (some #(tax/genl? tax % k context) ts)
                (result-type-exists-at? kb k x context))
-        [{}] []))))
+        [{}] [])))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [this kb goal context]
+    (let [[k x] goal]
+      (map (fn [b] [b (result-type-support-handles kb k x context)])
+           (solve this kb goal context)))))
 
 ;; ---- argN: a position inside a written formula --------------------------------
 
@@ -1885,7 +2309,7 @@
   (and (sequential? goal) (= 'argN (first goal)) (= 4 (count goal))))
 
 (defn- arg-positions
-  "The solutions of the goal `(argN term n formula)` read off how the formula is written,
+  "The solutions of the goal `(argN term n formula)` derived from how the formula is written,
   as `[bindings handles]` pairs: one per position `i` of the compound, 0 its operator,
   whose element `e` matches `term` (a variable binds to `e`, any other term equals it) and
   whose `i` matches `n` the same way.  The compound is `formula` as written, or the form a
@@ -1910,7 +2334,7 @@
             x)
       [])))
 
-(defrecord ArgPositionProver []             ; (argN term n formula), read off the formula
+(defrecord ArgPositionProver []             ; (argN term n formula), derived from the formula
   Prover
   ;; Open in `formula` too, so the join planner reads `deferred-est` and binds the
   ;; formula first; `solve` answers nothing until it is bound.
@@ -1961,7 +2385,7 @@
               inputs (keep-indexed (fn [j a] (when (not= j i) a)) args)]
           (if-not (every? ground? inputs)
             []                                    ; inputs not yet bound — nothing to compute
-            ;; A thrown fn — arity, type, div-by-zero — reads as no solution, never as a
+            ;; A thrown fn — arity, type, div-by-zero — means no solution, never as a
             ;; crash of the query, matching `EvaluateProver`'s `eval-fail` arm.
             (let [v (try (apply f inputs) (catch Exception _ ::fail))]
               (cond
@@ -2213,7 +2637,7 @@
   arguments are ground measures, so `(sameQuantity ?x M)` is refused, never enumerated.
   Public because every prover that reads a measure must agree on the question.
 
-  A magnitude is a finite number: `##Inf` and `##NaN` read as not-a-measure."
+  A magnitude is a finite number: `##Inf` and `##NaN` taken as not-a-measure."
   [x]
   (let [num? (fn [n] (and (number? n) (Double/isFinite (double n))))]
     (and (sequential? x) (seq x)
@@ -2404,6 +2828,96 @@
           [nb sb] (measure-with-support kb b context)]
       (if (measures-hold? pred na nb) [[{} (into sa sb)]] []))))
 
+(defn- eval-term?
+  "Is `t` a ground expression the `evaluate` prover reduces — a compound whose head is one
+  of `eval-ops`?"
+  [t]
+  (and (sequential? t) (seq t) (contains? eval-ops (first t)) (ground? t)))
+
+(defn- multiset-eq?
+  "Are `xs` and `ys` equal as multisets under `eq`, matching each element to one equal
+  element on the other side?  Used for a multiset's items; structures are small, and the
+  backtracking is over equal candidates only."
+  [eq xs ys]
+  (let [xs (vec xs) ys (vec ys)]
+    (if (not= (count xs) (count ys))
+      false
+      (letfn [(go [i ys]
+                (if (= i (count xs))
+                  true
+                  (some (fn [j]
+                          (when (eq (nth xs i) (nth ys j))
+                            (go (inc i) (into (subvec ys 0 j) (subvec ys (inc j))))))
+                        (range (count ys)))))]
+        (go 0 ys)))))
+
+(defn- set-eq?
+  "Do `xs` and `ys` name the same set under `eq`: every element of either side equals one
+  element of the other, ignoring repeats?  A map's entries are `EntryFn` compounds compared
+  by `eq`."
+  [eq xs ys]
+  (and (every? (fn [x] (some #(eq x %) ys)) xs)
+       (every? (fn [y] (some #(eq % y) xs)) ys)))
+
+(defn- structure-values-equal?
+  "Do structure terms `x` and `y` of the same `kind` hold equal items under `eq`?  A list
+  compares positionally; a multiset compares as a multiset under `eq`; a set and a map
+  compare as sets under `eq`, a map's entries being `EntryFn` compounds compared by the
+  recursive equality."
+  [kb kind x y eq]
+  (let [xs (structure-items kb kind x)
+        ys (structure-items kb kind y)]
+    (case kind
+      :list     (and (= (count xs) (count ys)) (every? true? (map eq xs ys)))
+      :multiset (multiset-eq? eq xs ys)
+      (:set :map) (set-eq? eq xs ys))))
+
+(defn- computed-terms-equal?
+  "Do ground terms `a` and `b` denote the same value under the compute provers in
+  `context`?  Measures compare by `sameQuantity`'s normalized bounds, ground arithmetic
+  expressions by `evaluate`, structure terms by their canonical items compared in
+  `context`'s equality, and any other compound by its functor and arguments recursively.
+  Each side first takes the view context's normal form (congruence, then the visible ground
+  rewrite rules), so the compute comparison applies to the terms the rules leave.
+  `docs/equality.md`, \"Equality over structural NAT and evaluated functions\"."
+  [kb context a b]
+  (let [vis   (res/visible-supporter-fn kb context)
+        rules (res/rewrite-rules-in kb vis)
+        ac    (res/ac-operators-in kb vis)
+        nf    (fn [t] (rewrite/normalize rules (res/representative-term kb vis t) nil ac))
+        memo  (volatile! {})]
+    (letfn [(eq [x y]
+              (if (and (not (sequential? x)) (not (sequential? y)))
+                (= x y)
+                (let [[x y] (if (and (sequential? x) (sequential? y) (pos? (sx/cmp-term x y)))
+                              [y x] [x y])
+                      k [x y]]
+                  (if-let [v (get @memo k)]
+                    v
+                    (let [x (nf x)
+                          y (nf y)
+                          r (cond
+                              (= x y) true
+                              (and (measure? x) (measure? y))
+                              (boolean
+                               (measures-hold? 'sameQuantity
+                                               (first (measure-with-support kb x context))
+                                               (first (measure-with-support kb y context))))
+                              (or (eval-term? x) (eval-term? y))
+                              (let [vx (eval-expr x) vy (eval-expr y)]
+                                (and (not= vx eval-fail) (not= vy eval-fail) (= vx vy)))
+                              (and (structure-kind x) (structure-kind y))
+                              (let [kx (structure-kind x)]
+                                (and (= kx (structure-kind y))
+                                     (structure-values-equal? kb kx x y eq)))
+                              (and (sequential? x) (sequential? y))
+                              (and (= (first x) (first y)) (= (count x) (count y))
+                                   (every? true? (map eq (rest x) (rest y))))
+                              :else false)]
+                      (vswap! memo assoc k r)
+                      r)))))]
+      (eq a b))))
+
 ;; ---- negation as failure: unknown / thereExists / forall / closed extents ----
 ;; Each runs its argument through the registry and is ground/closed only.  See
 ;; docs/naf.md.
@@ -2497,6 +3011,17 @@
       [{}]
       [])))
 
+(defn- stored-sentence-answers
+  "`[bindings handle]` for every stored sentence `(stored S)` matches at `context`."
+  [kb goal context]
+  (if-not (sequential? (second goal))
+    []
+    (let [own (rules/stored-read-key (second goal))]
+      (for [[h b] (res/matches-visible kb (second goal) context)
+            :when (or (nil? own)
+                      (= own (rules/antecedent-key (:sentence (p/get-sentex (:records kb) h)))))]
+        [b h]))))
+
 (defrecord StoredSentenceProver []
   Prover
   (applicable?  [_ _ goal _] (sx/stored-sentence? goal))
@@ -2504,13 +3029,12 @@
   (cost         [_ _ _ _] :lookup)
   (completeness [_ _ _ _] 100) ; `stored` is not assertible, and the store is all it reads
   (solve [_ kb goal context]
-    (if-not (sequential? (second goal))
-      []
-      (let [own (rules/stored-read-key (second goal))]
-        (for [[h b] (res/matches-visible kb (second goal) context)
-              :when (or (nil? own)
-                        (= own (rules/antecedent-key (:sentence (p/get-sentex (:records kb) h)))))]
-          b)))))
+    (map first (stored-sentence-answers kb goal context)))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [_ kb goal context]
+    (map (fn [[b h]] [b #{h}]) (stored-sentence-answers kb goal context))))
 
 (defrecord MonotonicReadProver []
   Prover
@@ -2542,7 +3066,7 @@
   (and (symbol? pred) (tax/has-prop? (reasoning/taxonomy kb) :closed-extent pred context)))
 
 (defn- arg-grant-covers?
-  "Does a `closedExtentForArg` grant read as the bindings `b` of `?n` and `?v` cover
+  "Does a `closedExtentForArg` grant taken as the bindings `b` of `?n` and `?v` cover
   `sentence`: is argument `?n` of it ground and equal to `?v`?"
   [sentence b]
   (let [n (get b '?n)]
@@ -2764,10 +3288,11 @@
 (defn- defn-declaring-colls
   "The collections carrying a visible `(pred coll _)` declaration, from `context` — the
   arg0 of each such fact.  One per declaration, so a small set even under a full
-  ontology."
+  ontology.  Memoized for one question on `[pred context]`."
   [kb pred context]
-  (into #{} (keep #(get (second %) '?coll))
-        (res/matches-visible kb (list pred '?coll '?cond) context)))
+  (inherit/memoized [:vaelii.impl.provers/defn-declaring-colls pred context]
+                    #(into #{} (keep (fn [[_ b _]] (get b '?coll)))
+                           (res/matches-visible kb (list pred '?coll '?cond) context))))
 
 (defn- spec-carries-sufficient?
   "Does `coll`'s reflexive spec ancestor set carry a visible defnSufficient — the
@@ -2775,20 +3300,24 @@
   collection is a spec of `coll` exactly when it is `coll` or a subtype of it, so a
   `tax/genl?` per declaring collection decides it."
   [kb coll context]
-  (and (has-defn-fact? kb 'defnSufficient)
-       (let [tx (reasoning/taxonomy kb)]
-         (boolean (some (fn [d] (or (= d coll) (tax/genl? tx d coll context)))
-                        (defn-declaring-colls kb 'defnSufficient context))))))
+  (inherit/memoized [:vaelii.impl.provers/spec-carries-sufficient coll context]
+                    (fn []
+                      (and (has-defn-fact? kb 'defnSufficient)
+                           (let [tx (reasoning/taxonomy kb)]
+                             (boolean (some (fn [d] (or (= d coll) (tax/genl? tx d coll context)))
+                                            (defn-declaring-colls kb 'defnSufficient context))))))))
 
 (defn- genl-carries-necessary?
   "Does `coll`'s reflexive genl ancestor set carry a visible defnNecessary — the
   `DefnNecessaryNegationProver` applicability test?  A declaring collection is a genl of
   `coll` exactly when it is `coll` or a supertype of it."
   [kb coll context]
-  (and (has-defn-fact? kb 'defnNecessary)
-       (let [tx (reasoning/taxonomy kb)]
-         (boolean (some (fn [d] (or (= d coll) (tax/genl? tx coll d context)))
-                        (defn-declaring-colls kb 'defnNecessary context))))))
+  (inherit/memoized [:vaelii.impl.provers/genl-carries-necessary coll context]
+                    (fn []
+                      (and (has-defn-fact? kb 'defnNecessary)
+                           (let [tx (reasoning/taxonomy kb)]
+                             (boolean (some (fn [d] (or (= d coll) (tax/genl? tx coll d context)))
+                                            (defn-declaring-colls kb 'defnNecessary context))))))))
 
 (defn- spec-sufficient-conditions
   "Every defnSufficient condition in `coll`'s spec ancestor set (reflexive `tax/specs`),
@@ -2829,6 +3358,7 @@
   (applicable? [_ kb goal context]
     (and (sequential? goal)
          (symbol? (first goal))
+         (not (contains? formula-heads (first goal)))
          (= 1 (count (rest goal)))
          (ground? goal)
          (not (contains? *defn-stack* (first goal)))
@@ -3102,6 +3632,20 @@
     (let [[t x] (second goal)]
       (if (res/separation-denied? kb t x context)
         [{}]
+        [])))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [_ kb goal context]
+    (let [[t x] (second goal)
+          ws    (res/separation-denials kb t x context)]
+      (if (seq ws)
+        (map (fn [w]
+               (let [r (:route w)]
+                 [{} (into #{} (concat [(:membership w)]
+                                       (:supports r)
+                                       (map first (:edges r))))]))
+             ws)
         []))))
 
 ;; ---- covering: the part a cover leaves when every other is ruled out -----
@@ -3144,6 +3688,7 @@
   (applicable? [_ kb goal context]
     (and (sequential? goal)
          (symbol? (first goal))
+         (not (contains? formula-heads (first goal)))
          (= 1 (count (rest goal)))
          (ground? goal)
          (not (contains? *covering-goals* [goal context]))
@@ -3163,7 +3708,7 @@
           [{}]
           [])))))
 
-;; ---- negates: a denial read off the other side -----------------------------
+;; ---- negates: a denial derived from the other side -----------------------------
 ;;
 ;; `(negates P R)` says no tuple of `P` and of `R` holds of one argument list, so a
 ;; believed `(R a …)` answers `(not (P a …))` and `(not (Q a …))` for every `Q` below
@@ -3188,7 +3733,7 @@
 (defrecord NegatesProver []
   Prover
   ;; A ground `(not (Q a …))` for a `Q` at or below a side of a `negates` declaration the
-  ;; reader sees.  Ground for `DisjointnessNegationProver`'s reason.
+  ;; view context sees.  Ground for `DisjointnessNegationProver`'s reason.
   (applicable? [_ kb goal context]
     (boolean (when-let [lit (negated-form goal)]
                (and (seq (tax/negates-over (reasoning/taxonomy kb) (first lit) context))
@@ -3206,10 +3751,43 @@
       (if (or (some up rs)
               (some #(believed-literal? kb (cons % args) context) rs))
         [{}]
+        [])))
+  SupportingProver
+  (support-functors [_] #{})
+  (support-sources  [_] #{})
+  (solve-with-support [_ kb goal context]
+    (let [[q & args] (negated-tuple goal)
+          tax (reasoning/taxonomy kb)
+          up  (tax/genls tax q context)
+          over (tax/negates-over tax q context)
+          rs  (into (sorted-set) (map second) over)
+          route (fn [sub super]
+                  (into #{} (mapcat #(map first %))
+                        (tax/general-reach-supports tax :genl sub super context)))
+          decl (fn [p r]
+                 (believed-visible-supporters kb [:negates (hash-set p r)] context))
+          both (for [[p r] over
+                     :when (and (contains? up p) (contains? up r))]
+                 (into (into #{} (decl p r)) (into (route q p) (route q r))))
+          via  (for [[p r] over
+                     :when (believed-literal? kb (cons r args) context)
+                     :let  [ms (res/matches-visible kb (cons r args) context)
+                            lit-hs (if (seq ms)
+                                     (into #{} (map first) ms)
+                                     (into #{} (mapcat second)
+                                           (solve-goal-with-support kb (cons r args) context)))]]
+                 (into (into #{} (decl p r))
+                       (into (into (route q p) lit-hs) #{})))]
+      (if (or (some up rs)
+              (some #(believed-literal? kb (cons % args) context) rs))
+        (let [sups (distinct (concat both via))]
+          (if (seq sups)
+            (map (fn [s] [{} s]) sups)
+            [[{} #{}]]))
         []))))
 
 ;; ---- aggregation: a reduction over a query's solutions ------------------
-;; `(agg/count ?n ?v <body>)` and its four siblings, answered over the registry.
+;; `(agg/count ?n ?v <body> ?k1 …)` and its four siblings, answered over the registry.
 ;; See docs/aggregate.md.
 
 (defn- aggregate-violation!
@@ -3221,25 +3799,33 @@
                                     detail)))
 
 (defn- aggregate-values
-  "The values `?v` takes over the body's joined solutions (`conjunction-solutions`), in
-  solution order, distinct by the equality closure's representative as `context` reads
-  it.  A solution that leaves `?v` unbound contributes nothing.  A KB that has merged
-  nothing skips the representative lookup; a compound value takes the recursive
-  `representative-term`."
-  [kb goal v context]
+  "The value components of the distinct tuples `tuple-vars` (the reduced `?v` first, then
+  the uniquifier variables, zero or more) over the body's joined solutions
+  (`conjunction-solutions`), in solution order.  Distinctness reads the equality closure's
+  representatives and visible ground rewrite rules as `context` reads them.  A solution
+  that leaves any tuple variable unbound contributes nothing.  A KB that has merged
+  nothing and holds no rewrite rule skips the lookup; a merged component takes its class
+  representative, an unmerged compound the recursive `representative-term`, and a rule's
+  normal form."
+  [kb goal tuple-vars context]
   (let [merged (tax/merged-term-pred (reasoning/taxonomy kb))
-        vis    (when merged (res/visible-supporter-fn kb context))]
+        vis    (res/visible-supporter-fn kb context)
+        rules  (res/rewrite-rules-in kb vis)
+        ac     (res/ac-operators-in kb vis)
+        normalized? (or merged (seq rules))
+        rep    (fn [x]
+                 (if normalized?
+                   (equality-term-normal-form kb vis rules ac x)
+                   x))]
     (->> (conjunction-solutions kb (sx/conjuncts (sx/aggregate-body goal)) {} context)
-         (keep #(get % v))
-         (reduce (fn [{:keys [seen out] :as acc} x]
-                   (let [k (cond
-                             (not merged)    x
-                             (symbol? x)     (if (merged x) (res/representative-in kb vis x) x)
-                             (sequential? x) (res/representative-term kb vis x)
-                             :else           x)]
+         (keep (fn [sol]
+                 (when (every? #(contains? sol %) tuple-vars)
+                   (mapv #(get sol %) tuple-vars))))
+         (reduce (fn [{:keys [seen out] :as acc} components]
+                   (let [k (if normalized? (mapv rep components) components)]
                      (if (contains? seen k)
                        acc
-                       {:seen (conj seen k) :out (conj out x)})))
+                       {:seen (conj seen k) :out (conj out (first k))})))
                  {:seen #{} :out []})
          :out)))
 
@@ -3302,22 +3888,26 @@
 
 (defrecord AggregateProver []
   Prover
-  ;; one of the five, a variable in the reduction slot, and every variable still free in
-  ;; it one the census body binds for itself (`sx/census-bound-vars`)
+  ;; one of the five, a variable in the reduction slot, trailing uniquifier variables
+  ;; (`sx/aggregate-key-vars`) the census binds, and every free variable it reaches
   (applicable? [_ _ goal _]
     (and (sx/aggregate? goal)
          (some? (sx/aggregate-value-var goal))
-         (let [bound (sx/census-bound-vars (sx/aggregate-body goal))]
-           (every? bound (sx/free-vars goal)))))
+         (let [ks    (sx/aggregate-key-vars goal)
+               bound (sx/census-bound-vars (sx/aggregate-body goal))]
+           (and (some? ks)
+                (every? bound ks)
+                (every? bound (sx/free-vars goal))))))
   (est-bindings [_ _ _ _] 1)                    ; one answer or none, never a stream
   (cost         [_ _ _ _] :compute)             ; the body is exhausted before any answer
   (completeness [_ _ _ _] 100)                  ; not assertible, so nothing else answers
   (solve [_ kb goal context]
-    (let [op     (sx/aggregate-functors (first goal))
-          v      (sx/aggregate-value-var goal)
-          values (aggregate-values kb goal v context)
-          result (aggregate-value kb goal op values context)
-          n      (second goal)]
+    (let [op         (sx/aggregate-functors (first goal))
+          v          (sx/aggregate-value-var goal)
+          tuple-vars (into [v] (sx/aggregate-key-vars goal))
+          values     (aggregate-values kb goal tuple-vars context)
+          result     (aggregate-value kb goal op values context)
+          n          (second goal)]
       (cond
         (nil? result)      []
         (sx/variable? n)   [{n result}]
@@ -3364,7 +3954,7 @@
   ;; Answer `P` in the agent's context, never the asker's.  The inner bindings are over
   ;; `P`'s variables, which are the outer goal's arg-2 variables, so they project straight
   ;; back out.  `P` arrives in the caller's spelling and is reified and normalized in the
-  ;; **agent's** context (`projected-goal`): the reader is what elects (docs/equality.md),
+  ;; **agent's** context (`projected-goal`): the view context is what elects (docs/equality.md),
   ;; and only an identity the agent holds licenses the substitution inside their belief.
   (solve [_ kb goal _context]
     (let [actx  (modal/context-of-agent (second goal))
@@ -3374,7 +3964,7 @@
 ;; ---- type inference from arg-constrained usage -----------------------
 
 (defn- believed-sentexes-with
-  "The sentexes naming `term` that `context` can see and does believe: the term index read,
+  "The sentexes naming `term` that `context` can see and does believe: the term index fetch,
   filtered as a retrieval is.  A scoped read drops a spelling `context` has retired
   (`res/retired-for?`).  Lazy, so `inferred-types` stops at the first witness."
   [kb term context]
@@ -3415,8 +4005,8 @@
   argument of a believed relation, as `[type usage c P' T']`: the type, the believed sentex
   `(P .. x@n ..)`, and the `:instance` entry `c` of `res/arg-constraints-at` covering position
   `n`, where `P'` is `P` or a super-predicate and `type` is `T'` or a supertype.  This is
-  `arg` read as an inference: Muffet eats Bone1 and eat's 2nd argument is food, so Bone1 is
-  food.  The declarations are the reader `assert` uses, so `ask` types what `assert` refuses
+  `arg` taken as an inference: Muffet eats Bone1 and eat's 2nd argument is food, so Bone1 is
+  food.  The declarations are the view context `assert` uses, so `ask` types what `assert` refuses
   for being ill-typed.  Lazy, so a ground membership test stops at the first derivation."
   [kb x context]
   (for [s (believed-sentexes-with kb x context)
@@ -3447,14 +4037,1465 @@
 (defn- derivation-supports
   "The handle sets a `type-derivations` entry rests on, one per declaration stating its
   constraint and combination of routes: the usage and the declaration, with a
-  `subsumption-routes` route for the predicate, the type, and the declaration's spelling."
+  `subsumption-routes` route for the predicate, the type, and the declaration's spelling.
+  A backward usage names its rule handle under `:support` and has no sentex of its own."
   [kb [super s c declared t'] context]
-  (let [routes #(subsumption-routes kb %1 %2)]
+  (let [routes #(subsumption-routes kb %1 %2)
+        base   (if-let [sup (:support s)] sup #{(:id s)})]
     (for [[k h] (constraint-declarations kb c context)
           r1 (routes declared (nm/functor (:sentence s)))
           r2 (routes super t')
           r3 (routes k (nm/functor (:sentence (p/get-sentex (:records kb) h))))]
-      (into #{(:id s) h} (map first) (concat r1 r2 r3)))))
+      (into (conj base h) (map first) (concat r1 r2 r3)))))
+
+(def ^:private ^:dynamic *backward-arg-deriving*
+  "The `[context x]` goals whose backward argument-type proof is on this stack, so a rule
+  antecedent that asks a type goal does not recur into the same derivation."
+  #{})
+
+(def ^:private ^:dynamic *backward-arg-claim-rules*
+  "The rule handles the claim's `x-closure` reached, or nil outside a claim proof."
+  nil)
+
+(def ^:private ^:dynamic *backward-arg-claim-contexts*
+  "The contexts whose backward argument-type claim is on this stack.  A claim proof
+  answers a type leaf from stored derivations alone, not a backward derivation."
+  #{})
+
+(defn- backward-rule?
+  "Does any stored rule, in any context, backward-chain?  Reads the rule extent's
+  `[:backward]` count in every context, since a rule stated in any context can answer a
+  view context.  The count is read once and held as `:backward?` in the `:engine-rules` atom
+  until a rule with the `:backward` engine moves (`kb/note-engine-rule-moved!`) or
+  `kb/forget-engine-rules!` drops it.  A fill installs only over the generation it read."
+  [kb]
+  (let [read #(pos? (long (reads/stored-rule-count-global (:index kb) :backward)))]
+    (if-let [a (reasoning/engine-rules kb)]
+      (loop []
+        (let [held @a]
+          (if (contains? held :backward?)
+            (:backward? held)
+            (let [r? (read)]
+              (if (compare-and-set! a held (assoc held :backward? r?)) r? (recur))))))
+      (read))))
+
+(defn- argument-declared?
+  "Does any predicate carry an `arg` or `argAndRest` declaration?  Taken from the taxonomy's
+  global `:props` sets (`tax/arg-declaration-props`), so the check reads no index."
+  [kb]
+  (let [ps (:props @(reasoning/taxonomy kb))]
+    (boolean (or (seq (get ps (tax/arg-declaration-props 'arg)))
+                 (seq (get ps (tax/arg-declaration-props 'argAndRest)))))))
+
+(defn- backward-declared-rules
+  "The backward-capable rules visible and believed in `context` whose consequent a rule
+  concludes at a declared argument type that can answer `t`, each `{:handle h :consequent
+  c :antecedents a :parsed rule :context ctx :positions [n …]}`.  Only the predicates an
+  instance declaration names at `t` or a spec of `t` are read, and only rules concluding
+  one of them or a spec; `t` nil or a variable keeps every declaration visible in
+  `context`.  Empty when no rule backward-chains (`backward-rule?`) or no predicate
+  carries an `arg` or `argAndRest` declaration (`argument-declared?`).  Held in the
+  taxonomy's closure memo for one change clock (`tax/clock-held`)."
+  [kb context t]
+  (when (and (backward-rule? kb) (argument-declared? kb))
+    (let [tk (when (and (symbol? t) (not (sx/variable? t))) t)]
+      (tax/clock-held (reasoning/taxonomy kb) ::backward-arg-rules [context tk]
+                      (fn []
+                        (let [tax       (reasoning/taxonomy kb)
+                              recs      (:records kb)
+                              concrete  (and (symbol? context) (not (sx/variable? context)))
+                              visible   (when concrete (tax/context-up tax context))
+                              decl-memo (volatile! {})
+                              declares? (fn [q]
+                                          (or (seq (tax/props-over-among tax :declares-arg-isa q decl-memo))
+                                              (seq (tax/props-over-among tax :declares-arg-and-rest-isa q decl-memo))))
+                              entry     (fn [rsx]
+                                          (let [c (:consequent rsx)]
+                                            (when (and (seq? c) (not (sx/negation? c)) (not (sx/dotted? c))
+                                                       (or (sx/plain-symbol? (first c)) (sx/variable? (first c))))
+                                              (let [q   (first c)
+                                                    pos (if (sx/variable? q)
+                                                          (vec (range 1 (count c)))
+                                                          (when (declares? q)
+                                                            (into []
+                                                                  (for [n (range 1 (count c))
+                                                                        :when (seq (filter #(= :instance (:kind %))
+                                                                                           (res/arg-constraints-at kb q context n)))]
+                                                                    n))))]
+                                                (when (seq pos)
+                                                  {:handle (:id rsx) :consequent c
+                                                   :antecedents (:antecedent rsx)
+                                                   :parsed (delay (parse-rule kb rsx context))
+                                                   :context (:context rsx) :positions pos})))))
+                              hs        (let [decls (if tk
+                                                      (for [s (tax/specs tax tk context)
+                                                            d [(res/matches-visible kb (list 'arg '?p '?n s) context)
+                                                               (res/matches-visible kb (list 'argAndRest '?p '?n s) context)]]
+                                                        d)
+                                                      [(res/matches-visible kb (list 'arg '?p '?n '?t) context)
+                                                       (res/matches-visible kb (list 'argAndRest '?p '?n '?t) context)])
+                                              preds (distinct (keep (fn [[_ b _]] (let [p (get b '?p)]
+                                                                                    (when (symbol? p) p)))
+                                                                    (apply concat decls)))]
+                                          (into #{} (mapcat #(res/concluding-rule-handles kb % context visible)) preds))
+                              hidden?   (exc/hidden-fn kb context)]
+                          (nm/sort-by-content-key
+                           (juxt :consequent :context) nm/compare-form
+                           (into []
+                                 (comp
+                                  (keep #(p/get-sentex recs %))
+                                  (filter rules/backward-sentex?)
+                                  (filter #(res/rule-believed? kb (:id %)))
+                                  (filter #(res/rule-visible-from? kb context (:context %)))
+                                  (remove #(and hidden? (hidden? (:id %))))
+                                  (keep entry))
+                                 hs))))))))
+
+(defn- lookup-goal
+  "`solve-goal` over the provers whose cost for `goal` is `:lookup`.  The claim
+  discovery runs in a settle, and a `:compute` prover builds a network or a fixpoint
+  before its first answer, which a settle reads not."
+  [kb goal context]
+  (solve-goal-with kb (filterv #(<= (goal-cost-rank % kb goal context) (cost-rank :lookup))
+                               (registry kb))
+                   goal context))
+
+(defn- lookup-goal-with-support
+  "`solve-goal-with-support` over the `:lookup` provers (`lookup-goal`)."
+  [kb goal context]
+  (dispatch-provers kb
+                    (filterv #(<= (goal-cost-rank % kb goal context) (cost-rank :lookup))
+                             (registry kb))
+                    goal context
+                    #(answers-with-support % kb goal context)))
+
+(defn- claim-rule-reach
+  "The handles of the rules a claim proof for the antecedent literals `antes` may expand.
+  They are the rules `closure` holds that a chain of closure rules reaches from `antes`,
+  and every rule matching `antes` or an antecedent of one, two rule layers deep."
+  [kb context antes closure]
+  (let [rules-of (fn [g] (candidate-rules kb g context))
+        dedup (fn [rs] (vals (reduce (fn [m r] (if (contains? m (:handle r)) m (assoc m (:handle r) r)))
+                                     {} rs)))
+        literals (distinct (mapcat sx/conjuncts antes))
+        closure-reach
+        (loop [todo (vec literals) seen #{} handles #{}]
+          (if-let [g (peek todo)]
+            (let [new (remove #(contains? seen (:handle %))
+                              (filter #(contains? closure (:handle %)) (rules-of g)))]
+              (recur (into (pop todo) (mapcat #(mapcat sx/conjuncts (:antecedents %)) new))
+                     (into seen (map :handle) new)
+                     (into handles (map :handle) new)))
+            handles))
+        layer1 (dedup (mapcat rules-of literals))
+        layer2 (dedup (mapcat rules-of
+                              (distinct (mapcat #(mapcat sx/conjuncts (:antecedents %)) layer1))))]
+    (into closure-reach (map :handle) (concat layer1 layer2))))
+
+(defn- backward-conclusions
+  "The admissible ground conclusions a backward rule `rule` (`backward-declared-rules`)
+  proves with `x` at one of its consequent `positions`, as `{:handle h :position n
+  :conclusion c :bindings b :x' x' :supports hs}`.  The antecedent is proved in `context`
+  with the position's variable bound to `x`; `x'` is the individual bound there.  A
+  consequent variable the antecedent does not bind is a head existential's witness
+  (docs/skolem.md) and yields nothing.  A non-ground, guard-failing, ill-formed
+  (`res/*wff-check*`), convicted (`res/*conclusion-check*`) or defeated conclusion is
+  dropped; with `supports?` the proof expands the claim's rule reach, `:supports` the handles it read."
+  [kb x context {:keys [handle positions] :as rule} supports?]
+  (inherit/memoized [:vaelii.impl.provers/backward-conclusions context x handle supports?
+                     (vec positions) argument/*assertive-arg-types?* tax/*search*
+                     tax/*network-belief* *backward-arg-deriving* *backward-arg-claim-rules*]
+                    (fn []
+                      (let [xvar?    (sx/variable? x)
+                            parsed   @(:parsed rule)
+                            {:keys [antecedents consequent guard]}
+                            (res/freshen-rule (assoc (select-keys parsed [:antecedents :consequent :guard])
+                                                     :handle (:handle rule))
+                                              (set (sx/form-variables [x])))
+                            bound    (sx/form-variables antecedents)
+                            wff      res/*wff-check*
+                            cc       res/*conclusion-check*
+                            defeated (delay (res/defeated-index kb))
+                            bounds   {:leaf-solver (if supports? lookup-goal solve-goal)
+                                      :est-override (registry-est-override kb context)
+                                      :conclusion-check cc
+                                      :wff-check wff}
+                            leaf-sup (fn [kb g ctx]
+                                       (let [cc  res/*conclusion-check*
+                                             cc' (if (:admit? cc)
+                                                   (assoc cc :admit? (constantly true))
+                                                   cc)]
+                                         (binding [res/*conclusion-check* cc']
+                                           (into (into #{} (map first) (res/matches-visible kb g ctx))
+                                                 (mapcat second)
+                                                 ((if supports? lookup-goal-with-support
+                                                      solve-goal-with-support)
+                                                  kb g ctx)))))]
+                        (vec
+                         (for [n positions
+                               :let [term (nth consequent n)]
+                               :when (and (or (sx/variable? term) (= term x) xvar?)
+                                          (or (not (sx/variable? term))
+                                              (contains? bound term)))
+                               :let [b0     (if (sx/variable? term) {term x} {})
+                                     antes  (mapv #(res/substitute % b0) antecedents)
+                                     rules  (if supports?
+                                              (let [allowed (if *backward-arg-claim-rules*
+                                                              (claim-rule-reach kb context antes
+                                                                                *backward-arg-claim-rules*)
+                                                              nil)]
+                                                #(let [rs (candidate-rules kb % context)]
+                                                   (if (nil? allowed)
+                                                     rs
+                                                     (filterv (fn [r] (contains? allowed (:handle r))) rs))))
+                                              #(candidate-rules kb % context))
+                                     const? (and xvar? (not (sx/variable? term)))
+                                     bounds (assoc bounds :leaf-support leaf-sup)
+                                     sup    (volatile! [])
+                                     sols   (binding [res/*proof-supports* sup
+                                                      plan/*enabled* true] ; canonical antecedents expand a type goal first
+                                              (let [ss (res/prove kb rules antes context
+                                                                  (if (or supports? (not xvar?))
+                                                                    (assoc bounds :max-results 1)
+                                                                    bounds))]
+                                                (mapv (fn [sol s] [sol s]) ss @sup)))]
+                               [sol sup-set] sols
+                               :let [bindings (merge b0 sol)
+                                     concl    (res/substitute consequent bindings)
+                                     x'       (cond (not xvar?) x
+                                                    const?     term
+                                                    :else      (res/substitute x sol))]
+                               :when (and (symbol? x') (nm/individual? x')
+                                          (not (sx/some-symbol? sx/variable? concl))
+                                          (or (nil? guard) (guard bindings))
+                                          (empty? (wff concl context))
+                                          (not ((:convicted? cc) concl))
+                                          (not (res/defeated-answer? kb @defeated concl context)))]
+                           {:handle handle :position n :conclusion concl :bindings bindings :x' x'
+                            :supports (into #{} sup-set)}))))))
+
+(defn- backward-arg-derivations
+  "Derivations `[super usage c via type x']` of a type for `x` through the argument
+  declarations of a predicate a backward rule visible in `context` concludes with `x` at
+  the declared position.  The rule's antecedent is proved with the consequent's variable
+  at that position bound to `x`; the ground conclusion is held to `res/*conclusion-check*`
+  and `res/*wff-check*` and a defeated answer is dropped.  `x` is an individual or the open
+  goal's variable (`x'` the individual a solution binds it to); `t`, when a symbol, keeps
+  only entries whose declared type reaches `t`.  Empty with either check unbound."
+  [kb x context t]
+  (let [k [context (if (sx/variable? x) ::open x)]]
+    (if (or (contains? *backward-arg-deriving* k)
+            (contains? *backward-arg-claim-contexts* context)
+            (nil? res/*wff-check*) (nil? res/*conclusion-check*))
+      []
+      (binding [*backward-arg-deriving* (conj *backward-arg-deriving* k)]
+        (observe/cached
+         (:clock kb) (reasoning/qcn kb)
+         [::backward-arg-derivations context x t argument/*assertive-arg-types?*
+          tax/*search* tax/*network-belief*
+          (some? res/*wff-check*) (some? res/*conclusion-check*)
+          (some? (:admit? res/*conclusion-check*))]
+         (fn [_]
+           (let [tax      (reasoning/taxonomy kb)
+                 tvar?    (or (nil? t) (sx/variable? t))
+                 reaches? (fn [ty] (and (symbol? ty) (tax/genl? tax ty t context)))]
+             (vec
+              (for [{:keys [handle position conclusion x' supports]}
+                    (mapcat #(backward-conclusions kb x context % false)
+                            (backward-declared-rules kb context t))
+                    e (filter #(= :instance (:kind %))
+                              (res/arg-constraints-at kb (first conclusion) context position))
+                    :when (or tvar? (reaches? (:type e)))
+                    super (tax/genls tax (:type e) context)]
+                [super {:sentence conclusion :context context
+                        :support (into #{handle} supports)}
+                 e (:via e) (:type e) x'])))))))))
+
+(defn- separated-type-set
+  "The types the unscoped taxonomy, exempting no pair, separates from any of `types`."
+  [kb types]
+  (into #{} (mapcat #(inherit/separated-types kb %)) types))
+
+(defn- stored-unary-handles
+  "The handles of the stored unary fact sentexes whose type is in `types`, in every
+  context, belief unread."
+  [kb types]
+  (let [idx (:index kb)]
+    (into #{} (mapcat #(reads/as-stored-with-functor idx %)) types)))
+
+(defn- membership-handles-at
+  "The handles of the stored positive unary memberships `(S x)` of the terms in `syms`
+  whose type `S` is in `types`, in every context.  Reads every context as a superset over
+  every view context: each asker re-reads its own."
+  [kb syms types]
+  (let [idx (:index kb) recs (:records kb)]
+    (into #{}
+          (comp (mapcat #(reads/as-stored-unary-with-arg-global idx %))
+                (keep (fn [h]
+                        (let [sx (p/get-sentex recs h)
+                              s  (:sentence sx)]
+                          (when (and sx (nil? (:antecedent sx)) (seq? s) (= 2 (count s))
+                                     (symbol? (first s)) (not= 'not (first s))
+                                     (contains? types (first s)))
+                            h)))))
+          syms)))
+
+(defn- sentence-symbols
+  "The non-variable symbols in `form`."
+  [form]
+  (into #{} (comp (filter symbol?) (remove sx/variable?)) (tree-seq coll? seq form)))
+
+(defn- term-symbols
+  "The non-variable symbols `form` holds at an argument position: `form` itself when it is a
+  symbol, else for a compound the symbols of its arguments, not its head."
+  [form]
+  (cond
+    (symbol? form) (when-not (sx/variable? form) [form])
+    (seq? form) (mapcat term-symbols (rest form))
+    :else nil))
+
+(defn- term-individuals
+  "The individual symbols `form` holds at an argument position."
+  [form]
+  (filter nm/individual? (term-symbols form)))
+
+(defn- literal-parts
+  "`[head args]` of the literal `lit` (`not` unwrapped) when its body is a sequential form
+  with a head and an argument vector, else nil."
+  [lit]
+  (let [body (if (sx/negation? lit) (second lit) lit)]
+    (when (and (seq? body) (seq body))
+      [(first body) (vec (rest body))])))
+
+(defn- memo-by
+  "A one-argument memoizing wrapper keyed on the argument itself.  `clojure.core/memoize`
+  keys on a fresh argument seq, which hashes every call."
+  [f]
+  (let [m (volatile! {})]
+    (fn [k]
+      (if-let [e (find @m k)]
+        (val e)
+        (let [v (f k)] (vswap! m assoc k v) v)))))
+
+(defn- supers-fn
+  "A memoized `f` -> `f`'s `genl` supertypes, read unscoped: the closure cache's set
+  itself, which includes `f`, not a copy."
+  [tax]
+  (memo-by (fn [f] (tax/genls-global tax f))))
+
+(defn- predicate-declared-types
+  "The instance types `arg` or `argAndRest` declarations name of `pred` at `context`, as a
+  set of symbols, derived from `res/arg-constraints`."
+  [kb pred context]
+  (into #{}
+        (keep #(when (= :instance (:kind %))
+                 (let [t (:type %)] (when (symbol? t) t))))
+        (res/arg-constraints kb pred context)))
+
+(defn- stored-arg-type-counts
+  "The count of stored `arg` and `argAndRest` declarations naming each type symbol, over
+  every context and belief unread.  `:backward-type-counts` keeps these counts in step
+  with each declaration's store and removal (`kb/note-engine-rule-moved!`)."
+  [kb]
+  (let [idx (:index kb) recs (:records kb)]
+    (reduce (fn [m h]
+              (let [s (some-> (p/get-sentex recs h) :sentence)
+                    t (when (and (seq? s) (= 4 (count s))
+                                 (contains? '#{arg argAndRest} (first s)))
+                        (let [t (nth s 3)]
+                          (when (and (symbol? t) (not (sx/variable? t))) t)))]
+                (if t (update m t (fnil inc 0)) m)))
+            {}
+            (concat (reads/as-stored-with-functor idx 'arg)
+                    (reads/as-stored-with-functor idx 'argAndRest)))))
+
+(defn backward-arg-types
+  "A superset of the argument types a backward rule can claim of an argument: every
+  instance type a stored `arg` or `argAndRest` fact names, in every context, belief
+  unread, empty when no stored rule backward-chains (`backward-rule?`).  Held as
+  `:backward-types` and `:backward-type-counts` in the `:engine-rules` atom, kept in step
+  with each declaration stored or removed (`kb/note-engine-rule-moved!`) and dropped by
+  `kb/forget-engine-rules!`; a fill installs only over the value it read."
+  [kb]
+  (if-not (backward-rule? kb)
+    #{}
+    (if-let [a (reasoning/engine-rules kb)]
+      (loop []
+        (let [held @a]
+          (if (contains? held :backward-types)
+            (:backward-types held)
+            (let [counts (stored-arg-type-counts kb)
+                  ts     (set (keys counts))]
+              (if (compare-and-set! a held (assoc held :backward-types ts
+                                                  :backward-type-counts counts))
+                ts
+                (recur))))))
+      (set (keys (stored-arg-type-counts kb))))))
+
+(defn backward-arg-enabled?
+  "Can a backward rule carry a declared argument type here?  True when a stored rule
+  backward-chains (`backward-rule?`) and a predicate carries an `arg` or `argAndRest`
+  declaration (`argument-declared?`); the check in front of the claim discovery."
+  [kb]
+  (and (backward-rule? kb) (argument-declared? kb)))
+
+(defn- self-answering-preds
+  "The predicates a lookup prover can answer with a ground symbol argument and no stored
+  fact mentioning it: the reflexive marks, `equals` and `sameAs`, and each
+  `EvaluatableFn`'s predicate.  Reads the reflexive marks KB-wide: a mark in any context
+  can answer a literal a view context sees."
+  [kb]
+  (let [tax (reasoning/taxonomy kb)]
+    (into (into (set (tax/props tax :reflexive)) '#{equals sameAs})
+          (keep (fn [pr] (when (instance? EvaluatableFn pr) (:pred pr))))
+          (registry kb))))
+
+(defn- unsafe-literal?
+  "Is the literal head `g` a variable or a self-answering predicate, whose literal can bind
+  a variable to a term no stored fact mentions?"
+  [unsafe g]
+  (or (sx/variable? g) (contains? unsafe g)))
+
+(defn- var-positions
+  "The `[position arg]` pairs of `args` (1-based) where the argument is `v` or a compound
+  holding `v`."
+  [args v]
+  (keep-indexed (fn [i a]
+                  (when (or (= a v)
+                            (and (seq? a) (contains? (sx/form-variables [a]) v)))
+                    [(inc i) a]))
+                args))
+
+(defn- term-slots
+  "The slots `[functor position direct?]` of the stored positive facts mentioning `x`: a
+  fact `(f a1 … ak)` holding `x` at argument `position` directly, or inside that argument's
+  compound term (`direct?` false).  A stored negative fact gives no slot: a positive
+  literal is not answered by one."
+  [kb x]
+  (let [idx (:index kb) recs (:records kb)]
+    (into #{}
+          (mapcat (fn [h]
+                    (let [s (p/get-sentex recs h)
+                          sen (when (and s (nil? (:antecedent s))) (:sentence s))]
+                      (when (and (seq? sen) (symbol? (first sen)) (not (sx/negation? sen)))
+                        (let [f (first sen)]
+                          (for [i (range 1 (count sen))
+                                :let [a (nth sen i)]
+                                :when (or (= a x)
+                                          (and (seq? a) (contains? (sentence-symbols a) x)))]
+                            [f i (= a x)]))))))
+          (reads/as-stored-with-term idx x))))
+
+(defn- slot-match?
+  "Does the fact slot `[f i direct?]` (an individual at argument `i` of a fact `(f …)`)
+  answer the literal `(g args)` at the occurrence `j` of the variable `v` (`a` the literal
+  argument there), with the slot functor's supertypes `up`?  `f` is `g` or a spec of it
+  at `j = i`.  Or `g` is symmetric (`sym?`) and the binary positions mirror.  Or a
+  predicate inverse to `g` (`invs`) is `f` or a supertype of `f` and the binary positions
+  swap.  A direct slot answers a bare `v`; a nested slot a compound holding `v`."
+  [up slot g args j a sym? invs]
+  (let [[_ i direct?] slot
+        n (count args)]
+    (and (if (sx/variable? a) direct? (not direct?))
+         (or (and (= j i) (contains? up g))
+             (and (= 2 n) (= (+ i j) 3)
+                  (or (and (contains? up g) sym?)
+                      (some #(contains? up %) invs)))))))
+
+(defn- literal-known
+  "The value of literal argument `a` under `bvs` (variables bound to `x`): `x` for a bound
+  variable or `x` itself, a non-variable atom as itself, nil when unknown (an unbound
+  variable or a compound)."
+  [a bvs x]
+  (cond
+    (and (symbol? a) (sx/variable? a)) (when (contains? bvs a) x)
+    (seq? a) nil
+    :else a))
+
+(defn- context-scoped?
+  "Is `context` a concrete context to scope by — a symbol that is not a `?var`?"
+  [context]
+  (and (symbol? context) (not (.startsWith (name context) "?"))))
+
+(defn- reflexive-refuted?
+  "Would `ReflexiveProver` answer `(g t t)` in every view context a claim reading at `context`
+  covers?  At a concrete `context`, `(reflexive g)` must be visible there, `t` admitted
+  there and unblocked in a calculus network there.  At an unscoped `context`, the mark
+  must be visible from the rule's own `rule-context`, `t` admitted in every context and
+  `g` no calculus predicate, since a calculus network can block `t` in some context."
+  [kb context rule-context g t]
+  (let [tax (reasoning/taxonomy kb)
+        mark-ctx (if (context-scoped? context) context rule-context)]
+    (and (context-scoped? mark-ctx)
+         (tax/has-prop? tax :reflexive g mark-ctx)
+         (let [admits? (nat-read/arg-admits-fn kb g context)]
+           (and (admits? t 0) (admits? t 1)))
+         (if (context-scoped? context)
+           (boolean (seq (unblocked kb (list g t t) context [{}])))
+           (nil? (qkb/calculus-for kb g))))))
+
+(defn- rule-bindings
+  "The antecedent variables of `ants` bound to `x` from the fact slots `slot-ups` (each
+  `[supers slot]`), starting from `bound` (the consequent variable a claim substitutes
+  with `x`).  A positive symbol-head literal with no bound variable is left to the stored
+  facts; one with a bound variable and no slot answering it makes the rule impossible.
+  A variable-headed or self-answering literal binds its variables from a bound or ground
+  side.  A negated literal binds nothing and is left to the proof; equality over equal
+  terms, a ground positive counterpart, or a reflexive predicate over equal terms the
+  context answers reflexively makes it impossible.  `[bvs :ok]` or `[bvs :impossible]`."
+  [kb context rule-context tax inv x ants slot-ups unsafe bound]
+  (let [lits (into []
+                   (keep (fn [lit]
+                           (when-let [[g args] (literal-parts lit)]
+                             {:g g :args args :vars (sx/form-variables args)
+                              :neg? (sx/negation? lit)
+                              :unsafe? (unsafe-literal? unsafe g)
+                              :sym? (tax/has-prop? tax :symmetric g nil)
+                              :invs (when (= 2 (count args)) (inv g))})))
+                   (mapcat sx/conjuncts ants))
+        vars-of (fn [args kv]
+                  (filter (fn [[a _]] (sx/variable? a)) (map vector args kv)))
+        admit (fn [g]
+                (inherit/memoized [::reflexive-admit g x context
+                                   tax/*search* tax/*network-belief*]
+                                  (fn []
+                                    (let [f (inherit/memoized [::arg-admits g context
+                                                               tax/*search* tax/*network-belief*]
+                                                              (fn []
+                                                                (nat-read/arg-admits-fn kb g context)))]
+                                      (and (f x 0) (f x 1))))))]
+    (loop [bvs bound fixed bound]
+      (let [[bvs' fixed' bad?]
+            (reduce
+             (fn [[bvs fixed bad?] {:keys [g args vars neg? unsafe? sym? invs]}]
+               (if bad?
+                 [bvs fixed true]
+                 (if neg?
+                   (let [kv (mapv #(literal-known % fixed x) args)
+                         eq? (contains? '#{equals sameAs} g)
+                         refl? (and (symbol? g) (tax/has-prop? tax :reflexive g nil))
+                         all-known? (every? some? kv)
+                         equal? (and (seq kv) (apply = kv))
+                         contradicted? (and all-known?
+                                            (some (fn [{g2 :g args2 :args neg2 :neg?}]
+                                                    (and (not neg2) (= g2 g)
+                                                         (let [kv2 (mapv #(literal-known % fixed x) args2)]
+                                                           (and (every? some? kv2) (= kv2 kv)))))
+                                                  lits))
+                         refuted? (or contradicted?
+                                      (and eq? (or (and (seq args) (apply = args))
+                                                   (and all-known? equal?)))
+                                      (and refl? all-known? equal?
+                                           (reflexive-refuted? kb context rule-context
+                                                               g (first kv))))]
+                     [bvs fixed (boolean refuted?)])
+                   (let [match? (fn [v]
+                                  (some (fn [[j a]]
+                                          (some (fn [[up slot]]
+                                                  (slot-match? up slot g args j a sym? invs))
+                                                slot-ups))
+                                        (var-positions args v)))
+                         matched (filter match? vars)
+                         slot-bvs (into bvs matched)
+                         kv (mapv #(literal-known % slot-bvs x) args)
+                         known (filter some? kv)
+                         eq? (contains? '#{equals sameAs} g)
+                         refl? (and (symbol? g) (tax/has-prop? tax :reflexive g nil))
+                         all-known? (every? some? kv)
+                         equal? (and (seq kv) (apply = kv))
+                         fixed-x? (some (fn [[a v]]
+                                          (and (= v x)
+                                               (or (not (sx/variable? a)) (contains? fixed a))))
+                                        (map vector args kv))]
+                     (cond
+                       unsafe?
+                       (cond
+                         eq?
+                         (cond
+                           (and all-known? equal?) [slot-bvs fixed false]
+                           :else
+                           (if (some #(= x %) kv)
+                             (let [vs (vars-of args kv)]
+                               [(into slot-bvs vs) (if fixed-x? (into fixed vs) fixed) false])
+                             [slot-bvs fixed false]))
+                         refl?
+                         (if (admit g)
+                           (cond
+                             (and (seq args) (apply = args)) [slot-bvs fixed false]
+                             (and all-known? equal?) [slot-bvs fixed false]
+                             (and (seq known) (= 1 (count (distinct known))))
+                             (if (some #(= x %) known)
+                               [(into slot-bvs (vars-of args kv)) fixed false]
+                               [slot-bvs fixed false])
+                             :else [slot-bvs fixed false])
+                           (let [bound-vars (filter #(contains? slot-bvs %) vars)
+                                 matched-set (set matched)]
+                             (cond
+                               (and (seq matched) (every? matched-set bound-vars))
+                               [slot-bvs fixed false]
+                               (seq bound-vars) [slot-bvs fixed true]
+                               :else [slot-bvs fixed false])))
+                         :else
+                         (if (some bvs vars) [(into slot-bvs vars) fixed false] [slot-bvs fixed false]))
+                       :else
+                       (let [bound-vars (filter #(contains? slot-bvs %) vars)
+                             matched-set (set matched)]
+                         (cond
+                           (and (seq matched) (every? matched-set bound-vars))
+                           [slot-bvs fixed false]
+                           (seq bound-vars) [slot-bvs fixed true]
+                           :else [slot-bvs fixed false])))))))
+             [bvs fixed false] lits)]
+        (if bad?
+          [bvs' :impossible]
+          (if (and (= bvs' bvs) (= fixed' fixed))
+            [bvs :ok]
+            (recur bvs' fixed')))))))
+
+(defn- rule-by-antecedent
+  "The chaining rules (forward or backward) stored under antecedent key `k`.  Held in the
+  question memo for one pass."
+  [kb k]
+  (inherit/memoized [::rule-by-antecedent k]
+                    (fn []
+                      (let [idx (:index kb) recs (:records kb)]
+                        (into []
+                              (comp (keep #(p/get-sentex recs %))
+                                    (filter #(or (rules/forward-sentex? %)
+                                                 (rules/backward-sentex? %))))
+                              (reads/as-stored-rules-by-antecedent-global idx k))))))
+
+(defn- candidate-heads
+  "The stored rule antecedent keys (`rule-keys`) a stored fact of functor `f` can answer:
+  the keys among `f`'s supertypes, and the supertypes of every predicate inverse to one of
+  them (an inverse partner answers its inverse's goals).  The stored keys and the closure
+  are intersected by walking the smaller; a KB with no inverse declaration reads the
+  closure as it is."
+  [tax supers rule-keys f]
+  (let [up (supers f)]
+    (if (empty? (get @tax :inverse))
+      (if (<= (count rule-keys) (count up))
+        (into #{} (filter #(contains? up %)) rule-keys)
+        (into #{} (filter #(contains? rule-keys %)) up))
+      (let [cand (into up (comp (mapcat #(tax/inverses-of tax % nil)) (mapcat supers)) up)]
+        (if (<= (count rule-keys) (count cand))
+          (into #{} (filter #(contains? cand %)) rule-keys)
+          (into #{} (filter #(contains? rule-keys %)) cand))))))
+
+(defn- consequent-slots
+  "The slots `[functor position direct?]` the consequent `c` produces for the variables
+  `bvs` bound to `x`, or `:unbounded` when its predicate is a variable."
+  [c bvs]
+  (when (and (seq? c) (seq c))
+    (let [q (first c)]
+      (cond
+        (sx/variable? q) :unbounded
+        (not (symbol? q)) nil
+        :else (into #{}
+                    (keep-indexed (fn [i term]
+                                    (let [j (inc i)]
+                                      (cond
+                                        (and (sx/variable? term) (contains? bvs term)) [q j true]
+                                        (and (seq? term)
+                                             (some bvs (sx/form-variables [term]))) [q j false]
+                                        :else nil)))
+                                  (rest c)))))))
+
+(defn- rule-cache-read
+  "`{:constants {x #{[functor position direct?]}} :constant-rules {x #{handle}}
+  :rule-keys #{key} :unsafe-keys #{key} :unsafe-set unsafe}` read from the store: the
+  individual constants chaining rules' consequents hold at a position and the rules holding
+  each, the antecedent keys some stored rule takes, and those that name a variable or a
+  self-answering predicate."
+  [kb unsafe]
+  (let [idx (:index kb) recs (:records kb)
+        rules (->> (reads/as-stored-rules-in-global idx :rule)
+                   (keep #(p/get-sentex recs %))
+                   (filter #(or (rules/forward-sentex? %) (rules/backward-sentex? %))))
+        [constants constant-rules]
+        (reduce
+         (fn [[m cr] rsx]
+           (let [c (:consequent rsx)]
+             (if (and (seq? c) (seq c)
+                      (or (sx/plain-symbol? (first c)) (sx/variable? (first c))))
+               (reduce (fn [[m cr] [j a]]
+                         (if (and (symbol? a) (not (sx/variable? a)) (nm/individual? a))
+                           [(update m a (fnil conj #{}) [(first c) j true])
+                            (update cr a (fnil conj #{}) (:id rsx))]
+                           [m cr]))
+                       [m cr] (map-indexed (fn [i a] [(inc i) a]) (rest c)))
+               [m cr])))
+         [{} {}] rules)
+        ks (reads/as-stored-rule-keys idx)]
+    {:constants constants
+     :constant-rules constant-rules
+     :rule-keys ks
+     :unsafe-keys (into #{}
+                        (filter (fn [k] (let [g (if (and (vector? k) (= 2 (count k))
+                                                         (= :not (first k)))
+                                                  (second k) k)]
+                                          (and (symbol? g) (unsafe-literal? unsafe g)))))
+                        ks)
+     :unsafe-set unsafe}))
+
+(defn- rule-cache
+  "The rule-move cache of `kb`: `rule-cache-read` held as `:rule-cache` in the
+  `:engine-rules` atom until a rule moves (`kb/note-engine-rule-moved!`) or
+  `kb/forget-engine-rules!` drops it, re-read when the self-answering predicate set
+  `unsafe` changed since the held fill.  A fill installs only over the generation it read."
+  [kb unsafe]
+  (if-let [a (reasoning/engine-rules kb)]
+    (loop []
+      (let [held @a
+            c    (:rule-cache held)]
+        (if (and c (= (:unsafe-set c) unsafe))
+          c
+          (let [c' (rule-cache-read kb unsafe)]
+            (if (compare-and-set! a held (assoc held :rule-cache c')) c' (recur))))))
+    (rule-cache-read kb unsafe)))
+
+(defn- stored-rule-keys
+  "The antecedent keys some stored rule takes: the rule cache's set when it holds one,
+  else the index's key set, which costs one read and no rule record."
+  [kb]
+  (if-some [c (when-let [a (reasoning/engine-rules kb)] (:rule-cache @a))]
+    (:rule-keys c)
+    (reads/as-stored-rule-keys (:index kb))))
+
+(defn forward-rule-key-test
+  "A membership test for the antecedent keys some stored forward or lazy rule takes, or
+  nil when `stored?` is nil.  `stored?` is the index membership test
+  `reads/stored-rule-key-test`; a key the stored rules take reads the rules filed under
+  it, once per key, to decide their engines.  The rules are read in every context, since
+  a rule stated in any context can fire on the facts an edge reaches and each firing
+  checks its own placement."
+  [kb stored?]
+  (when stored?
+    (let [idx  (:index kb)
+          recs (:records kb)
+          memo (volatile! {})]
+      (fn [k]
+        (caches/get-or!
+         memo k
+         #(and (stored? k)
+               (boolean (some (fn [h]
+                                (when-let [rsx (p/get-sentex recs h)]
+                                  (or (rules/forward-sentex? rsx) (rules/lazy-sentex? rsx))))
+                              (reads/as-stored-rules-by-antecedent-global idx k)))))))))
+
+(defn- failed-bindings-entry
+  "What a failed `rule-bindings` attempt read: the slot set `slots`, the antecedent
+  literal predicates, and whether a variable-headed or self-answering literal lets any
+  new slot match."
+  [lits slots unsafe]
+  (let [gs   (keep (fn [lit] (when-let [[g _] (literal-parts lit)]
+                               (when (and (symbol? g) (not (sx/variable? g))) g)))
+                   lits)
+        any? (boolean (some (fn [lit] (when-let [[g _] (literal-parts lit)]
+                                        (or (sx/variable? g) (contains? unsafe g))))
+                            lits))]
+    {:slots slots :preds (into #{} gs) :any? any?}))
+
+(defn- failed-bindings-retry?
+  "Could the slots added since `entry`'s attempt (`failed-bindings-entry`) let the rule
+  bind?  `slot-ups` is the current `[supers slot]` list; a new slot answers a literal
+  predicate `g` when `g` is in its supertypes, and a self-answering literal is retried
+  on any new slot."
+  [{:keys [slots preds any?]} slot-ups]
+  (let [new (remove (fn [[_ slot]] (contains? slots slot)) slot-ups)]
+    (and (seq new)
+         (or any?
+             (some (fn [[up _]] (some #(contains? up %) preds)) new)))))
+
+(defn- x-closure
+  "The slots `[functor position direct?]` of facts that can hold the individual `x` at an
+  argument, stored or derived, and the chaining rules reached for `x` (`:rules`, a map from
+  rule handle to `{:sentex rsx :vars #{v …}}`).  `extra` are slots the caller seeds (a
+  moved sentence's own); `extra-rules` are rule sentexes the caller reached directly.  A
+  rule whose consequent holds the constant `x` is reached from the rule cache even when no
+  consequent variable binds `x`.  `context` is the claim view context's context: a concrete one
+  lets a negated reflexive antecedent over the claim term refute a rule, and `'?ctx` only
+  when every view context does.  Reads every context as a superset by the slots' and unsafe keys."
+  ([kb x] (x-closure kb x #{} nil '?ctx))
+  ([kb x extra] (x-closure kb x extra nil '?ctx))
+  ([kb x extra extra-rules] (x-closure kb x extra extra-rules '?ctx))
+  ([kb x extra extra-rules context]
+   (inherit/memoized [:vaelii.impl.provers/x-closure x extra (mapv :id extra-rules) context
+                      tax/*search* tax/*network-belief*]
+                     (fn []
+                       (let [tax (reasoning/taxonomy kb)
+                             unsafe (self-answering-preds kb)
+                             supers (supers-fn tax)
+                             inv (memo-by #(tax/inverses-under tax % nil))
+                             cache (rule-cache kb unsafe)
+                             recs (:records kb)
+                             const-rules (->> (concat (keep #(p/get-sentex recs %) (get-in cache [:constant-rules x]))
+                                                      extra-rules)
+                                              (remove nil?)
+                                              (filter (fn [rsx]
+                                                        (let [c (:consequent rsx)]
+                                                          (and (seq? c) (seq c) (some #(= x %) (rest c))))))
+                                              (into {} (map (juxt :id identity))))
+                             seeds (into (into (term-slots kb x) (get-in cache [:constants x] #{})) extra)
+                             by-key (memo-by #(rule-by-antecedent kb %))
+                             heads (memo-by #(candidate-heads tax supers (:rule-keys cache) %))
+                             extra-ids (into (set (keys const-rules)) (map :id) extra-rules)]
+                         (loop [slots seeds
+                                slot-ups (mapv (fn [slot] [(supers (first slot)) slot]) seeds)
+                                seen #{}
+                                rules {}
+                                failed-at {}]
+                           (let [ks (into (into (into #{} (mapcat (fn [[f _ _]] (heads f))) slots)
+                                                (:unsafe-keys cache))
+                                          extra-ids)
+                                 fresh (->> (concat (mapcat by-key (disj ks extra-ids))
+                                                    (vals const-rules) extra-rules)
+                                            (remove nil?)
+                                            (remove #(contains? seen (:id %)))
+                                            (remove #(let [f (get failed-at (:id %))]
+                                                       (and f (not (failed-bindings-retry?
+                                                                    f slot-ups)))))
+                                            distinct)]
+                             (if (empty? fresh)
+                               {:slots slots :rules rules}
+                               (let [fresh-by-id (into {} (map (juxt :id identity)) fresh)
+                                     [slots' slot-ups' rules' failed]
+                                     (reduce
+                                      (fn [[slots slot-ups rules failed] rsx]
+                                        (let [ants (:antecedent rsx) c (:consequent rsx)
+                                              rctx (:context rsx)
+                                              cvs (when (seq? c) (distinct (filter sx/variable? c)))
+                                              const? (and (seq? c) (some #(= x %) (rest c)))
+                                              add-rule (fn [rules bvs]
+                                                         (update rules (:id rsx)
+                                                                 (fn [e] {:sentex rsx
+                                                                          :vars (into (or (:vars e) #{}) bvs)})))
+                                              add-slots (fn [slots slot-ups cs]
+                                                          (let [new (remove #(contains? slots %) cs)]
+                                                            [(into slots cs)
+                                                             (into slot-ups
+                                                                   (map (fn [slot]
+                                                                          [(supers (first slot)) slot]))
+                                                                   new)]))
+                                              [slots slot-ups rules failed?]
+                                              (reduce
+                                               (fn [[slots slot-ups rules failed?] v]
+                                                 (let [[bvs st] (rule-bindings kb context rctx tax inv x ants slot-ups
+                                                                               unsafe #{v})]
+                                                   (if (= :impossible st)
+                                                     [slots slot-ups rules true]
+                                                     (let [cs (consequent-slots c bvs)]
+                                                       (if (= :unbounded cs)
+                                                         [slots slot-ups (add-rule rules bvs) failed?]
+                                                         (let [[slots slot-ups] (add-slots slots slot-ups cs)]
+                                                           [slots slot-ups (add-rule rules bvs) failed?]))))))
+                                               [slots slot-ups rules false] cvs)
+                                              [slots slot-ups rules failed?]
+                                              (if (and const? (not (contains? rules (:id rsx))))
+                                                (let [[bvs st] (rule-bindings kb context rctx tax inv x ants slot-ups
+                                                                              unsafe #{})]
+                                                  (if (= :impossible st)
+                                                    [slots slot-ups rules true]
+                                                    [slots slot-ups (add-rule rules bvs) failed?]))
+                                                [slots slot-ups rules failed?])]
+                                          [slots slot-ups rules (cond-> failed failed? (conj (:id rsx)))]))
+                                      [slots slot-ups rules #{}] fresh)
+                                     vars-of (fn [m] (into {} (map (fn [[h e]] [h (:vars e)])) m))]
+                                 (if (and (seq failed) (= slots slots') (= (vars-of rules) (vars-of rules')))
+                                   {:slots slots' :rules rules'}
+                                   (recur slots' slot-ups'
+                                          (into seen (remove failed (map :id fresh)))
+                                          rules'
+                                          (reduce (fn [m id]
+                                                    (if (contains? m id)
+                                                      m
+                                                      (let [lits (mapcat sx/conjuncts
+                                                                         (:antecedent (get fresh-by-id id)))]
+                                                        (assoc m id (failed-bindings-entry lits slots unsafe)))))
+                                                  failed-at failed))))))))))))
+
+(defn- stored-terms-at
+  "The symbols `keep?` accepts at argument `pos` of the stored facts whose functor is `f`
+  or a spec of it, read unscoped; `nested?` takes the symbols inside the argument's
+  compound term instead of the argument itself."
+  [kb f pos nested? keep?]
+  (let [tax (reasoning/taxonomy kb) idx (:index kb) recs (:records kb)]
+    (into #{}
+          (comp (mapcat #(reads/as-stored-with-functor idx %))
+                (keep (fn [h]
+                        (let [s (p/get-sentex recs h)
+                              sen (when (and s (nil? (:antecedent s))) (:sentence s))]
+                          (when (and (seq? sen) (symbol? (first sen)) (< pos (count sen)))
+                            (let [a (nth sen pos)]
+                              (if nested?
+                                (not-empty (filter keep? (term-symbols a)))
+                                (when (and (symbol? a) (not (sx/variable? a)) (keep? a))
+                                  a))))))))
+          (tax/specs-global tax f))))
+
+;; `literal-bound-terms` -> `derivable-terms` -> `rule-var-terms` -> `literal-bound-terms`: one cycle.
+(declare rule-var-terms derivable-terms)
+
+(defn- literal-bound-terms
+  "The terms `keep?` accepts that the positive literal `(g args)` can bind `v` to.  The
+  answer is `:any` when a variable-headed or self-answering literal binds `v` to any term.
+  Otherwise it is the terms derivable at the answering positions of `g` and its specs: the
+  literal's position, the mirrored position for a symmetric `g`, and the swapped position
+  for an inverse partner of `g`.  A self-answering literal also yields the constants
+  beside `v` that `keep?` accepts.  Read over every context as a superset."
+  [kb tax inv unsafe memo g args v keep?]
+  (let [n (count args)
+        occ (var-positions args v)
+        self? (or (contains? '#{equals sameAs} g)
+                  (and (symbol? g) (tax/has-prop? tax :reflexive g nil)))]
+    (cond
+      (and (sx/variable? g) (seq occ)) :any
+      (and self? (seq occ))
+      (let [consts (for [[j _] occ
+                         [k b] (map-indexed (fn [i x] [(inc i) x]) args)
+                         :when (not= k j)
+                         :when (and (symbol? b) (not (sx/variable? b)) (keep? b))]
+                     b)]
+        (if (seq consts) (set consts) :any))
+      (seq occ)
+      (let [results (mapcat (fn [[j a]]
+                              (let [direct? (= a v)
+                                    terms (fn [p i] (derivable-terms kb tax inv unsafe memo p i (not direct?) keep?))]
+                                (concat [(terms g j)]
+                                        (when (and (= 2 n) (tax/has-prop? tax :symmetric g nil))
+                                          [(terms g (- 3 j))])
+                                        (when (= 2 n)
+                                          (map #(terms % (- 3 j)) (inv g))))))
+                            occ)]
+        (if (some #(= :any %) results)
+          :any
+          (into #{} (mapcat identity) (remove nil? results))))
+      :else #{})))
+
+(defn- rule-var-terms
+  "The terms `keep?` accepts that the rule `rsx`'s antecedent can bind its consequent
+  variable `v` to: `:any` when a positive antecedent literal binds `v` to any term, else
+  the union of `literal-bound-terms` over the positive conjuncts."
+  [kb tax inv unsafe rsx v memo keep?]
+  (let [ts (map (fn [lit]
+                  (when-not (sx/negation? lit)
+                    (when-let [[g args] (literal-parts lit)]
+                      (literal-bound-terms kb tax inv unsafe memo g args v keep?))))
+                (mapcat sx/conjuncts (:antecedent rsx)))]
+    (if (some #(= :any %) ts) :any (into #{} (mapcat identity) (remove nil? ts)))))
+
+(defn- derivable-terms
+  "The terms `keep?` accepts that can appear at argument `pos` of a fact with predicate
+  `pred`, stored or derived, read over every context.  They are the terms the stored facts
+  of `pred` and its specs hold there.  They also include the constants rules concluding
+  `pred` or a spec put there, and the terms those rules put at a variable position through
+  their antecedents.  `:any` when a rule concluding `pred` or a spec has a variable
+  consequent predicate or binds a variable to any term.  Memoized in `memo` for one call;
+  a `[pred pos]` already being read contributes nothing new."
+  [kb tax inv unsafe memo pred pos nested? keep?]
+  (let [k [pred pos nested? keep?]]
+    (if-let [e (get @memo k)]
+      (if (= :done (:state e)) (:terms e) #{})
+      (do
+        (swap! memo assoc k {:state :in-progress :terms #{}})
+        (let [stored (stored-terms-at kb pred pos nested? keep?)
+              terms (reduce
+                     (fn [acc rsx]
+                       (let [c (:consequent rsx)]
+                         (if (and (seq? c) (seq c))
+                           (let [q (first c)]
+                             (cond
+                               (sx/variable? q)
+                               (if (or (rules/forward-sentex? rsx) (rules/backward-sentex? rsx))
+                                 (reduced :any)
+                                 acc)
+                               (and (symbol? q) (< pos (count c)))
+                               (let [term (nth c pos)]
+                                 (cond
+                                   (and (symbol? term) (not (sx/variable? term))
+                                        (keep? term))
+                                   (if nested? acc (conj acc term))
+                                   (sx/variable? term)
+                                   (let [ts (rule-var-terms kb tax inv unsafe rsx term memo keep?)]
+                                     (if (= :any ts) (reduced :any) (into acc ts)))
+                                   (and nested? (seq? term) (seq (sx/form-variables [term])))
+                                   (let [ts (mapcat #(let [t (rule-var-terms kb tax inv unsafe rsx % memo keep?)]
+                                                       [t])
+                                                    (sx/form-variables [term]))]
+                                     (if (some #(= :any %) ts)
+                                       (reduced :any)
+                                       (into acc (mapcat identity ts))))
+                                   :else acc))
+                               :else acc))
+                           acc)))
+                     stored
+                     (->> (res/concluding-rule-handles kb pred '?ctx nil)
+                          (keep #(p/get-sentex (:records kb) %))
+                          (filter #(or (rules/forward-sentex? %) (rules/backward-sentex? %)))))
+              terms (if (= :any terms) :any (into #{} terms))]
+          (swap! memo assoc k {:state :done :terms terms})
+          terms)))))
+
+(defn- variable-predicate-symbols
+  "The predicate symbols the variable `q` can bind to through the antecedent literals of
+  `rule`.  They are the symbols the antecedent names and the predicate terms derivable at
+  the positions `q` occurs at in each positive antecedent literal.  Those positions are
+  its own, the mirrored position of a symmetric binary predicate, and the swapped
+  position of an inverse partner.  Read over every context as a superset over every
+  view context, since each asker re-reads its own.  `:any` when an antecedent binds `q` to any
+  term or a chaining rule's consequent predicate is a variable."
+  [kb rule q]
+  (let [tax (reasoning/taxonomy kb)
+        inv (memo-by #(tax/inverses-under tax % nil))
+        unsafe (self-answering-preds kb)
+        memo (atom {})
+        keep? #(or (nm/predicate? %) (nm/type-symbol? %))
+        bound (mapcat
+               (fn [lit]
+                 (when-not (sx/negation? lit)
+                   (when-let [[g args] (literal-parts lit)]
+                     (let [n (count args)]
+                       (for [[j a] (var-positions args q)
+                             :let [nested? (not= a q)]
+                             r (concat [(derivable-terms kb tax inv unsafe memo g j nested? keep?)]
+                                       (when (and (= 2 n) (tax/has-prop? tax :symmetric g nil))
+                                         [(derivable-terms kb tax inv unsafe memo g (- 3 j) nested? keep?)])
+                                       (when (= 2 n)
+                                         (map #(derivable-terms kb tax inv unsafe memo % (- 3 j) nested? keep?)
+                                              (inv g))))]
+                         r)))))
+               (mapcat sx/conjuncts (:antecedents rule)))]
+    (if (some #(= :any %) bound)
+      :any
+      (into (sentence-symbols (:antecedents rule)) (mapcat identity) (remove nil? bound)))))
+
+(defn- rule-declared-types
+  "The instance types the rule `rule` (`{:consequent :antecedents}`) can claim at `position`
+  in `context`.  They are those `res/arg-constraints-at` names on its consequent's
+  predicate there.  For a variable consequent predicate they are the instance types
+  declared on any predicate the antecedent names or can bind the predicate variable to
+  (`variable-predicate-symbols`).  Every stored declared type when that answers `:any`."
+  [kb context rule position]
+  (let [c (:consequent rule) q (first c)]
+    (if (sx/variable? q)
+      (let [ps (variable-predicate-symbols kb rule q)]
+        (if (= :any ps)
+          (backward-arg-types kb)
+          (into #{} (mapcat #(predicate-declared-types kb % context)) ps)))
+      (into #{}
+            (keep #(when (= :instance (:kind %))
+                     (let [t (:type %)] (when (symbol? t) t))))
+            (res/arg-constraints-at kb q context position)))))
+
+(defn- rule-seed-slots
+  "The slots `[functor position direct? x]` the rule `rsx`'s consequent can hold `x` at.
+  Each consequent constant individual gives a slot.  For each consequent variable `v`, the
+  positions whose term is `v` (or a compound holding `v`) give slots at the terms the
+  antecedent binds `v` to (`rule-var-terms`).  `:all` when an antecedent binds a
+  consequent variable to any term."
+  [kb rsx]
+  (let [tax (reasoning/taxonomy kb)
+        inv (memo-by #(tax/inverses-under tax % nil))
+        unsafe (self-answering-preds kb)
+        memo (atom {})
+        c (:consequent rsx) q (first c)]
+    (when (and (seq? c) (seq c) (symbol? q))
+      (let [res (reduce
+                 (fn [acc j]
+                   (let [term (nth c j)]
+                     (cond
+                       (and (symbol? term) (not (sx/variable? term)) (nm/individual? term))
+                       (update acc :slots conj [q j true term])
+                       (sx/variable? term)
+                       (let [ts (rule-var-terms kb tax inv unsafe rsx term memo nm/individual?)]
+                         (if (= :any ts)
+                           (reduced :all)
+                           (update acc :slots into (map (fn [x] [q j true x]) ts))))
+                       (and (seq? term) (seq (sx/form-variables [term])))
+                       (let [vs (map #(rule-var-terms kb tax inv unsafe rsx % memo nm/individual?)
+                                     (sx/form-variables [term]))]
+                         (if (some #(= :any %) vs)
+                           (reduced :all)
+                           (update acc :slots into (map (fn [x] [q j false x])
+                                                        (into #{} (mapcat identity) vs)))))
+                       :else acc)))
+                 {:slots #{}} (range 1 (count c)))]
+        (if (= :all res) :all (:slots res))))))
+
+(defn- claim-reach-for
+  "The stored memberships `(S x)` a claim `(T x)` the closure `closure` reaches can deny.
+  For each reached rule, a consequent position holding `x` (the term is a variable bound to
+  `x` or a constant `x`) declares a type `T` there.  A consequent position holding another
+  individual constant `c` declares a type `T` there too.  For a variable consequent
+  predicate, `T` is a type declared on the predicates the antecedent names or can bind the
+  predicate variable to.  A consequent variable not bound to `x` holds the terms the
+  antecedent binds it to (`rule-var-terms`).  The answer is the stored unary facts `(S x)`
+  or `(S c)` of the types separated from `T`, read unscoped."
+  [kb x closure]
+  (let [tax (reasoning/taxonomy kb)
+        inv (memo-by #(tax/inverses-under tax % nil))
+        unsafe (self-answering-preds kb)
+        memo (atom {})]
+    (into #{}
+          (mapcat (fn [[_ {:keys [sentex vars]}]]
+                    (let [c (:consequent sentex) q (first c)
+                          ants (:antecedent sentex)
+                          var-q? (sx/variable? q)
+                          rule {:consequent c :antecedents ants}]
+                      (when (and (seq? c) (seq c) (symbol? q))
+                        (for [n (range 1 (count c))
+                              :let [term (nth c n)
+                                    xs (cond
+                                         (and (sx/variable? term) (contains? vars term)) [x]
+                                         (and (symbol? term) (not (sx/variable? term))
+                                              (nm/individual? term)) [term]
+                                         (and var-q? (sx/variable? term))
+                                         (let [ts (rule-var-terms kb tax inv unsafe
+                                                                  {:antecedent ants} term memo
+                                                                  nm/individual?)]
+                                           (if (= :any ts) :any (seq ts)))
+                                         (and var-q? (seq? term) (seq (sx/form-variables [term])))
+                                         (let [vs (map #(rule-var-terms kb tax inv unsafe
+                                                                        {:antecedent ants} % memo
+                                                                        nm/individual?)
+                                                       (sx/form-variables [term]))]
+                                           (if (some #(= :any %) vs)
+                                             :any
+                                             (seq (into #{} (mapcat identity) vs))))
+                                         :else nil)]
+                              :when (some? xs)
+                              T (rule-declared-types kb '?ctx rule n)
+                              :let [ts (separated-type-set kb #{T})]
+                              :when (seq ts)
+                              h (if (= :any xs)
+                                  (stored-unary-handles kb ts)
+                                  (reduce (fn [acc x']
+                                            (into acc (membership-handles-at kb [x'] ts)))
+                                          #{} xs))]
+                          h)))))
+          (:rules closure))))
+
+(defn- claim-candidates
+  "The `backward-declared-rules`-shaped entries for `x` in `context`, derived from the reached
+  rules of `closure` alone.  For each reached rule visible, believed and not hidden in
+  `context`, the positions its consequent holds `x` at (a variable in `vars` or the
+  constant `x`) are kept.  A kept position also declares a type `sep?` separates from `S`
+  (`rule-declared-types`, which reads the predicates a variable consequent predicate's
+  antecedent names or can bind the predicate variable to)."
+  [kb context x sep? closure]
+  (let [hidden? (exc/hidden-fn kb context)]
+    (keep (fn [[_ {:keys [sentex vars]}]]
+            (when (and (rules/backward-sentex? sentex)
+                       (res/rule-believed? kb (:id sentex))
+                       (res/rule-visible-from? kb context (:context sentex))
+                       (not (and hidden? (hidden? (:id sentex)))))
+              (let [c (:consequent sentex) q (first c)
+                    rule {:consequent c :antecedents (:antecedent sentex)}]
+                (when (and (seq? c) (not (sx/negation? c)) (not (sx/dotted? c))
+                           (or (sx/plain-symbol? q) (sx/variable? q)))
+                  (let [ps (filter (fn [n]
+                                     (let [term (nth c n)]
+                                       (and (or (and (sx/variable? term) (contains? vars term))
+                                                (= term x))
+                                            (some sep? (rule-declared-types kb context rule n)))))
+                                   (range 1 (count c)))]
+                    (when (seq ps)
+                      {:handle (:id sentex) :consequent c :antecedents (:antecedent sentex)
+                       :parsed (delay (parse-rule kb sentex context))
+                       :context (:context sentex) :positions (vec ps)}))))))
+          (:rules closure))))
+
+(defn backward-arg-claims
+  "The backward-derived argument-type memberships a stored membership `sentence` `(S x)`
+  denies in `context`, as `inherit/separated-claims` reads a preservation claim: one
+  `{:sentence (T x) :context context :claim rule-handle :handles [handle …] :class class}`
+  per backward rule visible in `context`.  The rule concludes a fact with `x` at a position
+  an instance declaration types with a `T` the taxonomy separates from `S` at `context`.
+  `:claim` is the rule handle and `:handles` the other stored supports the proof read: the
+  declaration, the rules, and every stored fact matching a leaf goal (all matching facts at
+  one goal).  Reads `x-closure` and the rule cache, expanding `claim-rule-reach`; empty unless both checks are bound."
+  [kb sentence context]
+  (let [[s x] sentence]
+    (when (and (backward-arg-enabled? kb)
+               res/*wff-check* res/*conclusion-check*
+               (seq? sentence) (= 2 (count sentence))
+               (symbol? s) (symbol? x) (nm/individual? x))
+      (let [tax  (reasoning/taxonomy kb)
+            sep? (tax/separation-test tax s context)]
+        (when sep?
+          (let [recs    (:records kb)
+                tms     (reasoning/tms kb)
+                closure (x-closure kb x #{} nil context)
+                rules   (claim-candidates kb context x sep? closure)]
+            (binding [*backward-arg-deriving* (conj *backward-arg-deriving* [context x])
+                      *backward-arg-claim-rules* (set (keys (:rules closure)))
+                      *backward-arg-claim-contexts* (conj *backward-arg-claim-contexts* context)]
+              (into []
+                    (for [{:keys [handle position conclusion x' supports]}
+                          (mapcat #(backward-conclusions kb x context % true) rules)
+                          :when (and (= x x') (seq? conclusion) (symbol? (first conclusion)))
+                          e (filter #(and (= :instance (:kind %)) (symbol? (:type %)) (sep? (:type %)))
+                                    (res/arg-constraints-at kb (first conclusion) context position))
+                          :let [t     (:type e)
+                                usage {:sentence conclusion :context context :support #{handle}}
+                                sups  (into (or supports #{}) cat
+                                            (derivation-supports kb [t usage e (:via e) t] context))
+                                hs    (disj sups handle)]
+                          :when (seq sups)]
+                      {:sentence (list t x)
+                       :context context
+                       :claim handle
+                       :handles (vec (nm/sort-by-content-key
+                                      (juxt #(sx/sentence-of (p/get-sentex recs %))
+                                            #(:context (p/get-sentex recs %)))
+                                      nm/compare-form hs))
+                       :class (reduce strength/min (map #(jtms/defeat-class tms %) sups))})))))))))
+
+(defn backward-arg-readings
+  "The readings of the backward-derived argument-type claims a stored membership
+  `sentence` denies, read unscoped at `'?ctx` as `inherit/denial-readings` reads a
+  preservation reading: one `{:handles [h …] :contexts [c …]}` per claim, the supports
+  the derivation rests on and the contexts they are stated in.  Empty unless
+  `res/*wff-check*` and `res/*conclusion-check*` are bound."
+  [kb sentence]
+  (when (backward-arg-enabled? kb)
+    (let [recs (:records kb)]
+      (into []
+            (for [{:keys [claim handles]} (backward-arg-claims kb sentence '?ctx)
+                  :let [hs (into #{claim} handles)]]
+              {:handles hs
+               :contexts (into #{} (keep #(some-> (p/get-sentex recs %) :context)) hs)})))))
+
+(defn- declaration-arg-type
+  "The declared type `T` of an instance declaration sentence `(arg P n T)` or
+  `(argAndRest P n T)`, else nil."
+  [sen]
+  (when (and (seq? sen) (= 4 (count sen))
+             (contains? '#{arg argAndRest} (first sen))
+             (symbol? (nth sen 3)))
+    (nth sen 3)))
+
+(defn- declaration-claim-reach
+  "The stored memberships `(S x)` a moved instance declaration `(arg P n T)` or
+  `(argAndRest P n T)` can give a backward-derived claim against, read unscoped.  For each
+  rule concluding `P` or a spec of `P` (or with a variable consequent predicate) at a
+  position the declaration covers, the term there is a variable `v` or an individual
+  constant.  The answer is the stored memberships `(S x)` of the types separated from `T`
+  at the terms the rule's antecedent binds `v` to (`rule-var-terms`).  Every stored
+  membership of those types is returned when a term is bound to any term.  Reads the
+  unscoped closures and the stored facts as a superset over every view context."
+  [kb sen]
+  (when-let [t (declaration-arg-type sen)]
+    (let [[k p n] sen
+          rest? (= 'argAndRest k)
+          tax (reasoning/taxonomy kb)
+          inv (memo-by #(tax/inverses-under tax % nil))
+          unsafe (self-answering-preds kb)
+          memo (atom {})
+          sep (separated-type-set kb #{t})
+          broad (delay (stored-unary-handles kb sep))
+          rules (->> (res/concluding-rule-handles kb p '?ctx nil)
+                     (keep #(p/get-sentex (:records kb) %))
+                     (filter #(or (rules/forward-sentex? %) (rules/backward-sentex? %))))]
+      (when (seq sep)
+        (into #{}
+              (mapcat (fn [rsx]
+                        (let [c (:consequent rsx) q (first c)]
+                          (if (and (seq? c) (seq c) (or (sx/plain-symbol? q) (sx/variable? q)))
+                            (for [n' (range 1 (count c))
+                                  :when (if rest? (>= n' n) (= n' n))
+                                  :let [term (nth c n')
+                                        ts (cond
+                                             (and (symbol? term) (not (sx/variable? term))
+                                                  (nm/individual? term))
+                                             #{term}
+                                             (sx/variable? term)
+                                             (let [v (rule-var-terms kb tax inv unsafe rsx term memo nm/individual?)]
+                                               (if (= :any v) :any v))
+                                             :else #{})]
+                                  :when (not= :all ts)
+                                  :let [hs (if (= :any ts)
+                                             @broad
+                                             (membership-handles-at kb ts sep))]
+                                  h hs]
+                              h)
+                            nil)))
+                      rules))))))
+
+(defn- fact-claim-reach
+  "The stored memberships `(S x)` a moved fact sentence `sen` `(F a1 … ak)` can give a
+  backward-derived claim against, read unscoped as a superset over every view context.  The
+  closure from each individual symbol the sentence holds at an argument reaches the
+  memberships of its claims (`claim-reach-for`).  A rule with a variable consequent
+  predicate that an argument position binds that predicate variable in contributes its
+  consequent terms' memberships (`claim-reach-for` over the rule)."
+  [kb sen]
+  (let [body (if (sx/negation? sen) (second sen) sen)]
+    (when (and (seq? body) (symbol? (first body)))
+      (let [f (first body) args (vec (rest body))
+            seed (into #{}
+                       (mapcat (fn [i]
+                                 (let [a (nth args i) j (inc i)]
+                                   (map (fn [x] [f j (symbol? a) x]) (term-individuals a))))
+                               (range (count args))))
+            by-x (group-by #(nth % 3) seed)
+            tax (reasoning/taxonomy kb)
+            supers (supers-fn tax)
+            inv (memo-by #(tax/inverses-under tax % nil))
+            rule-keys (stored-rule-keys kb)
+            slots (into #{}
+                        (mapcat (fn [i]
+                                  (let [a (nth args i) j (inc i)]
+                                    (cond
+                                      (and (symbol? a) (not (sx/variable? a))) [[f j true]]
+                                      (seq? a) [[f j false]]
+                                      :else nil))))
+                        (range (count args)))
+            slot-ups (mapv (fn [slot] [(supers (first slot)) slot]) slots)
+            varq (into {}
+                       (keep (fn [rsx]
+                               (let [c (:consequent rsx) q (first c)]
+                                 (when (and (seq? c) (sx/variable? q)
+                                            (some (fn [lit]
+                                                    (when-not (sx/negation? lit)
+                                                      (when-let [[g largs] (literal-parts lit)]
+                                                        (let [sym? (tax/has-prop? tax :symmetric g nil)
+                                                              invs (when (= 2 (count largs)) (inv g))]
+                                                          (some (fn [[j a]]
+                                                                  (some (fn [[up slot]]
+                                                                          (slot-match? up slot g largs j a sym? invs))
+                                                                        slot-ups))
+                                                                (var-positions largs q))))))
+                                                  (mapcat sx/conjuncts (:antecedent rsx))))
+                                   [(:id rsx) {:sentex rsx :vars #{}}]))))
+                       (mapcat #(rule-by-antecedent kb %) (candidate-heads tax supers rule-keys f)))]
+        (into #{}
+              (concat
+               (mapcat (fn [[x sls]]
+                         (let [extra (into #{} (map (fn [[f' j d _]] [f' j d])) sls)
+                               closure (x-closure kb x extra)]
+                           (claim-reach-for kb x closure)))
+                       by-x)
+               (when (seq varq)
+                 (claim-reach-for kb nil {:rules varq}))))))))
+
+(defn- rule-claim-reach
+  "The stored memberships `(S x)` a moved rule sentence `(implies A C)` can give a
+  backward-derived claim against, read unscoped.  The closure starts from the slots the
+  rule's consequent holds terms at: its consequent constants, and the terms its antecedent
+  binds its consequent variables to by `rule-var-terms`.  `claim-reach-for` runs on each.
+  Every stored membership of a type separated from a type the rule declares is returned
+  when an antecedent binds a consequent variable to any term."
+  [kb sen]
+  (let [c (nth sen 2) q (first c)
+        ants (sx/rule-antecedents sen)
+        rsx {:antecedent ants :antecedents ants :consequent c}]
+    (if-not (symbol? q)
+      #{}
+      (let [seeds (rule-seed-slots kb rsx)]
+        (if (= :all seeds)
+          (let [types (into #{}
+                            (mapcat #(rule-declared-types kb '?ctx rsx %))
+                            (range 1 (count c)))]
+            (if (seq types)
+              (stored-unary-handles kb (separated-type-set kb types))
+              #{}))
+          (let [by-x (group-by #(nth % 3) seeds)]
+            (into #{}
+                  (mapcat (fn [[x sls]]
+                            (let [extra (into #{} (map (fn [[f j d _]] [f j d])) sls)
+                                  closure (x-closure kb x extra [rsx])]
+                              (claim-reach-for kb x closure))))
+                  by-x)))))))
+
+(defn backward-arg-claim-reach
+  "The stored memberships `(S x)` a backward-derived argument-type claim could deny when
+  the sentence `sen` arrives or leaves, read unscoped and belief unread as a superset over
+  terms and contexts.  A rule `(implies A C)` returns the memberships the terms its
+  antecedent binds at a declared position on `C` can hold (`rule-claim-reach`).  An
+  instance declaration `(arg P n T)` or `(argAndRest P n T)` returns the memberships the
+  rules it constrains can claim at a covered position (`declaration-claim-reach`).  Any
+  other sentence is taken as an antecedent fact (`fact-claim-reach`)."
+  [kb sen]
+  (when (backward-arg-enabled? kb)
+    (cond
+      (and (seq? sen) (= 'implies (first sen)) (= 3 (count sen))
+           (seq? (nth sen 2)))
+      (rule-claim-reach kb sen)
+      (declaration-arg-type sen) (declaration-claim-reach kb sen)
+      :else (fact-claim-reach kb sen))))
+
+(defn backward-arg-separated-reach
+  "The stored memberships `(S x)` whose backward-derived argument-type claim a move of the
+  separation ends `ends` can create or remove, read unscoped.  They are the stored unary
+  facts of the types separated from an instance type a declaration names at or below one
+  of `ends`.  `upper`, when given, is the edge's upper end: only its separations move for
+  the types below `ends`, so the types are those separated from `upper`, not all the
+  lower types' partners.  Reads the unscoped declarations as a superset over every view context:
+  each asker re-reads its own."
+  ([kb ends] (backward-arg-separated-reach kb ends nil nil))
+  ([kb ends upper] (backward-arg-separated-reach kb ends upper nil))
+  ([kb ends upper sep-types]
+   (when (and (seq ends) (backward-arg-enabled? kb))
+     (let [tax (reasoning/taxonomy kb)
+           ts  (into #{}
+                     (keep (fn [[_ b _]]
+                             (let [t (get b '?t)]
+                               (when (and (symbol? t) (not (sx/variable? t))) t))))
+                     (concat (res/matches-visible kb (list 'arg '?p '?n '?t) '?ctx)
+                             (res/matches-visible kb (list 'argAndRest '?p '?n '?t) '?ctx)))
+           below (into #{} (filter (fn [t] (some #(tax/genl? tax t % '?ctx) ends))) ts)]
+       (when (seq below)
+         (stored-unary-handles
+          kb (if (some? sep-types)
+               sep-types
+               (separated-type-set
+                kb (if (and (symbol? upper) (not (sx/variable? upper)))
+                     #{upper}
+                     below)))))))))
+
+(defn backward-arg-reach
+  "The stored memberships `(S x)` a backward-derived argument-type claim could deny, read
+  from every context and belief unread.  For each backward rule with a declared instance
+  type `T` at a position, the answer holds the stored unary memberships `(S x)` of the
+  types separated from `T`.  The terms are those the rule's antecedent binds the consequent
+  variable there to (or the constant there).  Every stored membership of those types is
+  held when an antecedent binds the variable to any term.  For a variable consequent
+  predicate, the types are those declared on the predicates the antecedent names or can
+  bind the predicate variable to.  This is the whole-store question a recover asks."
+  [kb]
+  (when (backward-arg-enabled? kb)
+    (inherit/with-memo
+      (let [tax (reasoning/taxonomy kb)
+            inv (memo-by #(tax/inverses-under tax % nil))
+            unsafe (self-answering-preds kb)
+            memo (atom {})
+            unary (memo-by #(stored-unary-handles kb %))
+            rules (backward-declared-rules kb '?ctx nil)]
+        (into #{}
+              (mapcat (fn [r]
+                        (let [c (:consequent r) ants (:antecedents r)]
+                          (when (seq? c)
+                            (mapcat (fn [n]
+                                      (let [sep (separated-type-set
+                                                 kb (rule-declared-types kb '?ctx r n))]
+                                        (when (seq sep)
+                                          (let [term (nth c n)
+                                                ts (cond
+                                                     (and (symbol? term) (not (sx/variable? term))
+                                                          (nm/individual? term))
+                                                     #{term}
+                                                     (sx/variable? term)
+                                                     (let [v (rule-var-terms kb tax inv unsafe
+                                                                             {:antecedent ants} term memo
+                                                                             nm/individual?)]
+                                                       (if (= :any v) :any v))
+                                                     :else #{})]
+                                            (if (= :any ts)
+                                              (unary sep)
+                                              (membership-handles-at kb ts sep))))))
+                                    (range 1 (count c)))))))
+              rules)))))
 
 (defn- uncovered-declarations
   "The `(arg P n T')` declarations `context` sees whose `T'` is `t` or a spec of it and
@@ -3500,8 +5541,7 @@
 
 (defrecord ArgTypeProver []
   Prover
-  ;; `(Type Individual)`, and `(Type ?x)` where a declaration no stored membership covers
-  ;; can type an individual
+  ;; `(Type Individual)`, and `(Type ?x)` where a declaration no stored membership covers can type an individual
   (applicable? [_ kb goal context]
     (and (sequential? goal) (= 1 (count (rest goal)))
          (or (nm/individual? (second goal)) (open-type-goal? kb goal context))))
@@ -3512,15 +5552,25 @@
     (let [[t x] goal]
       (if (pvar? x)
         ;; each candidate kept by the ground test, so the open answers are the ground ones
-        (for [a (open-candidates kb t context)
-              :when (some #(= t %) (inferred-types kb a context))]
-          {x a})
+        (distinct
+         (concat
+          (for [a (open-candidates kb t context)
+                :when (some #(= t %) (inferred-types kb a context))]
+            {x a})
+          (for [[super _ _ _ _ a] (backward-arg-derivations kb x context t)
+                :when (or (pvar? t) (= t super))]
+            {x a})))
         (let [types (inferred-types kb x context)]
           (if (pvar? t)
-            (map (fn [ty] {t ty}) types)
+            (distinct
+             (concat (map (fn [ty] {t ty}) types)
+                     (map (fn [[super _ _ _ _ _]] {t super})
+                          (backward-arg-derivations kb x context nil))))
             ;; ground `(Type x)`: `some` short-circuits the lazy `inferred-types` at the
             ;; first sentex that witnesses `t`, so a ground membership never types x in full
-            (if (some #(= t %) types) [{}] []))))))
+            (if (or (some #(= t %) types)
+                    (seq (backward-arg-derivations kb x context t)))
+              [{}] []))))))
 
   SupportingProver
   ;; Both sets are empty, for `TransitivePredicateProver`'s reason: the functors answered
@@ -3534,11 +5584,20 @@
   (solve-with-support [_ kb goal context]
     (let [[t x] goal]
       (distinct
-       (for [a   (if (pvar? x) (open-candidates kb t context) [x])
-             d   (type-derivations kb a context)
-             :when (or (pvar? t) (= t (first d)))
-             sup (derivation-supports kb d context)]
-         [(cond (pvar? t) {t (first d)} (pvar? x) {x a} :else {}) sup])))))
+       (concat
+        (for [a   (if (pvar? x) (open-candidates kb t context) [x])
+              d   (type-derivations kb a context)
+              :when (or (pvar? t) (= t (first d)))
+              sup (derivation-supports kb d context)]
+          [(cond (pvar? t) {t (first d)} (pvar? x) {x a} :else {}) sup])
+        (for [[super usage c via ty a] (backward-arg-derivations
+                                        kb x context
+                                        (when (and (symbol? t) (not (pvar? t))) t))
+              :when (or (pvar? t) (= t super))
+              sup (derivation-supports kb [super usage c via ty] context)
+              :when (or (nil? (:admit? res/*conclusion-check*))
+                        ((:admit? res/*conclusion-check*) (:sentence usage) sup))]
+          [(cond (pvar? t) {t super} (pvar? x) {x a} :else {}) sup]))))))
 
 ;; ---- the argument-type meta-predicates, answered up genl ----------------
 ;; `(arg petMammal 1 animal)` succeeds off a stored `(arg petMammal 1 mammal)` when
@@ -3639,7 +5698,7 @@
   [kb goal context]
   (when (sequential? goal)
     (let [hidden? (exc/hidden-fn kb context)
-          ;; the ancestor set `rule-visible-from?` reads, so the index reads no rule the
+          ;; the ancestor set `rule-visible-from?` reads, so the index fetches no rule the
           ;; filter below would drop
           visible (when (and (symbol? context) (not (sx/variable? context)))
                     (tax/context-up (reasoning/taxonomy kb) context))]
@@ -3658,7 +5717,7 @@
   [(->TransitivityProver) (->GenlMonadProver) (->ContextPartsProver) (->SliceOrderProver) (->ForeverProver)
    (->DisjointnessProver) (->CommonGenlProver)
    (->TransitivePredicateProver) (->TransitiveInArgProver) (->SymmetricProver) (->InverseProver) (->ReflexiveProver)
-   (->EvaluableProver) (->ExpressionKindProver) (->NonemptyProver) (->StoredLengthProver) (->ResultTypeProver) (->ArgPositionProver) (->DifferentProver) (->ProxyTermProver) (->EqualityProver) (->EvaluateProver) (->QuantityProver)
+   (->EvaluableProver) (->ExpressionKindProver) (->NonemptyProver) (->StoredLengthProver) (->ResultTypeProver) (->ArgPositionProver) (->DifferentProver) (->ProxyTermProver) (->EqualityProver) (->EqualityUnificationProver) (->EvaluateProver) (->QuantityProver)
    (->AdmitsArgnumProver)
    (->UnknownProver) (->ThereExistsProver) (->ForallProver) (->ClosedExtentProver)
    (->StoredSentenceProver) (->MonotonicReadProver)
@@ -3701,6 +5760,7 @@
    DifferentProver           #{'different}
    ProxyTermProver           #{'proxy_term}
    EqualityProver            closure-equations
+   EqualityUnificationProver closure-equations
    EvaluateProver            #{'evaluate}
    QuantityProver            measure-comparisons
    AdmitsArgnumProver        #{'admitsArgnum}
@@ -3737,8 +5797,8 @@
   `:completeness` hold the values that do not depend on the goal, `:arities` and `:result`
   an evaluatable's arities and output slot, and `:default?` whether it is a built-in.
 
-  `:answers` is nil for a prover whose claimed names this namespace does not know.  A
-  supporting prover reports its `support-functors` and `support-sources` instead."
+  `:answers` is nil for a prover whose claimed names this namespace does not know; a
+  supporting prover reports its non-empty `support-functors`, else its default entry."
   [kb p]
   (let [support?   (cap/has? SupportingProver p)
         evaluable? (instance? EvaluatableFn p)
@@ -3748,8 +5808,9 @@
      :arities (when evaluable? (not-empty (:arities p)))
      :result (when evaluable? (:result p))
      :answers (cond
-                support?   (support-functors p)
                 evaluable? #{(:pred p)}
+                support?   (or (not-empty (support-functors p))
+                               (get default-prover-functors (class p)))
                 :else      (get default-prover-functors (class p)))
      :sources (when support? (support-sources p))
      :cost (cond
@@ -3846,8 +5907,8 @@
   `vaelii.impl.vantage` asks it of every applicable prover to decide whether a literal is
   inside post-hoc placement's domain.  A walk over stored hops is outside it, since its
   support names one chain where several chains may derive the pair.  An answer resting on
-  an absence is outside it too: the unscoped pass sees facts a reader does not, so it can
-  lose an answer the reader gives."
+  an absence is outside it too: the unscoped pass sees facts a view context does not, so it can
+  lose an answer the view context gives."
   [pr] (or (instance? FactProver pr) (instance? ArgTypeProver pr)))
 
 ;; ---- which registered provers can say what their answer rests on ---------
@@ -4003,7 +6064,7 @@
 
 (defn quoted-anywhere?
   "Does a stored sentex hold a quoting function's application (`sx/quoting-functors`)?
-  One term-index read per quoting function, belief unread (`reads/as-stored-with-term`)."
+  One term-index fetch per quoting function, belief unread (`reads/as-stored-with-term`)."
   [kb]
   (boolean (some #(seq (reads/as-stored-with-term (:index kb) %)) sx/quoting-functors)))
 
@@ -4058,7 +6119,7 @@
   "Does the positive fact `s` arriving or leaving move what a registered
   `StoredLengthProver` answers to a rule?  It moves the answer when a stored rule reads
   `storedTupleLength` (`length-read?`) and at most one fact of `s`'s functor is stored at
-  its length, in any context.  That fact is then the length's first or its last left.  The count reads every context
+  its length, in any context.  That fact is then the length's first or its last left.  The count fetches every context
   because `storedTupleLength` is defined over them all, and is not read while no rule
   reads the predicate."
   [kb s]
@@ -4078,7 +6139,7 @@
   kind (`relation-membership?`) moves `relation-moved-answers` whatever its functor, and a
   length's first or last fact (`stored-length-moved?`) moves `storedTupleLength`."
   [kb src s]
-  (let [read (when-let [answers (get (:reading (support-summary kb)) src)]
+  (let [read (when-let [answers (not-empty (get (:reading (support-summary kb)) src))]
                (if (contains? tax/edge-installing-functors src)
                  (let [tx (reasoning/taxonomy kb)]
                    (not-empty (into #{} (mapcat (fn [[_ super]] (tax/genls-global-among tx super answers)))
@@ -4092,7 +6153,7 @@
 (defn support-delta-source?
   "Does the datum `s`, on `src`, move a `SupportingProver`'s answers only as a supporter
   of them: is `src` a functor some registered supporter reads, not one a `genl` edge is
-  read off (`tax/edge-installing-functors`), and `s` not a membership moving a relation's
+  derived from (`tax/edge-installing-functors`), and `s` not a membership moving a relation's
   kind (`relation-membership?`)?  Then an answer `s` makes newly given names `s` in its
   support, by the protocol's second obligation (`prover-types/SupportingProver`), and
   the re-join `s` owes keeps only the rows that rest on it (`chain/run-owed-rejoin`).
@@ -4115,7 +6176,7 @@
 (defn held-contexts
   "The contexts holding a stored fact on one of `preds`, either polarity, or one of the
   sentexes the handles `also` name, as a set: each predicate's predicate-extent children,
-  with no record read, and one record fetch per handle of `also`.
+  with no record fetch, and one record fetch per handle of `also`.
 
   Read from the store rather than from belief, which over-approximates in the safe
   direction: a context whose only such fact is defeated is listed, reads nothing, and
@@ -4133,9 +6194,9 @@
   (`tax/meet-closure`).  A caller passes the whole registry's sources (`support-source-preds`),
   which over-approximates harmlessly and shares one read across a run.
 
-  A reading is what a reader sees through its `genlCx` ancestor set, so a context inheriting
+  A reading is what a view context sees through its `genlCx` ancestor set, so a context inheriting
   two contexts closes a metric network neither closes alone (`qcn-kb/reader-contexts`).  A
-  wildcard context would read every context into one reading that no reader has.  Resident on
+  wildcard context would read every context into one reading that no view context has.  Resident on
   the KB's `:qcn` atom, keyed by the change clock.  `also` names further handles whose contexts
   are parties to the meet: declarations a reading needs beside its facts."
   ([kb preds] (source-contexts kb preds nil))
@@ -4172,7 +6233,7 @@
   "Can `s` arriving, leaving or moving in belief move what a registered `NonemptyProver`
   answers?  True of a membership `(T x)` of a ground term in a constant type, of a
   sentence installing a `genl` edge (`tax/installed-edges`) and of a `genlCx` edge.  A
-  shape test and a scan of the registered supporters; no index read."
+  shape test and a scan of the registered supporters; no index fetch."
   [kb s]
   (boolean
    (and (seq? s)
@@ -4192,9 +6253,9 @@
 (defn- prover-ingredient-contexts
   "The contexts holding a stored fact that every answer `pr` gives `goal` rests on, or
   nil for a prover this does not describe: one arm per prover in docs/contexts.md's
-  ingredient table.  A superset is harmless; a context missed is a reader the joint
+  ingredient table.  A superset is harmless; a context missed is a view context the joint
   reading never asks.  The `genl` closures, the inverse partners and the `negates`
-  declarations are read through every edge: a context holding a fact its own readers
+  declarations are read through every edge: a context holding a fact its own view contexts
   cannot use is asked, and answers nothing."
   [kb pr goal]
   (let [tx (reasoning/taxonomy kb)
@@ -4239,7 +6300,7 @@
       (instance? TransitiveInArgProver pr)
       (into #{} (keep :in)
             (inherit/positions kb (nm/functor (second (inherit/goal-verdict goal))) '?ctx))
-      (instance? EqualityProver pr)
+      (or (instance? EqualityProver pr) (instance? EqualityUnificationProver pr))
       (held-contexts kb '#{sameAs equals rewriteOf} (map :handle (tax/rewrite-rules tx)))
 
       ;; a calculus prover (`qcn-kb/CalculusProver`):
@@ -4319,8 +6380,7 @@
   "One prover's answers as `[bindings support]` pairs: its own support when it implements
   `SupportingProver`, and an **empty** support otherwise.  Empty is complete for a prover
   that reads nothing stored, and names none of the facts a prover that reads the store
-  without implementing the protocol (`FactProver`, `SymmetricProver`, `InverseProver`)
-  read."
+  without implementing the protocol (`FactProver`) read."
   [pr kb goal context]
   (if (cap/has? SupportingProver pr)
     (solve-with-support pr kb goal context)
@@ -4351,6 +6411,12 @@
   goal, so unbounded delegation loops.  Two levels admit every one-mirror-plus-one-partner
   composition; past the bound the mirror falls back to the raw stored read."
   0)
+
+(defn- fact-match-supports
+  "`{bindings #{handle …}}` for the stored matches `FactProver` returns for `goal`."
+  [kb goal context]
+  (reduce (fn [m [h b]] (update m b (fnil conj #{}) h))
+          {} (rewrite-query/fact-matches kb goal context)))
 
 (defn- fan-mirrors-every-predicate?
   "Does the fact read of a `pred` literal at `context` probe both argument orders of every
@@ -4394,6 +6460,40 @@
     (->> (inverted-partners kb goal context)
          (sort)                                  ; content-keyed, so the order is stable
          (res/lazy-mapcat #(solve-goal-with kb pv (cond->> (list % b a) neg? (list 'not)) context))
+         distinct)))
+
+(defn- solve-mirrored-with-support
+  "`solve-mirrored` carrying the support of the prover that answered the mirrored goal,
+  with the mirrored fact's own handles added."
+  [kb pred a b context]
+  (let [goal (list pred b a)]
+    (if (< *mirror-depth* 2)
+      (binding [*mirror-depth* (inc *mirror-depth*)]
+        (let [skip? (if (fan-mirrors-every-predicate? kb pred context)
+                      #(or (instance? SymmetricProver %) (fact-prover? %))
+                      #(instance? SymmetricProver %))
+              pv    (remove skip? (registry kb))
+              facts (fact-match-supports kb goal context)]
+          (doall (map (fn [[b sup]] [b (into sup (get facts b))])
+                      (dispatch-provers kb pv goal context
+                                        #(answers-with-support % kb goal context))))))
+      (map (fn [[h b]] [b #{h}]) (res/matches-visible kb goal context)))))
+
+(defn- solve-inverted-with-support
+  "`solve-inverted` carrying the support of the prover that answered the inverted goal,
+  with the partner fact's own handles added."
+  [kb goal context]
+  (let [neg? (sx/negation? goal)
+        [_ a b] (if neg? (second goal) goal)
+        pv (remove #(instance? InverseProver %) (registry kb))]
+    (->> (inverted-partners kb goal context)
+         (sort)
+         (mapcat (fn [partner]
+                   (let [g (cond->> (list partner b a) neg? (list 'not))
+                         facts (fact-match-supports kb g context)]
+                     (map (fn [[bnd sup]] [bnd (into sup (get facts bnd))])
+                          (dispatch-provers kb pv g context
+                                            #(answers-with-support % kb g context))))))
          distinct)))
 
 (defn est-goal
@@ -4525,18 +6625,21 @@
   "A `ground-goal -> ground-goal` rewriting a block condition's substituted conjunct to the
   normal form `context` answers under, or nil when the KB holds no merge and no equation.
   Both the bindings a firing substituted in and the conjunct's own constants may name a
-  spelling a later merge retired, and an unrewritten goal reads as *not excepted*.  The
+  spelling a later merge retired, and an unrewritten goal means *not excepted*.  The
   rewrite is scoped to `context`; a goal `res/goal-held-as-spelled?` exempts is exempt here
   as in `kb/rewrite-goal`."
   [kb context]
   (let [tx (reasoning/taxonomy kb)]
     (when-not (and (nil? (tax/merged-term-pred tx)) (empty? (tax/rewrite-rules tx)))
-      (let [visible? (res/visible-supporter-fn kb context)
-            rules    (res/rewrite-rules-in kb visible?)]
+      (let [visible?   (res/visible-supporter-fn kb context)
+            rules      (res/rewrite-rules-in kb visible?)
+            ac         (res/ac-operators-in kb visible?)
+            mention-at (res/mention-at kb (reasoning/taxonomy kb))]
         (fn [goal]
           (if (res/goal-held-as-spelled? goal)
             goal
-            (rewrite/normalize-sentence rules (res/representative-term kb visible? goal))))))))
+            (rewrite/normalize-sentence rules (res/representative-term kb visible? goal)
+                                        ac mention-at)))))))
 
 (defn exception-holds?
   "Does `except` — a rule's `exceptWhen` query, a vector of literals — hold under
@@ -4585,7 +6688,7 @@
   otherwise.  A guarded conclusion goes OUT when a blocker arrives, so it is never
   `:monotonic` (docs/nmtms.md).
 
-  The exceptions are read as stored, so the class is a function of stored content.
+  The exceptions are taken as stored, so the class is a function of stored content.
   `dropping-id` is an exception meta-sentex on its way out, which the read leaves out."
   [kb handle rsx watched? dropping-id]
   (if (or (:defeasible rsx)
@@ -4726,10 +6829,10 @@
 
 (defn cost-capped-provers
   "The registry minus provers whose `cost` tier exceeds `max-cost` (a tier keyword,
-  see `cost-tiers`); a nil `max-cost` keeps them all.  `:lookup` is the only ceiling that
-  narrows anything today: `:search` is unoccupied, so it and `:compute` keep the registry.
+  see `cost-tiers`); a nil `max-cost` keeps them all.  `:lookup` drops the `:compute` and
+  `:search` tiers, and `:compute` drops the `:search` tier's `EqualityUnificationProver`.
 
-  A `max-cost` outside the tiers is **refused** (`:unknown-option`), not read as no
+  A `max-cost` outside the tiers is **refused** (`:unknown-option`), not taken as no
   ceiling.  A ceiling that excludes a `BackingProver` which would answer `goal` is refused
   as `:backed-excluded`: the answer would otherwise come from the stored facts alone and
   report `:complete`."
@@ -4745,7 +6848,7 @@
                              (or (<= (goal-cost-rank p kb goal context) ceiling)
                                  ;; `unknown` is closed-world: dropping its prover does not leave the
                                  ;; query merely incomplete, it INVERTS the answer — an empty result
-                                 ;; for `(unknown S)` reads as "S is derivable" — and the engine would
+                                 ;; for `(unknown S)` means "S is derivable" — and the engine would
                                  ;; report that as `:complete`.  Kept past the cap: it is applicable
                                  ;; only to `unknown` goals, so retaining it narrows nothing else, and
                                  ;; a wrong answer outranks a best-effort cost bound.  `thereExists`

@@ -22,7 +22,7 @@
             [vaelii.test-util :as tu]))
 
 ;; One KB per namespace carrying two calculi's vocabularies, since what is being tested is
-;; that the search knows about neither.  No prover is registered: a scenario is read off the
+;; that the search knows about neither.  No prover is registered: a scenario is derived from the
 ;; network directly, so it needs no query engine.
 (use-fixtures :once (tu/loaded tu/load-core!))
 (use-fixtures :each (tu/neutral))
@@ -57,7 +57,7 @@
                 [B D] #{:before} [D B] #{:after}
                 [A D] #{:before} [D A] #{:after}}
                (first ss)))))
-    (testing "and it reads as one relation per pair"
+    (testing "and it means one relation per pair"
       (is (= {[A B] :before [B A] :after
               [B D] :before [D B] :after
               [A D] :before [D A] :after}

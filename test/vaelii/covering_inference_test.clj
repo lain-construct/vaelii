@@ -105,7 +105,7 @@
     (v/assert kb (list 'covering animal dog cat) CxTheory)
     (v/assert kb (list animal Rex) CxTheory)
     (v/assert kb (list 'not (list dog Rex)) CxTheory)
-    (testing "a reader of the declaring context sees the conclusion"
+    (testing "a view context of the declaring context sees the conclusion"
       (is (v/ask? kb (list cat Rex) CxTheory)))
     (testing "and so does a context below it, which sees the declaration"
       (is (v/ask? kb (list cat Rex) CxBelow)))

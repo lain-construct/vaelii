@@ -224,7 +224,7 @@
   | `:writes` | the KB this job writes, or `true` for one it will open |
   | `:interruptible?` | may its thread be interrupted on cancel?  Only for a job that writes nothing |
   | `:progress` | the first progress reading, before the work has said anything |
-  | `:result-url` | where to send a reader when it finishes |
+  | `:result-url` | where to send a user when it finishes |
 
   Any other key is carried through onto the job (the export's destination, the entry's
   name).  Throws `{:type :job-busy}` when `:writes` is asked for and another job already

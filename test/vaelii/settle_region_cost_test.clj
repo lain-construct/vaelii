@@ -13,7 +13,7 @@
     `negation_oracle_test` hold the answers.
   * A `genl` edge no `functional` or `anti_symmetric` mark stands above hands no fact
     below it to a merge derivation.
-  * A definitional clash is re-asked at a reader only once the reader withdraws a ground.
+  * A definitional clash is re-asked at a view context only once the view context withdraws a ground.
   * The phase clock charges six buckets, and a settle's total is the sum of its own.
   * A settle reads the standing merges and `except`s only where they moved: a batch of
     merges reads the region once per settle, an un-merge re-examines its own class, a
@@ -201,7 +201,7 @@
   kb)
 
 (defn- body-reads
-  "Opposed bodies read off the index while `f` runs: `negation/polarity-handles` is the only
+  "Opposed bodies derived from the index while `f` runs: `negation/polarity-handles` is the only
   site that reads one."
   [f]
   (let [calls (atom 0)
@@ -290,6 +290,41 @@
         (v/assert kb '(implies (sss_top3 ?x) (sss_seen ?x)) 'CxUniverse {:direction :forward})
         (is (= (inc n) (edge 'sss_top3)) "a rule above the edge is seeded every fact below it")
         (is (seq (v/sentexes-matching kb (list 'sss_seen (symbol (str "SssA" n))) 'CxUniverse))))
+      (finally (tu/clear-kb! kb)))))
+
+(deftest a-genl-edge-whose-term-the-lower-end-already-reaches-still-seeds-the-fact
+  (let [kb (tu/fresh)
+        m  {:strength :monotonic}]
+    (try
+      (v/assert kb '(implies (srw_top ?x) (srw_seen ?x)) 'CxUniverse {:direction :forward})
+      (v/assert kb '(genl srw_low srw_mid) 'CxUniverse m)
+      (v/assert kb '(genl srw_mid srw_top) 'CxUniverse m)
+      (v/assert kb '(srw_low SrwA0) 'CxUniverse m)
+      (is (= 1 (seeds-sent #(v/assert kb '(genl srw_low srw_top) 'CxUniverse m)))
+          "the edge shortens the route the firing names, so the fact is seeded")
+      (finally (tu/clear-kb! kb)))))
+
+(deftest an-inert-rule-above-the-edge-seeds-no-fact
+  (let [kb (tu/fresh)
+        m  {:strength :monotonic}]
+    (try
+      (v/assert kb '(set/inertRule (implies (srt_top ?x) (srt_seen ?x))) 'CxUniverse {})
+      (v/assert kb '(srt_low SrtA0) 'CxUniverse m)
+      (is (zero? (seeds-sent #(v/assert kb '(genl srt_low srt_top) 'CxUniverse m)))
+          "an inert rule never forward-fires on the facts the edge reaches")
+      (finally (tu/clear-kb! kb)))))
+
+(deftest a-respelled-genl-edge-adds-no-subsumption-seeds
+  (let [kb (tu/fresh)
+        m  {:strength :monotonic}]
+    (try
+      (v/assert kb '(implies (srm_top ?x) (srm_seen ?x)) 'CxUniverse {:direction :forward})
+      (v/assert kb '(srm_low SrmA0) 'CxUniverse m)
+      (let [h         (v/assert kb '(genl srm_low srm_top) 'CxUniverse m)
+            fresh     (special/minted-seeds kb [h])
+            respelled (special/minted-seeds kb [h] [h])]
+        (is (< 1 (count fresh)) "a new edge seeds the facts below it")
+        (is (= [h] respelled) "a re-spelled row seeds itself and no fact below its edge"))
       (finally (tu/clear-kb! kb)))))
 
 ;; ---- the phase clock -----------------------------------------------------
@@ -819,7 +854,7 @@
 
 (defn- store-digest
   "Every stored sentex of `kb` as `[sentence context strength in?]`, a `(sentexHandle h)`
-  in a sentence read as the sentence and context it names, sorted."
+  in a sentence taken as the sentence and context it names, sorted."
   [kb]
   (let [recs (:records kb)
         named (fn named [s]

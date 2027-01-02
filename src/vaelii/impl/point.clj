@@ -104,7 +104,7 @@
     (when (seq (:net r)) r)))
 
 (defn- point-narrowing
-  "What the point network reads from the KB, merged.  One reader is the Allen facts'
+  "What the point network reads from the KB, merged.  One view context is the Allen facts'
   endpoint constraints (`allen-fact-constraints`).  Another is the point equalities a
   believed `time_point` membership states (`tp/moment-constraints`).  The third is the
   extent of each symbol thing among `nodes` or the endpoints those two name that no
@@ -120,7 +120,7 @@
 (def instants
   "The point algebra as a `vaelii.impl.qcn-kb` calculus, with `timepoint/constraints-over`
   as its node-set narrowing and `point-narrowing` as its KB-reading one.  A `time_point`
-  membership moves the network, so its predicate is a source, a reader context and a
+  membership moves the network, so its predicate is a source, a view context context and a
   replacing source: its arrival turns a symbol thing's assumed extent into its point
   equalities.  A `temporal` membership moves the support of a symbol thing's extent, so it
   is a source."
@@ -457,7 +457,7 @@
         stp/endpoint-predicates))
 
 (defn- entailed-inclusions
-  "The answers `readings` give `goal` as `[bindings support]`, one per reader context that
+  "The answers `readings` give `goal` as `[bindings support]`, one per view context context that
   answers.  An open thing ranges over the things with a point in that context's network or
   a stated bound visible there (`bounded-things`), and an open moment over its nodes."
   [kb goal context support?]
@@ -478,7 +478,7 @@
            (into hs (mapcat (fn [[a b]] (qkb/support instants kb c a b))) pairs)))])))
 
 (defn- solve-inclusion
-  "`goal`'s solutions as `[bindings support]` pairs, the one reader behind both prover
+  "`goal`'s solutions as `[bindings support]` pairs, the one view context behind both prover
   methods.  `support?` false leaves the support nil and reads no support pass.  The
   network's answers come first, their support empty when the terms alone decide; a stored
   `includesInstant` fact the network does not entail follows, supported by its own handles.

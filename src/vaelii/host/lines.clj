@@ -23,7 +23,7 @@
     (cond
       (nil? (:antecedent s)) base
       ;; a backward rule is spelled with its wrapper too, so the line shows the direction
-      ;; a bare `implies` would leave the reader to know
+      ;; a bare `implies` would leave the view context to know
       (and (= :derive (:effect s)) (= #{:backward} (:engines s)))
       (cond->> (list 'set/backwardRule base) (:defeasible s) (list 'set/defaultRule))
       :else (rules/rewrap-sentex base s))))

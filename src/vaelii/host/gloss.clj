@@ -6,7 +6,7 @@
 
   The read path is the one with no verifier.  Nothing in the engine can say that an
   English sentence describing `(genl penguin bird)` is wrong, so a fluent gloss is a way
-  to teach a reader something false through their only access to the formal content —
+  to teach a person something false through their only access to the formal content —
   which makes reading the more dangerous direction here, not the safer one.  The defence
   is to not write prose at all where the KB has already written it.
 
@@ -25,9 +25,9 @@
 
   The variables are why it reads: a parameter spelled `?animal` cannot be mistaken for an
   individual the way `Animal` can, and because the *name* carries the sort, the clause
-  after it needs no sortal noun to lean on — so what substitutes is the sentence a reader
+  after it needs no sortal noun to lean on — so what substitutes is the sentence a person
   wants rather than one with `place Paris` in it.  Everything past that first clause is
-  documentation for a reader, not template: how the predicate is used, what it is not,
+  documentation for a person, not template: how the predicate is used, what it is not,
   and what the KB does with it.
 
   A signature written with plain capitalized words and a colon — `(eats Animal Food):
@@ -42,15 +42,15 @@
   because a type gloss is \"X is a dog\" and the comment is the apposition after it.
 
   What the composition rate does **not** measure is whether a gloss is worth reading.  It
-  helps a reader where the predicate name is opaque — `genl` glossed as \"Every dog is an
-  animal\" teaches a reader what `genl` means — and adds nothing where the predicate is
+  helps a person where the predicate name is opaque — `genl` glossed as \"Every dog is an
+  animal\" teaches a person what `genl` means — and adds nothing where the predicate is
   already an English verb.
 
   ## What it will not do
 
   A term with no comment **degrades to naming the term**.  It does not invent a
   description, because an invented description is exactly the failure this exists to
-  prevent, and a reader who sees the bare name has lost nothing they were entitled to.
+  prevent, and a person who sees the bare name has lost nothing they were entitled to.
   Every result carries `:source` saying which it got:
 
     :composed   every literal came from a comment
@@ -103,13 +103,13 @@
   #"^\([a-zA-Z_/][^\s()]*((?: [?a-zA-Z_][^\s()]*)*)\)(?::|\s+means(?:\s+that)?)\s*(.*)$")
 
 (defn template
-  "A comment read as a template: `{:params [\"?subtype\" \"?supertype\"] :text \"every
+  "A comment taken as a template: `{:params [\"?subtype\" \"?supertype\"] :text \"every
   ?subtype is a ?supertype\"}`, or `{:text …}` alone when the comment describes rather
   than parameterizes.
 
   A signature's parameters must be plain words or variables.  `(totalDuration (list I1 I2
   …) D)` names a compound argument, and substituting into it would need to know that
-  `(list …)` is one argument rather than three — so it is read as a description instead,
+  `(list …)` is one argument rather than three — so it is taken as a description instead,
   which loses the substitution and keeps the honesty."
   [text]
   (let [text (str/trim (str text))]
@@ -148,8 +148,8 @@
 (defn term-words
   "A term as it reads in prose.  A snake_case type is **de-spelled** — underscores become
   spaces — because `physical_object` is one word written with a typographic convention
-  and not a description of anything; nothing else is touched, and a variable reads as its
-  own letter.  The formal sentence sits beside every gloss, so a reader who wants the
+  and not a description of anything; nothing else is touched, and a variable means its
+  own letter.  The formal sentence sits beside every gloss, so a person who wants the
   symbol has it."
   [t]
   (cond
@@ -220,7 +220,7 @@
 ;; ---- glossing one literal ------------------------------------------------
 
 (defn- and-list
-  "Arguments as a reader would say them: *dog and cat*, *a, b and c*."
+  "Arguments as a person would say them: *dog and cat*, *a, b and c*."
   [ws]
   (case (count ws)
     0 ""
@@ -358,7 +358,7 @@
 
 (defn readable
   "The gloss of a stored sentex, with its sentence read back in the author's own variable
-  names — the form a reader recognizes, rather than the canonical `?var0` the store
+  names — the form a person recognizes, rather than the canonical `?var0` the store
   keeps."
   [kb sx]
   (let [sent (v/readable-sentence sx)]

@@ -279,7 +279,7 @@
     (v/assert kb (list fp13 X13 V2) CxA {:strength :monotonic})                   ; the functional clash
     (testing "CxA derives the equality its own two fillers license"
       (is (v/same-class? kb V1 V2 CxA)
-          "the reader merges the fillers it stated, not skipping on an invisible merge"))
+          "the view context merges the fillers it stated, not skipping on an invisible merge"))
     (testing "and the sibling keeps its own merge"
       (is (v/same-class? kb V1 V2 CxB)))))
 
@@ -298,7 +298,7 @@
     (testing "one edge alone still sees only one of the two fillers"
       (is (not (v/same-class? kb FbV1 FbV2 CxFbBelow))))
     (v/assert kb (list 'genlCx CxFbBelow CxFbB) 'CxUniverse)
-    (testing "both edges together complete the clash, and the reader below derives it"
+    (testing "both edges together complete the clash, and the view context below derives it"
       (is (v/same-class? kb FbV1 FbV2 CxFbBelow))
       (let [[lo hi] (sort [FbV1 FbV2])]
         (is (some? (v/handle-of kb (list 'equals lo hi) CxFbBelow)))))))
@@ -323,10 +323,10 @@
         (is (empty? (remove filed-before (v/violations kb))) "decided is not exposed")
         (is (empty? (v/conflicts kb)))))))
 
-;; ---- equality down a chain: the reader is not the fact's own context ----
+;; ---- equality down a chain: the view context is not the fact's own context ----
 ;;
 ;; The sibling lattice above is the case migration *declines*: nothing sees both the
-;; fact and the merge, so there is no reader to serve.  A **chain** is the case it has
+;; fact and the merge, so there is no view context to serve.  A **chain** is the case it has
 ;; to serve, and it is the one where "check visibility per sentex" stops being enough —
 ;; because the party whose spelling is at stake is whoever reads the fact, and that is
 ;; any context below it, each electing over a different set of visible edges.
@@ -338,9 +338,9 @@
   (v/assert kb (list 'genlCx outer 'CxUniverse) 'CxUniverse)
   (v/assert kb (list 'genlCx inner outer) 'CxUniverse))
 
-(tu/deftest-kb a-reader-below-the-fact-retrieves-it-under-the-name-it-elects
+(tu/deftest-kb a-view-context-below-the-fact-retrieves-it-under-the-name-it-elects
   ;; The fact is CxMid's; the merge is CxLeaf's alone.  Leaf sees both, so
-  ;; Leaf elects Alpha — and a reader that can see a fact must be able to ask for it.
+  ;; Leaf elects Alpha — and a view context that can see a fact must be able to ask for it.
   (tu/with-terms [likes15 Tom15 Alpha15 Bravo15 CxMid CxLeaf]
     (nested! kb CxMid CxLeaf)
     (v/assert kb (list likes15 Tom15 Bravo15) CxMid)
@@ -356,7 +356,7 @@
           "and the retired one, which is rewritten to it"))
     (testing "the twin is placed in the context whose view elected it"
       (is (= [CxLeaf] (vec (v/contexts-of kb (list likes15 Tom15 Alpha15))))))
-    (testing "and each reader gets the one fact once, under the name it elects"
+    (testing "and each view context gets the one fact once, under the name it elects"
       ;; Mid's spelling is believed where it lives and Leaf inherits it, so without a
       ;; reader-scoped staleness filter Leaf reports one fact twice under two names it
       ;; knows denote one thing — and every count over the answer set doubles
@@ -365,8 +365,8 @@
 
 (tu/deftest-kb a-merge-a-context-cannot-see-does-not-choose-its-spelling
   ;; A class split across the chain: Mid sees only Bravo~Charlie and elects Bravo;
-  ;; Leaf sees Alpha~Bravo too and elects Alpha.  One fact, two readers, two normal
-  ;; forms — and neither reader may be handed the other's.
+  ;; Leaf sees Alpha~Bravo too and elects Alpha.  One fact, two view contexts, two normal
+  ;; forms — and neither view context may be handed the other's.
   (tu/with-terms [likes16 Tom16 Alpha16 Bravo16 Charlie16 CxMid CxLeaf]
     (nested! kb CxMid CxLeaf)
     (v/assert kb (list 'rewriteOf Bravo16 Charlie16) CxMid)
@@ -388,10 +388,10 @@
       (is (v/ask? kb (list likes16 Tom16 Charlie16) CxLeaf)))))
 
 (def ^:private head-move-shapes
-  "Three ways a reader comes to see `(sameAs Pa Qb)` and not `(rewriteOf Qb Pa)`, so that
+  "Three ways a view context comes to see `(sameAs Pa Qb)` and not `(rewriteOf Qb Pa)`, so that
   it elects `Pa` where the KB elects `Qb`: an `except` of the `rewriteOf` below the merge,
-  the `rewriteOf` in a sibling the reader does not inherit, and a `genlCx` edge that puts
-  the `sameAs` and not the `rewriteOf` in the reader's ancestor set.  `:wire` is
+  the `rewriteOf` in a sibling the view context does not inherit, and a `genlCx` edge that puts
+  the `sameAs` and not the `rewriteOf` in the view context's ancestor set.  `:wire` is
   `[[sub super]]`, each step `[context sentence]`, and `:rw` in a step's sentence names
   the `rewriteOf`'s handle."
   '{:except  {:wire   [[CxA CxUniverse] [CxLow CxA]]
@@ -407,8 +407,8 @@
                        :edge [CxUniverse (genlCx CxLow CxA)]}}})
 
 (defn- head-move-reads
-  "Wire `shape` and assert its steps in `order` over fresh terms; answer the reader's
-  matches of `(dog_ ?x)` as sentences, and the one sentence the reader's election gives."
+  "Wire `shape` and assert its steps in `order` over fresh terms; answer the view context's
+  matches of `(dog_ ?x)` as sentences, and the one sentence the view context's election gives."
   [kb {:keys [wire steps reader]} order]
   (tu/with-terms [dog_ Pa Qb CxA CxB CxLow]
     (let [sub #(walk/postwalk-replace {'dog_ dog_ 'Pa Pa 'Qb Qb 'CxA CxA 'CxB CxB 'CxLow CxLow} %)
@@ -420,7 +420,7 @@
        [(list dog_ Pa)]])))
 
 (defn- head-move-misreads
-  "The orders among `orders` in which `shape`'s reader does not read the fact under the
+  "The orders among `orders` in which `shape`'s view context does not read the fact under the
   head it elects, each with what it read."
   [kb shape orders]
   (into []
@@ -428,24 +428,24 @@
                         (when (not= want reads) [o reads]))))
         orders))
 
-(tu/deftest-kb a-reader-that-retires-the-kb-s-head-reads-the-fact-under-its-own
-  ;; the KB's head `Qb` stands on the `rewriteOf` alone, so a reader that cannot see the
+(tu/deftest-kb a-view-context-that-retires-the-kb-s-head-reads-the-fact-under-its-own
+  ;; the KB's head `Qb` stands on the `rewriteOf` alone, so a view context that cannot see the
   ;; `rewriteOf` retires `Qb` with no supporter moving; one order per shape, the one in
-  ;; which the sentence that hides the `rewriteOf` from the reader arrives last
+  ;; which the sentence that hides the `rewriteOf` from the view context arrives last
   (doseq [[shape order] {:except  [:same :rw :fact :except]
                          :sibling [:fact :rw :same]
                          :edge    [:fact :rw :same :edge]}]
     (is (empty? (head-move-misreads kb shape [order])) (str shape))))
 
-(tu/deftest-kb ^:slow a-reader-that-retires-the-kb-s-head-reads-the-fact-under-its-own-in-every-order
+(tu/deftest-kb ^:slow a-view-context-that-retires-the-kb-s-head-reads-the-fact-under-its-own-in-every-order
   (doseq [shape (keys head-move-shapes)]
     (let [orders (remove #(some #{[:except :rw]} (partition 2 1 (filter #{:rw :except} %)))
                          (tu/orders (sort (keys (:steps (head-move-shapes shape))))))]
       (is (empty? (head-move-misreads kb shape orders)) (str shape " in " (count orders) " orders")))))
 
-(deftest a-reader-below-a-denial-of-the-rewrite-reads-the-fact-under-the-kb-s-head-in-a-bare-kb
+(deftest a-view-context-below-a-denial-of-the-rewrite-reads-the-fact-under-the-kb-s-head-in-a-bare-kb
   ;; no upper layer: the baseline forced-monotonic set holds the `:default` `rewriteOf` `:monotonic`
-  ;; and its denial OUT, so no reader's round defeats the merge's election
+  ;; and its denial OUT, so no view context's round defeats the merge's election
   (tu/with-neutral-kb [kb tu/isolated-fresh]
     (tu/with-terms [dog_ Pa Qb CxBase CxMid CxSub]
       (let [mono {:strength :monotonic}]
@@ -483,7 +483,7 @@
 
 (tu/deftest-kb deprecated-scopes-like-the-three-class-reads-beside-it
   ;; `representative` / `same-class?` / `equiv-class` each take a context; without one
-  ;; `deprecated?` reports a retirement no reader outside the merge's ancestor set can see, and
+  ;; `deprecated?` reports a retirement no view context outside the merge's ancestor set can see, and
   ;; the four reads of one partition disagree about one context.
   (tu/with-terms [Alpha17 Bravo17 CxMid CxLeaf]
     (nested! kb CxMid CxLeaf)
@@ -563,15 +563,15 @@
 ;; ---- what is global, and stated to be ----------------------------------
 ;;
 ;; Not leaks: each is a property of a structure the whole KB shares, and narrowing it
-;; would break something worse than it fixes.  Asserted so the next reader does not have
+;; would break something worse than it fixes.  Asserted so the next person does not have
 ;; to guess (docs/taxonomy.md, docs/contexts.md).
 
-(tu/deftest-kb a-cycle-belief-assembles-is-answered-alike-by-every-reader-of-it
+(tu/deftest-kb a-cycle-belief-assembles-is-answered-alike-by-every-view-context-of-it
   ;; The `genl` cycle check reads the **active** adjacency, so belief walks around it:
   ;; take an edge OUT, assert its reverse — nothing is cyclic while the first is out —
   ;; then bring the first back and both stand.  The edge goes OUT here as `preview`
   ;; suspends a removal.  Nothing refuses the result, so the reads owe it an answer rather
-  ;; than an assumption, and the three readers of one question owe the *same* answer.  The
+  ;; than an assumption, and the three view contexts of one question owe the *same* answer.  The
   ;; potential ranks the condensation, so the two types are level rather than ordered,
   ;; and a scoped walk pruned on a strict descent alone denies the edge its own closure
   ;; returns.
@@ -607,7 +607,7 @@
         "the topology has one canonical home, whoever asserted the edge")))
 
 (tu/deftest-kb argument-sorting-is-a-storage-key-and-so-is-global
-  ;; a sentex has one key: if whether a predicate sorts its arguments varied by reader,
+  ;; a sentex has one key: if whether a predicate sorts its arguments varied by view context,
   ;; one literal would store under two keys and dedup, retraction and the mirror probe
   ;; would all break at once
   (tu/with-terms [palOf16 Bob Ann CxA CxB]
@@ -617,7 +617,7 @@
     (v/assert kb (list palOf16 Bob Ann) CxB)
     (is (seq (v/sentexes-matching kb (list palOf16 Ann Bob) CxB))
         "B retrieves the mirror, because storage sorted the arguments and storage
-         does not vary by reader")))
+         does not vary by view context")))
 
 (tu/deftest-kb an-open-query-below-a-root-answers-the-stated-closure-alone
   (tu/with-terms [lone_type CxLone CxLeaf Fido]
@@ -631,7 +631,7 @@
       (is (not (contains? (open '(genl ?x thing)) lone_type))
           "a type no edge names is no answer either"))))
 
-(tu/deftest-kb an-open-context-query-requires-one-reader-to-see-the-whole-join
+(tu/deftest-kb an-open-context-query-requires-one-view-context-to-see-the-whole-join
   (tu/with-terms [leftP17 rightP17 Item CxA CxB]
     (siblings! kb CxA CxB)
     (v/assert kb (list leftP17 Item) CxA)
@@ -644,7 +644,7 @@
       (is (empty? (v/prove kb goal CxA))
           "asked from a context, it answers only what that context holds")
       (is (empty? (v/prove kb goal CxB))))
-    (testing "and when a reader does see both, it answers and names itself"
+    (testing "and when a view context does see both, it answers and names itself"
       (tu/with-terms [CxBoth]
         (v/assert kb (list 'genlCx CxBoth CxA) 'CxUniverse)
         (v/assert kb (list 'genlCx CxBoth CxB) 'CxUniverse)

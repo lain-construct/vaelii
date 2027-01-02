@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.qcn-integration-test
   "The protocol every calculus reaches through `vaelii.impl.qcn-kb`: what a registered
-  prover is reachable from, the readers, negative facts, the resident network, the
+  prover is reachable from, the view contexts, negative facts, the resident network, the
   semi-naive re-join, and what an unsatisfiable network reports."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [clojure.walk :as walk]
@@ -174,7 +174,7 @@
           (is (empty? (v/sentexes-matching kb (list caged Canary) C)) (str order)))))))
 
 (tu/deftest-kb a-rule-joining-on-a-calculus-loses-a-firing-a-sub-predicate-fact-contradicts
-  ;; `(dc Canary Cage)` read as `spatiallyDisconnected` makes the network unsatisfiable,
+  ;; `(dc Canary Cage)` taken as `spatiallyDisconnected` makes the network unsatisfiable,
   ;; with every fact behind the standing firing still believed
   (doseq [order [[:edge :sub] [:sub :edge]]]
     (tu/with-terms [Cage Room Canary bird caged dc]
@@ -303,7 +303,7 @@
       (is (= #{CxA} (placements kb tmpIn D))
           "D reaches E within one context, so that is where its conclusion belongs"))))
 
-(tu/deftest-kb a-context-holding-only-sub-predicate-facts-is-a-reader
+(tu/deftest-kb a-context-holding-only-sub-predicate-facts-is-a-view-context
   ;; CxSub holds no fact on a calculus predicate, only facts on a spec of one
   (doseq [order [[:rule :edge :f1 :f2] [:edge :f1 :f2 :rule] [:rule :f1 :f2 :edge]]]
     (tu/with-terms [A B D CxSub caged tmpInside]
@@ -321,7 +321,7 @@
           (is (not (v/ask? kb (list 'properPartOfRegion A D) CxSub)) (str order))
           (is (empty? (placements kb tmpInside A)) (str order)))))))
 
-(tu/deftest-kb a-context-meeting-a-sub-predicate-edge-and-its-facts-is-a-reader
+(tu/deftest-kb a-context-meeting-a-sub-predicate-edge-and-its-facts-is-a-view-context
   ;; the edge making `caged` a spec of ntpp is visible from CxBoth and not from CxFacts
   (doseq [order [[:rule :edge :f1 :f2] [:edge :f1 :f2 :rule] [:rule :f1 :f2 :edge]]]
     (tu/with-terms [A B D CxEdge CxFacts CxBoth caged tmpInside]
@@ -342,8 +342,8 @@
           (v/retract! kb (v/handle-of kb (list 'genl caged 'nonTangentialProperPart) CxEdge))
           (is (empty? (placements kb tmpInside A)) (str order)))))))
 
-(tu/deftest-kb a-variable-context-asks-what-some-reader-entails-not-what-all-facts-would
-  ;; two incomparable contexts with no common descendant compose for no reader
+(tu/deftest-kb a-variable-context-asks-what-some-view-context-entails-not-what-all-facts-would
+  ;; two incomparable contexts with no common descendant compose for no view context
   (tu/with-terms [A B D CxA CxB CxBoth]
     (v/assert kb (list 'genlCx CxA 'CxUniverse) C)
     (v/assert kb (list 'genlCx CxB 'CxUniverse) C)
@@ -355,16 +355,16 @@
       (is (not (v/ask? kb (list 'partOfRegion A D) C))))
     (testing "so neither does 'some context'"
       (is (not (v/ask? kb (list 'partOfRegion A D) '?ctx))))
-    (testing "while what a reader does entail is still answered there and at ?ctx"
+    (testing "while what a view context does entail is still answered there and at ?ctx"
       (is (v/ask? kb (list 'partOfRegion A B) CxA))
       (is (v/ask? kb (list 'partOfRegion A B) '?ctx))
       (is (v/ask? kb (list 'partOfRegion B D) '?ctx)
-          "from the other context, which no single reader shares with the first"))
-    (testing "and an open goal enumerates the union of what the readers answer"
+          "from the other context, which no single view context shares with the first"))
+    (testing "and an open goal enumerates the union of what the view contexts answer"
       (is (= #{[A B] [B D]}
              (set (for [s (v/ask kb (list 'properPartOfRegion '?x '?y) '?ctx)]
                     [(get s '?x) (get s '?y)])))))
-    (testing "give the two a common descendant and there is now a reader that composes
+    (testing "give the two a common descendant and there is now a view context that composes
               them, so 'some context' answers — the same question, a different lattice"
       (v/assert kb (list 'genlCx CxBoth CxA) C)
       (v/assert kb (list 'genlCx CxBoth CxB) C)
@@ -485,7 +485,7 @@
                       (derived k)))]
       (agree-on-something (mapv #(run (tu/shuffled % steps)) (range 8)) t))))
 
-(deftest a-context-edge-arriving-last-composes-what-it-lets-a-reader-see
+(deftest a-context-edge-arriving-last-composes-what-it-lets-a-view-context-see
   ;; each `genlCx` edge putting `CxQlBoth` under a fact's context arrives last in one
   ;; ordering; the edges-first ordering is the control
   (let [ops    {:e1 #(v/assert % '(genlCx CxQlBoth CxQlA) 'CxUniverse)
@@ -526,7 +526,7 @@
         (is (= :rcc8 (:calculus (first es))))
         (is (= C (:context (first es))))
         (is (contains? (set (:pairs (:detail (first es)))) [A B])
-            "the pair the reader emptied is named, since the facts about it clash
+            "the pair the view context emptied is named, since the facts about it clash
              outright rather than through a composition")))
     (testing "a second query does not re-report — the pass is memoized on the network,
               and a cache hit records nothing"
@@ -803,7 +803,7 @@
           "and out of the network, its believed negation narrowing by the complement"))))
 
 (tu/deftest-kb the-resident-interval-network-answers-the-tolerance-bound-at-the-read
-  ;; a gap of 1e-6 s between two intervals reads as `:before` at the default tolerance
+  ;; a gap of 1e-6 s between two intervals means `:before` at the default tolerance
   ;; and as `:meets` at 1e-3; no write moves the clock between the first three reads
   (tu/with-terms [I J Is Ie Js Je]
     (doseq [[i s e] [[I Is Ie] [J Js Je]]]

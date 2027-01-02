@@ -7,12 +7,12 @@
 oe-review reviews an ontology-engineering (OE) change through nine lenses.
 Each lens is one reviewer holding one group of principles and asking that group's questions of the whole diff.
 The design follows a code review split into lenses, one reviewer per concern.
-The sources below hold 138 principle rows.
+The sources below hold 139 principle rows.
 Each row belongs to exactly one lens or to the not-a-lens list (see the coverage table).
 
 ## Why lenses
 
-One reviewer given every principle at once holds each rule as one line in a list of 138.
+One reviewer given every principle at once holds each rule as one line in a list of 139.
 A single rule, such as the rule against a time argument, is easy to skim past in a list that long.
 A lens holds between 7 and 28 principles that ask one kind of question, so each principle gets a reviewer whose only job is that question.
 
@@ -67,7 +67,7 @@ A finding without a term, a sentence and evidence goes back to its lens.
 | [time-events](lens-time-events.md) | where each fact's time comes from, how events are reified and dated, and how the time vocabulary is used | 12 |
 | [contexts](lens-contexts.md) | which context each fact, rule and term lives in, and whether a new context is needed | 12 |
 | [engine-boundary](lens-engine-boundary.md) | whether the KB states what is true independent of the engine, keeps engine limits out of the ontology, and still works at scale | 12 |
-| [rationale](lens-rationale.md) | whether each decision states its reason, each comment states meaning, each definition and each comment's claim is represented, and each declined option is banked | 12 |
+| [rationale](lens-rationale.md) | whether each decision states its reason, each comment states meaning, each definition and each comment's claim is represented, and each declined option is banked | 13 |
 
 ## Rules
 
@@ -106,7 +106,7 @@ The lens that holds each one quotes the text below.
 - **B05.** If anything is ambiguous or needs a modelling decision your instructions don't state, do NOT invent it. Skip that item, write `CONFLICT: <what and why>` in your final report, and finish the rest.
 - **B06.** Hand-listed gafs get a verdict on every KB change (a mandatory OE review step; builders run the check before pushing a KB change). A reviewer looks for hand-listed groups of facts the change adds and asks whether one classifier would derive them. A reviewer gives every such group a verdict: derive it (name the genl, metatype, type-level form or rule), drop it (already derived), or keep it listed with the reason stated in a KB comment. Before proposing `(genl C P)`, list the members of C that the edge would newly make members of P. Ask of each such member, and of any future member of C, whether it is P. If one is not, reject C, because deriving from it trades repetition for an overbroad inference. Finding no classifier is not a pass: consider a rule over a relation such as `relationTypeByArity`. The reviewer decides (principles: factor out commonalities, state it once).
 - **B07.** Typing a position `thing` is *almost never* right. It is right where the relation genuinely holds of anything: `sameAs`, `nameString`, `different`, `natFormula`. Otherwise the position names the tightest type, or stays untyped with a row, and its reason, in ontology_test's list of untyped positions. Positions such as the second argument of `runsOn` or `doneBy`, and `onNetwork`, `hostnameOf`, `custodianOf`, `input`, `output` and `shellAccessOf`, are expected to need a tighter type.
-- **B08.** arg derives; a write is never refused. A test asserting an :arg-type / :arg-genl conviction must test the constraint-only reading (check), not the default.
+- **B08.** A test of an `:arg-type` or `:arg-genl` conviction must use the constraint-only reading. For example, call `tu/check-or-conviction` inside `tu/without-entailing`. The default reading derives types. `v/check` alone can miss a conviction that holds a stored fact inert.
 - **B09.** A band type that a second band context types an argument over keeps its genl edge in CxCore (animal, context, food, language, organization, person, time_point, time).
 - **B10.** Each member context states only what it alone sees; CxUniverse keeps only cross-member claims. Put property genls beside their args (e.g. CxLife).
 - **B11.** Prefer genl edges to intersections for placement: an intersection's membership rule fires on every term below it (#103 minted 459 nowhere_never memberships).
@@ -117,7 +117,7 @@ The lens that holds each one quotes the text below.
 - **D12. No `rigid` term for users to learn.**
   - **Alternative:** a `rigid` type for predicates whose instances hold for as long as they exist, in the sense of the OntoClean literature.
   - **Instead:** predicates are partitioned by how they behave over time: `time_invariant_relation`, `time_agnostic_relation` and `time_varying_relation`. The classes take the modal reading: a time-invariant predicate holds of its arguments at every time they exist, and a time-varying one fails for some arguments at some time they exist.
-  - **Why:** the partition says the property in terms a reader already has, so nobody has to learn a term of art to use it. The modal reading beats the actual-time one because it licenses inference. Under the actual-time reading, a predicate that has never yet changed for any instance would count as time-invariant, and a single new fact would reclassify it. Under the modal reading, the class is a commitment about the predicate, and inheritance along `genl` can rely on it.
+  - **Why:** the partition says the property in terms a person already has, so nobody has to learn a term of art to use it. The modal reading beats the actual-time one because it licenses inference. Under the actual-time reading, a predicate that has never yet changed for any instance would count as time-invariant, and a single new fact would reclassify it. Under the modal reading, the class is a commitment about the predicate, and inheritance along `genl` can rely on it.
 - **D13. No `possibly_time_varying_relation`.**
   - **Alternative:** a class for predicates that may vary, mirroring `possibly_time_invariant_relation`.
   - **Instead:** no such class.
@@ -140,7 +140,7 @@ A chapter section outside every row describes engine behaviour and states no rul
 
 ## Coverage table
 
-138 principles: 126 map to exactly one lens; 12 are listed under "Not a review lens" with the reason.
+139 principles: 127 map to exactly one lens; 12 are listed under "Not a review lens" with the reason.
 
 | ID | Principle | Sources | Lens |
 |---|---|---|---|
@@ -199,6 +199,7 @@ A chapter section outside every row describes engine behaviour and states no rul
 | P55 | A rule with many antecedent literals or many terms is a review trigger | [`docs/oe-principles.md` § large rules are a smell](../oe-principles.md#large-rules-are-a-smell); rules R15 and R16 (this document) | [redundancy](lens-redundancy.md) |
 | P56 | Reify events when a rule compares one time with another | [`docs/oe-principles.md` § events for comparisons across time](../oe-principles.md#events-for-comparisons-across-time) | [time-events](lens-time-events.md) |
 | P57 | A modelling decision names the principle that settles it, or what that principle leaves open | [`docs/oe-principles.md` § name the settling principle](../oe-principles.md#name-the-settling-principle) | [rationale](lens-rationale.md) |
+| P58 | Keep implementation details out of `comment` | [`docs/oe-principles.md` § implementation details out of comment](../oe-principles.md#implementation-details-out-of-comment) | [rationale](lens-rationale.md) |
 | R1 | When feasible, minimize the KB/engine interface surface. | rule R1 (this document) | [engine-boundary](lens-engine-boundary.md) |
 | R8 | A symbol whose name carries most of its meaning is a candidate for a string. | rule R8 (this document) | [kinds](lens-kinds.md) |
 | R9 | Minimize contexts: new vocabulary goes in an existing context unless a stated reason requires a new one. | rule R9 (this document) | [contexts](lens-contexts.md) |

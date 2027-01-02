@@ -570,7 +570,7 @@
               (is (= :unsupported-context (:problem r)))))
 
           ;; `handle-of` refuses these by `:shape` rather than answering nil, so a peer
-          ;; sending one reads as sending garbage and not as out of sync
+          ;; sending one means sending garbage and not as out of sync
           (testing "a sentence that is not a list, or a context that is not one, is malformed"
             (doseq [[label bad] [[":sentence a number" (assoc mk :sentence 42)]
                                  [":sentence a map"    (assoc mk :sentence {:a 1})]

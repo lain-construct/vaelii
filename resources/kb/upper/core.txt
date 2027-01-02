@@ -108,48 +108,58 @@
 (termsRelated closed_extent_predicate closedExtentForArg closedExtentForArg1 closedExtentForArg2 closedExtentForArg3 closedExtentForArg4 closedExtentForArg5)   ;; the closed-extent grants
 
 (comment agg/avg
-         "(agg/avg ?mean ?value ?body) means that ?mean is the mean of the distinct numeric ?value satisfying ?body. No answer at all over an empty ?body, an average over nothing being a division by zero however it is dressed up. A query operator, never stored.")
-(ternary_predicate agg/avg)
+         "(agg/avg ?mean ?value ?body ?key …) means that ?mean is the mean of the numeric ?value over the distinct tuples of ?value and the ?key variables satisfying ?body; with no ?key variables the tuple is ?value alone. Distinct by the equality closure, so two names for one thing count once. No answer at all over an empty ?body, an average over nothing being a division by zero however it is dressed up. A query operator, never stored.")
+(unbounded_arity_predicate agg/avg)
 (set/monotonic (time_varying_relation agg/avg))
+(arityMin agg/avg 3)
 (arg agg/avg 1 thing)   ;; a number or a measure of one dimension, which no shipped type unions
 (arg agg/avg 2 thing)
 (arg agg/avg 3 formula)
+(argAndRest agg/avg 4 thing)   ;; each trailing argument is one uniquifier variable
 (not_assertible agg/avg)
 
 (comment agg/count
-         "(agg/count ?count ?value ?body) means that ?count is how many distinct ?value satisfy ?body. Distinct by the equality closure, so two names for one thing count once, and 0 over an empty ?body. ?value is projected out and ?count is the only binding produced, so in a rule body the aggregate runs once per grouping the generators bind and yields one ?count each — which is where GROUP BY comes from, with no GROUP BY construct to design. A query operator answered by a prover, never stored: a count is a function of what is believed now, and storing one would put a computed value under truth maintenance with no way to invalidate it.")
-(ternary_predicate agg/count)
+         "(agg/count ?count ?value ?body ?key …) means that ?count is how many distinct tuples of ?value and the ?key variables satisfy ?body; with no ?key variables it is how many distinct ?value satisfy ?body. Distinct by the equality closure, so two names for one thing count once, and 0 over an empty ?body. ?value is projected out and ?count is the only binding produced, so in a rule body the aggregate runs once per grouping the generators bind and yields one ?count each — which is where GROUP BY comes from, with no GROUP BY construct to design. A query operator answered by a prover, never stored: a count is a function of what is believed now, and storing one would put a computed value under truth maintenance with no way to invalidate it.")
+(unbounded_arity_predicate agg/count)
 (set/monotonic (time_varying_relation agg/count))
+(arityMin agg/count 3)
 (arg agg/count 1 non_negative_integer)   ;; how many, 0 over an empty ?body
 (arg agg/count 2 thing)   ;; a counted value: a term of any kind
 (arg agg/count 3 formula)
+(argAndRest agg/count 4 thing)   ;; each trailing argument is one uniquifier variable
 (not_assertible agg/count)
 
 (comment agg/max
-         "(agg/max ?max ?value ?body) means that ?max is the greatest of the distinct numeric ?value satisfying ?body. No answer at all over an empty ?body, a maximum of nothing being a claim about a group with no members. A query operator, never stored.")
-(ternary_predicate agg/max)
+         "(agg/max ?max ?value ?body ?key …) means that ?max is the greatest of the numeric ?value over the distinct tuples of ?value and the ?key variables satisfying ?body; with no ?key variables the tuple is ?value alone. No answer at all over an empty ?body, a maximum of nothing being a claim about a group with no members. A query operator, never stored.")
+(unbounded_arity_predicate agg/max)
 (set/monotonic (time_varying_relation agg/max))
+(arityMin agg/max 3)
 (arg agg/max 1 thing)   ;; a number or a measure of one dimension, which no shipped type unions
 (arg agg/max 2 thing)
 (arg agg/max 3 formula)
+(argAndRest agg/max 4 thing)   ;; each trailing argument is one uniquifier variable
 (not_assertible agg/max)
 
 (comment agg/min
-         "(agg/min ?min ?value ?body) means that ?min is the least of the distinct numeric ?value satisfying ?body. No answer at all over an empty ?body, a minimum of nothing being a claim about a group with no members. A query operator, never stored.")
-(ternary_predicate agg/min)
+         "(agg/min ?min ?value ?body ?key …) means that ?min is the least of the numeric ?value over the distinct tuples of ?value and the ?key variables satisfying ?body; with no ?key variables the tuple is ?value alone. No answer at all over an empty ?body, a minimum of nothing being a claim about a group with no members. A query operator, never stored.")
+(unbounded_arity_predicate agg/min)
 (set/monotonic (time_varying_relation agg/min))
+(arityMin agg/min 3)
 (arg agg/min 1 thing)   ;; a number or a measure of one dimension, which no shipped type unions
 (arg agg/min 2 thing)
 (arg agg/min 3 formula)
+(argAndRest agg/min 4 thing)   ;; each trailing argument is one uniquifier variable
 (not_assertible agg/min)
 
 (comment agg/sum
-         "(agg/sum ?sum ?value ?body) means that ?sum is the total of the distinct numeric ?value satisfying ?body. Measures of one dimension work too: they are normalized, added in base units and rendered back, so a mixed-dimension extent is refused rather than quietly added. 0 over an empty ?body, that being the identity of the reduction. A query operator, never stored.")
-(ternary_predicate agg/sum)
+         "(agg/sum ?sum ?value ?body ?key …) means that ?sum is the total of the numeric ?value over the distinct tuples of ?value and the ?key variables satisfying ?body; with no ?key variables the tuple is ?value alone. Measures of one dimension work too: they are normalized, added in base units and rendered back, so a mixed-dimension extent is refused rather than quietly added. 0 over an empty ?body, that being the identity of the reduction. A query operator, never stored.")
+(unbounded_arity_predicate agg/sum)
 (set/monotonic (time_varying_relation agg/sum))
+(arityMin agg/sum 3)
 (arg agg/sum 1 thing)   ;; a number or a measure of one dimension, which no shipped type unions
 (arg agg/sum 2 thing)
 (arg agg/sum 3 formula)
+(argAndRest agg/sum 4 thing)   ;; each trailing argument is one uniquifier variable
 (not_assertible agg/sum)
 
 (comment and
@@ -230,6 +240,7 @@
 (set/monotonic (eternal_predicate args))
 (arg args 1 relation)
 (genlArg args 2 thing)
+(implementationNote args "The rule in interface-rules.txt deriving argAndRest from args is a forward rule, so the engine reads only argAndRest at position 1. The rule there deriving args from argAndRest at position 1 is inert, so an argAndRest grant mints no args twin and the two rules never feed each other.")
 
 (comment argsGenl
          "(argsGenl ?relation ?type) means that every accepted argument position of ?relation names a subtype of ?type. The covering form of genlArg, for an unbounded-arity relation whose positions name kinds: argsGenl is to genlArg what args is to arg. Conjunctive with a position-specific (genlArg P n T). Open-world as genlArg is.")
@@ -449,8 +460,7 @@
 (set/monotonic (genl spatiotemporal physical))
 (set/monotonic (genl spatiotemporal temporal))
 (set/monotonic (genl tangible spatiotemporal))
-;; tangible's instances are individuals, so it is a first-order `type`.  The interArg on
-;; typeGenl requires this of abstract.txt's (typeGenl origin_type tangible).
+;; tangible's instances are individuals, so it is a first-order `type`.
 (type tangible)
 (set/monotonic (genl biological tangible))
 ;; A separating declaration installs its parts' taxonomy edges and stores no genl sentence, so
@@ -598,7 +608,7 @@
 ;; DOCUMENTARY: nothing in the engine reads these.  An argument declaration over one
 ;; types no compound, because a compound argument has no knowable kind —
 ;; checks/value-kind answers nil for a compound by design (docs/argtypes.md), and no
-;; reader classifies a compound by its shape.  So the declarations that type a sentence
+;; view context classifies a compound by its shape.  So the declarations that type a sentence
 ;; or a condition (believes, ist, implies, the defn family) convict only a value written
 ;; in the position and derive a membership only for a symbol written there.
 (comment formula "A predication, a logical operator applied to formulas, or a quantifier binding variables in a formula.")
@@ -710,7 +720,7 @@
 (arg interArg 5 unary_predicate)
 
 (comment argArg
-         "(argArg ?relation ?position ?typePosition) means that argument ?position of ?relation is an instance of the type its argument ?typePosition names. arg with the type read off each sentence instead of written in the declaration: (argArg kindOfPet 1 2) says (kindOfPet Rex dog) makes Rex a dog, since dog is the second argument. Under assertive argument types it derives that membership of a symbol argument, as arg does, and under the constraint-only reading it convicts an argument whose visible types reach thing and miss the named type. A sentence holding no symbol at ?typePosition is not constrained. See docs/argtypes.md.")
+         "(argArg ?relation ?position ?typePosition) means that argument ?position of ?relation is an instance of the type its argument ?typePosition names. arg with the type derived from each sentence instead of written in the declaration: (argArg kindOfPet 1 2) says (kindOfPet Rex dog) makes Rex a dog, since dog is the second argument. Under assertive argument types it derives that membership of a symbol argument, as arg does, and under the constraint-only reading it convicts an argument whose visible types reach thing and miss the named type. A sentence holding no symbol at ?typePosition is not constrained. See docs/argtypes.md.")
 (ternary_predicate argArg)
 (set/monotonic (eternal_predicate argArg))
 (arg argArg 1 relation)
@@ -730,7 +740,7 @@
 (termsRelated interArgEqual interArg arg)
 
 (comment resultArg
-         "(resultArg ?function ?position) means that an application of ?function denotes an instance of the type the application's argument ?position names. result with the type read off each application: (resultArg SomeMemberFn 1) says (SomeMemberFn dog) denotes a dog. Derived as a membership of the constant a reifiable function's application mints, off its natFormula fact, while argument types entail, and read at check time for an unreifiable function's application, which is never minted. See docs/argtypes.md.")
+         "(resultArg ?function ?position) means that an application of ?function denotes an instance of the type the application's argument ?position names. result with the type derived from each application: (resultArg SomeMemberFn 1) says (SomeMemberFn dog) denotes a dog. Derived as a membership of the constant a reifiable function's application mints, off its natFormula fact, while argument types entail, and read at check time for an unreifiable function's application, which is never minted. See docs/argtypes.md.")
 (binary_predicate resultArg)
 (set/monotonic (eternal_predicate resultArg))
 (arg resultArg 1 function)
@@ -951,7 +961,7 @@
 (functionTypeByArity quinary_function 5)
 
 (comment arity
-         "(arity ?relation ?n) means that ?relation takes exactly ?n arguments and is fixed_arity. One maps to unary, two to binary, three to ternary, four to quaternary and five to quinary: an asserted arity concludes that relation-wide class, and a membership of an exact-arity class is read as the arity by every reader of one. A query for the arity of a class member, and a forward rule's arity antecedent, is proved from the membership by a lazy-forward rule, and no arity is stored for it. Predicate and function specializations inherit those classes; the conclusion stops at the relation-wide class because an arity says how many arguments, not whether the relation holds or denotes.")
+         "(arity ?relation ?n) means that ?relation takes exactly ?n arguments and is fixed_arity. One maps to unary, two to binary, three to ternary, four to quaternary and five to quinary: an asserted arity concludes that relation-wide class, and a membership of an exact-arity class is read as the arity by every view context of one. A query for the arity of a class member, and a forward rule's arity antecedent, is proved from the membership by a lazy-forward rule, and no arity is stored for it. Predicate and function specializations inherit those classes; the conclusion stops at the relation-wide class because an arity says how many arguments, not whether the relation holds or denotes.")
 (set/monotonic (instance_relation_predicate arity))
 (set/monotonic (functional arity))
 (set/monotonic (eternal_predicate arity))
@@ -1054,7 +1064,6 @@
 ;; unary holds every type, so the members of arity_type are of more than one order, and
 ;; arity_type is at_least_metatype rather than metatype.
 (at_least_metatype arity_type)
-(set/monotonic (genl arity_type unary_predicate))
 (set/monotonic (typeGenl arity_type relation))
 (set/monotonic (time_invariant_relation arity_type))
 ;; A relation cannot change how many arguments it takes, so every arity_type is
@@ -1117,6 +1126,9 @@
 ;; are of more than one order, and rigidity_kind is at_least_metatype, as arity_type is.
 (unary_predicate rigidity_kind)
 (at_least_metatype rigidity_kind)
+;; Every rigidity kind holds members of more than one order, so every rigidity kind is a
+;; variable_order_type, and through it a unary predicate.
+(set/monotonic (genl rigidity_kind variable_order_type))
 (set/monotonic (typeGenl rigidity_kind relation))
 (set/monotonic (rigidity_kind time_invariant_relation))
 (set/monotonic (rigidity_kind time_agnostic_relation))
@@ -1264,6 +1276,7 @@
 (ontology_predicate genlCx)
 (ontology_predicate orthogonalMetatypes)
 (ontology_predicate partitionedByType)
+(ontology_predicate separatedByType)
 (ontology_predicate negates)
 (not (ontology_predicate temporallyDisjoint))
 (not (ontology_predicate minCommonGenl))
@@ -1512,7 +1525,7 @@
 ;; that maps to it.  Forward-only, because the converse below is backward: written as
 ;; set/forwardRule the two are a backward cycle, (binary ?r) expanding into (arity ?r 2)
 ;; and back with no ancestor-goal guard to stop it, the commutative bridge's cycle
-;; (below) in another place.  The converse stores no arity; every reader
+;; (below) in another place.  The converse stores no arity; every view context
 ;; of a stored length reads the exact-arity class membership beside the (arity P n)
 ;; table (docs/taxonomy.md).  RELATION-WIDE, and
 ;; it has to be — arity covers functions, so a rule concluding (binary_predicate ?r) from
@@ -1590,7 +1603,7 @@
 (set/monotonic (time_invariant_relation binary_predicate))
 
 (comment comment
-         "(comment ?term ?text) means that ?text documents ?term. Ordinary sentexes, so the KB documents itself in its own representation and a comment is queried, retracted and justified like anything else. Written as a signature and a definition, as this one is, so that first clause doubles as the template an English gloss of any (?term …) sentence is composed from; everything after it is prose for a reader and no machine reads it.")
+         "(comment ?term ?text) means that ?text documents ?term. Ordinary sentexes, so the KB documents itself in its own representation and a comment is queried, retracted and justified like anything else. Written as a signature and a definition, as this one is, so that first clause doubles as the template an English gloss of any (?term …) sentence is composed from; everything after it is prose for a person and no machine reads it.")
 (set/monotonic (instance_relation_predicate comment))
 (set/monotonic (documentation_predicate comment))
 (arg comment 2 string)
@@ -1613,7 +1626,7 @@
 (quotedArgAndRest contradicts 1 sentex_handle_term)   ;; one sentexHandle per nogood member
 
 (comment defeat
-         "(defeat (sentexHandle ?h)) removes ?h from belief at its own context and every context that sees it, read at read time; it sweeps nothing. Only the engine derives one: a placed nogood stores one for its unique weakest member, beside its contradicts, and a guard that holds below a firing's placement stores one for the firing's conclusion, which removes that one firing and not the sentence. assert refuses defeat in any literal, a negation and a rule included; matching and asking (defeat ?h) are reads. A nogood's defeat is in force at a reader while the nogood's verdict there names ?h, so ?h is :default there, while no except in force hides the defeat, and while what it rests on is believed there, ?h itself exempt. Contrast except, which removes ?h from visibility and sweeps the firings resting on ?h placed at or below it. See docs/glossary.md.")
+         "(defeat (sentexHandle ?h)) removes ?h from belief at its own context and every context that sees it, read at read time; it sweeps nothing. Only the engine derives one: a placed nogood stores one for its unique weakest member, beside its contradicts, and a guard that holds below a firing's placement stores one for the firing's conclusion, which removes that one firing and not the sentence. assert refuses defeat in any literal, a negation and a rule included; matching and asking (defeat ?h) are reads. A nogood's defeat is in force at a view context while the nogood's verdict there names ?h, so ?h is :default there, while no except in force hides the defeat, and while what it rests on is believed there, ?h itself exempt. Contrast except, which removes ?h from visibility and sweeps the firings resting on ?h placed at or below it. See docs/glossary.md.")
 ;; defeat takes one argument, the sentexHandle of the sentence it removes from belief, as
 ;; except does.
 (unary_predicate defeat)
@@ -1633,7 +1646,7 @@
 (set/monotonic (genl forced_decontextualized_predicate decontextualized_predicate))
 
 (comment disjoint
-         "(disjoint ?type1 ?type2) means that the two types have no common instance. Inherited by subtypes through genl, so declaring it of dog and cat separates every breed from every breed. The declaration keeps its written strength: a :monotonic denial defeats a :default one at the denial's context and below, where the memberships it separated clash with nothing. A membership that violates it is stored, and the two memberships form a :disjoint contradiction; try-assert refuses the second instead. A clash that only becomes visible from some descendant context is reported by exposed-clashes.")
+         "(disjoint ?type1 ?type2) means that the two types have no common instance. No thing is an instance of both at any time, so one thing in one type now and in the other later violates it too. Inherited by subtypes through genl, so declaring it of dog and cat separates every breed from every breed. The declaration keeps its written strength: a :monotonic denial defeats a :default one at the denial's context and below, where the memberships it separated clash with nothing. A membership that violates it is stored, and the two memberships form a :disjoint contradiction; try-assert refuses the second instead. A clash that only becomes visible from some descendant context is reported by exposed-clashes.")
 (set/monotonic (type_relation_predicate disjoint))
 (set/monotonic (symmetric disjoint))
 (set/monotonic (time_agnostic_relation disjoint))
@@ -1642,13 +1655,28 @@
 (genlArg disjoint 2 thing)
 
 (comment disjoint_metatype
-         "(disjoint_metatype ?metatype) means that every pair of ?metatype's member types is disjoint. The clique is consulted rather than stored, so it adds no work quadratic and retraction reaches all of it: dropping ?metatype releases every pair at once, and dropping one member releases exactly that member's pairs.")
+         "(disjoint_metatype ?metatype) means that every pair of ?metatype's member types is disjoint. It marks classifiers of kinds only.")
+(negativeExampleComment disjoint_metatype "a classifier of larval forms such as caterpillar and maggot, which never share an instance, though each instance stops being a larva and goes on existing")
 (unary_predicate disjoint_metatype)
-(set/monotonic (time_agnostic_relation disjoint_metatype))
-(not (eternal_predicate disjoint_metatype))
+;; disjoint relates two types of any rigidity, and a separation of two types whose
+;; instances can change type, such as two roles, can hold within one period only, so
+;; disjoint is time-agnostic.  A classifier this marks keeps its members apart by what
+;; each kind is, not by which things exist at a time, so a thing that comes to exist later
+;; is no instance of two members either, and disjoint_metatype is time-invariant.  The
+;; typeGenl fact on disjoint_metatype and time_invariant_relation below states that every
+;; member is a kind.  The classifiers are predicates, which are sempiternal, so the rule
+;; concluding eternal_predicate from a sempiternal genl and time invariance makes
+;; disjoint_metatype eternal.
+(set/monotonic (time_invariant_relation disjoint_metatype))
+;; The definition the comment states, as an inert rule: two different members of the
+;; metatype are disjoint.  The implementationNote on disjoint_metatype says why the rule
+;; is inert.
+(implementationNote disjoint_metatype "The rule stating disjoint_metatype's meaning is inert. The disjointness test consults a disjoint_metatype's member set directly (taxonomy/mark-disjoint-metatype), and running the rule would store a disjoint per pair of members, the quadratic clique the mark exists to avoid storing.")
+(set/inertRule (implies (and (disjoint_metatype ?metatype) (?metatype ?type1) (?metatype ?type2) (different ?type1 ?type2))
+                        (disjoint ?type1 ?type2)))
 
 (comment orthogonal
-         "(orthogonal ?type1 ?type2) means three things together: the two types are not disjoint, ?type1 is not a genl of ?type2, and ?type2 is not a genl of ?type1. It does not say that anything is an instance of both, and it exempts the pair from no separation. The declared spelling of the :orthogonal subsumption status, which otherwise needs a shared instance as its witness; the declaration names no such instance and derives none. Symmetric, so the two spellings of one pair store as one sentex. A separation of the pair the reader sees, through a disjoint, a partition or separating declaration, a disjoint_metatype or a sibling_disjoint parent over the two or over a supertype of each, contradicts the declaration, and so do a genl edge between the two in either direction and the one type named twice. siblingDisjointException is a genl of it, so an exception answers (orthogonal ?type1 ?type2) too.")
+         "(orthogonal ?type1 ?type2) means three things together: the two types are not disjoint, ?type1 is not a genl of ?type2, and ?type2 is not a genl of ?type1. It does not say that anything is an instance of both, and it exempts the pair from no separation. The declared spelling of the :orthogonal subsumption status, which otherwise needs a shared instance as its witness; the declaration names no such instance and derives none. Symmetric, so the two spellings of one pair store as one sentex. A separation of the pair the view context sees, through a disjoint, a partition or separating declaration, a disjoint_metatype or a sibling_disjoint parent over the two or over a supertype of each, contradicts the declaration, and so do a genl edge between the two in either direction and the one type named twice. siblingDisjointException is a genl of it, so an exception answers (orthogonal ?type1 ?type2) too.")
 (set/monotonic (symmetric orthogonal))
 (set/monotonic (type_relation_predicate orthogonal))
 (set/monotonic (time_agnostic_relation orthogonal))
@@ -1664,7 +1692,7 @@
 (termsRelated genl disjoint orthogonal)   ;; the three basic taxonomic relations
 
 (comment siblingDisjointException
-         "(siblingDisjointException ?type1 ?type2) means that the one pair ?type1, ?type2 may overlap although a separation mark would otherwise hold it apart: a sibling_disjoint parent, a disjoint_metatype, or a partition or separating declaration naming both (a partition keeps its coverage half). It exempts only that pair: each type stays disjoint from everything else. The exemption is read against the separated pair, so exempting two parts of one declaration or two members of a metatype lifts what their separation reached below them as well, while under a sibling_disjoint parent a subtype of either is itself a specialization of the parent and stays separated from the other. A stated disjoint is not a mark: a (disjoint ?type1 ?type2), or a disjoint over a supertype of each, contradicts the exception. Read at the reader: a context that does not see the exception reads the pair separated. A mark separates only types neither of which is a genl of the other, so an exception states an orthogonal pair, and it is declared a genl of orthogonal: a genl edge between the two, or the one type named twice, contradicts it as it contradicts that orthogonal.")
+         "(siblingDisjointException ?type1 ?type2) means that the one pair ?type1, ?type2 may overlap although a separation mark would otherwise hold it apart: a sibling_disjoint parent, a disjoint_metatype, or a partition or separating declaration naming both (a partition keeps its coverage half). It exempts only that pair: each type stays disjoint from everything else. The exemption is read against the separated pair, so exempting two parts of one declaration or two members of a metatype lifts what their separation reached below them as well, while under a sibling_disjoint parent a subtype of either is itself a specialization of the parent and stays separated from the other. A stated disjoint is not a mark: a (disjoint ?type1 ?type2), or a disjoint over a supertype of each, contradicts the exception. Read at the view context: a context that does not see the exception reads the pair separated. A mark separates only types neither of which is a genl of the other, so an exception states an orthogonal pair, and it is declared a genl of orthogonal: a genl edge between the two, or the one type named twice, contradicts it as it contradicts that orthogonal.")
 (positiveExampleComment siblingDisjointException "a Braille reading, both a reading and a touch perception")
 (set/monotonic (symmetric siblingDisjointException))
 (set/monotonic (type_relation_predicate siblingDisjointException))
@@ -1747,7 +1775,7 @@
 (set/monotonic (time_varying_relation empty))
 (unary_predicate nonempty)
 (comment nonempty
-         "(nonempty ?type) means that ?type has at least one instance. A nonempty claim holds for the context it is stated in, as an empty claim does. empty and nonempty partition unary_predicate, so one type stated both empty and nonempty in contexts one reader sees is a disjointness clash.")
+         "(nonempty ?type) means that ?type has at least one instance. A nonempty claim holds for the context it is stated in, as an empty claim does. empty and nonempty partition unary_predicate, so one type stated both empty and nonempty in contexts one view context sees is a disjointness clash.")
 (set/monotonic (time_varying_relation nonempty))
 (set/monotonic (partition unary_predicate empty nonempty))
 (set/monotonic (variable_order_type empty))
@@ -1841,7 +1869,7 @@
 ;; is each type is the combined kind without exception, so the rule adds no
 ;; defeasibility of its own.  A thing that is each type through many subtypes is a member
 ;; by every pair of them, so each generated membership rule is wrapped in
-;; set/oneJustificationRule and stores one of those firings where every reader reads them
+;; set/oneJustificationRule and stores one of those firings where every view context reads them
 ;; alike.
 ;;
 ;; Each membership rule is guarded by the combined predicate's arity, so an intersection
@@ -1944,7 +1972,7 @@
 ;; straight cells and the cross-cells dissolves with the inference.
 
 (comment PredAllExistsFn
-         "(PredAllExistsFn ?pred ?indep ?dep ?subject) denotes the sanctioned placeholder for the ?dep filler that ?subject, a member of ?indep, bears ?pred to under a predAllExists declaration: (PredAllExistsFn owns person dog Muffet) is the dog that (predAllExists owns person dog) requires Muffet to own. The subject is an argument because the filler a predAllExists declaration requires varies with the member it is required of. An unreifiable_function, so a ground application stays a structural NAT the reader keeps readable inside the sentence, and distinct from the other Exists cells' placeholders. An ontological marker, not a skolem witness: the engine never asserts it, and an application an author writes is determinate, so it satisfies a predAllSpecified audit. See docs/predall.md.")
+         "(PredAllExistsFn ?pred ?indep ?dep ?subject) denotes the sanctioned placeholder for the ?dep filler that ?subject, a member of ?indep, bears ?pred to under a predAllExists declaration: (PredAllExistsFn owns person dog Muffet) is the dog that (predAllExists owns person dog) requires Muffet to own. The subject is an argument because the filler a predAllExists declaration requires varies with the member it is required of. An unreifiable_function, so a ground application stays a structural NAT the view context keeps readable inside the sentence, and distinct from the other Exists cells' placeholders. An ontological marker, not a skolem witness: the engine never asserts it, and an application an author writes is determinate, so it satisfies a predAllSpecified audit. See docs/predall.md.")
 (unreifiable_function PredAllExistsFn)
 (quaternary_function PredAllExistsFn)
 (arity PredAllExistsFn 4)
@@ -1970,7 +1998,7 @@
 (argArg predAllExistsPlaceholder 5 3)
 
 (comment PredExistsAllFn
-         "(PredExistsAllFn ?pred ?dep ?indep ?subject) denotes the sanctioned placeholder for the ?dep filler that bears ?pred to ?subject, a member of ?indep, under a predExistsAll declaration: (PredExistsAllFn worksFor person company Acme) is the person (predExistsAll worksFor person company) requires to work for Acme. The subject is an argument because the filler a predExistsAll declaration requires varies with the member it is required for, exactly as under predAllExists with the argument positions swapped. An unreifiable_function, so a ground application stays a structural NAT the reader keeps readable inside the sentence, and distinct from the other Exists cells' placeholders. An ontological marker, not a skolem witness: the engine never asserts it. See docs/predall.md.")
+         "(PredExistsAllFn ?pred ?dep ?indep ?subject) denotes the sanctioned placeholder for the ?dep filler that bears ?pred to ?subject, a member of ?indep, under a predExistsAll declaration: (PredExistsAllFn worksFor person company Acme) is the person (predExistsAll worksFor person company) requires to work for Acme. The subject is an argument because the filler a predExistsAll declaration requires varies with the member it is required for, exactly as under predAllExists with the argument positions swapped. An unreifiable_function, so a ground application stays a structural NAT the view context keeps readable inside the sentence, and distinct from the other Exists cells' placeholders. An ontological marker, not a skolem witness: the engine never asserts it. See docs/predall.md.")
 (unreifiable_function PredExistsAllFn)
 (quaternary_function PredExistsAllFn)
 (arity PredExistsAllFn 4)
@@ -2070,13 +2098,13 @@
 (arg predInstanceExists 2 thing)   ;; the fixed filler: a term of any kind
 
 ;; --- three levels of determinateness ---------------------------------------
-;; A term is at one of three levels, read off the term as mentioned and not off its
+;; A term is at one of three levels, derived from the term as mentioned and not off its
 ;; equality class.  A determinate term, the default level, is one the unique-name
 ;; assumption holds for: two determinate symbols in one functional slot merge only when
 ;; both facts are monotonic.  The other two levels are the proxy terms, the terms a
 ;; functional or functionalInArg collision merges with a determinate constant on any
 ;; evidence, only while that constant is the one determinate filler of the slot its
-;; reader sees.  A placeholder_term keeps the unique-name assumption and is a determinate
+;; view context sees.  A placeholder_term keeps the unique-name assumption and is a determinate
 ;; filler for the Specified audit.  An indeterminate_term suspends the assumption and is
 ;; no determinate filler.  The engine reads the three levels through
 ;; provers/determinateness.
@@ -2088,7 +2116,7 @@
 ;; category the unique-name assumption is suspended for — neither `equals` nor `different`
 ;; is provable of a member against a determinate term until a `rewriteOf` identifies it.  Skolem
 ;; constants are the built-in first member: their membership is never a stored fact (they
-;; are minted dynamically), so it is read off their `SkolemFn` minting expression rather
+;; are minted dynamically), so it is derived from their `SkolemFn` minting expression rather
 ;; than through a collection query, while a further kind of indeterminate term is added
 ;; with (genl NewKind indeterminate_term) and picked up through ordinary membership.  The
 ;; audit and the `different` prover run ONE implementation over the category, so the two
@@ -2102,16 +2130,16 @@
 (set/monotonic (time_varying_relation indeterminate_term))
 
 (comment placeholder_term
-         "(placeholder_term ?term) means that the name ?term records how its value is reached and not which object the value is, while the unique-name assumption holds for ?term. The reified constant (<MomFn Muffet>) of the application (MomFn Muffet) names whatever (MomFn Muffet) denotes, and the different prover reads it as it reads a determinate name. A member is a determinate filler for a predAllSpecified audit. The nat/ and cx/ reified constants that are no skolem are built-in members, read off the term rather than a stored membership; a further kind is added with (genl NewKind placeholder_term). See docs/equality.md.")
+         "(placeholder_term ?term) means that the name ?term records how its value is reached and not which object the value is, while the unique-name assumption holds for ?term. The reified constant (<MomFn Muffet>) of the application (MomFn Muffet) names whatever (MomFn Muffet) denotes, and the different prover reads it as it reads a determinate name. A member is a determinate filler for a predAllSpecified audit. The nat/ and cx/ reified constants that are no skolem are built-in members, derived from the term rather than a stored membership; a further kind is added with (genl NewKind placeholder_term). See docs/equality.md.")
 (unary_predicate placeholder_term)
 (set/monotonic (time_varying_relation placeholder_term))
 
 (comment proxy_term
-         "(proxy_term ?term) means that a functional or functionalInArg collision between ?term and a determinate constant merges the two whatever the facts' strength while the constant is the one determinate filler of the slot the reader sees, instead of forming a nogood. A determinate term's collision on a :default fact is a nogood instead. A second constant in the slot withdraws the merge, so no merge equates two constants, and the merge returns when the rival leaves. A collision that does not merge a member forms no nogood. Two members merge with each other on monotonic evidence alone. The merge reads the member as written, not its equality class. See docs/equality.md.")
+         "(proxy_term ?term) means that a functional or functionalInArg collision between ?term and a determinate constant merges the two whatever the facts' strength while the constant is the one determinate filler of the slot the view context sees, instead of forming a nogood. A determinate term's collision on a :default fact is a nogood instead. A second constant in the slot withdraws the merge, so no merge equates two constants, and the merge returns when the rival leaves. A collision that does not merge a member forms no nogood. Two members merge with each other on monotonic evidence alone. The merge reads the member as written, not its equality class. See docs/equality.md.")
 (unary_predicate proxy_term)
 (set/monotonic (time_varying_relation proxy_term))
 ;; The extent is complete: every placeholder and indeterminate term is a stored member or
-;; a reified constant `ProxyTermProver` reads off the term, so a ground `(proxy_term T)`
+;; a reified constant `ProxyTermProver` derives from the term, so a ground `(proxy_term T)`
 ;; that finds no answer is a determinate T.
 (closed_extent_predicate proxy_term)
 
@@ -2145,7 +2173,7 @@
 ;; The quoted twins of the Specified pair.  The population is the terms of an expression
 ;; kind as the KB writes them, so (predAllQuotedSpecified comment symbol) asks a comment
 ;; of every name the KB writes, where (predAllSpecified comment ?indep) asks one of each
-;; member of a collection.  A name is in the population while a stored sentex the reader
+;; member of a collection.  A name is in the population while a stored sentex the view context
 ;; sees writes it.  A compound is no name, so a quotation is never in symbol's population,
 ;; and nor is a NAT, which KB text writes as the compound it reifies.
 (comment predAllQuotedSpecified
@@ -2496,7 +2524,7 @@
 (forced_monotonic_between_predicates genlInverse)
 
 (comment functional
-         "(functional ?predicate) means that ?predicate maps its first argument to at most one value. A second, different value collides with the first. How two symbols collide depends on their determinateness level, read off each symbol as written. Two symbols derive (equals V1 V2) and merge when both facts are known true (monotonic). A proxy_term, a placeholder_term or an indeterminate_term, merges with a determinate constant whatever the facts' strength while that constant is the one determinate filler of the slot the reader sees. So a :default (bestFriendOf Ann Mary) merges the skolem constant of (exists ?y (bestFriendOf Ann ?y)) with Mary. A second constant in the slot, such as a :default (bestFriendOf Ann Jane), withdraws that merge, and neither Mary nor Jane merges with the skolem. A reified constant against a :default value of its own correspondence, such as (<MomFn Muffet>) against a :default (momOf Muffet Mary), is no collision: the value's copies carry it, and neither a merge nor a nogood joins the two. Retracting either fact or the declaration un-merges a merge. A proxy_term that does not merge forms no nogood, so it never defeats the other fact. Any other collision is a nogood each context reading the pair decides, a default fact losing to a monotonic one and two default facts being a dilemma. Two non-symbols such as 1980 and 1990 are such a collision, since no merge can make two numbers one thing. Two determinate symbols with a default fact are one too, since a merge of two determinate names rests on monotonic evidence alone. Also a type: (functional P) classifies P as a binary_predicate, so a KB can be queried for the predicates carrying the property. A forward rule concludes (functionalInArg ?predicate 2) from it: functional is that mark's binary spelling.")
+         "(functional ?predicate) means that ?predicate maps its first argument to at most one value. A second, different value collides with the first. How two symbols collide depends on their determinateness level, derived from each symbol as written. Two symbols derive (equals V1 V2) and merge when both facts are known true (monotonic). A proxy_term, a placeholder_term or an indeterminate_term, merges with a determinate constant whatever the facts' strength while that constant is the one determinate filler of the slot the view context sees. So a :default (bestFriendOf Ann Mary) merges the skolem constant of (exists ?y (bestFriendOf Ann ?y)) with Mary. A second constant in the slot, such as a :default (bestFriendOf Ann Jane), withdraws that merge, and neither Mary nor Jane merges with the skolem. A reified constant against a :default value of its own correspondence, such as (<MomFn Muffet>) against a :default (momOf Muffet Mary), is no collision: the value's copies carry it, and neither a merge nor a nogood joins the two. Retracting either fact or the declaration un-merges a merge. A proxy_term that does not merge forms no nogood, so it never defeats the other fact. Any other collision is a nogood each context reading the pair decides, a default fact losing to a monotonic one and two default facts being a dilemma. Two non-symbols such as 1980 and 1990 are such a collision, since no merge can make two numbers one thing. Two determinate symbols with a default fact are one too, since a merge of two determinate names rests on monotonic evidence alone. Also a type: (functional P) classifies P as a binary_predicate, so a KB can be queried for the predicates carrying the property. A forward rule concludes (functionalInArg ?predicate 2) from it: functional is that mark's binary spelling.")
 (positiveExample functional (Quote (functional birthYearOf)))
 (unary_predicate functional)
 (decontextualized_predicate functional)
@@ -2504,7 +2532,7 @@
 (set/monotonic (genl functional binary_predicate))
 
 (comment functionalInArg
-         "(functionalInArg ?predicate ?n) means that the argument of ?predicate at position ?n is determined by the others: two applications agreeing everywhere but at ?n name one thing there. functional read at another position, and enforced the same way. Two symbols derive (equals V1 V2) and merge when both facts are monotonic. A proxy_term merges on any evidence with a determinate constant that is the slot's one determinate filler where the reader sees it. A reified constant against a :default value of its own correspondence does not merge, since the value's copies carry it. A proxy_term that does not merge forms no nogood. Any other collision, such as 1980 and 1990 or two determinate symbols with a default fact, is a nogood. Read up the predicate hierarchy, so a mark on a predicate governs its specs. Decontextualized like functional, so a mark stated in one theory merges from every context. See docs/taxonomy.md.")
+         "(functionalInArg ?predicate ?n) means that the argument of ?predicate at position ?n is determined by the others: two applications agreeing everywhere but at ?n name one thing there. functional read at another position, and enforced the same way. Two symbols derive (equals V1 V2) and merge when both facts are monotonic. A proxy_term merges on any evidence with a determinate constant that is the slot's one determinate filler where the view context sees it. A reified constant against a :default value of its own correspondence does not merge, since the value's copies carry it. A proxy_term that does not merge forms no nogood. Any other collision, such as 1980 and 1990 or two determinate symbols with a default fact, is a nogood. Read up the predicate hierarchy, so a mark on a predicate governs its specs. Decontextualized like functional, so a mark stated in one theory merges from every context. See docs/taxonomy.md.")
 (positiveExampleComment functionalInArg "capitalCityOf at position 1, beside (functional capitalCityOf): one capital per country and one country per capital")
 (binary_predicate functionalInArg)
 (decontextualized_predicate functionalInArg)
@@ -2512,7 +2540,7 @@
 (arg functionalInArg 1 relation)
 (arg functionalInArg 2 positive_integer)
 ;; functional is functionalInArg read at position 2, the binary spelling of the mark.  The
-;; rule states that definition, so a reader of the tuple-mark family reads functionalInArg
+;; rule states that definition, so a view context of the tuple-mark family reads functionalInArg
 ;; alone and functional is sugar for it.
 (set/forwardRule (implies (and (functional ?p)) (functionalInArg ?p 2)))
 
@@ -2717,7 +2745,7 @@
 (set/monotonic (time_agnostic_relation maxCommonSpec))
 (args maxCommonSpec unary_predicate)
 (arityMin maxCommonSpec 2)
-(termsRelated genl minCommonGenl maxCommonSpec)   ;; the two read off the genl closure
+(termsRelated genl minCommonGenl maxCommonSpec)   ;; the two derived from the genl closure
 (not_assertible maxCommonSpec)
 
 (comment reifiable_function
@@ -2777,16 +2805,10 @@
    (meetsArgConstraints ?function . ?args))
   (reify (?function . ?args))))
 
-(set/forwardRule
- (implies
-  (reify ?term)
-  (comment ?term "@hack: temporary implementation of `reify` until it has engine support")))
+(implementationNote reify "Until reify has engine support, eager reification is a KB rule. A derived (reify ?term) mints ?term as any conclusion naming an application does. No engine check reads reify.")
 
-;; TEMPORARY: no generator answers meetsArgConstraints over a whole argument list, so the
-;; rule below reads only a unary function's one position, ignores argGenl, and concludes
-;; the literal from each arg declaration at that position alone rather than from all of
-;; them together.  The rule reads only an eagerly_reifiable_function, the one kind of
-;; function the general reify rule reads meetsArgConstraints of.
+(implementationNote meetsArgConstraints "No generator answers meetsArgConstraints over a whole argument list. A forward rule in core.txt concludes it only for a unary eagerly_reifiable_function, from each arg declaration at position 1 alone rather than from all of them together, and it ignores argGenl. eager_reify_test's ^:red tests state the general reading.")
+
 (set/forwardRule
  (implies
   (and
@@ -2819,7 +2841,7 @@
 (arg contextArgFold 2 positive_integer)
 (arg contextArgFold 3 function)
 (comment contextArgCalendarSpelling
-         "(contextArgCalendarSpelling ?function ?position) means that an application of ?function denotes the context it denotes with each calendar time in no zone at argument ?position in its one spelling read off its fields. A whole year, month or day is spelled with YearFn, MonthFn or DayFn, a whole hour, minute, second or fraction of a second with DatetimeFn and every field zero-padded, a moment on a whole second with InstantFn, (StartFn ?time) and (EndFn ?time) of a calendar term or range included, a moment between two seconds as the StartFn of the coarsest unit starting there, and any other range with DatetimeRangeFn from the coarsest unit starting where it starts to the coarsest unit ending where it ends. So (contextArgCalendarSpelling CxTimeFn 2) makes (CxTimeFn CxStory (DatetimeFn \"2000-01\")) and (CxTimeFn CxStory (MonthFn 2000 1)) one cx/ constant: the slot is respelled before it reifies. A time with a UTC offset or a zone, and a named time, keep the spelling they are written in. ?position is 1-based over ?function's arguments. See docs/context-nat.md.")
+         "(contextArgCalendarSpelling ?function ?position) means that an application of ?function denotes the context it denotes with each calendar time in no zone at argument ?position in its one spelling derived from its fields. A whole year, month or day is spelled with YearFn, MonthFn or DayFn, a whole hour, minute, second or fraction of a second with DatetimeFn and every field zero-padded, a moment on a whole second with InstantFn, (StartFn ?time) and (EndFn ?time) of a calendar term or range included, a moment between two seconds as the StartFn of the coarsest unit starting there, and any other range with DatetimeRangeFn from the coarsest unit starting where it starts to the coarsest unit ending where it ends. So (contextArgCalendarSpelling CxTimeFn 2) makes (CxTimeFn CxStory (DatetimeFn \"2000-01\")) and (CxTimeFn CxStory (MonthFn 2000 1)) one cx/ constant: the slot is respelled before it reifies. A time with a UTC offset or a zone, and a named time, keep the spelling they are written in. ?position is 1-based over ?function's arguments. See docs/context-nat.md.")
 (binary_predicate contextArgCalendarSpelling)
 (set/monotonic (time_invariant_relation contextArgCalendarSpelling))
 (arg contextArgCalendarSpelling 1 function)
@@ -2886,7 +2908,7 @@
 (set/monotonic (eternal_predicate different))
 
 (comment result
-         "(result ?function ?type) means that the output of ?function is an instance of ?type. Read for both kinds of function, and where the type is held is what the reifiability mark decides: a REIFIABLE function's application is minted, so the membership is materialized as (?type K) on the freshly minted constant K — a real sentex with a justification, rather than a rule that would have to run at read time — and an UNREIFIABLE one has no constant to hang it on, so its applications are typed from this declaration at check time instead. One declaration, one verdict, whichever kind of function wrote it. (result ?function context) says that ?function's applications denote contexts: a ground application written in a sentex's context slot reifies to an opaque cx/-namespaced constant whatever is declared about ?function, and a read names that context through the application only while some reader believes the declaration. The cx/ spelling carries the context role, so no (context K) is materialized on the constant (docs/context-nat.md). Named for what it says rather than for the check that reads it, as arg is: the instance reading, with genlResult one level up.")
+         "(result ?function ?type) means that the output of ?function is an instance of ?type. Read for both kinds of function, and where the type is held is what the reifiability mark decides: a REIFIABLE function's application is minted, so the membership is materialized as (?type K) on the freshly minted constant K — a real sentex with a justification, rather than a rule that would have to run at read time — and an UNREIFIABLE one has no constant to hang it on, so its applications are typed from this declaration at check time instead. One declaration, one verdict, whichever kind of function wrote it. (result ?function context) says that ?function's applications denote contexts: a ground application written in a sentex's context slot reifies to an opaque cx/-namespaced constant whatever is declared about ?function, and a read names that context through the application only while some view context believes the declaration. The cx/ spelling carries the context role, so no (context K) is materialized on the constant (docs/context-nat.md). Named for what it says rather than for the check that reads it, as arg is: the instance reading, with genlResult one level up.")
 (binary_predicate result)
 (set/monotonic (eternal_predicate result))
 (arg result 1 function)
@@ -2923,7 +2945,7 @@
          "Kinship and age: ancestry derived from parenthood, relative age from birth years.")
 (context CxKinship)
 (comment CxMereology
-         "Parts, location and ownership: a part is where its whole is, and an owner of a whole owns its parts.")
+         "Parts, location and ownership: a part is where its whole is, and by default an owner of a whole owns its parts.")
 (context CxMereology)
 (comment CxNormalPhysicalConditions
          "Opt-in: the states of matter of substances at ordinary room temperature and pressure in the real world.")
@@ -2971,7 +2993,6 @@
          "(instance_relation_predicate ?predicate) means that ?predicate relates individuals rather than kinds. So (?predicate x y) is a ground fact between two specific things. A binary_predicate, which is what makes the pairing with type_relation_predicate mean anything: tangiblePartOf holds between two individuals where partType holds between two kinds, and typeToInstancePred links the pair. The default classification for an extracted binary predicate, and one half of the relation_kind metatype. A relation of any other arity carries neither mark and declares its argument types directly — lessThan reads a chain and interArg has five positions, so neither is the two-place claim this classifies.")
 (unary_predicate instance_relation_predicate)
 (set/monotonic (time_invariant_relation instance_relation_predicate))
-(set/monotonic (genl instance_relation_predicate binary_predicate))
 
 (comment calculus_predicate
          "(calculus_predicate ?predicate) means that a qualitative calculus registered on the KB answers (?predicate a b) from its constraint network, as RCC-8 answers properPartOfRegion. The calculus's own tables decide each tuple, so a self tuple the predicate's relation set excludes, such as (properPartOfRegion a a), is refused by the network.")
@@ -3152,7 +3173,7 @@
 (decontextualized_predicate reflexive)
 (set/monotonic (eternal_predicate reflexive))
 (set/monotonic (genl reflexive binary_predicate))
-(implementationNote reflexive "The reflexive prover reads no argument type. It answers (P a a) for any ground a, so (tangiblePartOf 5 5) is answered although 5 is no tangible. A domain read off P's arg declarations would close the gap.")
+(implementationNote reflexive "The reflexive prover reads no argument type. It answers (P a a) for any ground a, so (tangiblePartOf 5 5) is answered although 5 is no tangible. A domain derived from P's arg declarations would close the gap.")
 
 (comment irreflexive
          "(irreflexive ?predicate) means that ?predicate never holds of a thing and itself, so (?predicate a a) is contradictory: a one-member nogood that each context reading the mark decides, whichever of the mark and the tuple arrives first. A default self tuple is not believed there, and a monotonic one is a hard clash conflicts reports (docs/nmtms.md). The strict counterpart of reflexive, and stronger than asymmetric — asymmetry needs a believed opposing claim to convict and so admits the lone self tuple. Also a type: (irreflexive P) classifies P as a binary_predicate.")
@@ -3175,16 +3196,18 @@
 (negativeExample relation_kind (Quote (relation_kind genlResult)))
 (negativeExample relation_kind (Quote (relation_kind functionCorrespondingPredicate)))
 (genlArg relation_kind 1 predicate)
-(set/monotonic (disjoint_metatype relation_kind))
 (metatype relation_kind)
 ;; Each relation kind is a first-order type, whose instances are binary predicates.
 (set/monotonic (genl relation_kind type))
 (set/monotonic (time_invariant_relation relation_kind))
-(relation_kind instance_relation_predicate)
-(relation_kind type_relation_predicate)
-;; A metatype's typeGenl target is a first-order type — (interArg typeGenl 1 metatype 2 type).
+(set/monotonic (relation_kind instance_relation_predicate))
+(set/monotonic (relation_kind type_relation_predicate))
 ;; binary_predicate's instances are individual predicates, so it is a `type`.
 (set/monotonic (type binary_predicate))
+(set/monotonic (separatedByType binary_predicate relation_kind))
+;; Weighed and declined: a few binary predicates are of neither relation kind (the
+;; negativeExample lines above), so the kinds do not cover binary_predicate.
+(set/monotonic (not (partitionedByType binary_predicate relation_kind)))
 
 (comment set/backwardRule
          "(set/backwardRule ?rule) means that ?rule is asserted backward-only. Used in backward proof and indexed by its consequent predicate, never forward-chained. A virtual wrapper interpreted on assert, never stored as a fact of its own.")
@@ -3199,7 +3222,7 @@
 (syncategorematic set/forwardRule)
 
 (comment set/inertRule
-         "(set/inertRule ?rule) means that ?rule is asserted inert. Stored and documented but never used for inference in either direction, which is how a rule stating something the engine implements in code gets written down where a reader will find it. A virtual wrapper interpreted on assert.")
+         "(set/inertRule ?rule) means that ?rule is asserted inert. Stored and documented but never used for inference in either direction, which is how a rule stating something the engine implements in code gets written down where a person will find it. A virtual wrapper interpreted on assert.")
 (syncategorematic set/inertRule)
 
 (comment set/inert
@@ -3219,7 +3242,7 @@
 (syncategorematic set/solveRule)
 
 (comment set/oneJustificationRule
-         "(set/oneJustificationRule ?rule) means that a forward firing of ?rule places nothing where a stored justification of ?rule for the same conclusion stands at every reader and outranks it. One justification outranks another by a higher class, or by the same class and a lower content key. A firing it withholds is found again when the stored justification goes OUT, loses a class, is removed, or rests on a handle a placed defeat or an except hides from a reader. What a reader believes, and the class it believes it at, are those of the same rule unwrapped. Written outside the direction wrapper.")
+         "(set/oneJustificationRule ?rule) means that a forward firing of ?rule places nothing where a stored justification of ?rule for the same conclusion stands at every view context and outranks it. One justification outranks another by a higher class, or by the same class and a lower content key. A firing it withholds is found again when the stored justification goes OUT, loses a class, is removed, or rests on a handle a placed defeat or an except hides from a view context. What a view context believes, and the class it believes it at, are those of the same rule unwrapped. Written outside the direction wrapper.")
 (syncategorematic set/oneJustificationRule)
 
 (comment set/assumptionRule
@@ -3521,7 +3544,6 @@
          "(type_relation_predicate ?predicate) means that ?predicate relates types rather than individuals. So (?predicate T1 T2) is a claim between two categories, and such a ground fact is replaced by one of the relation-pattern meta-predicates to state which quantifier reading is meant. A binary_predicate, for instance_relation_predicate's reason. The other half of the relation_kind metatype.")
 (unary_predicate type_relation_predicate)
 (set/monotonic (time_invariant_relation type_relation_predicate))
-(set/monotonic (genl type_relation_predicate binary_predicate))
 ;; Every argument of a type_relation_predicate is a predicate.  The kinds it relates are
 ;; unary predicates, and genl relates predicate specializations of any arity besides —
 ;; (genl performedBy doneBy) puts one binary predicate under another — so predicate, and
@@ -3646,20 +3668,20 @@
 
 ;; ---- curation cross-reference --------------------------------------------
 ;; Documentation vocabulary beside `comment`: relations a KB curator writes to point a
-;; reader from one term to others.  Read like `comment` — by a browser rendering a term
+;; person from one term to others.  Read like `comment` — by a browser rendering a term
 ;; page, and by nobody for inference — so they are `:inert` in the vocabulary classification table.
 ;; They earn a place here for the reason `comment` does: the grammar documents itself in
 ;; its own representation, and a cross-reference is queried and retracted like any fact.
 
 (comment termsRelated
-         "(termsRelated ?term1 ?term2 …) means that the named terms form a related cluster — a curation grouping among vocabulary terms, so a reader meeting one is pointed at the rest. Unbounded arity, like lessThan: (termsRelated positiveExample negativeExample borderlineExample) groups the three example predicates as one family. Documentation only — nothing in the engine reads it and it draws no inference, the grouping being for a reader as comment's prose is.")
+         "(termsRelated ?term1 ?term2 …) means that the named terms form a related cluster — a curation grouping among vocabulary terms, so a person meeting one is pointed at the rest. Unbounded arity, like lessThan: (termsRelated positiveExample negativeExample borderlineExample) groups the three example predicates as one family. Documentation only — nothing in the engine reads it and it draws no inference, the grouping being for a person as comment's prose is.")
 (unbounded_arity_predicate termsRelated)
 (set/monotonic (time_invariant_relation termsRelated))
 (arityMin termsRelated 2)
 (quotedArgAndRest termsRelated 1 denotational_term)   ;; every clustered term, taken as written
 
 (comment seeAlso
-         "(seeAlso ?term1 ?term2) means that ?term1 and ?term2 are worth reading together — an editorial 'see also' cross-reference between two terms. Directional: (seeAlso a b) points a reader from a to b, and the reverse is a separate assertion, not implied. Documentation only, like comment: nothing in the engine reads it and it draws no inference.")
+         "(seeAlso ?term1 ?term2) means that ?term1 and ?term2 are worth reading together — an editorial 'see also' cross-reference between two terms. Directional: (seeAlso a b) points a person from a to b, and the reverse is a separate assertion, not implied. Documentation only, like comment: nothing in the engine reads it and it draws no inference.")
 (set/monotonic (instance_relation_predicate seeAlso))
 (quotedArg seeAlso 1 denotational_term)   ;; a cross-referenced term, taken as written
 (quotedArg seeAlso 2 denotational_term)
@@ -3668,7 +3690,7 @@
 (comment predicateDisplayOrder
          "(predicateDisplayOrder ?predicate1 ?predicate2 …) means that a term page shows a term's sentences of the named predicates in the order named: a sentence of ?predicate1 above a sentence of ?predicate2. A part of the definitional block takes the first position any predicate it shows is named at. A predicate no fact names is shown after every named one. The order is presentation and says nothing about the term.")
 (positiveExampleComment predicateDisplayOrder "(predicateDisplayOrder comment genl), which shows a term's comment above its parents")
-(negativeExampleComment predicateDisplayOrder "termsRelated, which groups terms for a reader and orders nothing")
+(negativeExampleComment predicateDisplayOrder "termsRelated, which groups terms for a person and orders nothing")
 (unbounded_arity_predicate predicateDisplayOrder)
 (set/monotonic (time_invariant_relation predicateDisplayOrder))
 (arityMin predicateDisplayOrder 2)
@@ -3817,13 +3839,22 @@
 (comment genlInverse "Binary `genl` with arguments 1 and 2 swapped. (genlInverse ?spec ?genl-inv) means (?spec ?x ?y) entails (?genl-inv ?y ?x), so a stored (?spec a b) answers a (?genl-inv b a) goal and satisfies a (?genl-inv ?x ?y) antecedent, and a justification names the edge. Two genlInverse edges in a row compose to genl. Does not license the converse: a (?genl-inv b a) fact concludes nothing about ?spec.")
 
 ;; --- Lacuna proposals (upper ontology overhaul) ---
-(implementationNote typeGenl "No rule or engine path reads typeGenl, so a stated (typeGenl ?classifier ?genl) concludes no genl edge. A rule added for it must not fire for a thing target: (typeGenl empty thing) and (typeGenl nonempty thing) are vacuous on purpose.")
+(implementationNote typeGenl "The rule stating typeGenl's meaning is inert, and no running rule concludes a genl edge from a stated (typeGenl ?classifier ?genl). A running form is deferred. Generated per fact, with the converse concluding separatedByType running too, it placed members at :default from :monotonic inputs, lost the binary_predicate memberships of the GeneticKinFn and ChosenKinFn readings, and stalled a clash write over the starter: https://github.com/vaelii/vaelii/issues/362. A thing target needs no guard: (typeGenl empty thing) and (typeGenl nonempty thing) would conclude true edges to thing, and the separatedByType generator concludes such edges for spatiality_type's and temporality_type's members (the implementationNote on spatiality_type).")
 (binary_predicate typeGenl)
 (set/monotonic (time_agnostic_relation typeGenl))
 (not (eternal_predicate typeGenl))
 (arg typeGenl 1 at_least_metatype)
 (arg typeGenl 2 unary_predicate)
-(comment typeGenl "Higher-order genl: (typeGenl ?classifier ?genl) means every instance of ?classifier is a genl of ?genl.")
+;; Weighed and declined: an interArg matching ?genl's order to ?classifier's.
+;; transitiveInArgInverse carries (typeGenl type thing) down to (typeGenl folk_species
+;; thing), which is true, and thing is no first-order type.
+;; Every instance of a spec of ?classifier is an instance of ?classifier, so a typeGenl
+;; fact holds of every spec of its classifier.
+(set/monotonic (transitiveInArgInverse typeGenl 1 genl))
+(comment typeGenl "Higher-order genl: (typeGenl ?classifier ?genl) means every instance of ?classifier is a spec of ?genl.")
+;; The meaning the comment states, as an inert rule.  The implementationNote on typeGenl
+;; says why the rule is inert.
+(set/inertRule (implies (and (typeGenl ?classifier ?genl) (?classifier ?t)) (genl ?t ?genl)))
 
 ;; successorTypeOrder steps up the metatype-order ladder one order at a time, lower order
 ;; first.  Its genlInverse edge to typeGenl reads each fact as the typeGenl fact with the
@@ -3834,6 +3865,7 @@
 (set/monotonic (eternal_predicate successorTypeOrder))
 (arg successorTypeOrder 1 type_type_by_order)
 (arg successorTypeOrder 2 type_type_by_order)
+;; No order-matching interArg: the decline beside (arg typeGenl 2 unary_predicate).
 (genlInverse successorTypeOrder typeGenl)
 (set/monotonic (asymmetric successorTypeOrder))
 
@@ -3889,32 +3921,92 @@
 (comment variable_order_type "A type that can hold members of any order.")
 (unary_predicate type_type_by_order)
 (comment type_type_by_order "A disjoint_metatype partitioning fixed_order_type into type, metatype, and meta_metatype.")
-(comment partitionedByType "(partitionedByType ?whole ?classifier) means that the members of ?classifier partition ?whole: each member is a subtype of ?whole, no two members share an instance, and every instance of ?whole is an instance of some member. e.g. (partitionedByType tangible origin_type) says that made and natural partition tangible.")
+(comment partitionedByType "(partitionedByType ?whole ?classifier) means that the members of ?classifier partition ?whole: each member is a subtype of ?whole, no instance of one member is ever an instance of another, at any time, and every instance of ?whole is an instance of some member. e.g. (partitionedByType tangible origin_type) says that made and natural partition tangible.")
 (binary_predicate partitionedByType)
+;; A partition's coverage half can lapse: an instance of ?whole that is an instance of
+;; no member can come to exist, and the partition stops holding while the separation
+;; holds.  So partitionedByType is time-agnostic, not time-invariant as separatedByType is.
 (set/monotonic (time_agnostic_relation partitionedByType))
 (not (eternal_predicate partitionedByType))
 (arg partitionedByType 1 unary_predicate)
-(arg partitionedByType 2 at_least_metatype)
-;; A generator generates the strict membership rule placing each member under the whole.  It
-;; skips a thing whole: thing is a genl of every type, so the edge would say nothing, as
-;; (typeGenl empty thing) says nothing.  The separation half concludes the clique mark
-;; rather than a disjoint per pair: one mark separates every pair of members, where a pair
-;; rule stores one disjoint per pair and needs (different ?part1 ?part2).
-(implies (and (partitionedByType ?whole ?classifier) (different ?whole thing))
-         (set/forwardRule (implies (?classifier ?part) (genl ?part ?whole))))
-(set/forwardRule (implies (partitionedByType ?whole ?classifier) (disjoint_metatype ?classifier)))
-(implementationNote partitionedByType "No rule draws the coverage half, so a partition stated beside each fact carries it. Coverage read from the classifier's members needs engine support: https://github.com/vaelii/vaelii/issues/171")
-(implementationNote partitionedByType "The genl rule skips a thing whole. With (partitionedByType thing temporality_type) deriving (genl atemporal thing) beside the partition, a text export reloaded in content order holds fewer argAndRestGenl justifications of that edge than the KB loaded in authored order: https://github.com/vaelii/vaelii/issues/173")
+(arg partitionedByType 2 disjoint_metatype)
+;; Every partition is a separation, so its whole is time-invariant (the reason beside
+;; (arg separatedByType 1 time_invariant_relation)), stated here by no silent side effects.
+(arg partitionedByType 1 time_invariant_relation)
+;; A whole covered by first-order kinds is itself first-order, and a whole covered by
+;; metatypes is a metatype.
+(interArg partitionedByType 2 metatype 1 type)
+(interArg partitionedByType 2 meta_metatype 1 metatype)
+(implementationNote partitionedByType "No rule draws the coverage half. Where a covering is stated beside the fact, as for vertebrate_class, that covering carries the coverage; (partitionedByType fixed_order_type type_type_by_order) has no such covering, so nothing draws its coverage. Coverage read from the classifier's members needs engine support: https://github.com/vaelii/vaelii/issues/171")
 (termsRelated partition partitionedByType)
+(comment separatedByType "(separatedByType ?whole ?classifier) means that each member of ?classifier is a subtype of ?whole and that no instance of one member is ever an instance of another, at any time. It claims no coverage: an instance of ?whole that is an instance of no member violates nothing.")
+(positiveExample separatedByType (Quote (separatedByType invertebrate invertebrate_class)))
+(positiveExampleComment separatedByType "invertebrate_class under invertebrate: an insect is never an arachnid, and a snail, of no invertebrate class here, violates nothing")
+(negativeExampleComment separatedByType "a classifier of social roles under person: one person is an employee and, then or later, a parent, so the roles share an instance at some time")
+(negativeExampleComment separatedByType "male and female do not separate organism: a hermaphrodite organism is both. A separation by sex needs a narrower whole.")
+(binary_predicate separatedByType)
+;; A separation keeps a classifier's members apart by what each kind is, at any time, so a
+;; separatedByType fact never stops holding, and separatedByType is time-invariant, as
+;; disjoint_metatype is.  Both arguments are predicates, which are sempiternal, so a
+;; separatedByType fact holds at every time, and separatedByType is eternal.
+(set/monotonic (time_invariant_relation separatedByType))
+(set/monotonic (eternal_predicate separatedByType))
+(arg separatedByType 1 unary_predicate)
+(arg separatedByType 2 disjoint_metatype)
+;; Each member is a kind and a subtype of ?whole at every time, so ?whole is
+;; time-invariant: an instance that left a time-varying ?whole would stay an instance
+;; of its member, and the subtype half would stop holding.
+(arg separatedByType 1 time_invariant_relation)
+;; No order-matching interArg, since a separation claims no coverage: the decline beside
+;; (arg typeGenl 2 unary_predicate), and the interArgs on partitionedByType.
+;; A partition of a whole by a classifier is a separation of it by the same classifier, so
+;; partitionedByType is a sub-relation.  The definition below reads a partitionedByType
+;; fact through the edge, so by state it once it is stated on the weaker relation only.
+(set/monotonic (genl partitionedByType separatedByType))
+;; Weighed and declined: a separation needn't cover the whole type.  plant_class separates
+;; plant, and a fern such as bracken is of no plant class.
+(set/monotonic (not (genl separatedByType partitionedByType)))
+;; A separatedByType fact is the typeGenl fact with its arguments swapped.  Each typeGenl
+;; fact the edge answers meets (predAllSpecified typeGenl at_least_metatype) below.
+(genlInverse separatedByType typeGenl)
+;; A generator generates the strict membership rule placing each member under the whole.
+;; It specializes the inert rule stating typeGenl's meaning to a separatedByType fact
+;; (the implementationNote on typeGenl).
+(implies (separatedByType ?whole ?classifier)
+         (set/forwardRule (implies (?classifier ?part) (genl ?part ?whole))))
+;; The separation concludes the clique mark rather than a disjoint per pair: one mark
+;; separates every pair of members, where a pair rule stores one disjoint per pair and
+;; needs (different ?part1 ?part2).  The inert rule stating disjoint_metatype's meaning
+;; gives the mark's own definition.
+;; Implementation: (arg separatedByType 2 disjoint_metatype) concludes the mark too.  The
+;; arg declaration's mint is capped at the declaration's :default strength, and under the
+;; constraint-only reading the declaration mints nothing.  This rule concludes the mark at
+;; the separation's own strength under either reading, so a :monotonic separation keeps a
+;; :monotonic mark.
+(set/forwardRule (implies (separatedByType ?whole ?classifier) (disjoint_metatype ?classifier)))
+;; The converse of the two rules above, as an inert rule.  A disjoint keeps two
+;; memberships apart whatever their times (the comment on disjoint), so a typeGenl and a
+;; disjoint_metatype mark together entail the separation.  The implementationNote on
+;; separatedByType says why the rule is inert.
+(set/inertRule (implies (and (typeGenl ?classifier ?whole) (disjoint_metatype ?classifier))
+                        (separatedByType ?whole ?classifier)))
+(implementationNote separatedByType "The rule concluding separatedByType from a typeGenl and a disjoint_metatype mark is inert. A running form stored a :default separatedByType copy beside each :monotonic separation it read: https://github.com/vaelii/vaelii/issues/364")
+;; Every disjoint_metatype separates some whole.  A mark with no separatedByType fact is
+;; reported here, a typeGenl fact beside it included, while the converse is inert (the
+;; implementationNote on separatedByType).
+(predSpecifiedAll separatedByType disjoint_metatype)
+(termsRelated typeGenl separatedByType)
+(termsRelated separating separatedByType)
+(termsRelated partitionedByType separatedByType)
 (unary_predicate type)
 (at_least_metatype disjoint_metatype)
 ;; Stated rather than left to (arg typeGenl 1 at_least_metatype) to mint, so the typeGenl
 ;; facts below satisfy their declaration under the constraint-only reading as well.
 (set/monotonic (at_least_metatype metatype))
 (set/monotonic (at_least_metatype meta_metatype))
+(set/monotonic (at_least_metatype at_least_metatype))
 (set/monotonic (disjoint type at_least_metatype))
 (comment (disjoint type at_least_metatype) "A first-order type's instances are individuals and an at_least_metatype's are types, so no type is both. type is itself an at_least_metatype, which is membership, not genl.")
-(set/monotonic (disjoint_metatype type_type_by_order))
 ;; Each order is a fixed_order_type: every member of type, of metatype or of
 ;; meta_metatype is of that one order.
 (set/monotonic (genl type_type_by_order fixed_order_type))
@@ -3928,27 +4020,27 @@
 ;; A unary predicate holds members of one order or of any order: the partition separates
 ;; fixed_order_type from variable_order_type and installs each genl edge to unary_predicate.
 (set/monotonic (partition unary_predicate fixed_order_type variable_order_type))
-(interArg typeGenl 1 meta_metatype 2 metatype)
-(interArg typeGenl 1 metatype 2 type)
-(partitionedByType fixed_order_type type_type_by_order)
-(type_type_by_order type)
-(type_type_by_order metatype)
-(type_type_by_order meta_metatype)
+(set/monotonic (partitionedByType fixed_order_type type_type_by_order))
+(set/monotonic (type_type_by_order type))
+(set/monotonic (type_type_by_order metatype))
+(set/monotonic (type_type_by_order meta_metatype))
 (set/monotonic (time_invariant_relation type))
 (set/monotonic (time_invariant_relation metatype))
 (set/monotonic (time_invariant_relation meta_metatype))
-(set/monotonic (genl type fixed_order_type))
-(set/monotonic (genl metatype fixed_order_type))
-(set/monotonic (genl meta_metatype fixed_order_type))
-(set/monotonic (typeGenl disjoint_metatype at_least_metatype))
+;; Every member of an at_least_metatype is a type, whatever its order.
+(set/monotonic (typeGenl at_least_metatype unary_predicate))
+;; Implementation: the rule stating typeGenl's meaning is inert (the implementationNote on
+;; typeGenl), so each at_least_metatype member's genl edge to unary_predicate is stated with
+;; the member.
+;; Every member of a classifier disjoint_metatype marks is a kind, whose instances never
+;; change kind: a condition disjoint_metatype's time invariance needs.
+(set/monotonic (typeGenl disjoint_metatype time_invariant_relation))
 ;; The two steps of the ladder.  Through the genlInverse edge they answer
 ;; (typeGenl metatype type) and (typeGenl meta_metatype metatype), which are not stated.
 (successorTypeOrder type metatype)
 (successorTypeOrder metatype meta_metatype)
 ;; type is under at_least_metatype too: every first-order type is a spec of thing.
 (set/monotonic (typeGenl type thing))
-(set/monotonic (typeGenl relation_kind binary_predicate))
-(set/monotonic (typeGenl type_type_by_order fixed_order_type))
 ;; sibling_disjoint holds types of any kind, so its typeGenl names the root.
 (set/monotonic (typeGenl sibling_disjoint thing))
 ;; Every at_least_metatype names a type its instances specialize, and every unary_predicate names a genl.
@@ -4008,21 +4100,19 @@
 (comment temporality_type "A type of thing by whether it has a location in time: temporal or atemporal.")
 (at_least_metatype spatiality_type)
 (at_least_metatype temporality_type)
-(set/monotonic (typeGenl spatiality_type thing))
-(set/monotonic (typeGenl temporality_type thing))
 (set/monotonic (genl spatiality_type unary_predicate))
 (set/monotonic (genl temporality_type unary_predicate))
 (set/monotonic (time_invariant_relation spatiality_type))
 (set/monotonic (time_invariant_relation temporality_type))
-(implementationNote spatiality_type "Its memberships are at default strength. Written monotonic, with (orthogonalMetatypes spatiality_type temporality_type), they give the derived orthogonals genlArg justifications that differ between authored order and a reloaded text export: https://github.com/vaelii/vaelii/issues/173")
+(implementationNote spatiality_type "Its memberships are at default strength. Written monotonic, with (orthogonalMetatypes spatiality_type temporality_type), they give the derived orthogonals genlArg justifications that differ between authored order and a reloaded text export: https://github.com/vaelii/vaelii/issues/173. With the separatedByType generator's genl edges to thing drawn, late_route_test's core and starter round trips hold the same justifications in authored and content order, and a (different ?whole thing) guard on the generator runs them no faster.")
 (implementationNote temporality_type "Its memberships are at default strength, for the reason the note on spatiality_type gives: https://github.com/vaelii/vaelii/issues/173")
 (spatiality_type spatial)
 (spatiality_type aspatial)
 (temporality_type temporal)
 (temporality_type atemporal)
 (orthogonalMetatypes spatiality_type temporality_type)
-(partitionedByType thing spatiality_type)
-(partitionedByType thing temporality_type)
+(set/monotonic (partitionedByType thing spatiality_type))
+(set/monotonic (partitionedByType thing temporality_type))
 ;; a region of space is intangible and spatial.
 (set/monotonic (orthogonal intangible spatial))
 ;; a time is intangible and temporal.

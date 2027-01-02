@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.inherit-membership-test
-  "A claim read off the extent tests a term's reach for membership and builds no closure.
+  "A claim derived from the extent tests a term's reach for membership and builds no closure.
 
   A `genl` reach, scoped or not, is walked up to a bound and held as a set; past the
   bound a membership is a reachability walk and the size a count that stops at a limit
@@ -15,7 +15,7 @@
             [vaelii.test-util :as tu]))
 
 (defn- whole-reach
-  "Run `f` with every membership test and size read off the whole reach, as before."
+  "Run `f` with every membership test and size derived from the whole reach, as before."
   [f]
   (let [reach (deref #'inherit/reach)]
     (with-redefs [inherit/reaches?   (fn [kb poss x t context] (contains? (reach kb poss x context) t))
@@ -104,7 +104,7 @@
 
 (deftest a-discovery-read-off-the-extent-builds-no-closure-within-the-bound-or-past-it
   ;; A deep chain on each side and a few claims: the extent is smaller than the product,
-  ;; so the claims are read off the extent, and every reach is tested for membership.
+  ;; so the claims are derived from the extent, and every reach is tested for membership.
   (tu/with-neutral-kb [kb tu/isolated-fresh]
     (let [as   (vec (repeatedly 40 #(tu/fresh-term :type 'ia_t)))
           bs   (vec (repeatedly 40 #(tu/fresh-term :type 'ib_t)))
@@ -131,7 +131,7 @@
         (is (zero? @reads) "and no argument's closure is built to find that")))))
 
 (deftest a-bounded-walk-reads-the-closure-it-stops-short-of
-  ;; `tax/genls-within` / `specs-within` answer the closure a reader reads when it holds
+  ;; `tax/genls-within` / `specs-within` answer the closure a view context reads when it holds
   ;; at most the limit, else nil: edges only a child sees, and edges an `except` hides
   ;; from it
   (let [rnd (java.util.Random. 6174)]

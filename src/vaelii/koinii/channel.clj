@@ -102,7 +102,7 @@
                        ;; subscription gone (unwatch / reap / bad-cursor) -> stop quietly;
                        ;; anything else -> surface once, then stop rather than hot-loop.
                        ;; Either way the loop is over, so `running` is made to agree with
-                       ;; it: a dead reader that still reads live is the one failure a
+                       ;; it: a dead view context that still reads live is the one failure a
                        ;; subscriber cannot detect and so cannot resubscribe from.
                        (let [ty    (:type (ex-data e))
                              live? (compare-and-set! running true false)]
@@ -124,7 +124,7 @@
                               {:level :warn :id ::subscription-lagged
                                :msg   (str "koinii: subscription " token " dropped "
                                            lagged " event(s) — the ring outran this"
-                                           " reader; resync from the KB")
+                                           " view context; resync from the KB")
                                :data  {:token token :lagged lagged
                                        :goal goal :context context}})))
                          ;; `Throwable`, because that is what the contract above says and
@@ -218,7 +218,7 @@
 ;; ---- join: an agent bound to its identity, context, and the channel ------
 
 (defn- agent-context-owners
-  "The agents `ctx` is the own context of, in content order, read off the MARK every koinii
+  "The agents `ctx` is the own context of, in content order, derived from the MARK every koinii
   placement writes into a context it places (`id/agent-context-mark`); empty for a context
   nobody has placed.  The mark is a positive stored fact, so the read is deterministic
   (the match is a SET, ordered by content).  Two ids mapping to one context (`Atlas` and
@@ -240,7 +240,7 @@
 
   **An unmarked context is admissible**: a channel carries no mark, so refusing what is
   unmarked would refuse every deployment.  A context placed by a build that wrote no mark
-  reads as unmarked, and a placement is idempotent, so the mark lands the next time that
+  means unmarked, and a placement is idempotent, so the mark lands the next time that
   agent joins.  Recognition reaches as far as the placements a KB records, the cooperative
   limit `authenticate` states."
   [medium parent agent-id]
@@ -291,7 +291,7 @@
   `speaker-of` / `responder-of` reads a `?agent` off (`queries` originates, the rest
   respond, the two ballots are counted).  A sentence with one of these functors is a
   claim ABOUT who spoke, so `assert` refuses one that names anyone but the handle's own
-  agent: otherwise `speaker-of` (read off the sentence) and the `:creator` provenance the
+  agent: otherwise `speaker-of` (derived from the sentence) and the `:creator` provenance the
   entry point records would disagree, and an agent could sign another's name."
   '#{queries answers endorses justifies disputes votesFor votesAgainst notUnderstood refuse})
 
@@ -367,7 +367,7 @@
 (defn answer
   "`answers`: reply to the query at `target-handle` with `content`.  A ternary meta-sentex
   `(answers agent content (sentexHandle T))` in the agent's own context, creator recorded.
-  The answerer's identity is read off THIS sentex, never off the query.  Returns the
+  The answerer's identity is derived from THIS sentex, never off the query.  Returns the
   answer's handle; a re-answer with the same content returns that same handle."
   [handle content target-handle]
   (assert handle (list 'answers (:agent handle) content (v/sentex-handle target-handle))))
@@ -518,7 +518,7 @@
 
 (defn speaker-of
   "Who made the response move `sentex` — its `?agent`, the FIRST argument of the
-  meta-sentex.  Read off the reply's own sentence (so it crosses the wire without a
+  meta-sentex.  Taken from the reply's own sentence (so it crosses the wire without a
   provenance op) and equal to the `:creator` provenance the daemon recorded: the
   conversation is in the graph, not in the client."
   [sentex]

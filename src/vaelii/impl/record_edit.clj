@@ -11,11 +11,13 @@
             [vaelii.impl.chain :as chain]
             [vaelii.impl.checks :as checks]
             [vaelii.impl.integrate :as integrate]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.kv :as kv]
             [vaelii.impl.naming :as nm]
             [vaelii.impl.nat-maintenance :as nat-maint]
+            [vaelii.impl.observe :as observe]
             [vaelii.impl.opts :as opts]
             [vaelii.impl.progress :as progress]
             [vaelii.impl.protocols :as p]
@@ -172,7 +174,7 @@
 
 (defn- known-context?
   "Does the index name `ctx` as a context: the root, a context holding a stored record, or
-  one a stored `genlCx` edge names?  Set-size and posting reads; no belief."
+  one a stored `genlCx` edge names?  Set-size and posting fetches; no belief."
   [idx ctx]
   (boolean (or (= sx/root-context ctx)
                (pos? (reads/stored-count-in-context idx ctx))
@@ -182,7 +184,7 @@
 (defn- add-problem
   "Why the `:add` sentence `s` in `ctx` cannot be written at record level, or nil, read
   off the sentence and the index alone.  A `genl` with a minted argument is refused as one
-  between predicates, since a minted constant's role is read off belief."
+  between predicates, since a minted constant's role is derived from belief."
   [idx s ctx]
   (let [f (nm/functor s)]
     (cond
@@ -254,17 +256,22 @@
 
       stored
       (do (special/post-declaration-supporters! kb [(assoc stored :id h)])
-          (p/mark-premise records h :default)
+          (theory/updating-digest! kb h #(p/mark-premise records h :default))
           [:marked h])
 
       :else
       (let [_   (when h (reindex/unindex-one! idx records (reasoning/taxonomy kb) (assoc built :id h) h))
             h   (p/next-id records)
-            new (assoc built :id h :strength :default)]
-        (reindex/index-one! idx new h)
+            new (assoc built :id h :strength :default)
+            refs (theory/naming-handles kb h)
+            captured (when (seq refs) (theory/capture-digests kb refs))
+            dg  (theory/content-digest-of kb h new)]
+        (theory/with-index-digest dg #(reindex/index-one! idx new h))
         (special/post-declaration-supporters! kb [new])
         (p/put-sentex records new)
         (p/mark-premise records h :default)
+        (when (seq captured)
+          (theory/apply-captured-digests! kb captured))
         [:added h]))))
 
 (defn apply!
@@ -356,18 +363,27 @@
       (let [added (mapv #(add-one! kb %) adds)
             gained (into [] (comp (remove #(= :present (first %))) (map second)) added)
             tally  (fn [tags] (count (filter #(contains? tags (first %)) added)))
-            seeds  (into seeds gained)]
+            seeds  (into seeds gained)
+            olds   (into {} (map (fn [h] [h (theory/content-digest-of kb h)])) delete)
+            captured (theory/capture-digests kb delete)]
         (doseq [[h e] engines
                 :let [old (stored h)]
                 :when (not= e (:engines old))
                 :let [new (assoc old :engines e)]]
-          (p/unindex-sentex! index old h)
+          (theory/with-index-digest (theory/content-digest-of kb h old)
+            #(p/unindex-sentex! index old h))
           (p/put-sentex records new)
-          (p/index-sentex index new h))
-        (run! #(p/unmark-premise! records %) keep)
+          (theory/with-index-digest (theory/content-digest-of kb h new)
+            #(p/index-sentex index new h)))
+        (run! #(theory/updating-digest! kb % (fn [] (p/unmark-premise! records %))) keep)
         (doseq [hs (partition-all cap/recovery-hint-chunk (sort delete))]
-          (run! #(reindex/unindex-one! index records tx (stored %) %) hs)
+          (run! (fn [h]
+                  (theory/with-index-digest (get olds h)
+                    #(reindex/unindex-one! index records tx (stored h) h)))
+                hs)
           (cap/delete-sentexes records hs))
+        (theory/apply-captured-digests! kb captured)
+        (observe/note-change (:clock kb))
         (run! #(cap/delete-justifications records %)
               (partition-all cap/recovery-hint-chunk (sort (remove left (keys dead)))))
         (kb/refresh-index-image! kb)
@@ -421,7 +437,7 @@
         dfn  (special/materialize-defn-rules kb s h ctx)
         cls  (chain/arity-classes-moved! kb [sx] false)]
     {:seeds      (-> [h]
-                     (into (special/minted-seeds kb (:new mig)))
+                     (into (special/minted-seeds kb (:new mig) (:respelled mig)))
                      (into (:new lift))
                      (into (special/minted-seeds kb (:new down)))
                      (into (:new dfn))
@@ -486,7 +502,7 @@
          js      (into [] (keep #(p/get-justification records %)) unrooted)
          concl   (into [] (keep :consequence) js)
          gone?   (fn [h] (and (integer? h) (nil? (p/get-sentex records h))))
-         ;; read off the records before they go, as `edit!` reads its seeds off the
+         ;; derived from the records before they go, as `edit!` reads its seeds off the
          ;; justifications its sweep removed (`special/resubsumption-seeds`)
          refire  (special/firing-seeds kb js gone? gone?)
          _       (step! :sweep)

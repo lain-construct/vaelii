@@ -10,7 +10,7 @@
   so koinii's answer is the context lattice, not a new auth subsystem:
 
   - **An agent IS its context.**  Atlas writes into `CxAtlas`, lifted under the
-    channel by `(genlCx CxDeploy CxAtlas)`.  A reader of `CxDeploy` sees the union of
+    channel by `(genlCx CxDeploy CxAtlas)`.  A view context of `CxDeploy` sees the union of
     every agent's assertions; `CxAtlas` alone is 'everything Atlas said' — a plain
     context read.  Because context is part of sentex identity, Atlas's `P` and
     Boreas's `P` are two DISTINCT sentexes, each with its own creator, so
@@ -123,7 +123,7 @@
   AgentAtlas)`, written into `ctx` itself by `place-agent-context`.  Pass `'?agent` for
   the pattern that reads it back.
 
-  **Why a written fact rather than a shape read off the lattice.**  `context-for` maps
+  **Why a written fact rather than a shape derived from the lattice.**  `context-for` maps
   `AgentAtlas` to `CxAtlas` by dropping a prefix, so an agent context is spelled exactly
   like a channel and no name tells them apart; and the placement EDGES do not either,
   because `(genlCx ?parent ctx)` and `(genlCx ctx ?root)` are the ordinary wiring of any
@@ -145,7 +145,7 @@
   "Place `agent-id`'s per-agent context (`context-for`) in the lattice: LIFTED under
   `parent` so the parent sees the agent's writes — `(genlCx parent CxAtlas)` — ROOTED
   under `roots` so the agent speaks that vocabulary and the rules over it fire, and
-  MARKED as the agent's own (`agent-context-mark`) so a later reader can tell an agent's
+  MARKED as the agent's own (`agent-context-mark`) so a later view context can tell an agent's
   context from a channel.  All three are `:monotonic` and idempotent, so re-placing an
   agent is a no-op; the two edges are topology in `CxUniverse`, the mark is a fact about
   the context and lands in it.  Returns the agent context symbol.

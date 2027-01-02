@@ -1,8 +1,9 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: mailto:support@vaelii.com
+    url: https://github.com/vaelii/vaelii/security
     about: >-
-      Please do not open public issues for vulnerabilities. Email
+      Please do not open public issues for vulnerabilities. Use "Report a
+      vulnerability" on the Security tab (preferred), or email
       support@vaelii.com with "SECURITY" in the subject line.
       See .github/SECURITY.md.

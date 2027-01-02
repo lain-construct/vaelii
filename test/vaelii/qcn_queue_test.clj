@@ -34,7 +34,7 @@
 
 (defn- rand-network
   "A converse-consistent network over `nodes`: each of `edges` random pairs gets a random
-  relation set and its mirror gets the converse, exactly as a reader writes them."
+  relation set and its mirror gets the converse, exactly as a view context writes them."
   [^java.util.Random rnd {:keys [universe converse]} nodes edges]
   (let [v (vec nodes)]
     (loop [net {}, e edges]
@@ -123,7 +123,7 @@
 
 (defn- narrowed
   "One arriving fact: intersect a random pair of `net` with a random relation set, writing
-  the converse mirror, exactly as `qcn-kb`'s reader does.  Never widens, which is the
+  the converse mirror, exactly as `qcn-kb`'s view context does.  Never widens, which is the
   precondition the warm start rests on."
   [^java.util.Random rnd {:keys [universe converse]} v net]
   (let [i (nth v (.nextInt rnd (count v)))

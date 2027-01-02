@@ -45,7 +45,7 @@
         (is (cat/activate key))
         (is (= key (cat/active)))
         (is (= (:kb (cat/entry key)) @holder)))
-      (testing "and the reader is told, rather than the catalog refusing"
+      (testing "and the user is told, rather than the catalog refusing"
         (let [c (cat/active-caveat)]
           (is (= :running (:status c)))
           (is (= key (:key c)))
@@ -81,7 +81,7 @@
       (finally (v/clear! built)))))
 
 (deftest a-kb-whose-nodes-are-all-out-says-so-though-every-handle-has-one
-  ;; The other beliefless state, and the one a probe for *any* node reads as healthy:
+  ;; The other beliefless state, and the one a probe for *any* node means healthy:
   ;; `recover` gives every stored record but an inert one a node, so a store
   ;; whose records ground nothing recovers into a full network with all of it OUT.  The
   ;; result is a KB that is `:done`, has a node per handle, and believes not one thing —
@@ -168,7 +168,7 @@
         (doseq [f (reverse (file-seq (io/file dir)))] (.delete ^java.io.File f))))))
 
 (deftest unloading-closes-a-store-on-a-backend-the-catalog-does-not-name
-  ;; The store arm attaches with whatever backend `v/store-backend` reads off the
+  ;; The store arm attaches with whatever backend `v/store-backend` derives from the
   ;; directory, and that includes the adapters' `:sqlite` and `:pg-disk-log`, which live
   ;; outside this repo.  `v/close!` releases such a store by closing a record store that is
   ;; `Closeable` (the SQLite adapter's JDBC connection), so a stand-in KB whose record store
@@ -233,7 +233,7 @@
     (let [key    (cat/register! "mine" "My KB" kb)
           before (v/sentex-count kb)]
       (#'cat/put-entry! key #(assoc % :status :running :job "a-job-the-registry-dropped"))
-      (is (= :running (:status (cat/entry key))) "the entry reads as one still loading")
+      (is (= :running (:status (cat/entry key))) "the entry means one still loading")
       (let [e (is (thrown? clojure.lang.ExceptionInfo (cat/unload! key)))]
         (is (= :still-stopping (:type (ex-data e))))
         (is (= key (:key (ex-data e)))))
@@ -342,7 +342,7 @@
         (doseq [f (reverse (file-seq root))] (.delete ^java.io.File f))))))
 
 (deftest a-store-this-build-cannot-read-is-refused-rather-than-opened-empty
-  ;; The refusal is for the one failure that otherwise reads as success: a record frozen
+  ;; The refusal is for the one failure that otherwise means success: a record frozen
   ;; with a class name this build does not resolve thaws to nippy's placeholder, so every
   ;; read answers and every answer is empty — a KB that looks loaded and holds nothing.
   ;; One record settles it, and a store holding none has nothing to disagree about.
@@ -382,7 +382,7 @@
   ;; search-path entry costs a `classify` — so an uncapped probe is an unbounded
   ;; per-request scan, and the one list in the browser that did not cap
   ;; (docs/web.md, "Long lists continue").  The cap is not the interesting half:
-  ;; a cap nobody is told about reads as "this machine has no other KBs", which
+  ;; a cap nobody is told about means "this machine has no other KBs", which
   ;; is the one answer a KB list must not give by accident.
   (let [root (io/file (System/getProperty "java.io.tmpdir")
                       (str "vaelii-catalog-many-" (System/nanoTime)))
@@ -435,7 +435,7 @@
 
 (deftest the-heap-reading-is-a-measurement-and-the-footprint-is-an-estimate
   (tu/with-cleared-kb [kb tu/fresh]
-    (testing "the heap is read off the JVM, so every figure is a real byte count"
+    (testing "the heap is derived from the JVM, so every figure is a real byte count"
       (let [{:keys [used committed max]} (cat/heap)]
         (is (pos? used))
         (is (<= used committed))

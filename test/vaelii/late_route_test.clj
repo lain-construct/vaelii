@@ -36,7 +36,7 @@
 
 (defn- reasons
   "Every justification in `kb` as `[informant conclusion antecedents subsumptions]`, by
-  content, with the number of justifications each names.  A rule informant reads as its
+  content, with the number of justifications each names.  A rule informant is its
   sentence.  `skip` is a set of justification ids left out."
   ([kb] (reasons kb #{}))
   ([kb skip]

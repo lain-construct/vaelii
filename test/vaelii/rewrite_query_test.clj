@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.rewrite-query-test
-  "The positive rewriteOf public relation is read through reader representatives.
+  "The positive rewriteOf public relation is read through view context representatives.
   Raw storage remains directed."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [vaelii.core :as v]
@@ -131,7 +131,7 @@
     (is (= {:readers #{'CxPrivate}}
            (prover-types/merge-source-roles [1] relaxed [1] nil)
            (prover-types/merge-source-roles [1] nil [1] relaxed)))
-    ;; Neither proof-local strict use may be relaxed by the other axis. Reader
+    ;; Neither proof-local strict use may be relaxed by the other axis. The view-context
     ;; constraints accumulate; they are not logical bindings or synthetic premises.
     (is (= {:readers #{'CxPrivate 'CxOther}}
            (prover-types/merge-source-roles
@@ -449,7 +449,7 @@
                  (set (v/prove kb (list binaryRelation ruleRoot '?endpoint) 'CxUniverse
                                {:max-depth 3})))))))))
 
-(tu/deftest-kb backward-head-normalization-remains-reader-local
+(tu/deftest-kb backward-head-normalization-remains-view-context-local
   (tu/with-terms [QualifierFn namedRoot ruleRoot binaryRelation CxPrivate CxSibling]
     (doseq [reader [CxPrivate CxSibling]]
       (v/assert kb (list 'genlCx reader 'CxUniverse) 'CxUniverse))
@@ -710,7 +710,7 @@
       (v/retract! kb tuple))))
 
 (defn- assert-open-application-row!
-  "The commuted PairFn row whose application `(PairFn y Cid)` reads as its own lhs Duo."
+  "The commuted PairFn row whose application `(PairFn y Cid)` means its own lhs Duo."
   [kb mark-first? PairFn pairOf picked x y Cid Duo]
   (let [mark #(v/assert kb (list 'commutative PairFn) 'CxUniverse)]
     (v/assert kb (list 'binary_function PairFn) 'CxUniverse)
@@ -736,7 +736,7 @@
                   association (:rewrite-reads reading)]
             (is (empty? (rewrite-query/counter-certificates kb association 'CxUniverse)) why)))))))
 
-(tu/deftest-kb a-private-alias-of-an-open-application-output-rechecks-only-that-reader
+(tu/deftest-kb a-private-alias-of-an-open-application-output-rechecks-only-that-view-context
   (tu/with-terms [PairFn pairOf Ada Bea Cid Cee Duo picked mentioned CxPrivate CxSibling]
     (quasiquote/ensure-quasiquote-functions kb)
     (doseq [reader [CxPrivate CxSibling]]

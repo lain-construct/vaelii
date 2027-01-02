@@ -144,7 +144,7 @@
 
 (comment DatetimeFn
          "(DatetimeFn ?iso) means the interval a reduced-precision ISO 8601 string names, so (DatetimeFn \"2000\") is the year 2000, (DatetimeFn \"2000-01\") its January and (DatetimeFn \"2000-01-15T13\") one hour of its fifteenth day. A fractional second of one to nine digits, every field zero-padded, is an interval of that many decimal places of a second, so (DatetimeFn \"2000-01-15T13:00:00.123\") is one millisecond; the calendar prover answers no startOf or endOf for it, since an InstantFn moment is a whole second. A string with a time may end in a UTC offset, Z or ±hh:mm, so (DatetimeFn \"2000-01-15T13:00-07:00\") is the minute that begins at 20:00 UTC; a string with no offset names wall-clock time in no zone, which is not ordered against an absolute time. A time_interval, like YearFn, MonthFn and DayFn. (DatetimeFn \"2000-01\") and (MonthFn 2000 1) name the same interval and order against each other. See docs/context-nat.md and docs/time.md.")
-(implementationNote DatetimeFn "An unreifiable_function application: it stays structural, so the string is readable inside the term and a reader can see which intervals contain which.")
+(implementationNote DatetimeFn "An unreifiable_function application: it stays structural, so the string is readable inside the term and a person can see which intervals contain which.")
 (unreifiable_function DatetimeFn)
 (unary_function DatetimeFn)
 (functionCorrespondingBinaryPredicate DatetimeFn datetimeOf)
@@ -191,7 +191,7 @@
 
 (comment DayFn
          "(DayFn ?year ?month ?day) means the calendar day, as an interval — so (DayFn 2000 1 15) is the fifteenth of January 2000. One field per argument, coarsest first, so the arity is the precision. See docs/context-nat.md.")
-(implementationNote DayFn "An unreifiable_function application like YearFn and MonthFn: it stays structural, so the three fields are readable inside the term and a reader can see that the day sits inside its month.")
+(implementationNote DayFn "An unreifiable_function application like YearFn and MonthFn: it stays structural, so the three fields are readable inside the term and a person can see that the day sits inside its month.")
 (unreifiable_function DayFn)
 (ternary_function DayFn)
 (functionCorrespondingPredicate DayFn calendarDay 4)
@@ -212,13 +212,18 @@
 (arg calendarDay 4 time_interval)
 
 (comment diachronicallyDisjoint
-         "(diachronicallyDisjoint ?type1 ?type2) means that nothing is an instance of both types at the same time, though one thing can be an instance of each at different times: caterpillar and butterfly, a child and an adult. disjoint is a genl of it, because never sharing an instance means never sharing one at once. The engine places a clash when one term holds both types in contexts whose times meet, and places none when the two memberships hold in slices that share no time. A disjoint pair clashes wherever both memberships hold, whatever their times. See docs/time.md.")
+         "(diachronicallyDisjoint ?type1 ?type2) means that nothing is an instance of both types at the same time, though one thing can be an instance of each at different times: caterpillar and butterfly, a child and an adult. diachronicallyDisjoint is a genl of disjoint, because never sharing an instance means never sharing one at once. The engine places a clash when one term holds both types in contexts whose times meet, and places none when the two memberships hold in slices that share no time. A disjoint pair clashes wherever both memberships hold, whatever their times. See docs/time.md.")
 (set/monotonic (symmetric diachronicallyDisjoint))
 (set/monotonic (type_relation_predicate diachronicallyDisjoint))
 (set/monotonic (time_agnostic_relation diachronicallyDisjoint))
 (genlArg diachronicallyDisjoint 1 thing)
 (genlArg diachronicallyDisjoint 2 thing)
 (genl disjoint diachronicallyDisjoint)
+;; Weighed and declined: a diachronicallyDisjoint pair can share an instance at
+;; different times.  caterpillar and butterfly are diachronicallyDisjoint, and one insect
+;; is each in turn.
+(set/monotonic (not (genl diachronicallyDisjoint disjoint)))
+(termsRelated disjoint diachronicallyDisjoint)
 
 (comment during
          "(during ?interval1 ?interval2) means that ?interval1 falls wholly inside ?interval2, beginning strictly after it and ending strictly before it.")
@@ -273,7 +278,7 @@
 (arg earliestStartOf 2 time_point)
 
 (comment EndFn
-         "(EndFn ?thing) means the moment ?thing ends, the second of its two sharp points with StartFn. Instant relations over it order ?thing against other things and against calendar moments, and an Allen relation between two things is read off their StartFn and EndFn points. It falls after (StartFn ?thing). For a calendar term it is the first moment of the next term at the same precision, so (EndFn (YearFn 1999)) and (StartFn (YearFn 2000)) are the same moment. For a moment spelled as a term, an (InstantFn …) term or another point, it is that moment. A symbol ?thing a believed (time_point ?thing) membership covers is a moment, so (EndFn Noon) of a symbol moment Noon is Noon; any other symbol thing has extent and (EndFn ?thing) falls after (StartFn ?thing). See docs/time.md.")
+         "(EndFn ?thing) means the moment ?thing ends, the second of its two sharp points with StartFn. Instant relations over it order ?thing against other things and against calendar moments, and an Allen relation between two things is derived from their StartFn and EndFn points. It falls after (StartFn ?thing). For a calendar term it is the first moment of the next term at the same precision, so (EndFn (YearFn 1999)) and (StartFn (YearFn 2000)) are the same moment. For a moment spelled as a term, an (InstantFn …) term or another point, it is that moment. A symbol ?thing a believed (time_point ?thing) membership covers is a moment, so (EndFn Noon) of a symbol moment Noon is Noon; any other symbol thing has extent and (EndFn ?thing) falls after (StartFn ?thing). See docs/time.md.")
 (implementationNote EndFn "The instant network orders it after (StartFn ?thing). A believed (time_point ?thing) membership makes it ?thing instead.")
 (unreifiable_function EndFn)
 (unary_function EndFn)
@@ -749,7 +754,7 @@
 (set/inert (negates startedBy starts))
 
 (comment StartFn
-         "(StartFn ?thing) means the moment ?thing begins, the first of its two sharp points with EndFn. Instant relations over it order ?thing against other things and against calendar moments, and an Allen relation between two things is read off their StartFn and EndFn points. It falls before (EndFn ?thing). For a calendar term it is that term's first moment, so (StartFn (YearFn 2000)) is (InstantFn 2000 1 1 0 0 0). For a moment spelled as a term, an (InstantFn …) term or another point, it is that moment. A symbol ?thing a believed (time_point ?thing) membership covers is a moment, so (StartFn Noon) of a symbol moment Noon is Noon; any other symbol thing has extent and (StartFn ?thing) falls before (EndFn ?thing). See docs/time.md.")
+         "(StartFn ?thing) means the moment ?thing begins, the first of its two sharp points with EndFn. Instant relations over it order ?thing against other things and against calendar moments, and an Allen relation between two things is derived from their StartFn and EndFn points. It falls before (EndFn ?thing). For a calendar term it is that term's first moment, so (StartFn (YearFn 2000)) is (InstantFn 2000 1 1 0 0 0). For a moment spelled as a term, an (InstantFn …) term or another point, it is that moment. A symbol ?thing a believed (time_point ?thing) membership covers is a moment, so (StartFn Noon) of a symbol moment Noon is Noon; any other symbol thing has extent and (StartFn ?thing) falls before (EndFn ?thing). See docs/time.md.")
 (implementationNote StartFn "The instant network orders it before (EndFn ?thing).")
 (unreifiable_function StartFn)
 (unary_function StartFn)

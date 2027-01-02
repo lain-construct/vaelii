@@ -8,6 +8,7 @@
   \"The inherited-clash memo\"."
   (:require [taoensso.trove :as trove]
             [vaelii.impl.caches :as caches]
+            [vaelii.impl.checks :as checks]
             [vaelii.impl.decide.inherited :as inherited]
             [vaelii.impl.inherit :as inherit]
             [vaelii.impl.jtms :as jtms]
@@ -15,6 +16,7 @@
             [vaelii.impl.naming :as nm]
             [vaelii.impl.progress :as progress]
             [vaelii.impl.protocols :as p]
+            [vaelii.impl.provers :as provers]
             [vaelii.impl.reads :as reads]
             [vaelii.impl.resolution :as res]
             [vaelii.impl.sentex :as sx]
@@ -86,55 +88,128 @@
                            :claim (:claim c) :via (vec (:handles c))}}))
           (group-by #(into #{h} (cons (:claim %) (:handles %))) cs))))
 
+(defn- with-backward-checks
+  "`f` called with `res/*conclusion-check*` and `res/*wff-check*` bound for `kb` at
+  `context`, as the read entry points bind them for a prover leaf, so
+  `provers/backward-arg-claims` and `provers/backward-arg-readings` hold a conclusion to
+  the checks."
+  [kb context f]
+  (binding [res/*conclusion-check* (checks/conclusion-check kb context)
+            res/*wff-check* (fn [sentence ctx]
+                              (special/wff-problems (reasoning/taxonomy kb) sentence ctx))]
+    (f)))
+
+(defn- backward-arg-claims
+  "`provers/backward-arg-claims` for `kb` and `sentence` at `context`, with the checks
+  bound."
+  [kb sentence context]
+  (with-backward-checks kb context
+    #(provers/backward-arg-claims kb sentence context)))
+
+(defn- backward-arg-readings
+  "`provers/backward-arg-readings` for `kb` and `sentence`, with permissive checks bound at
+  `'?ctx`: the unscoped reading is the over-approximation, and each asker's claim applies
+  its own check at its context."
+  [kb sentence]
+  (binding [res/*conclusion-check* {:constrained? (constantly false)
+                                    :convicted? (constantly false)}
+            res/*wff-check* (fn [_ _] nil)]
+    (provers/backward-arg-readings kb sentence)))
+
 (defn- separated-membership?
   "Is `sen` a positive unary membership whose type the unscoped taxonomy separates from a
-  preserved predicate (`inherit/separated-preserved`)?"
+  preserved predicate or, when `provers/backward-arg-enabled?` holds, from a type
+  `provers/backward-arg-types` names?  Held in the question memo for one pass."
+  [kb sen]
+  (boolean (and (seq? sen) (= 2 (count sen)) (not= 'not (first sen))
+                (inherit/memoized [::separated-membership (first sen)
+                                   tax/*search* tax/*network-belief*]
+                                  (fn []
+                                    (seq (inherit/separated-preserved
+                                          kb (first sen) '?ctx
+                                          (when (provers/backward-arg-enabled? kb)
+                                            (provers/backward-arg-types kb)))))))))
+
+(defn- preservation-membership?
+  "Is `sen` a positive unary membership whose type the unscoped taxonomy separates from a
+  preserved predicate?"
   [kb sen]
   (boolean (and (seq? sen) (= 2 (count sen)) (not= 'not (first sen))
                 (seq (inherit/separated-preserved kb (first sen) '?ctx)))))
 
-(defn- preserving-entry
-  "`s`'s inherited clash, or nil: `{:pred :askers :reads :contexts :classes :class
-  :nogoods}`.  The clashing claims are `inherit/clashing-claim`'s answers from `s`'s own
-  context and from the vantages of each reading `inherit/denial-readings` names: the
-  maximal common descendants of `s`'s context and the reading's where `s` and every
-  handle of the reading are seen with no except hiding one
-  (`res/exception-aware-placements`, the placement a firing takes).  `:askers` is every
-  context asked, `:reads` `s` and every handle of the readings, `:contexts` the contexts
-  they are stated in, `:classes` the defeat-class of every member but `s`, `:class` `s`'s
-  own, `:nogoods` `inherited-nogoods`, and `:sep?` whether `s` is a membership of a type
-  separated from a preserved predicate (`inherit/separated-claims`).  An answer of no clash
-  is an entry with no nogoods while some claim would deny `s` in a reader that saw both,
-  so an except or a `genlCx` edge that makes that reader asks it again
-  (`preserving-entries`)."
-  [kb s]
-  (let [sen    (:sentence s)
-        tms    (reasoning/tms kb)
-        c      (:context s)
-        sep?   (separated-membership? kb sen)
-        denial (inherit/denial-readings kb sen)
-        askers (cons c (sort (disj (into #{}
-                                         (mapcat (fn [{:keys [handles contexts]}]
-                                                   (res/exception-aware-placements
-                                                    kb (conj handles (:id s))
-                                                    (into [c] (sort (disj contexts c))))))
-                                         denial)
-                                   c)))
-        cs     (into [] (mapcat #(concat (keep (fn [f] (f kb sen %))
-                                               [inherit/clashing-claim inherit/converse-claim])
-                                         (when sep? (inherit/separated-claims kb sen %))
-                                         (inherit/negating-claims kb sen %)))
-                     askers)]
-    (when (or (seq cs) (seq denial))
+(defn- denial-askers
+  "`c` and the contexts that see `s` with every reading in `denial`, in content order.
+  A context is the maximal common descendant of `s`'s context and the reading's where
+  `s` and every handle of the reading are seen with no except hiding one
+  (`res/exception-aware-placements`)."
+  [kb s c denial]
+  (cons c (sort (disj (into #{}
+                            (mapcat (fn [{:keys [handles contexts]}]
+                                      (res/exception-aware-placements
+                                       kb (conj handles (:id s))
+                                       (into [c] (sort (disj contexts c))))))
+                            denial)
+                      c))))
+
+(defn- entry-map
+  "The inherited-clash entry `s` makes from the readings `denial` that deny it and the
+  claims `cs` it denies, or nil when both are empty: `{:pred :sep? :askers :reads
+  :contexts :classes :class :nogoods}`."
+  [kb s sen sep? denial cs askers]
+  (when (or (seq cs) (seq denial))
+    (let [tms (reasoning/tms kb)]
       {:pred     (nm/functor (kb/body-under-not sen))
        :sep?     sep?
        :askers   (set askers)
        :reads    (into #{(:id s)} (mapcat :handles) denial)
-       :contexts (into #{c} (mapcat :contexts) denial)
+       :contexts (into #{(:context s)} (mapcat :contexts) denial)
        :classes  (into {} (map (juxt identity #(jtms/defeat-class tms %)))
                        (mapcat #(cons (:claim %) (:handles %)) cs))
        :class    (jtms/defeat-class tms (:id s))
        :nogoods  (inherited-nogoods kb (:id s) sen cs)})))
+
+(defn- preserving-entry
+  "`s`'s inherited clash, or nil: `{:pred :askers :reads :contexts :classes :class
+  :nogoods}`.  The clashing claims are `inherit/clashing-claim`'s answers from `s`'s own
+  context and from the vantages of each reading `inherit/denial-readings` names
+  (`denial-askers`).  `:askers` is every context asked, `:reads` `s` and every handle of
+  the readings, `:contexts` the contexts they are stated in, `:classes` the defeat-class
+  of every member but `s`, `:class` `s`'s own, `:nogoods` `inherited-nogoods`, and
+  `:sep?` whether `s` is a membership of a type separated from a preserved predicate or
+  a backward-declarable argument type.  A backward-derived argument-type claim
+  (`provers/backward-arg-claims`) is read beside the preservation reaches."
+  [kb s]
+  (let [sen    (:sentence s)
+        c      (:context s)
+        b-read (when (provers/backward-arg-enabled? kb) (backward-arg-readings kb sen))
+        sep?   (separated-membership? kb sen)
+        pres?  (preservation-membership? kb sen)
+        denial (let [d (inherit/denial-readings kb sen)]
+                 (if (seq b-read) (into d b-read) d))
+        askers (denial-askers kb s c denial)
+        cs     (into [] (mapcat #(concat (keep (fn [f] (f kb sen %))
+                                               [inherit/clashing-claim inherit/converse-claim])
+                                         (when (or pres? (seq b-read))
+                                           (inherit/separated-claims
+                                            kb sen % (when (seq b-read) backward-arg-claims)))
+                                         (inherit/negating-claims kb sen %)))
+                     askers)]
+    (entry-map kb s sen sep? denial cs askers)))
+
+(defn- backward-preserving-entry
+  "`s`'s inherited clash from a backward-derived argument-type claim alone, or nil: the
+  entry `preserving-entry` makes for a membership only `provers/backward-arg-reach`
+  asked, with no preservation reading."
+  [kb s]
+  (let [sen    (:sentence s)
+        b-read (backward-arg-readings kb sen)]
+    (when (seq b-read)
+      (let [c      (:context s)
+            sep?   (separated-membership? kb sen)
+            askers (denial-askers kb s c b-read)
+            cs     (into [] (mapcat #(inherit/separated-claims kb sen % backward-arg-claims))
+                         askers)]
+        (entry-map kb s sen sep? b-read cs askers)))))
 
 (defn note-removed!
   "Record `sentex`, leaving the store, as `{handle sentence}` under `:left` in
@@ -209,7 +284,7 @@
 (defn- preserved-below
   "The predicates of the set `preds` at or below the type `t`, read over whichever of
   `t`'s unscoped spec closure and `preds` is smaller.  The unscoped closure is a superset
-  over every reader, since each asker re-reads its own."
+  over every view context, since each asker re-reads its own."
   [tax preds t]
   (if-some [below (tax/specs-global-within tax t (count preds))]
     (filter preds below)
@@ -233,7 +308,7 @@
   membership questions.  A predicate no stored claim states (`inherit/claims-stored?`)
   reaches nothing, and one stops reading its claims once they reach every stored
   membership of its separated types.  The claims are read over the unscoped closure of
-  each predicate, a superset over every reader, since each asker re-reads its own."
+  each predicate, a superset over every view context, since each asker re-reads its own."
   [kb preds]
   (let [idx  (:index kb)
         recs (:records kb)
@@ -253,6 +328,55 @@
                                   (mapcat #(reads/as-stored-with-functor idx %) (tax/specs-global tax pred))))))))
           preds)))
 
+(defn- declaration-separation-types
+  "For a separation declaration `body`, the types a stored membership can have whose
+  backward-derived claim type its move newly separates, read unscoped as a superset over
+  every view context.  They are the parts' spec subtrees and the whole's separated types for
+  `partition` and `separating`, the whole's separated types for `covering`, the named
+  types' spec subtrees for `disjoint`, and the members' for `disjoint_metatype` and
+  `sibling_disjoint`.  Nil for any other sentence."
+  [kb tax body]
+  (let [f (nm/functor body)
+        args (nm/args body)
+        specs (fn [ts] (into #{} (comp (filter symbol?) (mapcat #(tax/specs-global tax %))) ts))]
+    (case f
+      (partition separating)
+      (let [[whole parts] (tax/cover-parts body)]
+        (if (and (symbol? whole) (seq parts))
+          (into (specs parts) (mapcat #(inherit/separated-types kb %)) [whole])
+          nil))
+      covering
+      (let [[whole _] (tax/cover-parts body)]
+        (when (symbol? whole)
+          (into #{} (mapcat #(inherit/separated-types kb %)) [whole])))
+      disjoint (not-empty (specs args))
+      disjoint_metatype
+      (when (symbol? (first args))
+        (not-empty (specs (tax/metatype-members tax (first args)))))
+      sibling_disjoint
+      (when (symbol? (first args))
+        (not-empty (specs [(first args)])))
+      nil)))
+
+(defn- stored-claims-reach
+  "The stored memberships the stored claims on `pred` or its sub-predicates can deny,
+  read through `inherit/claim-reach-separated` over the claim extents, unscoped as a
+  superset over every view context."
+  [kb pred]
+  (let [idx  (:index kb)
+        recs (:records kb)
+        tax  (reasoning/taxonomy kb)]
+    (into #{}
+          (comp (filter #(pos? (reads/stored-count-with-functor idx %)))
+                (mapcat #(reads/as-stored-with-functor idx %))
+                (distinct)
+                (mapcat (fn [h]
+                          (when-let [sx (p/get-sentex recs h)]
+                            (when (nil? (:antecedent sx))
+                              (inherit/claim-reach-separated
+                               kb (sx/sentence-of sx) pred))))))
+          (tax/specs-global tax pred))))
+
 (defn- preserving-moves
   "What the moved handles `moves` (`[handle region?]`, `region?` false for a withdrawal
   alone) re-open, as `[whole reached sep]`: the predicates whose extent is re-asked, the
@@ -268,7 +392,7 @@
         tax    (reasoning/taxonomy kb)
         extent (memoize #(reads/as-stored-with-functor (:index kb) %))
         preds  (into #{} (map first) pairs)
-        negating (inherit/negating-predicates kb preds)
+        negating-of (memoize #(inherit/negating-predicates kb %))
         ;; a functor whose channels read no argument answers once per call
         by-f   (memoize #(inherit/moved-channels kb (list %) pairs any?))
         ;; preserved along a relation above `genl`, which `inherit/edge-reach` does not read
@@ -290,6 +414,8 @@
                             kb sen pairs #(and (not (contains? whole %)) (seq (extent %))))
                            (by-f f))
                          edge? (and (= 'genl f) (every? symbol? (nm/args body)))
+                         moved-preds (into (filter preds other) (filter preds claimed))
+                         negating (when (and edge? (seq moved-preds)) (negating-of moved-preds))
                          ;; an edge moves a predicate preserved along `genl` at the facts
                          ;; holding a term of its closure alone
                          cross (when (and edge? narrow?)
@@ -297,7 +423,10 @@
                                    (into {} (keep #(when-not (contains? wide %)
                                                      (some->> (inherit/edge-reach kb a b %) (vector %))))
                                          other)))
-                         ends  (separation-ends tax (when s h) sen narrow?)
+                         ends  (when-not (and s (kb/respelled-handle? h))
+                                 (separation-ends tax (when s h) sen narrow?))
+                         sep-types (when (and ends (not edge?))
+                                     (declaration-separation-types kb tax body))
                          ;; a `genl` edge between predicates makes one's claims the other's, and
                          ;; carries a mark over to a sub-predicate (`tax/props-over`)
                          whole (cond-> (into whole (remove #(contains? cross %)) other)
@@ -315,7 +444,15 @@
                          kt?   (delay (and (jtms/in? tms h)
                                            (strength/known-true? (jtms/defeat-class tms h))))]
                      [whole
-                      (into (into reached cat (vals cross))
+                      (into (into (into reached cat (vals cross))
+                                  (concat (when (provers/backward-arg-enabled? kb)
+                                            (provers/backward-arg-claim-reach kb sen))
+                                          (when ends
+                                            (provers/backward-arg-separated-reach
+                                             kb ends
+                                             (when (and edge? narrow? (= 'genl f))
+                                               (last (nm/args body)))
+                                             sep-types))))
                             (comp (remove whole)
                                   (filter #(or (not narrow?) (and region? (contains? @vantaged %)) @kt?))
                                   (mapcat #(concat
@@ -331,9 +468,11 @@
                             :else                    sep)]))))
              [#{} #{} nil]
              moves)]
-        [(into whole (comp (filter #(inherit/claims-stored? kb %)) (mapcat #(inherit/separated-types kb %)))
+        [whole
+         (into reached
+               (comp (filter #(inherit/claims-stored? kb %))
+                     (mapcat #(stored-claims-reach kb %)))
                (filter preds whole))
-         reached
          sep]))))
 
 (defn- entry-live?
@@ -391,12 +530,13 @@
                       (some #(and (not (contains? left %)) (nil? (p/get-sentex recs %))) handles)
                       :retraction)
         fresh?  (some? why)
+        fresh-memo? (and fresh? (not= :retraction why))
         moved-belief (when-not fresh?
                        (-> (set handles)
                            (into (:moved prev))
                            (into (special/pending-supersession-moves kb))))
         [whole reached sep]
-        (if whole?
+        (if (or whole? fresh-memo?)
           [#{} #{} nil]
           (preserving-moves kb pairs left
                             ;; a moved flat-cache entry is read through what its supporters state
@@ -440,17 +580,26 @@
         preds   (into #{} (map first) pairs)
         negating (inherit/negating-predicates kb preds)
         ;; the whole store's claims are the preserved predicates' stored extents and the
-        ;; memberships those can deny, read off the index rather than off a record per
+        ;; memberships those can deny, derived from the index rather than off a record per
         ;; region handle
-        ask     (-> (set dropped)
-                    (into (if whole?
-                            (concat (mapcat #(reads/as-stored-with-functor idx %) preds)
-                                    (mapcat #(reads/as-stored-with-functor idx %) negating)
-                                    (separated-reach kb preds))
-                            handles))
-                    (into reached)
-                    (into (mapcat #(reads/as-stored-with-functor idx %)) whole)
-                    (->> (remove kept)))
+        pres-ask
+        (set (cond
+               (and fresh-memo? (not whole?) (or (seq handles) (empty? dropped)))
+               (p/sentex-ids recs)
+               :else
+               (-> (set dropped)
+                   (into (if whole?
+                           (concat (mapcat #(reads/as-stored-with-functor idx %) preds)
+                                   (mapcat #(reads/as-stored-with-functor idx %) negating)
+                                   (separated-reach kb preds))
+                           handles))
+                   (into reached)
+                   (into (mapcat #(reads/as-stored-with-functor idx %)) whole)
+                   (->> (remove kept)))))
+        back-ask (if (and whole? (provers/backward-arg-enabled? kb))
+                   (into #{} (remove kept) (provers/backward-arg-reach kb))
+                   #{})
+        ask     (into pres-ask back-ask)
         _       (trove/log! {:level :debug :id ::asked
                              :data  {:region (count handles) :carried (count kept) :asked (count ask)
                                      :fresh why}})
@@ -462,10 +611,16 @@
                           (keep (fn [h]
                                   (when (jtms/in? tms h)
                                     (when-let [s (p/get-sentex recs h)]
-                                      (when (or (contains? preds (nm/functor (kb/body-under-not (:sentence s))))
-                                                (contains? negating (nm/functor (kb/body-under-not (:sentence s))))
-                                                (separated-membership? kb (:sentence s)))
-                                        (when-let [e (preserving-entry kb s)] [h e]))))))
+                                      (let [sen (:sentence s)
+                                            f   (nm/functor (kb/body-under-not sen))]
+                                        (cond
+                                          (contains? pres-ask h)
+                                          (when (or (contains? preds f)
+                                                    (contains? negating f)
+                                                    (separated-membership? kb sen))
+                                            (when-let [e (preserving-entry kb s)] [h e]))
+                                          (contains? back-ask h)
+                                          (when-let [e (backward-preserving-entry kb s)] [h e])))))))
                           ;; sorted so the queries run in a reproducible order
                           (progress/each r (sort ask)))))]
     {:entries (into kept found)
@@ -506,10 +661,11 @@
   `:claim` and `:handles`).  `:priority` is the rebuttal range, 1–2.  A candidate is asked
   from its own context and from every vantage (`preserving-entry`).  A body stored in both
   polarities is a negation pair (`chain/place-negations!`), excluded by
-  `clashing-claim`.  Behind `inherit/preserved-pairs`, two predicate-extent counts on a KB
-  that declares none (docs/nmtms.md, \"What qualifies as a nogood\";
-  docs/inherit.md).  The memo keeps a mark of the touched set taken before the
-  questions (`jtms/touch-mark`), where the next call's region starts.  `reach` (a delay,
+  `clashing-claim`.  With no preserved pair (`inherit/preserved-pairs`) and no
+  backward-declarable argument type (`provers/backward-arg-enabled?`), the memo is reset
+  empty (docs/nmtms.md, \"What qualifies as a nogood\"; docs/inherit.md).  The memo keeps
+  a mark of the touched set taken before the questions (`jtms/touch-mark`), where the next
+  call's region starts.  `reach` (a delay,
   forced only when a pair is preserved) and `first?` are the pass's `genlCx` moves
   (`special/drain-context-moves!`).  `declared` is the facts a forced-monotonic declaration that
   moved reaches (`preserving-entries`).
@@ -521,7 +677,7 @@
   and those holding a handle whose belief moved."
   [kb region reach first? declared]
   (let [pairs (inherit/preserved-pairs kb)]
-    (if (empty? pairs)
+    (if (and (empty? pairs) (not (provers/backward-arg-enabled? kb)))
       (do (reset! (reasoning/preserved-clashes kb) {}) {:nogoods #{}})
       (let [tms          (reasoning/tms kb)
             mark         (jtms/touch-mark tms)

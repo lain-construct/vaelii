@@ -186,7 +186,7 @@
               (is (= 4 (:pending held)))
               (is (= 40 (:delivered held))
                   "and says it has been handed forty, so the gap is visible from here
-                   too rather than only from the reader's :lagged")))
+                   too rather than only from the view context's :lagged")))
           (testing "and one nobody has polled inside the idle window is reaped, listener
                     and all — a client that went away without saying so must not hold a
                     slot against a live one"
@@ -530,7 +530,7 @@
 
 (tu/deftest-kb a-wait-value-no-long-holds-is-a-refusal-and-not-a-fault
   ;; Every one of these is a well-formed request with a bad option *value*.  Answered 500
-  ;; they would read as a backend fault at every reverse proxy between the caller and the
+  ;; they would be taken as a backend fault at every reverse proxy between the caller and the
   ;; daemon.
   (let [handler (open-app kb)
         token   (:token (ok! (post handler :watch [])))]
@@ -541,7 +541,7 @@
                       ["negative"           -1]]]
       (testing what
         (let [r (post handler :poll [token 0 {:wait-ms v}])]
-          (is (= 400 (:status r)) (str ":wait-ms " what " must not read as a server fault"))
+          (is (= 400 (:status r)) (str ":wait-ms " what " must not be taken as a server fault"))
           (is (= :unknown-option (:type r))))))))
 
 (tu/deftest-kb a-subscription-dropped-mid-registration-leaves-no-listener-and-no-zombie

@@ -17,7 +17,7 @@
     itself.
   * **The interactive arm** is the one an engine profile forgets.  Every arm above is
     reasoning, and no reasoning calls `terms`, `find-terms` or `find-sentexes` — so
-    without this one the term-name set and the term index read zero, which is indistinguishable from a
+    without this one the term-name set and the term index fetch zero, which is indistinguishable from a
     family nobody uses and means a family no *reasoner* uses.
   * **The churn arm** retracts a sample and puts it back, which is the only way
     `unindex-sentex!` runs at all.  It prices the retraction tax, which is not the assert
@@ -293,7 +293,7 @@
 (defn- read-report [snap label]
   (let [rs    (:reads snap)
         total (reduce + 0 (vals rs))]
-    (println (format "\n  %s — %,d index reads, by family" label total))
+    (println (format "\n  %s — %,d index fetches, by family" label total))
     (doseq [f families
             :let [n (long (get rs f 0))]]
       (println (format "      %-18s %,10d  %s" (name f) n
@@ -603,7 +603,7 @@
   `terms`, `term-count`, `find-terms` and `find-sentexes` are what the term-name set and the
   term index exist for, and not one of them is called by a load, a forward-chaining run or
   a backward proof.  Without this arm the read tally reports those two families at zero,
-  which reads as *nothing uses them* and means *no reasoning uses them* — and a per-KB
+  which means *nothing uses them* and means *no reasoning uses them* — and a per-KB
   index policy turns on the difference.
 
   No goal shapes come out of it: these reach the index without passing either matcher, so
@@ -795,7 +795,7 @@
   "`{:n :median :p95 :max}` over a sample of pair timings, or nil when it is empty.
 
   **No mean.**  A mean is the right summary of a sample with one scale in it, and this one
-  has three: it reads as what a pair costs while being, on the sample that motivated the
+  has three: it means what a pair costs while being, on the sample that motivated the
   split, one structurally global edge divided by the sample size.  Nearest-rank p95, so it
   is a reading that was taken rather than an interpolation between two — which on a small
   sample makes it the largest reading, and `churn-line` says so instead of dressing it up."
@@ -938,7 +938,7 @@
         ;; front of the id space rather than a spread of it, and the split makes each
         ;; sample's size a property of the corpus's mix until it is re-spread
         ix-sxs   (stride limit ix)
-        ;; half the index sample rather than a quarter: this one is read as a
+        ;; half the index sample rather than a quarter: this one is taken as a
         ;; distribution, and its own spread runs to hundreds of times its median, so a
         ;; dozen readings put a p95 on the largest of them and call it a percentile
         tax-sxs  (stride (max 20 (quot limit 2)) tax)]

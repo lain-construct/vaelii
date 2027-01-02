@@ -167,11 +167,11 @@
       (is (v/provable? kb [(list parentOf Tom '?y) (list parentOf '?y Ann)] CxJoin)))))
 
 (tu/deftest-kb prove-answers-once-per-derivation-and-not-once-per-answer
-  ;; `prove`'s documented contract, and the one most likely to be "fixed" by a reader
+  ;; `prove`'s documented contract, and the one most likely to be "fixed" by a view context
   ;; who meets it and reads a repeat as a bug: a goal reachable two ways comes back
   ;; twice, with the two maps equal.  Deduping here would be a Breaking change and
   ;; would take `abduce`'s explanations with it — an explanation is a derivation, so a
-  ;; reader that collapsed equal maps could not tell two of them apart.
+  ;; view context that collapsed equal maps could not tell two of them apart.
   ;;
   ;; **That multiplicity is the DFS's, and it is the one thing the two engines do not
   ;; share.**  The node engine keys a `seen` set on the bindings, so two derivations of
@@ -198,7 +198,7 @@
       (testing "the answer set is one binding, however many derivations reached it"
         (is (= 1 (count (distinct proofs)))
             "so `distinct` is what recovers the answer set"))
-      (testing "the readers that project to the goal's variables answer each binding once"
+      (testing "the view contexts that project to the goal's variables answer each binding once"
         (is (= 1 (count (v/ask kb (list shared '?x) CxDeriv))))
         (is (= 1 (count (v/query kb (list shared '?x) CxDeriv {:max-depth 3})))))
       (testing "a ground goal binds nothing, so the repeats are empty maps"
@@ -279,7 +279,7 @@
 
 ;; ---- a variable-functor goal expands rules ---------------------------------
 ;; `(?p Tom ?y)` names no consequent bucket, and any rule may conclude it once `?p`
-;; binds — so the candidate rules are every rule, read off the antecedent index, and
+;; binds — so the candidate rules are every rule, derived from the antecedent index, and
 ;; `subsuming-unify` binds the functor per rule.  Fact matching answers the open functor
 ;; through the argument roots; rule expansion has to answer it the same way, in both
 ;; engines, or the open question silently sees the stored half of the KB.
@@ -303,7 +303,7 @@
       (testing "a ground open-functor goal finds the derived predicate too"
         (is (= #{parentOf ancestorOf}
                (preds (v/prove kb (list '?p Tom Bob) CxOpen)))))
-      (testing "the candidate set for an open functor is every rule, read off the antecedent index"
+      (testing "the candidate set for an open functor is every rule, derived from the antecedent index"
         (is (contains? (set (res/concluding-rule-handles kb '?p CxOpen)) rh))))))
 
 (defn- motherhood!

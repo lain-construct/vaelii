@@ -55,7 +55,7 @@
   "A fresh private space for an in-RAM KB the engine opens for itself: an ephemeral
   `fork`, or a `kb-diff` side read from a path.  No entry point hands the value to a
   caller, so `core/close!` of the KB opened over it drops the space from every registry
-  (`kb/release-engine-space!`).  `kind` labels the space for a reader of the registry."
+  (`kb/release-engine-space!`).  `kind` labels the space for a view context of the registry."
   [kind]
   [::engine kind (swap! engine-space-seq inc)])
 
@@ -228,7 +228,7 @@
   The binding names the backend it is for, because a dynamic binding is per *thread*,
   not per backend: a write this thread makes to any other `MemoryKvBackend` while the
   load runs — a second KB's index, a chaining callback asserting elsewhere — lands on
-  that backend's own atom (`txn-for`), never on the loaded one's transient.  A reader on
+  that backend's own atom (`txn-for`), never on the loaded one's transient.  A view context on
   another thread reads the atom, which holds the state before the load.
 
   **The accumulator's life is the batch's, and no longer.**  `with-bulk-writes` clears

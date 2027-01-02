@@ -152,7 +152,7 @@
   distinctive substring of its own line, and why.  Every entry keys a **keyword** — an
   option key, a mode name, a belief mode — and `*print-length*` / `*print-level*` elide
   collections, never a keyword, so those keys cannot collapse.  They order a rejection
-  message's `:options` list rather than anything a belief or a report is read off.
+  message's `:options` list rather than anything a belief or a report is derived from.
 
   One allowlist for both scans below, because they are one rule seen from two sides: a
   key that may not print may not `str` either, and a value safe for one is safe for both."
@@ -429,7 +429,7 @@
   a distinctive substring of its own line.  Two kinds, and no third.
 
   A **display** listing orders rows on a page, or the nodes of a search tree a page draws:
-  nothing is read off the order but the eye, and the handle is the one key a reader sees
+  nothing is derived from the order but the eye, and the handle is the one key a view context sees
   printed beside the row it ordered.  A **set identity** sorts an id to name the *set* it
   holds — `dispute-key` sorts a dispute id, a vector of digest strings two callers holding
   it in either order must spell the same way, and the pattern reads its `id` as a handle.

@@ -157,7 +157,7 @@ unit-table row that is stored or relabelled re-places the pairs naming its unit
 so the table may arrive after the facts
 (`quantity_test/a-unit-row-arriving-or-leaving-moves-a-functional-measure-clash`).
 
-A reader below the placement context that declares a unit a second, different way reads
+A view context below the placement context that declares a unit a second, different way reads
 that unit as its own dimension, and no placement is made for it there.
 
 The shipped table rows are `set/monotonic` (`measure.txt`'s header): a factor is a

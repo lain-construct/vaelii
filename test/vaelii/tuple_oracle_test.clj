@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.tuple-oracle-test
-  "The tuple-mark readers against one from-scratch definition of each tuple mark's clash
+  "The tuple-mark view contexts against one from-scratch definition of each tuple mark's clash
   over a stored world.  Self tuples under `irreflexive`, converse pairs under `asymmetric`
   or `anti_symmetric` unless both symbols are monotonic, tuples sharing a determinant under
   `functional` or `functionalInArg`, `anti_transitive` chains, and `negates` pairs or lone
@@ -103,7 +103,7 @@
     {:genl genl :swap swap :up up :sup sup :sdown sdown}))
 
 (defn- stored-world
-  "The stored facts and active declarations of `kb`, read off the records, the JTMS
+  "The stored facts and active declarations of `kb`, derived from the records, the JTMS
   label and `v/believed?` alone, with the global closures and the per-context closures
   the definition reads."
   [kb functors contexts]
@@ -1135,7 +1135,7 @@
 
 (defn- world-stats
   "What the definition finds in the world `kb`, so a test can assert the worlds reach
-  each reader."
+  each view context."
   [kb world]
   (let [w (stored-world kb (:functors world) (:contexts world))
         sents (distinct (keep #(:sentence %) (:facts w)))
@@ -1165,12 +1165,12 @@
     {:disagreements (vec (take 40 @ds))
      :seen @seen}))
 
-(deftest ^:slow the-tuple-readers-agree-with-the-definition-over-generated-worlds
+(deftest ^:slow the-tuple-read-functions-agree-with-the-definition-over-generated-worlds
   (let [{:keys [disagreements seen]} (sweep 20261223 30)]
     (is (empty? disagreements) (pr-str (take 4 disagreements)))
     (is (every? pos? (vals seen)) (pr-str seen))))
 
-(deftest the-tuple-readers-agree-with-the-definition-sampled
+(deftest the-tuple-read-functions-agree-with-the-definition-sampled
   (let [{:keys [disagreements seen]} (sweep 20261223 3)]
     (is (empty? disagreements) (pr-str (take 4 disagreements)))
     (is (every? pos? (vals seen)) (pr-str seen))))

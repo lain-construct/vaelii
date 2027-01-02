@@ -144,7 +144,7 @@
   ;; held up by nothing — its extent is empty, no sentence names it, and the edge down to
   ;; its live January is one the producer computed off the two maps — so it goes, and
   ;; January goes on holding what it holds.  Nothing is lost: an empty context answers no
-  ;; reader, and asserting into the year again re-mints it and recomputes the edge.
+  ;; view context, and asserting into the year again re-mints it and recomputes the edge.
   (let [cxfn    (declare-dimension! kb)
         year    (list cxfn 'CxMonad (list 'DatetimeFn "2005"))
         month   (list cxfn 'CxMonad (list 'DatetimeFn "2005-01"))

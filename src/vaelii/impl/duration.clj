@@ -47,7 +47,7 @@
   that differ once normalized.  Only a `length` match whose measure is a structural
   quantity term (`provers/measure?`) is read; a match naming its measure by a symbol, or
   one whose lower bound is negative, is skipped.  A calendar term's `calendar-seconds` is
-  read as a stated length in `Second`.  The handles are each match read and the unit rows
+  taken as a stated length in `Second`.  The handles are each match read and the unit rows
   each converted through."
   [kb i context]
   (let [ms (res/matches-visible kb (list 'length i '?m) context)

@@ -75,7 +75,7 @@
 (target_following_predicate disputes)
 
 (comment endorses
-         "(endorses ?agent (sentexHandle ?target)) records that ?agent stands behind the claim ?target, a META-SENTEX naming it by handle. Declared target_following_predicate. Because provenance is first-writer-wins, an endorsement CANNOT be ?agent re-asserting ?target (that writes no new provenance) — it must be its own sentex with its own creator, which is why two endorsers of one claim are two distinct endorses sentexes. The mark sweeps on RETRACTION only: an endorsement of a claim that is stored but no longer believed is left standing, and a reader who wants only the endorsements of believed claims filters on belief.")
+         "(endorses ?agent (sentexHandle ?target)) records that ?agent stands behind the claim ?target, a META-SENTEX naming it by handle. Declared target_following_predicate. Because provenance is first-writer-wins, an endorsement CANNOT be ?agent re-asserting ?target (that writes no new provenance) — it must be its own sentex with its own creator, which is why two endorsers of one claim are two distinct endorses sentexes. The mark sweeps on RETRACTION only: an endorsement of a claim that is stored but no longer believed is left standing, and a person who wants only the endorsements of believed claims filters on belief.")
 (binary_predicate endorses)
 (set/monotonic (instance_relation_predicate endorses))
 (arg endorses 1 registered_agent)
@@ -143,7 +143,7 @@
 ;; ---- placement: the mark every koinii placement writes ----
 
 (comment agentContext
-         "(agentContext ?context ?agent) means that ?context is ?agent's own per-agent context. Written into ?context itself by identity/place-agent-context, the one placement channel/join, speech-acts/speaker-context and identity/agent-context all go through, so a reader tells an agent's context from a channel by a stored fact rather than by its spelling or its genlCx edges. Declared here, which a context rooted under CxSpeechActs sees; identity/agent-context roots the agent's context under CxUniverse alone, and there the mark is stored with no declaration in view.")
+         "(agentContext ?context ?agent) means that ?context is ?agent's own per-agent context. Written into ?context itself by identity/place-agent-context, the one placement channel/join, speech-acts/speaker-context and identity/agent-context all go through, so a person tells an agent's context from a channel by a stored fact rather than by its spelling or its genlCx edges. Declared here, which a context rooted under CxSpeechActs sees; identity/agent-context roots the agent's context under CxUniverse alone, and there the mark is stored with no declaration in view.")
 (binary_predicate agentContext)
 (set/monotonic (instance_relation_predicate agentContext))
 (quotedArg agentContext 1 symbol)
@@ -158,10 +158,10 @@
 ;;
 ;; Nothing in the engine or in the koinii modules reads `contested` — the dispute reads
 ;; go to the engine's contradiction surface instead, which sees derived clashes too.  It
-;; is here as a vocabulary hook for a reader querying the KB directly.
+;; is here as a vocabulary hook for a person querying the KB directly.
 
 (comment contested
-         "(contested (sentexHandle ?target)) means the sentex ?target is under dispute — derived from a disputes edge, never asserted directly. Lets a reader query the disputed claims without walking the disputes meta-sentexes. The handle arg is left untyped.")
+         "(contested (sentexHandle ?target)) means the sentex ?target is under dispute — derived from a disputes edge, never asserted directly. Lets a person query the disputed claims without walking the disputes meta-sentexes. The handle arg is left untyped.")
 (unary_predicate contested)
 
 (set/forwardRule (implies (disputes ?agent ?target) (contested ?target)))

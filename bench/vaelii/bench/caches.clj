@@ -27,7 +27,7 @@
 
   **The content side.**  Four questions about the knowledge rather than the engine —
   which rules never fire, how skewed the predicate extents are, how deep the rule graph
-  reaches, and how much of the taxonomy is connected to anything.  The firing count reads
+  reaches, and how much of the taxonomy is connected to anything.  The firing count fetches
   the JTMS `:consequences` adjacency filtered by `:informant`, which is the same walk
   `restrength-informant*` does and costs O(rules + firings); nothing scans `:justs`.
 

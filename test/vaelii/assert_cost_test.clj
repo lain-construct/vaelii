@@ -64,7 +64,7 @@
     once whether it returns four handles or four million.  `lein perf`'s
     `intersect-selectivity` is the check that holds *that*, and this test does not
     subsume it.
-  - **A retraction cost read as a per-retraction constant.**  `unindex-sentex!` reports
+  - **A retraction cost taken as a per-retraction constant.**  `unindex-sentex!` reports
     what it cost (`:retracts`, docs/profile.md), so a teardown is budgeted the same way —
     except `:dead`, the trie nodes a removal emptied, which is decided by what else is
     still stored under the same prefix rather than by the sentex.  It is exact for a
@@ -202,7 +202,7 @@
 
 (defn- functional-in-arg-arity-2
   "A fact of a predicate carrying `(functionalInArg P 2)`: the tuple reads its own
-  determinant, one trie read of `(P a ?v)` under a variable context
+  determinant, one trie fetch of `(P a ?v)` under a variable context
   (`tuple/note-tuple!`), and no extent of the predicate.  Only the exact operation count
   separates that read from a sweep of the extent capped at `*exposure-instance-budget*`,
   since both are flat in the extent past the cap."
@@ -419,7 +419,7 @@
 
   **The pair of these is the claim**, as `:membership` and `:deep-membership` are:
   `inherit/crossing-claim?` reads the slot predicate set once per closure term and looks the
-  declarations up by relation, so the index reads an edge costs do not depend on `k`.  A
+  declarations up by relation, so the index fetches an edge costs do not depend on `k`.  A
   narrowing that read per declaration makes `:preserved-edges-32` read eight times what
   `:preserved-edges-4` does in the families it reads."
   [k]
@@ -475,7 +475,7 @@
 ;; **Six `:predicate-extent` reads per assert, and four or more per retraction, are the
 ;; preservation check.**  The chainer's re-join, the re-check trigger and the settle's
 ;; inherited-clash discovery each ask whether the KB stores a `transitiveInArg` or
-;; `transitiveInArgInverse` declaration (`inherit/declarations-exist?`): two count reads
+;; `transitiveInArgInverse` declaration (`inherit/declarations-exist?`): two count fetches
 ;; on the declaration functors' predicate extents, which every shipped index store answers from
 ;; memory.
 ;;
@@ -495,8 +495,8 @@
 ;;
 ;; **Four `:predicate-extent` reads per scoped `genl` read are the taxonomy's census.**  A
 ;; scoped `genls` or `genl?` reads which contexts state a `genl`, `covering`, `separating`
-;; or `partition` fact, one count read per functor (`tax/visible-ctxs`), and the closure
-;; memo holds the answer per reader until the change clock moves.  A membership asks one
+;; or `partition` fact, one count fetch per functor (`tax/visible-ctxs`), and the closure
+;; memo holds the answer per view context until the change clock moves.  A membership asks one
 ;; scoped read and a declared argument four; a second read at the same clock reads no count.
 ;;
 ;; **`:argument-root` and `:argument-slot` carry the small-side lead (`res/*lead-side*
@@ -534,7 +534,7 @@
 ;; fact writes one shape op, its length into its functor's lengths (`kv/shape-adds`); a
 ;; retraction writes one when it empties its shape's node (`kv/shape-retires`), and none
 ;; otherwise.  A binding or an edge that queues the inert-tuple refresh reads a
-;; functor's lengths once, and each stored length's tuples, as a `:predicate-extent` read.
+;; functor's lengths once, and only a moved shape's tuples, as a `:predicate-extent` read.
 ;;
 ;; **`:roots` counts the root postings and the count-trie node ops together.**  A binary
 ;; fact writes its context root, its predicate-extent leaf, one argument leaf per argument
@@ -561,8 +561,8 @@
 ;; No record these settles move subsumes a mint, `declared`'s filed mints included.
 ;; `nat-orphan-teardown` settles twice per retraction.
 
-(def ^:private budgets
-  ;; `:term-index` 2 in `:plain`, `:negative` and `:compound`: the KB's first settle
+(def ^:private budgets ; one term-index fetch per new sentex finds dangling namers
+  ;; `:term-index` 2 above that read in `:plain`, `:negative` and `:compound`: the KB's first settle
   ;; refreshes every length (`arity/drain!`'s first call), and `special/recheck-on-lengths`
   ;; asks the term index once per quoting function whether a quoted form is stored
   ;; (`provers/quoted-anywhere?`).  None is, so no rule is read.  A workload whose build
@@ -571,7 +571,7 @@
     :build   plain
     :sentexes 100
     :reads   {:arity-binding 3 :argument-slot 100 :exception-index 100 :opposed 100
-              :predicate-extent 1105 :rule-index 100 :term-index 2 :trie-counts 1002 :trie-lookup 100
+              :predicate-extent 1104 :rule-index 100 :term-index 102 :trie-counts 1002 :trie-lookup 100
               :mint 100}
     :writes  {:levels 500 :terms 400 :roots 1300 :term-names 202 :slots 300}}
 
@@ -593,8 +593,8 @@
     :build   membership
     :sentexes 100
     :reads   {:arity-binding 3 :argument-root 100 :argument-slot 200 :exception-index 100 :opposed 100
-              :predicate-extent 1100 :rule-index 100 :tax-support 100 :trie-counts 1000 :trie-lookup 100
-              :mint 100}
+              :predicate-extent 1100 :rule-index 100 :tax-support 100 :term-index 100 :trie-counts 1000
+              :trie-lookup 100 :mint 100}
     :writes  {:levels 400 :terms 300 :roots 1000 :term-names 100 :slots 300}}
 
    ;; **The same reading at depth 8, and the pair is the point.**  Whatever this costs
@@ -604,21 +604,21 @@
     :build   deep-membership
     :sentexes 100
     :reads   {:arity-binding 11 :argument-root 100 :argument-slot 200 :exception-index 100 :opposed 100
-              :predicate-extent 1100 :rule-index 100 :tax-support 100 :trie-counts 1000 :trie-lookup 100
-              :mint 100}
+              :predicate-extent 1100 :rule-index 100 :tax-support 100 :term-index 100 :trie-counts 1000
+              :trie-lookup 100 :mint 100}
     :writes  {:levels 400 :terms 300 :roots 1000 :term-names 100 :slots 300}}
 
-   ;; **Four `:term-index` reads per assert above `:membership`, and nothing else.**  The
-   ;; type is below `relation`, so the membership can move a quoted application's kind,
-   ;; and the chainer and the re-check trigger (`special/computed-reading-rules`) each ask
-   ;; the term index for the stored sentexes holding a quoting function and the member,
-   ;; once per quoting function.  None is stored, so no record is read.  A membership in any other type stops at the lookup in
-   ;; `relation`'s subtypes, which reads no index entry: `:membership` above.
+   ;; **Five `:term-index` reads per assert above `:membership`, and nothing else.**  One is the
+   ;; naming read; four ask because the type is below `relation`, so the membership can move a quoted
+   ;; application's kind, and the chainer and the re-check trigger
+   ;; (`special/computed-reading-rules`) each ask the term index for the stored sentexes
+   ;; holding a quoting function and the member, once per quoting function.  None is stored,
+   ;; so no record is read.  A membership in any other type stops at the lookup in `relation`'s subtypes, which reads no index entry: `:membership` above.
    {:name    :relation-membership
     :build   relation-membership
     :sentexes 100
     :reads   {:arity-binding 3 :argument-root 100 :argument-slot 200 :exception-index 100 :opposed 100
-              :predicate-extent 1100 :rule-index 100 :tax-support 100 :term-index 400 :trie-counts 1000
+              :predicate-extent 1100 :rule-index 100 :tax-support 100 :term-index 500 :trie-counts 1000
               :trie-lookup 100 :mint 100}
     :writes  {:levels 400 :terms 300 :roots 1000 :term-names 100 :slots 300}}
 
@@ -644,7 +644,8 @@
     :build   declared
     :sentexes 100
     :reads   {:arity-binding 3 :argument-root 100 :argument-slot 200 :exception-index 100 :opposed 100
-              :predicate-extent 1900 :rule-index 100 :trie-counts 2500 :trie-lookup 300 :mint 100}
+              :predicate-extent 1900 :rule-index 100 :term-index 100 :trie-counts 2500 :trie-lookup 300
+              :mint 100}
     :writes  {:levels 500 :terms 300 :roots 1600 :term-names 0 :slots 300}}
 
    ;; **One `:rule-index` read per assert, and no rule posting.**  An arriving negation
@@ -661,7 +662,7 @@
     :build   negative
     :sentexes 100
     :reads   {:arity-binding 1 :argument-slot 100 :exception-index 200 :opposed 100 :predicate-extent 1103
-              :rule-index 100 :tax-support 100 :term-index 2 :trie-counts 602 :trie-lookup 100 :mint 100}
+              :rule-index 100 :tax-support 100 :term-index 102 :trie-counts 602 :trie-lookup 100 :mint 100}
     :writes  {:levels 400 :terms 400 :roots 1000 :term-names 103 :slots 101}}
 
    ;; **One `:trie-lookup` and one `:predicate-extent` read per assert above the unmarked
@@ -678,7 +679,8 @@
     :build   functional-in-arg-arity-2
     :sentexes 100
     :reads   {:arity-binding 2 :argument-root 100 :argument-slot 100 :exception-index 100 :opposed 100
-              :predicate-extent 1600 :rule-index 100 :trie-counts 2100 :trie-lookup 200 :mint 100}
+              :predicate-extent 1600 :rule-index 100 :term-index 100 :trie-counts 2100 :trie-lookup 200
+              :mint 100}
     :writes  {:levels 500 :terms 400 :roots 1300 :term-names 200 :slots 300}}
 
    ;; `:trie-lookup` 100: a tuple reads its converse only under an `anti_symmetric` or `asymmetric`
@@ -688,7 +690,7 @@
     :build   compound
     :sentexes 100
     :reads   {:arity-binding 3 :argument-slot 100 :exception-index 100 :opposed 100
-              :predicate-extent 1405 :rule-index 100 :term-index 2 :trie-counts 1002 :trie-lookup 100
+              :predicate-extent 1404 :rule-index 100 :term-index 102 :trie-counts 1002 :trie-lookup 100
               :mint 100}
     :writes  {:levels 800 :terms 600 :roots 1900 :term-names 104 :slots 500}}
 
@@ -709,7 +711,8 @@
     :build   rule-fired
     :sentexes 200
     :reads   {:arity-binding 4 :argument-slot 200 :exception-index 300 :opposed 100
-              :predicate-extent 1600 :rule-index 300 :trie-counts 1700 :trie-lookup 200 :mint 100}
+              :predicate-extent 1600 :rule-index 300 :term-index 200 :trie-counts 1700 :trie-lookup 200
+              :mint 100}
     :writes  {:levels 1000 :terms 800 :roots 2600 :term-names 200 :slots 600}}
 
    ;; **The vocabulary write, and the first budget here that is not about a fact.**  What it
@@ -726,7 +729,7 @@
     :build   taxonomy-edge
     :sentexes 100
     :reads   {:arity-binding 100 :argument-slot 100 :exception-index 300 :opposed 100
-              :predicate-extent 1400 :rule-index 500 :term-index 200 :trie-counts 1300 :trie-lookup 100
+              :predicate-extent 1400 :rule-index 500 :term-index 300 :trie-counts 1300 :trie-lookup 100
               :mint 100}
     :writes  {:levels 500 :terms 400 :roots 1300 :term-names 101 :slots 201}}
 
@@ -753,7 +756,7 @@
     :build   arity-declaration
     :sentexes 100
     :reads   {:arity-binding 100 :argument-root 100 :argument-slot 200 :exception-index 100 :opposed 100
-              :predicate-extent 1200 :rule-index 100 :term-index 200 :trie-counts 1100 :trie-lookup 100
+              :predicate-extent 1200 :rule-index 100 :term-index 300 :trie-counts 1100 :trie-lookup 100
               :mint 200}
     :writes  {:levels 500 :terms 300 :roots 1300 :term-names 1 :slots 400}}
 
@@ -778,7 +781,7 @@
     :build   preserved-edges-4
     :sentexes 100
     :reads   {:arity-binding 100 :argument-root 2 :argument-slot 700 :exception-index 300 :opposed 100
-              :predicate-extent 3900 :rule-index 800 :term-index 200 :trie-counts 1300 :trie-lookup 100
+              :predicate-extent 3900 :rule-index 800 :term-index 300 :trie-counts 1300 :trie-lookup 100
               :mint 100}
     :writes  {:levels 500 :terms 400 :roots 1300 :term-names 200 :slots 300}}
 
@@ -786,15 +789,15 @@
     :build   preserved-edges-32
     :sentexes 100
     :reads   {:arity-binding 100 :argument-root 2 :argument-slot 700 :exception-index 300 :opposed 100
-              :predicate-extent 3900 :rule-index 800 :term-index 200 :trie-counts 1300 :trie-lookup 100
+              :predicate-extent 3900 :rule-index 800 :term-index 300 :trie-counts 1300 :trie-lookup 100
               :mint 100}
     :writes  {:levels 500 :terms 400 :roots 1300 :term-names 200 :slots 300}}
 
    {:name    :separated-membership
     :build   separated-membership
     :sentexes 100
-    :reads   {:arity-binding 2 :argument-root 2100 :argument-slot 400 :exception-index 100 :opposed 100
-              :predicate-extent 5400 :rule-index 300 :tax-support 200 :term-index 200 :trie-counts 5300
+    :reads   {:arity-binding 2 :argument-root 1200 :argument-slot 400 :exception-index 100 :opposed 100
+              :predicate-extent 5000 :rule-index 300 :tax-support 200 :term-index 300 :trie-counts 4900
               :trie-lookup 100 :mint 100}
     :writes  {:levels 400 :terms 300 :roots 1000 :term-names 100 :slots 300}}])
 
@@ -802,13 +805,14 @@
 ;; because a budget compared against a different number of teardowns compares two workloads.
 ;; `:dead` inside `:retracts` is not a per-operation constant: it is budgeted because it is
 ;; reproducible for a fixed corpus torn down in a fixed order, and it moves
-;; non-proportionally with `n` while every other family scales with it.
+;; non-proportionally with `n` while every other family scales with it.  Each teardown reads
+;; the term index once per removed sentex to propagate its base digest to naming records.
 (def ^:private retraction-budgets
   [{:name    :plain-teardown
     :build   plain-teardown
     :sentexes 0
     :unindexed 100
-    :reads   {:exception-index 100 :opposed 100 :predicate-extent 1000 :trie-counts 700 :mint 100}
+    :reads   {:exception-index 100 :opposed 100 :predicate-extent 1000 :term-index 100 :trie-counts 700 :mint 100}
     :writes  {}
     :retracts {:levels 500 :terms 400 :roots 1102 :term-names 202 :slots 201 :dead 302}}
 
@@ -817,29 +821,28 @@
     :build   rule-derived-teardown
     :sentexes 0
     :unindexed 200
-    :reads   {:exception-index 200 :opposed 100 :predicate-extent 1200 :trie-counts 800 :mint 100}
+    :reads   {:exception-index 200 :opposed 100 :predicate-extent 1200 :term-index 200 :trie-counts 800 :mint 100}
     :writes  {}
     :retracts {:levels 1000 :terms 800 :roots 2204 :term-names 200 :slots 402 :dead 602}}
 
    ;; **The workload the orphan sweep's scope is priced by.**  The sweep reads the removed
    ;; region, not what the KB holds, so a bystander NAT population costs a teardown nothing:
-   ;; 10 predicate-extent and 0 term-index per retraction, `plain-teardown`'s own, where a
+   ;; 10 predicate-extent and 1 term-index per retraction, `plain-teardown`'s own, where a
    ;; sweep over the KB's population read about 100 more of each.
-   ;; `:term-index` and `:trie-lookup` are absent rather than asserted at 0: a family the
-   ;; workload never reads is a key the tally never emits, so one read of either fails this
-   ;; budget.
+   ;; `:trie-lookup` is absent rather than asserted at 0: a family the workload never reads is
+   ;; a key the tally never emits, so one read of it fails this budget.
    {:name    :nat-bystander-teardown
     :build   nat-bystander-teardown
     :sentexes 0
     :unindexed 100
-    :reads   {:exception-index 100 :opposed 100 :predicate-extent 1000 :trie-counts 300 :mint 100}
+    :reads   {:exception-index 100 :opposed 100 :predicate-extent 1000 :term-index 100 :trie-counts 300 :mint 100}
     :writes  {}
     :retracts {:levels 500 :terms 400 :roots 1003 :term-names 102 :slots 102 :dead 301}}
 
    ;; 200 unindexed for 100 retractions: the use, plus the `natFormula` its removal orphaned.
    ;; That count is the workload's point: a sweep that stops finding the orphan unindexes 100
    ;; and leaves a raw `nat/` symbol behind, so the narrowing is admissible only while this
-   ;; stays 200. The reads are the region's, 19 predicate-extent and 3 term-index per
+   ;; stays 200. The reads are the region's, 19 predicate-extent and 5 term-index per
    ;; retraction, and the population does not enter them. The orphan question settles on the
    ;; `natFormula` clause, since a collected constant has its map and nothing else left, so it
    ;; reads no justification (`nat/nat-bookkeeping-of?` reads one only for a `(T k)` or
@@ -848,7 +851,7 @@
     :build   nat-orphan-teardown
     :sentexes 0
     :unindexed 200
-    :reads   {:exception-index 200 :opposed 200 :predicate-extent 1900 :term-index 300 :trie-counts 600
+    :reads   {:exception-index 200 :opposed 200 :predicate-extent 1900 :term-index 500 :trie-counts 600
               :mint 200}
     :writes  {}
     :retracts {:levels 1200 :terms 1000 :roots 2504 :term-names 303 :slots 402 :dead 802}}
@@ -857,13 +860,13 @@
    ;; the reconcile probes the store for each displaced spelling's restatement. A reconcile
    ;; scoped to the KB reads 10,000 of them here (100 merges x 100 retractions), and one scoped
    ;; to the moved region reads none. Every other read is `plain-teardown`'s; the victims' shape
-   ;; moves `:term-names`, `:slots` and `:dead`. `:term-index` and `:trie-lookup` are absent
-   ;; rather than asserted at 0, so one read of either fails this budget.
+   ;; moves `:term-names`, `:slots` and `:dead`. `:trie-lookup` is absent rather than asserted
+   ;; at 0, so one read of it fails this budget.
    {:name    :merge-bystander-teardown
     :build   merge-bystander-teardown
     :sentexes 0
     :unindexed 100
-    :reads   {:exception-index 100 :opposed 100 :predicate-extent 1000 :trie-counts 700 :mint 100}
+    :reads   {:exception-index 100 :opposed 100 :predicate-extent 1000 :term-index 100 :trie-counts 700 :mint 100}
     :writes  {}
     :retracts {:levels 500 :terms 400 :roots 1003 :term-names 102 :slots 102 :dead 301}}])
 
@@ -924,7 +927,7 @@
 
 (defn- delta-report
   "The families whose count moved, as a table.  Every family either side names is listed,
-  so a family that appeared from nowhere reads as `0 -> 300` rather than going missing."
+  so a family that appeared from nowhere means `0 -> 300` rather than going missing."
   [expected actual]
   (->> (sort (into (set (keys expected)) (keys actual)))
        (keep (fn [k]

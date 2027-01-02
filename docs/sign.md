@@ -170,7 +170,7 @@ antecedent over many bindings computes it once.
 The prover is opt-in and the vocabulary is not. Until the prover is registered a KB
 stores and retrieves `signOf` and the rest as ordinary facts and composes none of them.
 `QuantityProver` sits in `default-provers` because it computes from the two ground
-measures in the goal at `:lookup` cost; a sign is read off a network of stored facts, and
+measures in the goal at `:lookup` cost; a sign is derived from a network of stored facts, and
 registering the prover changes what a KB derives.
 
 ## What is not here

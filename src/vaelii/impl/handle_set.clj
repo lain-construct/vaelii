@@ -30,8 +30,8 @@
   membership, iteration, cardinality and ordering, which is what every caller in the
   engine uses.
 
-  Immutable once built, so concurrent readers need no coordination — the one property the
-  bitmap has to have here, since a store's readers enumerate while its writer writes.
+  Immutable once built, so concurrent callers need no coordination — the one property the
+  bitmap has to have here, since a store's view contexts enumerate while its writer writes.
 
   ## The live handle set beside it
 
@@ -50,7 +50,7 @@
   covers the field, for reads as well as writes.**  A tally and a first handle are reads
   that a boxed set needs no monitor for and this one does.
 
-  A reader that outlives the call gets `live-snapshot`, an immutable `HandleSet` over a
+  A view context that outlives the call gets `live-snapshot`, an immutable `HandleSet` over a
   copy: it costs the *bitmap's* size, not the corpus's, which is why handing one out is
   affordable where copying the boxed set was the thing to avoid.
 
@@ -237,7 +237,7 @@
   nil)
 
 (defn live-snapshot
-  "An immutable `HandleSet` over a copy of `r` — what a reader that outlives the
+  "An immutable `HandleSet` over a copy of `r` — what a view context that outlives the
   caller's monitor gets, and what an iteration that mutates the handle set as it walks needs.
   Costs the bitmap's size rather than the corpus's."
   [^LiveHandleSet r]

@@ -55,7 +55,7 @@
 
   * `:absent`          — no manifest (missing, or a save that never committed);
   * `:layout-changed`  — the snapshot format version, or `kv/index-layout-version`, is not
-                         this build's (an index in another layout reads as *empty* rather
+                         this build's (an index in another layout means *empty* rather
                          than wrong, which is the undiagnosable failure this forecloses);
   * `:records-differ`  — the manifest's records fingerprint is not the store's now (a
                          different KB, or the same one after a write);
@@ -119,7 +119,7 @@
 
 (defn file-sink
   "A sink writing sections and a `manifest.edn` under `root`.  Opening it deletes any
-  existing manifest, so from here until `commit!` the image reads as absent — the crash window
+  existing manifest, so from here until `commit!` the image means absent — the crash window
   in which a stale manifest could describe half-rewritten sections is closed by
   construction.  `:compression` defaults to `:none` (an image is a fast local cache, and
   the CPU a codec costs is usually the wrong trade for it); `:chunk-size` to 10000.
@@ -215,7 +215,7 @@
 
   The **mapped** image is the one container that asks the same two questions inline
   rather than through here (`vaelii.impl.disk.index-snapshot/decision`): it interleaves a
-  byte-order class between them, and orders the whole cond by what a reader needs told
+  byte-order class between them, and orders the whole cond by what a caller needs told
   first rather than by what is cheapest to ask."
   [meta fingerprint]
   (cond
@@ -286,7 +286,7 @@
   carrying `fingerprint` (the records fingerprint).  Returns the committed manifest.
 
   The manifest is committed **after** the section, so a crash mid-write leaves an image
-  with no manifest, which `load-index!` reads as `:absent` and rebuilds."
+  with no manifest, which `load-index!` means `:absent` and rebuilds."
   [sink index fingerprint]
   (let [n        (with-open [r (progress/start ::write-entries
                                                "index: write the entries" nil)]

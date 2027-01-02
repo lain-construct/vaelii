@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.ref.gen
   "Random worlds inside the reference's v1 fragment, the loader that asserts a world into
-  a fresh KB in a given order, the reader of the engine's belief per context, the
+  a fresh KB in a given order, the view context of the engine's belief per context, the
   comparators (engine against reference, engine against engine across orders, and a
   report's `:grounds` against the reference's `:ground`), the divergence classifier, the
   shrinker and the failure report.
@@ -619,8 +619,8 @@
 
 (def ^:private forced-context
   "The context the forced-monotonic declarations of a world KB are stored in: one no world context
-  sees, so no comparison reads them.  Each names a baseline member, which every reader
-  reads as forced-monotonic wherever its declaration is stated (`decide/global?`)."
+  sees, so no comparison reads them.  Each names a baseline member, which every view context
+  treats as forced-monotonic wherever its declaration is stated (`decide/global?`)."
   'CxRefForced)
 
 (defn load-world!
@@ -668,7 +668,7 @@
   - A sentence of `asks` `{C #{S}}` that no handle seen from `C` stores is read by
     `ask?` at `C`: an inherited claim, which the engine answers and never stores.
 
-  A sentence neither stored nor asked is absent here, which reads as OUT."
+  A sentence neither stored nor asked is absent here, which means OUT."
   ([kb world] (engine-beliefs kb world {}))
   ([kb world asks]
    (let [tms    (reasoning/tms kb)
@@ -744,9 +744,9 @@
   whose representative at the context `S` is stored in is another term, with `S'`, its
   spelling under those representatives.  A merge supersedes every spelling the fact's own
   context displaces but its own equalities', so each entry is a spelling the merge left
-  believed.  A fact stored above the merge stays believed where it lives, and a reader
+  believed.  A fact stored above the merge stays believed where it lives, and a view context
   below retires its spelling through the read filter (`res/without-retired`,
-  docs/equality.md, \"The reader is not the fact's own context\"), which `believed?` does
+  docs/equality.md, \"The view context is not the fact's own context\"), which `believed?` does
   not read, so such a fact is no entry."
   [kb merges]
   (let [stored (into [] (keep (fn [h]
@@ -1004,7 +1004,7 @@
      :store-split (< 1 (count (distinct (map refused-set runs))))
      :runs        (count runs)}))
 
-;; ---- shape readers for the classifier ------------------------------------
+;; ---- shape view contexts for the classifier ------------------------------------
 
 (defn- context-up
   "`c` plus every context it sees over the `genlCx` writes of `writes` (every such write
@@ -1079,7 +1079,7 @@
   "Decision D4: the engine believes `s` at `c` where the reference does not; `s` is the
   conclusion of a guarded rule visible at `c`, every conjunct of one guard instance is
   believed at `c` in the reference, and a strict ancestor of `c` believes `s` in the
-  reference: the blocking fact is visible at the reader and not at the placement."
+  reference: the blocking fact is visible at the view context and not at the placement."
   [world ref {:keys [context sentence engine reference]}]
   (let [ref-c (get ref context)]
     (and engine (not reference)
@@ -1098,7 +1098,7 @@
   "The `:kind` of the belief disagreement `d` read in the minimal world `world`, whose
   reference result is `ref`: the first kind of `classifiers` whose shape matches, else
   `:unclassified`.  Best-effort: a shape names the mechanism a known engine defect
-  follows, read off the world's content, and cannot prove the engine followed it."
+  follows, derived from the world's content, and cannot prove the engine followed it."
   [world ref d]
   (or (some (fn [[k pred]] (when (pred world ref d) k)) classifiers)
       :unclassified))

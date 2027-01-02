@@ -102,6 +102,7 @@
 (def ^:private ^:const F-CALMONTHS  40)
 (def ^:private ^:const F-APPSYMS    47)
 (def ^:private ^:const F-EXC-KEYS   50)
+(def ^:private ^:const F-DIGEST     51)
 
 (def ^:private watched-key (bit-shift-left (long F-WATCHED) 56))  ; the watched-rule set, a single posting
 
@@ -216,7 +217,7 @@
 
 (defn- ctx-trie-key
   "`route`'s answer for a key of a count trie whose node is `[key]`: the leaf under
-  `leaf-family`, the node's children under `node-family`, and the count — read off the
+  `leaf-family`, the node's children under `node-family`, and the count — derived from the
   leaves when `counted?`, else a counter in the fallback."
   [dict argfam leaf-family node-family counted? k intern?]
   (case (nth k 1)
@@ -236,7 +237,7 @@
 (defn- node-trie-key
   "`route`'s answer for a key of a count trie whose node is several tokens, interned whole
   (`node-token`): the leaf `(conj node ctx)` under `leaf-family` and its context's scope,
-  the node's children under `node-family`, and the count read off the leaves."
+  the node's children under `node-family`, and the count derived from the leaves."
   [dict argfam leaf-family node-family k intern?]
   (case (nth k 1)
     :handles  (let [path (vec (nth k 2))]
@@ -254,7 +255,7 @@
     (`node-trie-key`);
   - `[:leaf-only f]` — a count trie whose leaf `[ctx]` packs under `f`, its node and
     count in the fallback;
-  - `[:arg leaf node]` — the argument trie, its count read off the leaves;
+  - `[:arg leaf node]` — the argument trie, its count derived from the leaves;
   - `[:exception f]` — `[tag pred]` under `f`, and the watched-rule key;
   - `[:names f]` — `[tag name]` under `f`, a set of names;
   - `[:slot f]` — `[tag pos name]` under `f`, `pos` in the position field, a set of names;
@@ -284,6 +285,7 @@
    :application-argument [:node-trie F-APPARG F-APPARG-CTX]
    :argument-root        [:arg F-ARG F-ARG-CTX]
    :term-index           [:flat F-TERM]
+   :content-digest       [:flat F-DIGEST]
    :exception-index      [:exception F-EXC-P]
    :tax-installs         [:by-handle F-TAX-INST]
    :exception-keys       [:by-handle F-EXC-KEYS]
@@ -356,7 +358,7 @@
                     []))))
 
 (def ^:private counted-node-families
-  "True at the node family of every count trie whose count is read off its leaves."
+  "True at the node family of every count trie whose count is derived from its leaves."
   (family-flags (fn [[kind _ node counted?]]
                   (when (or (#{:node-trie :arg} kind) (and (= :ctx-trie kind) counted?)) [node]))))
 
@@ -442,7 +444,8 @@
       47 [:application-symbols term]
       48 (nleaf :tax-named)
       49 [:tax-named :children (node)]
-      50 [:exception-keys (bit-and pk 0xffffffff)])))
+      50 [:exception-keys (bit-and pk 0xffffffff)]
+      51 [:content-digest term])))
 
 ;; ---- the mapped tail ----------------------------------------------------
 ;; A snapshot's roots are three columns: the packed keys sorted ascending (`mkeys`), the
@@ -563,7 +566,7 @@
                   0 ids))))))
 
 (defn- counted-count
-  "The count at `k` when it is a node's count this backend reads off the node's leaves
+  "The count at `k` when it is a node's count this backend derives from the node's leaves
   (`route` answers `:count`), else nil.  Computed rather than stored, so a count cannot
   disagree with the leaves, and a snapshot carries no column for it."
   [this dict argfam m k]
@@ -686,7 +689,7 @@
 
   ;; The routed families as heap arrays, keys sorted and their term ids taken through
   ;; `:remap` (an `int[]` from this dictionary's ids to the durable ones).  A raw term
-  ;; field (`raw-term-families`) is no token id, so it is passed through unmapped.  The columns are read off the live
+  ;; field (`raw-term-families`) is no token id, so it is passed through unmapped.  The columns are derived from the live
   ;; representation, so a mapped backend thaws first.
   (snapshot-read [this {remap :remap}]
     (-thaw-roots! this)
@@ -745,7 +748,7 @@
   ;; `kv-get` reads the fallback alone, and that is the contract rather than an omission:
   ;; a routed family holds a posting, never a scalar, so `kv-get` on one is nil — which is
   ;; what `dense_routing_test` reads to tell a routed key from a fallback key.  Counters
-  ;; are scalars and route nowhere, so the two increments follow it down.  A node count read
+  ;; are scalars and route nowhere, so the two increments follow it down.  A node count fetch
   ;; off the leaves is the exception (`counted-count`): an increment or decrement stores
   ;; nothing and replies with the count the leaf write before it in the batch left
   ;; (`kv/flat-family-adds` orders them so).
@@ -765,7 +768,7 @@
     (let [r (route dict argfam k true)]                          ; intern ⇒ never :absent
       (cond
         (instance? Long r) (put-packed! this dict m r v)
-        (= :count r)       nil                                   ; read off the leaves
+        (= :count r)       nil                                   ; derived from the leaves
         :else              (p/kv-put fallback k v)))
     nil)
   (kv-delete [this k]
@@ -824,7 +827,7 @@
   ;; The narrowing runs in the postings' own representation (`postings/intersect-postings`),
   ;; which is what `sentexes-with-args` and `sentexes-with-terms` bottom out in.  A name
   ;; set or a fallback key holds something other than handles, so a list containing one
-  ;; falls back to folding sets — it cannot arise from an index read, only from a caller
+  ;; falls back to folding sets — it cannot arise from an index fetch, only from a caller
   ;; intersecting keys that hold no handles.
   (kv-intersect [this ks]
     (if (empty? ks)
@@ -840,7 +843,7 @@
   ;; are gathered and handed to it as one batch at the end, which the in-memory fallback
   ;; folds through one transient (`vaelii.impl.memory`), where an op at a time would copy
   ;; a path through its map per op.  The two halves touch disjoint keys and no reply of
-  ;; one reads the other — a counted node's count reads the leaves, a fallback counter
+  ;; one reads the other — a counted node's count fetches the leaves, a fallback counter
   ;; the fallback — so the replies are the ops' in order.
   (kv-batch [this ops]
     (let [ops (vec ops)
@@ -873,7 +876,7 @@
   ;; interned key (through `unpack`, against the shared dictionary) and the `IntPostings`
   ;; value.  The two sides are enumerated together because a key routed to the fallback
   ;; is as much an index entry as a packed one.
-  ;; A node's children and a set's names decode from ids to tokens, and a node count read
+  ;; A node's children and a set's names decode from ids to tokens, and a node count fetch
   ;; off the leaves, which is not stored, is emitted beside its children so the
   ;; projection is the flat map's.
   (kv-entries [this]
@@ -891,7 +894,7 @@
                       (map (fn [i] (.get ^LongBuffer mkeys (int i))) (range mn))
                       (iterator-seq (.iterator (.keySet m)))))
             (p/kv-entries fallback)))
-  ;; a node's count entry is dropped: the count is read off the leaves the load installs.
+  ;; a node's count entry is dropped: the count is derived from the leaves the load installs.
   ;; The fallback's entries load as one `kv-load`.
   (kv-load [this entries]
     (-thaw-roots! this)

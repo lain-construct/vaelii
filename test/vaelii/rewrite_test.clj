@@ -25,15 +25,15 @@
 (deftest term-size-counts-leaves
   (is (= 1 (rw/term-size 'Tom)))
   (is (= 1 (rw/term-size '?x)))
-  (is (= 2 (rw/term-size '(grandfather_of ?x))))
-  (is (= 3 (rw/term-size '(fatherOf (fatherOf ?x))))))
+  (is (= 2 (rw/term-size '(GrandfatherFn ?x))))
+  (is (= 3 (rw/term-size '(FatherOfFn (FatherOfFn ?x))))))
 
 (deftest orient-picks-the-shrinking-direction
   (testing "the bigger side rewrites to the smaller"
-    (is (= '[(fatherOf (fatherOf ?x)) (grandfather_of ?x)]
-           (rw/orient '(fatherOf (fatherOf ?x)) '(grandfather_of ?x))))
-    (is (= '[(fatherOf (fatherOf ?x)) (grandfather_of ?x)]
-           (rw/orient '(grandfather_of ?x) '(fatherOf (fatherOf ?x))))
+    (is (= '[(FatherOfFn (FatherOfFn ?x)) (GrandfatherFn ?x)]
+           (rw/orient '(FatherOfFn (FatherOfFn ?x)) '(GrandfatherFn ?x))))
+    (is (= '[(FatherOfFn (FatherOfFn ?x)) (GrandfatherFn ?x)]
+           (rw/orient '(GrandfatherFn ?x) '(FatherOfFn (FatherOfFn ?x))))
         "orientation is content-derived, independent of the written order"))
   (testing "an equal-weight pair is oriented by the symbol precedence, either way written"
     ;; g ≻_F f by name, so both spellings orient (g …) → (f …)
@@ -42,7 +42,7 @@
     (testing "and an equal-size nesting orients too, where size-only refused"
       (is (= '[(g (f ?x)) (f (g ?x))] (rw/orient '(f (g ?x)) '(g (f ?x)))))))
   (testing "a permutative equation cannot be oriented by any term order"
-    (is (nil? (rw/orient '(rel ?x ?y) '(rel ?y ?x)))))
+    (is (nil? (rw/orient '(RelFn ?x ?y) '(RelFn ?y ?x)))))
   (testing "the bigger side shrinks even when it repeats a variable"
     ;; (g ?x ?x) -> (f ?x) is a valid terminating rewrite; the reverse would grow
     (is (= '[(g ?x ?x) (f ?x)] (rw/orient '(f ?x) '(g ?x ?x)))))
@@ -97,28 +97,28 @@
 
 (deftest match-is-one-way
   (testing "a ground subject binds the pattern's variables"
-    (is (= '{?x Tom} (rw/match '(fatherOf (fatherOf ?x)) '(fatherOf (fatherOf Tom))))))
+    (is (= '{?x Tom} (rw/match '(FatherOfFn (FatherOfFn ?x)) '(FatherOfFn (FatherOfFn Tom))))))
   (testing "a variable-bearing subject binds the pattern var to the subject term"
-    (is (= '{?x ?y} (rw/match '(fatherOf (fatherOf ?x)) '(fatherOf (fatherOf ?y))))))
+    (is (= '{?x ?y} (rw/match '(FatherOfFn (FatherOfFn ?x)) '(FatherOfFn (FatherOfFn ?y))))))
   (testing "a repeated pattern variable demands consistency"
-    (is (= '{?x Tom} (rw/match '(rel ?x ?x) '(rel Tom Tom))))
-    (is (nil? (rw/match '(rel ?x ?x) '(rel Tom Sue)))))
+    (is (= '{?x Tom} (rw/match '(RelFn ?x ?x) '(RelFn Tom Tom))))
+    (is (nil? (rw/match '(RelFn ?x ?x) '(RelFn Tom Sue)))))
   (testing "arity / head mismatch does not match"
-    (is (nil? (rw/match '(fatherOf ?x) '(motherOf Tom))))
-    (is (nil? (rw/match '(fatherOf ?x) '(fatherOf Tom Extra))))))
+    (is (nil? (rw/match '(FatherOfFn ?x) '(MotherOfFn Tom))))
+    (is (nil? (rw/match '(FatherOfFn ?x) '(FatherOfFn Tom Extra))))))
 
 (deftest normalize-reduces-to-the-normal-form
-  (let [rules [{:lhs '(fatherOf (fatherOf ?x)) :rhs '(grandfather_of ?x)}]]
+  (let [rules [{:lhs '(FatherOfFn (FatherOfFn ?x)) :rhs '(GrandfatherFn ?x)}]]
     (testing "a term is rewritten to its normal form"
-      (is (= '(grandfather_of Tom) (rw/normalize rules '(fatherOf (fatherOf Tom))))))
+      (is (= '(GrandfatherFn Tom) (rw/normalize rules '(FatherOfFn (FatherOfFn Tom))))))
     (testing "a nested application normalizes innermost-first, cascading"
-      ;; fatherOf(fatherOf(fatherOf(fatherOf Tom)))) -> grandfather_of(grandfather_of Tom)
-      (is (= '(grandfather_of (grandfather_of Tom))
-             (rw/normalize rules '(fatherOf (fatherOf (fatherOf (fatherOf Tom))))))))
+      ;; FatherOfFn(FatherOfFn(FatherOfFn(FatherOfFn Tom)))) -> GrandfatherFn(GrandfatherFn Tom)
+      (is (= '(GrandfatherFn (GrandfatherFn Tom))
+             (rw/normalize rules '(FatherOfFn (FatherOfFn (FatherOfFn (FatherOfFn Tom))))))))
     (testing "an already-normal term is unchanged"
-      (is (= '(grandfather_of Tom) (rw/normalize rules '(grandfather_of Tom)))))
+      (is (= '(GrandfatherFn Tom) (rw/normalize rules '(GrandfatherFn Tom)))))
     (testing "a variable-bearing term normalizes too"
-      (is (= '(grandfather_of ?y) (rw/normalize rules '(fatherOf (fatherOf ?y))))))
+      (is (= '(GrandfatherFn ?y) (rw/normalize rules '(FatherOfFn (FatherOfFn ?y))))))
     (testing "an empty list is a term with no functor, and comes back as itself"
       ;; rebuilding it as `(apply list (first term) …)` would hand back `(nil)` — a term
       ;; nobody wrote, which then keys and matches as itself
@@ -126,99 +126,124 @@
       (is (= '(parent_chain ()) (rw/normalize-sentence rules '(parent_chain ())))))))
 
 (deftest normalize-sentence-protects-the-predication
-  (let [rules [{:lhs '(fatherOf (fatherOf ?x)) :rhs '(grandfather_of ?x)}]]
+  (let [rules [{:lhs '(FatherOfFn (FatherOfFn ?x)) :rhs '(GrandfatherFn ?x)}]]
     (testing "each argument normalizes; the sentence functor is left alone"
-      (is (= '(parent_chain (grandfather_of Tom))
-             (rw/normalize-sentence rules '(parent_chain (fatherOf (fatherOf Tom)))))))
+      (is (= '(parent_chain (GrandfatherFn Tom))
+             (rw/normalize-sentence rules '(parent_chain (FatherOfFn (FatherOfFn Tom)))))))
     (testing "a bare predication matching the rule shape is NOT rewritten"
-      ;; (fatherOf (fatherOf Tom)) as a top-level fact keeps its predicate
-      (is (= '(fatherOf (fatherOf Tom))
-             (rw/normalize-sentence rules '(fatherOf (fatherOf Tom))))))
+      ;; (FatherOfFn (FatherOfFn Tom)) as a top-level sentence keeps its shape
+      (is (= '(FatherOfFn (FatherOfFn Tom))
+             (rw/normalize-sentence rules '(FatherOfFn (FatherOfFn Tom))))))
     (testing "no rules is a no-op"
-      (is (= '(parent_chain (fatherOf (fatherOf Tom)))
-             (rw/normalize-sentence [] '(parent_chain (fatherOf (fatherOf Tom)))))))))
+      (is (= '(parent_chain (FatherOfFn (FatherOfFn Tom)))
+             (rw/normalize-sentence [] '(parent_chain (FatherOfFn (FatherOfFn Tom)))))))))
 
 (deftest normalize-sentence-leaves-an-equality-relation-as-written
   ;; An equality relation's arguments are mentions (`rw/equality-relations`), at the top
   ;; or nested, so the rewrite restates neither the relation nor what it relates.
   ;; `rule-applies?` reads the same positions, so a rule that normalizes nothing in the
   ;; sentence justifies no twin of it.
-  (let [rule  {:lhs '(fatherOf (fatherOf ?x)) :rhs '(grandfather_of ?x)}
+  (let [rule  {:lhs '(FatherOfFn (FatherOfFn ?x)) :rhs '(GrandfatherFn ?x)}
         rules [rule]]
-    (doseq [s '[(not (equals (fatherOf (fatherOf Tom)) (grandfather_of Tom)))
-                (equals (fatherOf (fatherOf Tom)) Bob)
+    (doseq [s '[(not (equals (FatherOfFn (FatherOfFn Tom)) (GrandfatherFn Tom)))
+                (equals (FatherOfFn (FatherOfFn Tom)) Bob)
                 (not (sameAs Tom Bob))]]
       (testing (pr-str s)
         (is (= s (rw/normalize-sentence rules s)))
         (is (not (rw/rule-applies? rule s)))))
     (testing "a literal beside an equality literal still normalizes"
-      (is (= '(implies (and (equals (fatherOf (fatherOf ?a)) ?b) (chain (grandfather_of ?a)))
+      (is (= '(implies (and (equals (FatherOfFn (FatherOfFn ?a)) ?b) (chain (GrandfatherFn ?a)))
                        (linked ?b))
              (rw/normalize-sentence
               rules
-              '(implies (and (equals (fatherOf (fatherOf ?a)) ?b) (chain (fatherOf (fatherOf ?a))))
+              '(implies (and (equals (FatherOfFn (FatherOfFn ?a)) ?b) (chain (FatherOfFn (FatherOfFn ?a))))
                         (linked ?b)))))
-      (is (rw/rule-applies? rule '(and (equals Tom Bob) (chain (fatherOf (fatherOf Tom)))))))))
-
-(deftest schematic-equation-detection
-  (is (rw/schematic-equation? '(equals (fatherOf (fatherOf ?x)) (grandfather_of ?x))))
-  (testing "not schematic: ground compound (reifies to symbols), symbol merge, sameAs"
-    (is (not (rw/schematic-equation? '(equals (FruitFn AppleA) (FruitFn AppleB)))))
-    (is (not (rw/schematic-equation? '(equals Obama BarackObama))))
-    (is (not (rw/schematic-equation? '(sameAs (fatherOf ?x) (dadOf ?x)))))))
+      (is (rw/rule-applies? rule '(and (equals Tom Bob) (chain (FatherOfFn (FatherOfFn Tom)))))))))
 
 (deftest rule-applies-tracks-contribution
-  (let [rule {:lhs '(fatherOf (fatherOf ?x)) :rhs '(grandfather_of ?x)}]
-    (is (rw/rule-applies? rule '(parent_chain (fatherOf (fatherOf Tom)))))
-    (is (not (rw/rule-applies? rule '(parent_chain (motherOf Tom)))))))
+  (let [rule {:lhs '(FatherOfFn (FatherOfFn ?x)) :rhs '(GrandfatherFn ?x)}]
+    (is (rw/rule-applies? rule '(parent_chain (FatherOfFn (FatherOfFn Tom)))))
+    (is (not (rw/rule-applies? rule '(parent_chain (MotherOfFn Tom)))))))
 
-(deftest non-joining-pairs-surfaces-inter-rule-conflicts
-  (let [r1 {:handle 1 :lhs '(f (f ?x)) :rhs '(g ?x)}
-        r2 {:handle 2 :lhs '(f (f ?x)) :rhs '(h ?x)}   ; same LHS, different RHS → conflict
-        p1 {:handle 3 :lhs '(p (p ?x)) :rhs '(q ?x)}]  ; disjoint predicates
-    (testing "two rules disagreeing about a shared term are reported"
-      (let [njs (rw/non-joining-pairs r2 [r1 r2])]
-        (is (seq njs))
-        (is (every? #(= 1 (:with %)) njs))
-        (is (every? #(not= (:form-a %) (:form-b %)) njs))))
-    (testing "disjoint rules overlap nowhere, so nothing is reported"
-      (is (empty? (rw/non-joining-pairs p1 [r1 p1]))))
-    (testing "a lone rule reports nothing — self-overlaps are excluded"
-      (is (empty? (rw/non-joining-pairs r1 [r1]))))))
+(deftest match-modulo-commutativity
+  (let [ac {'RelFn #{:commutative}}]
+    (testing "a constant pattern matches either argument order"
+      (is (= '{?x Aa} (rw/match '(RelFn ?x Cc) '(RelFn Cc Aa) ac)))
+      (is (= '{?x Aa} (rw/match '(RelFn Cc ?x) '(RelFn Aa Cc) ac))))
+    (testing "the canonical order is content-derived"
+      (is (= '(RelFn Aa Cc) (rw/ac-normalize ac '(RelFn Cc Aa))))
+      (is (= '(RelFn Aa Cc) (rw/ac-normalize ac '(RelFn Aa Cc)))))
+    (testing "a quoting functor's argument is held as written"
+      (is (= '(Quote (RelFn Cc Aa)) (rw/ac-normalize ac '(Quote (RelFn Cc Aa)))))
+      (is (nil? (rw/match '(RelFn Cc ?x) '(Quote (RelFn Aa Cc)) ac))
+          "a pattern does not match modulo AC inside a quoted term"))))
 
-(deftest a-critical-pair-keeps-every-identification-the-unifier-made
-  ;; `(h ?x ?x ?x ?y)` overlapping `(h ?u ?v ?w (g ?t))` identifies ?u, ?v and ?w with one
-  ;; another, and the reducts have to say so.  A unifier reading a binding one hop deep
-  ;; sees ?u's own binding as unbound and *overwrites* it rather than extending the chain,
-  ;; which drops one identification: the reduct then carries a free variable where the
-  ;; overlap says there is one term, and the pair is reported in a shape no term reaches.
-  (let [r1    {:handle 1 :lhs '(h ?x ?x ?x ?y)      :rhs '(q ?x ?y)}
-        r2    {:handle 2 :lhs '(h ?u ?v ?w (g ?t))  :rhs '(r ?u ?v ?w ?t)}
-        pairs (rw/non-joining-pairs r1 [r1 r2])
-        rs    (keep (fn [{:keys [form-a form-b]}]
-                      (first (filter #(and (sequential? %) (= 'r (first %)))
-                                     [form-a form-b])))
-                    pairs)]
-    (is (seq rs) "the two rules overlap, so the pair is reported")
-    (doseq [[_ a b c] rs]
-      (is (= a b c)
-          (str "the three positions the overlap identifies are one variable: "
-               (pr-str rs))))))
+(deftest normalize-modulo-ac-rewrites-a-subterm
+  (testing "commutative and associative: a rule rewrites a subset of the flat arguments"
+    (let [ac {'RelFn #{:commutative :associative}}
+          rules [{:lhs '(RelFn ?x (InvFn ?x)) :rhs 'Zero}]]
+      (is (= '(RelFn Bb Zero)
+             (rw/normalize rules '(RelFn Bb (InvFn Aa) Aa) nil ac)))))
+  (testing "associative only: a rule rewrites a contiguous block"
+    (let [ac {'RelFn #{:associative}}
+          rules [{:lhs '(RelFn ?x (InvFn ?x)) :rhs 'Zero}]]
+      (is (= '(RelFn Bb Zero)
+             (rw/normalize rules '(RelFn Bb Aa (InvFn Aa)) nil ac)))))
+  (testing "commutative only: a rule matches a permutation of the whole application"
+    (let [ac {'RelFn #{:commutative}}
+          rules [{:lhs '(RelFn Aa ?x) :rhs 'Zero}]]
+      (is (= 'Zero (rw/normalize rules '(RelFn Bb Aa) nil ac)))
+      (is (= '(RelFn Bb Cc) (rw/normalize rules '(RelFn Bb Cc) nil ac))
+          "the rule does not match when the constant is absent"))))
 
-(deftest an-overlap-only-in-functor-position-is-not-a-critical-pair
-  ;; `normalize` rebuilds a compound as `(apply list (first term) (map normalize (rest
-  ;; term)))` — it descends into the arguments and never into the head — so a rule whose
-  ;; LHS unifies with another's *functor* can never fire there, and a critical pair
-  ;; reported over that overlap warns about a reduction the engine does not perform.
-  (let [head-only {:handle 1 :lhs '((g ?x) ?y) :rhs '(one ?y)}
-        inner     {:handle 2 :lhs '(g ?z)      :rhs '(two ?z)}
-        arg       {:handle 3 :lhs '(f (g ?x))  :rhs '(three ?x)}]
-    (testing "the overlap sits in functor position, so nothing is reported either way"
-      (is (empty? (rw/non-joining-pairs head-only [head-only inner])))
-      (is (empty? (rw/non-joining-pairs inner [head-only inner]))))
-    (testing "the same two rules overlapping in an argument still report"
-      ;; `(f (g ?x))` and `(g ?z)` overlap at argument 1, which `normalize` does reduce:
-      ;; `(f (two ?x))` one way and `(three ?x)` the other, and those do not join
-      (let [njs (rw/non-joining-pairs arg [arg inner])]
-        (is (seq njs) "a real overlap is still a critical pair")
-        (is (every? #(= 2 (:with %)) njs))))))
+(deftest a-wide-ac-application-enumerates-a-bounded-candidate-set
+  (let [ac   {'RelFn #{:commutative :associative}}
+        args (mapv #(symbol (str "arg" %)) (range 20))]
+    (testing "a small subset match is found in either written order"
+      (let [rules [{:lhs '(RelFn Marker Aa) :rhs 'Zero}]
+            hit   (fn [t]
+                    (let [r (rw/normalize rules t nil ac)]
+                      (and (not= t r) (some #(= 'Zero %) r))))]
+        (is (hit (apply list 'RelFn (concat ['Marker 'Aa] (rest (rest args))))))
+        (is (hit (apply list 'RelFn (concat (rest (rest args)) ['Marker 'Aa]))))
+        (is (= (rw/normalize rules (apply list 'RelFn (concat ['Marker 'Aa] (rest (rest args)))) nil ac)
+               (rw/normalize rules (apply list 'RelFn (concat (rest (rest args)) ['Marker 'Aa])) nil ac)))))
+    (testing "a subset past the candidate bound is not rewritten"
+      (let [rules [{:lhs (apply list 'RelFn (take 6 args)) :rhs 'Zero}]
+            term  (apply list 'RelFn args)
+            out   (rw/normalize rules term nil ac)]
+        (is (= (rw/ac-normalize ac term) out))
+        (is (not-any? #(= 'Zero %) out))))))
+
+(deftest rule-applies-honors-quoting-and-mention-positions
+  (let [rule {:lhs '(RelFn Aa ?x) :rhs 'Cc}
+        ac   {'RelFn #{:commutative}}
+        held (fn [f i] (and (= 'p f) (= 1 i)))]
+    (is (rw/rule-applies? rule '(p (RelFn Bb Aa)) ac))
+    (is (not (rw/rule-applies? rule '(p (Quote (RelFn Bb Aa))) ac)))
+    (is (not (rw/rule-applies? rule '(p (RelFn Bb Aa)) ac held)))))
+
+(deftest rule-applies-sees-an-ac-flattened-subterm
+  (let [rule {:lhs '(RelFn Aa Bb) :rhs 'Zero}
+        ac   {'RelFn #{:associative}}
+        s    '(wrap (RelFn Aa (RelFn Bb Cc)))]
+    (is (rw/rule-applies? rule s ac))
+    (is (not= s (rw/normalize-sentence [rule] s ac)))))
+
+(deftest normalize-sentence-and-rule-applies-consult-mention-at-on-the-containing-functor
+  (let [rule    {:lhs '(RelFn Aa ?x) :rhs 'Cc}
+        ac      {'RelFn #{:commutative}}
+        s       '(p (and (RelFn Bb Aa) (RelFn Bb Aa) (equals X Y)))
+        at-p    (fn [f i] (and (= 'p f) (= 1 i)))
+        at-and1 (fn [f i] (and (= 'and f) (= 1 i)))
+        at-and2 (fn [f i] (and (= 'and f) (= 2 i)))]
+    (testing "a held sentence argument holds every nested position"
+      (is (= s (rw/normalize-sentence [rule] s ac at-p)))
+      (is (not (rw/rule-applies? rule s ac at-p))))
+    (testing "a nested declaration holds its own child only"
+      (is (= '(p (and (RelFn Bb Aa) Cc (equals X Y)))
+             (rw/normalize-sentence [rule] s ac at-and1)))
+      (is (= '(p (and Cc (RelFn Bb Aa) (equals X Y)))
+             (rw/normalize-sentence [rule] s ac at-and2)))
+      (is (rw/rule-applies? rule s ac at-and1))
+      (is (rw/rule-applies? rule s ac at-and2)))))

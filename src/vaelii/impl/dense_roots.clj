@@ -43,7 +43,7 @@
   on `DenseRoots` are `^:unsynchronized-mutable`, so installing or thawing a snapshot
   publishes through no barrier and a second thread may read this backend mid-install —
   `mapped?` true against a `mkeys` it has not seen, say.  The atom- and lock-based
-  backends give an incidental reader beside the writer a consistent snapshot; this one does
+  backends give an incidental view context beside the writer a consistent snapshot; this one does
   not.  Same trade as `vaelii.impl.columnar`, whose docstring states it: these fields are
   read on the hot lookup path, and a volatile read there buys a guarantee the engine's own
   single writer never needs."
@@ -64,7 +64,7 @@
 ;; scope, its members held as context ids.  A node's count is computed from its leaves.
 ;; So the predicate-SCOPED reads, which is what `sentexes-with-args` makes for a named
 ;; functor and so the overwhelmingly common query shape, are packed-long lookups: one for
-;; the node's contexts and one per leaf read, and `kv-intersect` narrows in the postings'
+;; the node's contexts and one per leaf fetch, and `kv-intersect` narrows in the postings'
 ;; own representation, a mapped run included.
 ;;
 ;; The predicate-AGNOSTIC reads cost one lookup more.  The index layer takes them over the
@@ -100,7 +100,7 @@
 ;; ---- the scope dictionary, as a snapshot section ------------------------
 ;; The packed argument keys cite scope ids, so an image that carries the keys has to
 ;; carry the table that decodes them.  It rides `roots.csr` — the file whose key column
-;; is its only reader — rather than a log beside `tokens.log`, and the reason is the
+;; is its only view context — rather than a log beside `tokens.log`, and the reason is the
 ;; failure each shape can have.  `tokens.log` is durable ground truth: appended as facts
 ;; arrive, cited by the mapped trie edges, and able to disagree with an image written at
 ;; some other time — which is what `:duplicate-tokens` exists to repair.  This table is

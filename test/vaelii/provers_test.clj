@@ -41,7 +41,7 @@
     (testing "ground goals, through two edges and not the reverse"
       (is (true? (v/ask? kb (list 'genlMonad CxLow CxTop) 'CxUniverse)))
       (is (not (v/ask? kb (list 'genlMonad CxTop CxLow) 'CxUniverse))))
-    (testing "a CxTimeFn application written in place is read as its monad"
+    (testing "a CxTimeFn application written in place is taken as its monad"
       (is (true? (v/ask? kb (list 'genlMonad (list 'CxTimeFn CxLow '(YearFn 2000)) CxTop) 'CxUniverse))))
     (testing "an open side binds each monad the closure reaches"
       (is (= #{CxLow CxMid CxTop}
@@ -98,31 +98,37 @@
       (is (= #{bob} (set (map #(get % '?who)
                               (v/query kb (list ancestorOf tom '?who) 'CxFam
                                        {:max-depth 1}))))
-          "the same conclusion, from the reader whose job is expanding rules"))))
+          "the same conclusion, from the view context whose job is expanding rules"))))
 
-(tu/deftest-kb no-member-of-the-registry-opens-a-proof-search
+(tu/deftest-kb no-closed-world-goal-reaches-a-search-tier-prover
   ;; The invariant the whole closed-world half of the engine rests on.  `exceptWhen`,
   ;; `unknown`, `thereExists` and the aggregates all evaluate their argument through the
-  ;; registry, and they are reached from inside a relabel loop — so a registry member
-  ;; that backchained would put an unbounded proof search there.  `ask`'s cost being a
-  ;; property of the goal rather than of the rule graph is the same fact.
-  ;;
-  ;; Stated as the `:search` tier being unoccupied, which is what `cost-tiers` says and
-  ;; what makes `:max-cost :compute` and `:max-cost :search` select the same provers.
+  ;; registry, and they are reached from inside a relabel loop — so no prover applicable
+  ;; to a closed-world goal may run an unbounded search.  The registry's one `:search`
+  ;; member, `EqualityUnificationProver`, applies only to equality goals with a compound
+  ;; side and a variable, and its search is bounded.  A goal of another predicate reaches
+  ;; lookup and compute provers alone, and `:max-cost :compute` drops the search member
+  ;; without changing that goal's applicable provers.
   (let [p (tu/tmp-pred) a (tu/tmp-ind) b (tu/tmp-ind)
-        goal (list p a '?y)]
+        goal (list p a '?y)
+        applicable #(provers/applicable-provers kb % goal 'CxFam)]
     (v/assert kb (list p a b) 'CxFam)
-    (testing "no shipped prover claims the search tier"
-      (is (= #{:lookup :compute}
-             (set (map #(prover-types/cost % kb goal 'CxFam) (provers/registry kb))))
-          "a :search member would be backward chaining inside every closed-world read"))
-    (testing "so the two upper ceilings cannot narrow the registry differently"
-      (is (= (provers/cost-capped-provers kb goal 'CxFam :compute)
-             (provers/cost-capped-provers kb goal 'CxFam :search)
-             (provers/registry kb))))
-    (testing "while :lookup does narrow it"
-      (is (< (count (provers/cost-capped-provers kb goal 'CxFam :lookup))
-             (count (provers/registry kb)))))))
+    (testing "no applicable prover for a closed-world goal claims the search tier"
+      (is (every? #{:lookup :compute}
+                  (map #(prover-types/cost % kb goal 'CxFam) (applicable (provers/registry kb))))))
+    (testing "the registry's one search-tier member is the equality unification prover"
+      (is (= ["EqualityUnificationProver"]
+             (->> (provers/registry kb)
+                  (filter #(= :search (prover-types/cost % kb goal 'CxFam)))
+                  (mapv #(.getSimpleName (class %)))))))
+    (testing "so the two upper ceilings narrow the same applicable provers for this goal"
+      (is (= (set (applicable (provers/cost-capped-provers kb goal 'CxFam :compute)))
+             (set (applicable (provers/cost-capped-provers kb goal 'CxFam :search))))))
+    (testing "while :lookup does narrow a goal a compute prover answers"
+      (let [compute-goal (list sx/there-exists-functor '?x (list p '?x b))
+            applicable #(provers/applicable-provers kb % compute-goal 'CxFam)]
+        (is (< (count (applicable (provers/cost-capped-provers kb compute-goal 'CxFam :lookup)))
+               (count (applicable (provers/registry kb)))))))))
 
 (tu/deftest-kb provers-describes-the-registry-in-order
   (let [ps (v/provers kb)
@@ -566,8 +572,8 @@
 
 (tu/deftest-kb a-symmetric-goal-reads-its-mirror-spelling-only-under-a-sub-predicate-that-is-not-symmetric
   ;; The fact read of `(nearTo Xa Xb)` probes both orders of each fanned predicate whose
-  ;; own mark the reader believes.  A sub-predicate with no mark, or one whose mark an
-  ;; `except` hides from the reader, is read in the written order alone, so its stored
+  ;; own mark the view context believes.  A sub-predicate with no mark, or one whose mark an
+  ;; `except` hides from the view context, is read in the written order alone, so its stored
   ;; `(touches Xb Xa)` answers only through the mirror's fact read.
   (doseq [sub-mark [:believed :absent :excepted-at-reader]]
     (tu/with-terms [nearTo touches Xa Xb CxB]
@@ -650,7 +656,7 @@
 
 (tu/deftest-kb an-inferred-argument-type-is-read-from-the-asking-context
   ;; `ArgTypeProver` types a term from how it is *used*, and a usage is a stored fact
-  ;; with a context: a reader that cannot see `(eats Muffet Bone1)` must not learn from
+  ;; with a context: a view context that cannot see `(eats Muffet Bone1)` must not learn from
   ;; it that Bone1 is food.  The declaration half was already scoped
   ;; (`res/constraining-predicates`, through `matches-visible`); this asserts the tuple
   ;; half beside it.
@@ -774,6 +780,116 @@
                        (answers (provers/->ArgTypeProver) t ctx)))
               (str t " at " ctx)))))))
 
+(defn- support-pair
+  "`[plain with]` for prover `pr` on `goal`, both as vectors of bindings / `[bindings support]`
+  pairs at `CxUniverse`."
+  [kb pr goal]
+  [(vec (prover-types/solve pr kb goal 'CxUniverse))
+   (vec (prover-types/solve-with-support pr kb goal 'CxUniverse))])
+
+(tu/deftest-kb lookup-provers-pair-each-answer-with-the-handles-it-read
+  (let [C 'CxUniverse
+        check (fn [pr goal handles]
+                (let [[plain with] (support-pair kb pr goal)]
+                  (is (= plain (mapv first with)) (str "bindings of " (pr-str goal)))
+                  (is (= 1 (count with)) (str "one answer for " (pr-str goal)))
+                  (doseq [h handles]
+                    (is (contains? (second (first with)) h)
+                        (str "support of " (pr-str goal) " names " h)))))]
+    (tu/with-terms [nearTo touches Xa Xb]
+      (let [sym (v/assert kb (list 'symmetric nearTo) C)
+            _   (v/assert kb (list 'genl touches nearTo) C)
+            fact (v/assert kb (list touches Xb Xa) C)]
+        (check (provers/->SymmetricProver) (list nearTo Xa Xb) [sym fact])))
+    (tu/with-terms [before after X Y]
+      (v/assert kb (list 'binary_predicate before) C)
+      (let [inv (v/assert kb (list 'inverse before after) C)
+            fact (v/assert kb (list after Y X) C)]
+        (check (provers/->InverseProver) (list before X Y) [inv fact])))
+    (tu/with-terms [type_a type_b X]
+      (let [dis (v/assert kb (list 'disjoint type_a type_b) C)]
+        (check (provers/->DisjointnessProver) (list 'disjoint type_a type_b) [dis])))
+    (tu/with-terms [pRel]
+      (let [arity (v/assert kb (list 'arity pRel 2) C)]
+        (check (provers/->AdmitsArgnumProver) (list 'admitsArgnum pRel 1) [arity])))
+    (tu/with-terms [X Y]
+      (let [eq (v/assert kb (list 'sameAs X Y) C)]
+        (check (provers/->EqualityProver) (list 'sameAs X Y) [eq])))
+    (tu/with-terms [likes dislikes X Y]
+      (v/assert kb (list 'binary_predicate likes) C)
+      (v/assert kb (list 'binary_predicate dislikes) C)
+      (let [neg (v/assert kb (list 'negates likes dislikes) C)
+            fact (v/assert kb (list likes X Y) C)]
+        (check (provers/->NegatesProver) (list 'not (list dislikes X Y)) [neg fact])))
+    (tu/with-terms [p X]
+      (let [fact (v/assert kb (list p X) C)]
+        (check (provers/->StoredSentenceProver) (list 'stored (list p X)) [fact])))
+    (tu/with-terms [refRel type_t X]
+      (v/assert kb (list 'binary_predicate refRel) C)
+      (let [ref (v/assert kb (list 'reflexive refRel) C)]
+        (check (provers/->ReflexiveProver) (list refRel X X) [ref])))))
+
+(deftest lookup-provers-keep-forward-firing-order-independent
+  (let [C 'CxUniverse
+        run (fn [kind order]
+              (tu/with-neutral-kb [kb tu/fresh]
+                (tu/with-terms [CxLow CxMid CxTop relPred pRel p src_t dst_t A X Y]
+                  (let [;; `(genl ...)` keeps `source-contexts` non-empty, so at base `solve-computed` asks the prover.
+                        source (list 'genl src_t dst_t)
+                        cases
+                        {:genl-monad
+                         {:rule (list 'set/forwardRule
+                                      (list 'implies (list 'genlMonad CxLow '?b)
+                                            (list relPred CxLow '?b)))
+                          :facts [(list 'genlCx CxLow CxMid) (list 'genlCx CxMid CxTop)]
+                          :base [(list 'binary_predicate relPred) source]}
+                         :admits
+                         {:rule (list 'set/forwardRule
+                                      (list 'implies (list 'admitsArgnum pRel 1)
+                                            (list relPred pRel pRel)))
+                          :facts [(list 'arity pRel 2)]
+                          :base [(list 'binary_predicate relPred) source]}
+                         :sameAs
+                         {:rule (list 'set/forwardRule
+                                      (list 'implies
+                                            (list 'and (list p '?x) (list 'sameAs '?x '?y))
+                                            (list relPred '?x '?y)))
+                          :facts [(list p A) (list 'sameAs X Y)]
+                          :base [(list 'binary_predicate relPred) source]}
+                         :equals
+                         {:rule (list 'set/forwardRule
+                                      (list 'implies
+                                            (list 'and (list p '?x) (list 'equals '?x '?y))
+                                            (list relPred '?x '?y)))
+                          :facts [(list p A) (list 'equals X Y)]
+                          :base [(list 'binary_predicate relPred) source]}}
+                        {:keys [rule facts base]} (get cases kind)
+                        sents (case order
+                                :rule-first  (concat base [rule] facts)
+                                :rule-last   (concat base facts [rule])
+                                :rule-middle (concat base (butlast facts) [rule (last facts)]))]
+                    (doseq [s sents] (v/assert kb s C))
+                    (set (v/query kb [(list relPred '?x '?y)] C))))))]
+    (doseq [kind [:genl-monad :admits :sameAs :equals]
+            :let [orders (if (= kind :admits) [:rule-first :rule-last]
+                             [:rule-first :rule-last :rule-middle])]
+            :let [results (into {} (map (fn [o] [o (run kind o)]) orders))]]
+      (is (= 1 (count (set (vals results))))
+          (str (name kind) ": " (pr-str results))))))
+
+(tu/deftest-kb describe-prover-answers-nil-for-an-unknown-supporting-prover
+  (let [pr (reify prover-types/Prover
+             (applicable? [_ _ _ _] false)
+             (est-bindings [_ _ _ _] 1)
+             (cost [_ _ _ _] :lookup)
+             (completeness [_ _ _ _] 100)
+             (solve [_ _ _ _] [])
+             prover-types/SupportingProver
+             (support-functors [_] #{})
+             (support-sources [_] #{})
+             (solve-with-support [_ _ _ _] []))]
+    (is (nil? (:answers (provers/describe-prover kb pr))))))
+
 (deftest the-shipped-prover-census-matches-the-docs
-  (is (= 41 (count provers/default-provers))
-      "docs/inference.md (\"Forty-one in all\") and docs/anytime.md's tier counts state this number"))
+  (is (= 42 (count provers/default-provers))
+      "docs/inference.md (\"Forty-two in all\") and docs/anytime.md's tier counts state this number"))

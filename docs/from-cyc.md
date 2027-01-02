@@ -20,7 +20,7 @@ third column is the one to read.
 | `Mt` | context | a sentex is in exactly one, and reads see up the `genlCx` ancestor set → [contexts.md](contexts.md) |
 | `genlMt` | `genlCx` | cached and recomputed on edge change, not derived by a rule; a cycle is refused, unlike `genlMt`'s mutually-visible Mts → [contexts.md](contexts.md) |
 | assertion | sentex | a sentence *plus* the context it holds in; the pair is the unit |
-| constant | symbol | the role is read off the spelling, and `assert` refuses one that breaks it |
+| constant | symbol | the role is derived from the spelling, and `assert` refuses one that breaks it |
 | collection | a type, which is a **unary predicate** | `(dog Muffet)`, never `(isa Muffet Dog)` |
 | `genls` | `genl` | |
 | `genlPreds` | `genl` | one relation for both, because a type *is* a predicate here |
@@ -87,7 +87,7 @@ be decided → [solving.md](solving.md).
 | `negationPreds`, binary and up | `(negates P Q)` | read down `genl` on both sides; two tuples of one argument list are a placed nogood, and a ground denial is answered from the other side — see below |
 | `disjoint` | `disjoint` | same reading, and `(disjoint_metatype M)` makes every member pairwise disjoint without writing the pairs |
 | `SiblingDisjointCollectionType` | `sibling_disjoint` | a mark on the collection; its `genl`-specializations are pairwise disjoint unless one genls the other, the clique keyed off the genl closure rather than written |
-| `siblingDisjointExceptions` (plural) | `siblingDisjointException` | exempts one pair from the separation marks: the sibling mark, a `disjoint_metatype` and a `partition` or `separating` declaration, not a stated `disjoint`; read at the reader, so a context that does not see it reads the pair separated, and pair-local |
+| `siblingDisjointExceptions` (plural) | `siblingDisjointException` | exempts one pair from the separation marks: the sibling mark, a `disjoint_metatype` and a `partition` or `separating` declaration, not a stated `disjoint`; read at the view context, so a context that does not see it reads the pair separated, and pair-local |
 | `SymmetricBinaryPredicate` | `(symmetric P)` | |
 | `AsymmetricBinaryPredicate` | `(asymmetric P)` | convicts a claim whose **converse** is believed; it does not make `P` irreflexive, and `(P a a)` is admitted |
 | `genlInverse` | `genlInverse` | same reading: binary `genl` with arguments 1 and 2 swapped, read by the matching fan, so a fact, a rule antecedent and a justification all see it; `(inverse P Q)` is the stronger biconditional |
@@ -142,7 +142,7 @@ The content constraints above are a separate stage. `check` runs both.
 | `LogicalTruthMt` | — | no analogue; the logical truths are the engine's, not a context's |
 | `CoreCycLMt` / `UniversalVocabularyMt` / `BaseKB` | `CxUniverse` | the root: the vocabulary code interprets, the upper ontology, and where a decontextualized claim lands |
 | `CurrentWorldDataCollectorMt` | `CxWell` | sees every shipped context but the opt-in theories, the `kb/middle/` files that state no `genlCx` edge from CxWell ([contexts.md](contexts.md)) |
-| `InferencePSC` | `CxInference` | a **reading**, not a place: what one reader's ancestor set sees whole |
+| `InferencePSC` | `CxInference` | a **reading**, not a place: what one view context's ancestor set sees whole |
 | `EverythingPSC` | `CxEverything` | likewise, and blind to belief — a syntactic read of the store |
 
 Those last two rows are the ones that catch people. Both spell like contexts and neither
@@ -157,19 +157,19 @@ table of the five readings, and why `CxEverything` alone ignores belief, is in
 An `Mt` in Cyc is always somewhere to stand, so Cyc has no equivalent of these readings.
 
 **Not naming a context does not mean the union.** A conjunctive read will not join a fact
-in `CxA` to a fact in `CxB` when no context sees both, because that is an answer no reader
+in `CxA` to a fact in `CxB` when no context sees both, because that is an answer no view context
 of the KB actually has; the union is `CxEverything`, and you ask for it by name. The
 difference is not exotic in the shipped layout: data contexts hang as *siblings* below
 `CxWell`, so nothing sees two of them and a join across `CxNaturalWorld` and
-`CxSocialWorld` has no reader at all. It is the read-side face of the `(owns Tom Engine1)`
+`CxSocialWorld` has no view context at all. It is the read-side face of the `(owns Tom Engine1)`
 non-derivation in [contexts.md](contexts.md).
 
 One exception, and `unknown` is why. A goal every literal of which is *computed* rather than
 matched — `different`, `evaluate`, `unknown` — names no context, so there is no witness to
-pick and it is read whole-KB. Fanning over readers is existential over them, and negation as
+pick and it is read whole-KB. Fanning over view contexts is existential over them, and negation as
 failure is not monotone, so a fanned `(unknown X)` would be satisfied by the most ignorant
-reader in the KB. A *mixed* goal needs no exception: its monotone literals decide which
-readers can answer, and the `unknown` is evaluated at those and nowhere else.
+view context in the KB. A *mixed* goal needs no exception: its monotone literals decide which
+view contexts can answer, and the `unknown` is evaluated at those and nowhere else.
 
 `CxNothing` answers to no Cyc name at all. It is the vantage that sees nothing — no fact,
 no inherited vocabulary, not one `genl` edge — leaving whatever the provers can compute:

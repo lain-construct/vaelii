@@ -11,8 +11,8 @@
   a defeasible rule with an `exceptWhen`, a merged term, a defeated datum, a datum with
   two justifications, provenance — all survive.
 
-  Streams are read back with the **importer's own** chunked reader, so a framing our
-  reader cannot walk fails here rather than in a year's time."
+  Streams are read back with the **importer's own** chunked view context, so a framing our
+  view context cannot walk fails here rather than in a year's time."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [vaelii.browser.catalog :as catalog]
@@ -44,7 +44,7 @@
 
 (defn- frames
   "The frames of one dump stream, or nil when the dump has no such file.  Read with
-  `vaelii.impl.io.frames/read-chunked-seq` — the reader the format is written for."
+  `vaelii.impl.io.frames/read-chunked-seq` — the parser the format is written for."
   [^File dir file compression]
   (let [f (io/file dir file)]
     (when (.exists f) (vec (fr/read-chunked-seq f compression)))))
@@ -184,7 +184,7 @@
 
             (testing "each frame is exactly its record's field map, a rule's with its sentence"
               ;; a rule record holds no sentence, and its frame carries the one
-              ;; `sentence-of` builds, so the dump format stays one shape for both readers
+              ;; `sentence-of` builds, so the dump format stays one shape for both parsers
               (doseq [frame sentexes]
                 (let [rec (v/sentex kb (:id frame))]
                   (is (= (cond-> (into {} rec)
@@ -286,9 +286,9 @@
                                       [codec (dump dir)])
                                     [:none :gzip :xz] dirs))]
             (doseq [codec [:gzip :xz]]
-              (testing (str codec " round-trips through the importer's own reader")
+              (testing (str codec " round-trips through the importer's own parser")
                 (is (= codec (:compression (:meta (by-codec codec))))
-                    "and says so in meta.edn, since a reader must never infer it")
+                    "and says so in meta.edn, since a parser must never infer it")
                 (is (= (:sentexes       (by-codec :none)) (:sentexes       (by-codec codec))))
                 (is (= (:justifications (by-codec :none)) (:justifications (by-codec codec))))
                 (is (= (:provenance     (by-codec :none)) (:provenance     (by-codec codec))))))))))))

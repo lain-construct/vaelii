@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.bench.reach
   "The engine code each `vaelii.bench.perf` check and `vaelii.bench.ab` probe executes,
-  read off the JaCoCo agent `lein perf --reach` attaches (scripts/perf.sh), for
+  derived from the JaCoCo agent `lein perf --reach` attaches (scripts/perf.sh), for
   `scripts/perf-owed.py` to select the checks and probes a change reaches.  A check runs at
   both its sizes and a probe once, the agent's probe arrays reset before each.  `<out>`
   maps each fn to its targets, and `<out>` with `-lines` before `.tsv` each line of src/.
@@ -163,7 +163,7 @@
 
 (defn- load-engine!
   "Requires every namespace under src/.  Loading a class sets a probe in its static
-  initializer, so a namespace a target first loads would read as executed in full."
+  initializer, so a namespace a target first loads would be taken as executed in full."
   []
   (doseq [^File f (file-seq (io/file "src"))
           :let  [path (.getPath f)]

@@ -252,7 +252,7 @@
 (tu/deftest-kb a-formula-in-an-argument-position-is-not-an-application
   ;; a genuine negation reaches the checks whole, and its argument is a sentence about a
   ;; predicate's tuples; so is a compound whose head the KB knows as a predicate.  Neither
-  ;; is a function applied to terms, and neither is read as one.
+  ;; is a function applied to terms, and neither is taken as one.
   (tu/with-terms [countOf mentions]
     (v/assert kb (list 'unary_predicate countOf) 'CxUniverse)
     (v/assert kb (list 'arg countOf 1 'integer) 'CxUniverse)

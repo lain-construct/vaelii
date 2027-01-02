@@ -9,7 +9,7 @@
   selection rule — a test that reads back what a fixture asserted belongs beside the
   subsystem it exercises, and there are a hundred of those elsewhere.  What is left is
   the sweep: taxonomy and the disjointness that bounds it, inheritance down kinds,
-  argument types read as entailments, evaluable arithmetic, defaults and their defeat,
+  argument types taken as entailments, evaluable arithmetic, defaults and their defeat,
   aggregation, negation as failure and the closed extent, abduction under a grant, the
   equality partition,
   reified functions, skolemized witnesses, measure comparison, mereology, context
@@ -32,7 +32,7 @@
   "The `:type` of the ex-info `assert` throws for `sentence`, or of the argument conviction
   it holds the stored fact inert under (`tu/write-type`), or `:stored` when it takes it
   and holds nothing.  Discriminating on the type is the contract; the message is for a
-  reader."
+  view context."
   [kb sentence context]
   (or (tu/write-type kb #(v/assert kb sentence context)) :stored))
 
@@ -95,7 +95,7 @@
     ;; Bone1 is never given a type; it is only ever eaten by Muffet. Because
     ;; (arg eats 2 food), the KB derives that a thing eaten is food — and, by genl, a
     ;; tangible, a causal, an uninterrupted and a thing, which it answers without storing them.  The record is
-    ;; read off a fact asserted here, since the fixture may load under either reading.
+    ;; derived from a fact asserted here, since the fixture may load under either reading.
     (testing "the declared type is a derived record, and its supertypes are not stored"
       (tu/with-terms [Bone]
         (v/assert kb (list 'eats 'Muffet Bone) N)
@@ -281,7 +281,7 @@
     (is (empty? (v/sentexes-matching kb '(not (asleep Whiskers)) '?ctx))))
   (testing "the default that fills the gap is a positive claim, not the absence of one"
     (is (seq (v/sentexes-matching kb '(awake Whiskers) N))))
-  (testing "and what IS known does not read as unknown"
+  (testing "and what IS known is not taken as unknown"
     (is (not (v/ask? kb '(unknown (awake Whiskers))))))
   (testing "an existential asks whether anything at all satisfies it"
     (is (v/ask? kb '(thereExists ?c (parentOf Tom ?c))))

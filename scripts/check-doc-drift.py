@@ -25,7 +25,7 @@ and those files describe the project around it.
       contributor scaffolding; the files here are the ones it does not read.
   E5  A reference from inside the repo to an agent instruction file
       (`CLAUDE.md`, `.claude/...`).  Those are stow-linked from a separate
-      dotfiles repo and gitignored here, so a reader who clones this repo
+      dotfiles repo and gitignored here, so a person who clones this repo
       does not have them: a pointer at one is a dead end, and the knowledge
       belongs in docs/ instead.  Scans source and scripts as well as docs.
   E6  A doc under docs/ that nothing links to — docs/README.md is the map, so
@@ -84,12 +84,12 @@ and those files describe the project around it.
       borrowed word to explain the borrowing.
   E12 A doc under docs/ whose title is not followed by the three orientation
       bullets — **Covers**, **Not here**, **Assumes**.  They are what lets a
-      reader (or a model routing on minimum context) spend one sentence rather
+      view context (or a model routing on minimum context) spend one sentence rather
       than one section discovering the page is the wrong one, and they are only
       worth reading if every page has them.  The two README.md files are maps
       and dependencies.md is generated, so none of them carries the bullets.
   E13 A ```clojure or ```edn block that is not a whole s-expression.  A snippet
-      missing its last paren looks like a snippet, so the reader who pastes it
+      missing its last paren looks like a snippet, so the person who pastes it
       reads the error as theirs.  A real scan rather than a bracket count —
       comments, strings and `\\(` char literals all carry brackets that close
       nothing.  Reads `extra_md_files` too: a broken example in the changelog
@@ -140,7 +140,7 @@ and those files describe the project around it.
       entry point (`vaelii.core/retract!`), which a below-core solver reaches because the
       teardown orchestration is core-private.  E8 forces every literal
       requiring-resolve into that one file; E19 caps what it holds.  A sixth target is a
-      layering inversion — a below-core reader reached from core through a delay here
+      layering inversion — a below-core view context reached from core through a delay here
       rather than relocated below core so the call points down (docs/namespaces.md, "The
       layering").  Reuses E8's literal matcher, so a computed requiring-resolve is
       as invisible to it as to E8.
@@ -850,13 +850,13 @@ for doc in md_files():
     if rel == "README.md" or rel in UNLINKED_OK or rel in linked:
         continue
     flag("E6", doc, rel, f"`{rel}` is linked from no other doc — add it to the "
-                         f"map so a reader can find it")
+                         f"map so a person can find it")
 
 # ── E4 (extended): the link check over the markdown beside docs/ ────────────
 # The same two rots as inside docs/ — a backticked repo path that no longer
 # exists, and a relative markdown link that resolves to nothing — read over the
 # files in extra_md_files(). A pointer into a directory that was removed reads
-# exactly like a live one, and the reader who finds out is the one who followed
+# exactly like a live one, and the person who finds out is the one who followed
 # it.
 #
 # Fenced blocks are skipped: an example link is not a claim about the tree.
@@ -1060,7 +1060,7 @@ for path in itertools.chain(repo_text_files(), shipped_kb_files()):
 # vaelii.impl.wiring, one file, each owing the reason it cannot be an ordinary
 # require (see that namespace's docstring).  Two shapes are not cuts:
 #
-#   - a *computed* symbol — `(requiring-resolve sym)` read off a keyword->var
+#   - a *computed* symbol — `(requiring-resolve sym)` derived from a keyword->var
 #     registry (core's reasoners / calculi / solvers, imperative's `do/` handlers,
 #     foreign's plugins).  Deferral is the feature: the table is
 #     the public way to ask for a subsystem, and naming one must not load eight.
@@ -1109,7 +1109,7 @@ for path in clj_files():
 # ── E19: wiring.clj holds only the layering's up-calls ──────────────────────
 # E8 forces every literal `(requiring-resolve 'ns/var)` into vaelii.impl.wiring,
 # but nothing caps what that one file holds.  A layering inversion surfaces there
-# as one more upward requiring-resolve: a below-core reader reached from core
+# as one more upward requiring-resolve: a below-core view context reached from core
 # through a delay here, rather than relocated below core so the call points down
 # (docs/namespaces.md, "The layering").  So fix the inventory at the three the
 # layering allows — the four genuine mutual recursions and the teardown entry point a
@@ -1165,7 +1165,7 @@ for path in clj_files():
 #   - it carries no reason.  A genuine cycle (`cmp-term` descends to `cmp-seq`,
 #     which compares with `cmp-term`) and a mere ordering accident read exactly
 #     alike at the declare, and only one of them is allowed to stay — so the
-#     comment above it is what says which, and without it the next reader has to
+#     comment above it is what says which, and without it the next person has to
 #     re-derive the call graph to find out.
 #   - it is dead.  A name whose every use is below its own definition needs no
 #     forward reference at all; `defn` interns the var before compiling the body,
@@ -1239,7 +1239,7 @@ for path in clj_files():
 # ── E11: borrowed vocabulary — somebody else's word for a thing we name ─────
 # The engine calls it a CONTEXT, and a non-atomic term is a NAT — reified or
 # structural. Cyc's words for those same things are not vaelii's, and prose
-# that uses them gives the impression that they were: wrong for a reader who then looks
+# that uses them gives the impression that they were: wrong for a person who then looks
 # them up, and for a coinage that appears in no general KR literature, a claim
 # about where this engine came from that nobody made.
 #
@@ -1247,7 +1247,7 @@ for path in clj_files():
 # `genlMt`, `BaseKB` and `UniversalVocabularyMt` are IDENTIFIERS in OpenCyc,
 # not words for anything here, so they are not borrowed vocabulary — they are
 # quotations. Where a doc genuinely needs the borrowed word to explain the
-# borrowing ("microtheories are contexts", to a reader arriving from Cyc), the
+# borrowing ("microtheories are contexts", to a view context arriving from Cyc), the
 # allowlist takes the token, the same escape hatch every other check here has.
 #
 # Assembled from halves for the reason _BANNED_REPO is: a checker that spelt
@@ -1296,10 +1296,10 @@ for path in itertools.chain(repo_text_files(), extra_md_files(),
                  f"engine calls a {ours}")
 
 # ── E12: every doc opens with the three orientation bullets ─────────────────
-# A reader arriving from the map, and a model routing on as little context as it
+# A view context arriving from the map, and a model routing on as little context as it
 # can get away with, both decide from the same three lines: what the page covers,
 # which neighbour owns the thing it is confused with, and what vocabulary to have
-# first.  Their value is entirely in being universal — a reader who has to check
+# first.  Their value is entirely in being universal — a person who has to check
 # whether this page happens to have them is back to reading the page.  So the
 # convention is checked rather than trusted, the way the prose rules are.
 ORIENTATION = ("- **Covers:**", "- **Not here:**", "- **Assumes:**")
@@ -1322,13 +1322,13 @@ for doc in md_files():
         flag("E12", doc, rel,
              f"{rel} does not open with {', '.join(m.strip('- *:') for m in missing)}"
              f" — every doc under docs/ carries Covers / Not here / Assumes under"
-             f" its title, so a reader can route without reading the page")
+             f" its title, so a person can route without reading the page")
 
 # ── E13: every s-expression example is a whole s-expression ────────────────
-# A truncated example is the one documentation error a reader cannot route
+# A truncated example is the one documentation error a person cannot route
 # around. Prose that has drifted still says something, and a dead link announces
 # itself; a snippet missing its last paren looks exactly like a snippet, and the
-# reader who pastes it gets an error about their own REPL rather than about the
+# person who pastes it gets an error about their own REPL rather than about the
 # page. Nothing else here reads inside a fence for shape — E1 looks for a record
 # definition and finds nothing to say about the other hundred-odd blocks.
 #
@@ -1350,7 +1350,7 @@ for doc in itertools.chain(md_files(), extra_md_files()):
         if note:
             flag("E13", doc, f"{rel}:{start}",
                  f"the {lang} block at {rel}:{start} does not parse — {note}."
-                 f" A reader pastes these; one that cannot be pasted is worse than"
+                 f" A person pastes these; one that cannot be pasted is worse than"
                  f" no example, because the error it raises is about them")
 
 # ── E14: every Clojure source opens with the licence header ────────────────
@@ -1358,7 +1358,7 @@ for doc in itertools.chain(md_files(), extra_md_files()):
 # the split is between an engine and the things that plug into it. What makes a
 # split like that hold is that every file says which side it is on, in a form a
 # scanner reads: a file with no identifier inherits its licence from whatever the
-# reader assumes, and a file carrying the *sibling's* identifier says the engine
+# view context assumes, and a file carrying the *sibling's* identifier says the engine
 # is Apache. Neither is visible by reading the code.
 #
 # Both lines and in this order, because that is what all 382 files do today and a
@@ -1389,7 +1389,7 @@ for path in licensed_clj_files():
                  f" .clj under src/, test/ and bench/ carries both lines, in that"
                  f" order; the engine is SSPL-1.0 and the sibling adapters are"
                  f" Apache-2.0, so a file that does not say which it is takes"
-                 f" whichever the reader assumed")
+                 f" whichever the person assumed")
             break
 
 # ── E15: a Breaking entry says what it breaks ──────────────────────────────
@@ -1433,7 +1433,7 @@ if os.path.exists(changelog):
 
 # Every section, released ones included: a *Breaks:* token split across two lines is one
 # no line-wise grep finds. The sibling sweep reads each line on its own, and the preamble
-# promises a released section's tokens to a reader's grep.
+# promises a released section's tokens to a view context's grep.
 if os.path.exists(changelog):
     text = open(changelog, errors="replace").read()
     BREAKS_PARA = re.compile(r"^[ \t]*\*Breaks:\*.*?(?=\n[ \t]*\n|\n[ \t]*\*[A-Z]|\n[ \t]*- |\n#|\Z)",
@@ -1577,11 +1577,11 @@ if renames_parsed:
                              f" drops or retires `{tok}`, and resources/renames/{own}"
                              f" holds no row naming it (CONTRIBUTING §3.8)")
 
-# ── E16: an index read is an entry point's, and an as-stored one is named ───────────
+# ── E16: an index fetch is an entry point's, and an as-stored one is named ───────────
 # The `IndexStore` posting sets are storage: they hold a defeated default, a
 # conclusion whose support was withdrawn and a spelling an equality retired,
 # because all three are revivable and belief lives in the JTMS instead. So every
-# raw read has a question attached — stored, or IN — and read straight off
+# raw fetch has a question attached — stored, or IN — and read straight off
 # `vaelii.impl.protocols` there is nothing to say which answer the caller wanted.
 # A forgotten belief filter and a deliberate as-stored read are the same three
 # characters.
@@ -1596,7 +1596,7 @@ if renames_parsed:
 # dump that copies the index wholesale are all below the question rather than
 # ducking it: there is no belief to filter by at the point they run.
 #
-# Scoped to the INDEX reads, and `RecordStore` is deliberately outside it: a record
+# Scoped to the index fetches, and `RecordStore` is deliberately outside it: a record
 # IS the storage, so fetching one asks nothing about belief. `p/get-sentex` beside a
 # entry point here is the ordinary shape and not a second violation.
 #
@@ -1658,12 +1658,12 @@ E16_FAMILY_FILES = {
     "src/vaelii/impl/protocols.clj",
     "src/vaelii/impl/kv.clj",
     "src/vaelii/impl/columnar.clj",
-    # the image writer reads the root count of the store it images, below any reader
+    # the image writer reads the root count of the store it images, below any view context
     "src/vaelii/impl/disk/index_snapshot.clj",
 }
 E16_FAMILY_CALL = re.compile(r"\bp/(" + "|".join(re.escape(r) for r in E16_FAMILY_READS) + r")(?![\w?-])")
 
-# A read over every context reads past the reader's ancestor set, which context scoping
+# A read over every context reads past the view context's ancestor set, which context scoping
 # forbids unless the read is deliberately global. It passes `p/every-context` — never
 # nil, which a family read refuses — through a `reads/…-global` entry point, and this
 # allowlist names who calls one, as E17's does for `tax/…-global`. The reason lives in the
@@ -1672,21 +1672,21 @@ E16_GLOBAL_ALLOW = {
     # The contexts a temporal network's region is read at: each is then read scoped, over
     # what it sees.
     ("src/vaelii/impl/network_regions.clj", "governing"),
-    # Discovery only: sparse rule ids and candidate source contexts, not reader authority.
+    # Discovery only: sparse rule ids and candidate source contexts, not view context authority.
     ("src/vaelii/impl/rewrite_query.clj", "read-consumer-census"),
     ("src/vaelii/impl/rewrite_query.clj", "reader-contexts"),
     # A mark in CxUniverse is seen from every context, so its conflict reads every context.
     ("src/vaelii/impl/checks.clj", "self-tuple-declaration-conflict"),
-    # A fact in CxUniverse is seen from every context, so its merge readers are the
+    # A fact in CxUniverse is seen from every context, so its merge view contexts are the
     # contexts storing a partner.
     ("src/vaelii/impl/special.clj", "merge-readers"),
-    # The membership candidates are keyed by term over every context; the reader's
+    # The membership candidates are keyed by term over every context; the view context's
     # ancestor set filters the entries afterwards.
     ("src/vaelii/impl/checks.clj", "believed-membership-entries"),
     # A genlCx move's slice sweep finds the maps naming a slice of a context it shows in
     # every context, and `provers/slice-parts` decides whether each names a slice.
     ("src/vaelii/impl/special.clj", "named-slices"),
-    # The taxonomy is keyed by edge, not by reader: an entry's supporters in every
+    # The taxonomy is keyed by edge, not by view context: an entry's supporters in every
     # context decide whether it is installed, and the scoped closures filter by context.
     ("src/vaelii/impl/taxonomy.clj", "supporters-of"),
     ("src/vaelii/impl/taxonomy.clj", "unmark-disjoint-metatype!"),
@@ -1706,15 +1706,18 @@ E16_GLOBAL_ALLOW = {
     # A length's first or last fact, counted in every context because `storedTupleLength`
     # is defined over them all.
     ("src/vaelii/impl/provers.clj", "stored-length-moved?"),
+    # A relation's length is read the same at every context, so its arity binding handles
+    # are read in every context.
+    ("src/vaelii/impl/provers.clj", "arity-support-handles"),
     # The re-check index rebuilt from the records: every stored rule, in every context.
     ("src/vaelii/impl/special.clj", "post-recheck-keys!"),
-    # The supporter visibility check and its readers: the targets every stored except and
-    # defeat names, each filtered by the reader's view afterwards.
+    # The supporter visibility check and its view contexts: the targets every stored except and
+    # defeat names, each filtered by the view context's own view afterwards.
     ("src/vaelii/impl/except.clj", "named-entries"),
     ("src/vaelii/impl/kb.clj", "supporter-reaches?"),
     ("src/vaelii/impl/except.clj", "genlCx-excepts"),
-    # The declared forced-monotonic set: a reader's rules reading a predicate it misses, kept by its
-    # ancestor set, and a declaration's switch over every reader's network state.
+    # The declared forced-monotonic set: a view context's rules reading a predicate it misses, kept by its
+    # ancestor set, and a declaration's switch over every view context's network state.
     ("src/vaelii/impl/except.clj", "forced-state"),
     ("src/vaelii/impl/except.clj", "forced-reads?"),
     ("src/vaelii/impl/checks.clj", "force-reach!"),
@@ -1722,7 +1725,7 @@ E16_GLOBAL_ALLOW = {
     # at or below the declaration's sees it, over the unscoped closures a placement reads.
     ("src/vaelii/impl/chain.clj", "declaration-reach"),
     ("src/vaelii/impl/resolution.clj", "defeated-index"),
-    # A rule read with no reader context: `concluding-rule-handles`' unscoped arities and
+    # A rule read with no view context context: `concluding-rule-handles`' unscoped arities and
     # `concludes?`, the shadowing check that probes the same buckets, a stratification
     # check over every rule, its test for a rule concluding below an edge and the rules
     # whose firing it can drop, three whole-KB reports, and the rules a correspondence
@@ -1744,6 +1747,8 @@ E16_GLOBAL_ALLOW = {
     # The mint withdrawal: a mint is a fact about a stored justification, filed in every
     # context, and each candidate's belief and placement are read per record.
     ("src/vaelii/impl/special.clj", "withdrawal-candidates"),
+    # The restart preflight: whether any stored mint support, in any context, is stale.
+    ("src/vaelii/impl/special.clj", "any-surplus?"),
     ("src/vaelii/impl/special.clj", "edge-route-candidates"),
     ("src/vaelii/impl/special.clj", "subsumed-mint-blocks"),
     ("src/vaelii/impl/special.clj", "departed-context-edge-mints"),
@@ -1769,7 +1774,7 @@ E16_GLOBAL_ALLOW = {
     # A metatype route's class membership is stored in CxUniverse, so the memberships a
     # write moves are read from every context.
     ("src/vaelii/impl/chain.clj", "class-route-memberships"),
-    # The self tuples under an `irreflexive` mark when no reader set is given.
+    # The self tuples under an `irreflexive` mark when no view context set is given.
     ("src/vaelii/impl/decide/tuple.clj", "self-tuples-under"),
     # The vocabulary: the term-name set keys no context, and the public reads and the
     # quality report list every name the KB stores.
@@ -1778,7 +1783,7 @@ E16_GLOBAL_ALLOW = {
     ("src/vaelii/core.clj", "find-terms"),
     ("src/vaelii/impl/quality.clj", "vocabulary-pass"),
     # The term-name set keys no context, so the quoted Specified population reads every
-    # context's names and keeps those a posting in the reader's ancestor set writes.
+    # context's names and keeps those a posting in the view context's ancestor set writes.
     ("src/vaelii/impl/predall.clj", "written-terms"),
     # A rule read keyed by predicate over the rules stated in any context: a forward firing,
     # a re-join or a lazy-forward proof places each firing from its antecedents' contexts,
@@ -1790,7 +1795,7 @@ E16_GLOBAL_ALLOW = {
     ("src/vaelii/impl/chain.clj", "transitive-rejoin-rules"),
     ("src/vaelii/impl/chain.clj", "reflexive-rejoin-rules"),
     ("src/vaelii/impl/chain.clj", "type-rule-reader"),
-    # A departed existence statement has no reader context, and any rule may place in a
+    # A departed existence statement has no view context context, and any rule may place in a
     # context that sees it, so the candidate rules are read in every context; each firing
     # checks existence at its own placement context.
     ("src/vaelii/impl/chain.clj", "result-type-rejoin-handles"),
@@ -1818,7 +1823,7 @@ E16_GLOBAL_ALLOW = {
     ("src/vaelii/impl/rules.clj", "direct-concluders"),
     # A predicate-agnostic argument read: the slot union keys no context, the public reads
     # answer over every context, a planner's or a lead's count bounds a cost its scoped
-    # read then pays, and a candidate set is filtered per record by the reader's view.
+    # read then pays, and a candidate set is filtered per record by the view context's own view.
     ("src/vaelii/core.clj", "sentexes-with-arg"),
     ("src/vaelii/core.clj", "count-with-arg"),
     ("src/vaelii/impl/plan.clj", "est-matches"),
@@ -1840,14 +1845,29 @@ E16_GLOBAL_ALLOW = {
     # The distinct arguments at a declared position: the trie keys the context last, and
     # each argument's contexts are then read narrowed to the declaration's.
     ("src/vaelii/impl/checks.clj", "declaration-conflict"),
-    # The contexts holding a predicate's facts, the reader enumeration of a computed goal
-    # and of a support-carrying antecedent: every such context is a candidate reader.
+    # The contexts holding a predicate's facts, the view context enumeration of a computed goal
+    # and of a support-carrying antecedent: every such context is a candidate view context.
     ("src/vaelii/impl/provers.clj", "held-contexts"),
     # An open `(t ?x)`'s declared types and the distinct arguments at a declared position:
     # a presence count before the scoped declaration read, and the trie keys the context
-    # last, so each argument's contexts are then read narrowed to the reader's.
+    # last. Each argument's contexts are then read narrowed to the view context's.
     ("src/vaelii/impl/provers.clj", "uncovered-declarations"),
     ("src/vaelii/impl/provers.clj", "open-candidates"),
+    # Whether any stored rule backward-chains: a rule stated in any context can answer a
+    # view context, and each is then filtered by the visibility and belief of the asking context.
+    ("src/vaelii/impl/provers.clj", "backward-rule?"),
+    # The memberships the unscoped backward-arg reach names, read over every context as a
+    # superset: each asker re-reads its own.
+    ("src/vaelii/impl/provers.clj", "membership-handles-at"),
+    # The closure reads the rules and their antecedent buckets in every context, as a
+    # superset: a rule stated anywhere can derive a fact a view context sees.  The rule-move
+    # cache reads every chaining rule's consequent constants and antecedent keys once,
+    # in every context, for the same reason.
+    ("src/vaelii/impl/provers.clj", "rule-by-antecedent"),
+    ("src/vaelii/impl/provers.clj", "rule-cache-read"),
+    # Whether any rule anywhere takes an antecedent key: a rule stated in any context
+    # can fire on the facts a genl edge reaches, and each firing checks its own placement.
+    ("src/vaelii/impl/provers.clj", "forward-rule-key-test"),
     # The token-table check reads every stored generator a grant's write triggers, in
     # whatever context it is stated: a genlCx edge stored later would make it visible.
     ("src/vaelii/host/serve.clj", "generators-on"),
@@ -1878,7 +1898,7 @@ for path in clj_files():
             flag("E16", path, f"reads/{m.group(1)}",
                  f"{rel}:{i} `{enclosing}` calls `reads/{m.group(1)}` — a read over every "
                  f"context outside the allowlist. A read sees what its context sees (README.md, "
-                 f"context scoping): pass the reader's ancestor set to the scoped entry point, or "
+                 f"context scoping): pass the view context's ancestor set to the scoped entry point, or "
                  f"add `{enclosing}` to E16_GLOBAL_ALLOW and say in its docstring why it reads "
                  f"every context")
         if (rel == "src/vaelii/impl/reads.clj" and E16_EVERY.search(code)
@@ -1904,7 +1924,7 @@ for rel, enclosing in sorted(E16_GLOBAL_ALLOW - E16_SEEN):
 # The flat-cache reads (`has-prop?`, `inverse-of`, `disjoint?`, …) answer the same two
 # ways through their arity: with a concrete context they read the declarations that
 # context believes, and with none (or nil, or a `?var`) they read every declaration the
-# cache holds, one a defeat or an except hides from every reader included.  E17 holds a
+# cache holds, one a defeat or an except hides from every view context included.  E17 holds a
 # context-free call to one of them to the same allowlist.
 #
 # So an unscoped read is a decision, and this is where the decisions are listed. Each
@@ -1914,7 +1934,7 @@ for rel, enclosing in sorted(E16_GLOBAL_ALLOW - E16_SEEN):
 # entry whose definition makes no unscoped read is itself an E17 finding.
 #
 # `vaelii.impl.taxonomy` itself is not on the allowlist and needs no entry: it calls its
-# own readers unqualified, and this rule is about reaching one through the alias.
+# own view contexts unqualified, and this rule is about reaching one through the alias.
 # A `tax/` read is global by its name: every one spelled with `-global`.
 E17_GLOBAL = re.compile(r"\btax/([\w?*!<>=+-]*-global(?:-[\w?*!<>=+-]+)?)(?![\w?*!<>=+-])")
 # The flat-cache reads and the argument index their context takes, counting from the
@@ -1969,7 +1989,7 @@ E17_ALLOW = {
     # `scoped?` and reads the audit context's edges instead.
     ("src/vaelii/impl/integrity.clj", "subsumption-reading"),
     # Assert-time refusals.  `genlCx-problems` refuses a `genlCx` cycle, which changes what
-    # every reader sees, so it reads `genlCx?-global`.  `genl-problems`,
+    # every view context sees, so it reads `genlCx?-global`.  `genl-problems`,
     # `covering-problems` and `disjoint-problems` read the edges the asserting context
     # sees (#92, #254, docs/taxonomy.md).  `sees-genl-path?` runs the global walk first as
     # a filter: it reads no index, and the scoped read runs only on a pair it admits.
@@ -1988,10 +2008,10 @@ E17_ALLOW = {
     ("src/vaelii/impl/checks.clj", "reflexive-negation-cycle"),
     ("src/vaelii/impl/checks.clj", "edge-negation-cycle"),
     # An arrival trigger: a mark or a swap edge stated in any context can bring a stored
-    # tuple under a converse mark, so the trigger reads the KB-wide mark set; each reader
+    # tuple under a converse mark, so the trigger reads the KB-wide mark set; each view context
     # scopes the marks it reads.
     ("src/vaelii/impl/special.clj", "converse-mark-over?"),
-    # The tuple routes are unscoped, a superset over every reader
+    # The tuple routes are unscoped, a superset over every view context
     # (`decide/unscoped-closures`); the placement requires a visible supporter per key at
     # each placement context.
     ("src/vaelii/impl/decide/tuple.clj", "signed-convicting"),
@@ -2016,7 +2036,7 @@ E17_ALLOW = {
     ("src/vaelii/impl/chain.clj", "result-type-uppers"),
     ("src/vaelii/impl/chain.clj", "result-type-seeds"),
     # The candidate rules a departed bound or classification can move: the statement has no
-    # reader context and each firing checks existence at its own placement context.
+    # view context context and each firing checks existence at its own placement context.
     ("src/vaelii/impl/chain.clj", "result-type-rejoin-handles"),
     ("src/vaelii/impl/chain.clj", "closure-rejoins"),
     ("src/vaelii/impl/chain.clj", "solve-separation"),
@@ -2043,11 +2063,15 @@ E17_ALLOW = {
     # The producer's edge meets `wff/genlCx-problems`'s unscoped cycle test, so the pair
     # reads the closure that test reads.
     ("src/vaelii/impl/context_nat.clj", "reconcile-pair"),
+    # A departed edge releases the pairs `reconcile-pair`'s unscoped test kept from
+    # building, so both the departure and the pairs are read over that closure.
+    ("src/vaelii/impl/context_nat.clj", "release-suppressed"),
+    ("src/vaelii/impl/context_nat.clj", "reconcile-edge-move"),
     ("src/vaelii/impl/inherit.clj", "moved-in"),
-    # The candidate spec set is a superset over readers; `claims` and `positions` are
+    # The candidate spec set is a superset over view contexts; `claims` and `positions` are
     # scoped to the asking context.
     ("src/vaelii/impl/inherit.clj", "negating-claims"),
-    # Discovery's trigger over every context, a superset over readers.
+    # Discovery's trigger over every context, a superset over view contexts.
     ("src/vaelii/impl/inherit.clj", "negating-predicates"),
     # Unscoped over-approximating readings for discovery's vantages (docs/inherit.md).
     ("src/vaelii/impl/inherit.clj", "denial-readings"),
@@ -2064,7 +2088,7 @@ E17_ALLOW = {
     ("src/vaelii/impl/inherit.clj", "stated-reached?"),
     ("src/vaelii/impl/inherit.clj", "goal-reached?"),
     ("src/vaelii/impl/provers.clj", "subsumption-routes"),
-    # The contexts a forward join asks `(nonempty C)` at, a superset over every reader;
+    # The contexts a forward join asks `(nonempty C)` at, a superset over every view context;
     # each context then asks the answer from its own vantage.
     ("src/vaelii/impl/provers.clj", "nonempty-contexts"),
     # Re-check triggers. A trigger must over-approximate in the direction the answer
@@ -2120,16 +2144,20 @@ E17_ALLOW = {
     ("src/vaelii/impl/discovery.clj", "separated-reach"),
     ("src/vaelii/impl/discovery.clj", "preserved-below"),
     ("src/vaelii/impl/discovery.clj", "separated-under"),
+    # The candidate types a separation declaration move can re-open, read unscoped as a
+    # superset over every view context; each asker then reads its own.
+    ("src/vaelii/impl/discovery.clj", "declaration-separation-types"),
+    ("src/vaelii/impl/discovery.clj", "stored-claims-reach"),
     ("src/vaelii/impl/inherit.clj", "edge-reach"),
     ("src/vaelii/impl/inherit.clj", "edge-terms"),
-    # A predicate no stored claim states in any reader's fan states none in a scoped one.
+    # A predicate no stored claim states in any view context's fan states none in a scoped one.
     ("src/vaelii/impl/inherit.clj", "claims-stored?"),
-    # A nogood family keeps its candidate rows, a superset over every reader, where no
-    # reader exists: at the store and removal choke points, at a replay's end and in a
+    # A nogood family keeps its candidate rows, a superset over every view context, where no
+    # view context exists: at the store and removal choke points, at a replay's end and in a
     # sync.  It reads the unscoped closures there through the one map this builds, and
-    # its reader half is handed none.
+    # its view context half is handed none.
     ("src/vaelii/impl/decide.clj", "unscoped-closures"),
-    # The argument holds' candidates are a superset over every reader, each decided
+    # The argument holds' candidates are a superset over every view context, each decided
     # again from its own context (`checks/argument-conviction`).
     ("src/vaelii/impl/checks.clj", "constrained-functor"),
     ("src/vaelii/impl/checks.clj", "constrained-functors"),
@@ -2143,18 +2171,18 @@ E17_ALLOW = {
     ("src/vaelii/impl/checks.clj", "refresh-argument-holds!"),
     ("src/vaelii/impl/checks.clj", "members-below"),
     ("src/vaelii/impl/checks.clj", "type-level-rules"),
-    # A rule's variable constraints and their separations read over every reader, a
+    # A rule's variable constraints and their separations read over every view context, a
     # superset: a rule it clears is convicted at no context, and one it does not clear
     # is decided again from its own (`checks/rule-conviction`).
     ("src/vaelii/impl/checks.clj", "declared-positions-global"),
     ("src/vaelii/impl/checks.clj", "clash-possible?"),
-    # The predicates a declaration names are a superset over every reader, each stored
+    # The predicates a declaration names are a superset over every view context, each stored
     # declaration then read for belief (`jtms/in?`): a relation's length is read the same
     # at every context, and a relation-kind membership reads the declaring contexts below
     # its own.
     ("src/vaelii/impl/checks.clj", "stranding-conflict"),
     ("src/vaelii/impl/checks.clj", "relation-kind-conflict"),
-    # The arity length entries are a superset over every reader, kept where no reader
+    # The arity length entries are a superset over every view context, kept where no view context
     # exists, as the candidate rows they serve are (`decide/unscoped-closures`).
     ("src/vaelii/impl/decide/arity.clj", "evict-below!"),
     ("src/vaelii/impl/decide/arity.clj", "lengths-of"),
@@ -2163,7 +2191,7 @@ E17_ALLOW = {
     ("src/vaelii/impl/decide/arity.clj", "reaches-class?"),
     ("src/vaelii/impl/decide/arity.clj", "class-paths"),
     # A membership nogood's routes read every active edge, and a climb they drop holds at
-    # every reader.
+    # every view context.
     ("src/vaelii/impl/decide/membership.clj", "membership-routes"),
     ("src/vaelii/impl/chain.clj", "resync-arity-classes!"),
     # The functors whose length a moved edge or binding can have moved, and the arity
@@ -2181,7 +2209,7 @@ E17_ALLOW = {
     ("src/vaelii/impl/decide/arity.clj", "route-types"),
     ("src/vaelii/impl/discovery.clj", "preserving-moves"),
     # A `not_assertible` mark is forced decontextualized and forced monotonic: it is
-    # stored in CxUniverse and no defeat moves it, so the KB-wide mark is every reader's.
+    # stored in CxUniverse and no defeat moves it, so the KB-wide mark is every view context's.
     ("src/vaelii/impl/checks.clj", "forced-out?"),
     ("src/vaelii/impl/checks.clj", "force-stored!"),
     ("src/vaelii/impl/special.clj", "wff-problems"),
@@ -2189,28 +2217,25 @@ E17_ALLOW = {
     ("src/vaelii/impl/nat_read.clj", "correspondence-value"),
     # An except or defeat hiding a `genlCx` supporter is read over the unscoped set, and
     # so is every read while no except reaches one (`exc/staged`): the scoped set is what
-    # those excepts decide, so asking `context-up` there would recurse.  A reader with no
+    # those excepts decide, so asking `context-up` there would recurse.  A view context with no
     # except stated in its unscoped set reads that set, which is then its scoped one.
     ("src/vaelii/impl/except.clj", "read-up"),
     ("src/vaelii/impl/except.clj", "reader-meets"),
     ("src/vaelii/impl/except.clj", "reader-frame"),
     ("src/vaelii/impl/except.clj", "forced-at"),
-    # A pass keeps its reader frames while the KB-wide sets read here stand: each
+    # A pass keeps its view context frames while the KB-wide sets read here stand: each
     # context's frame reads a part of them.
     ("src/vaelii/impl/except.clj", "frame-inputs"),
     ("src/vaelii/impl/except.clj", "forced-reads?"),
     ("src/vaelii/impl/except.clj", "yielding-reads?"),
-    # The declared forced-monotonic set's union over every reader, which the network computes and the
+    # The declared forced-monotonic set's union over every view context, which the network computes and the
     # placement re-places from: a declaration's reach and the predicates declared.
     ("src/vaelii/impl/chain.clj", "declaration-reach"),
     ("src/vaelii/impl/checks.clj", "declared-firings"),
     ("src/vaelii/impl/decide.clj", "declarations"),
     ("src/vaelii/impl/decide.clj", "declared"),
-    # The settle's `genlCx` moves: the placement reach is a superset over every reader,
-    # read where no reader exists, as the candidate rows are (`decide/unscoped-closures`).
-    ("src/vaelii/impl/special.clj", "drain-moves!"),
     # A write report's exemption seeds: the memberships of every type under a symbol a
-    # moved sentence names, a superset over every reader the report then reads scoped.
+    # moved sentence names, a superset over every view context the report then reads scoped.
     ("src/vaelii/impl/settle.clj", "sentence-seeds"),
     # A report on the whole taxonomy, which has no vantage to read from: the census's
     # nil context; a kb-integrity sweep passes its audit context and reads scoped.
@@ -2220,19 +2245,19 @@ E17_ALLOW = {
     # either would drop a pair the context that can see both would find, and the pair
     # itself is decided scoped.
     ("src/vaelii/impl/integrity.clj", "clash-partners"),
-    # The context adjacency read where no reader exists: the settle's `genlCx` moves
-    # (an active edge an except reaches, every reader's moves read from it), and the
+    # The context adjacency read where no view context exists: the settle's `genlCx` moves
+    # (an active edge an except reaches, every view context's moves read from it), and the
     # candidate filter in front of a fact's declarations below it, each candidate then asked
     # from its placement.
     ("src/vaelii/impl/special.clj", "excepted-edges"),
     ("src/vaelii/impl/special.clj", "declarations-below"),
     #
-    # A merge is stored for every reader, so its disjointness check reads every
+    # A merge is stored for every view context, so its disjointness check reads every
     # declaration and edge the taxonomy holds (`term-edit/merge-problem`).
     ("src/vaelii/impl/kb.clj", "disjoint?"),
     # A KB-wide property: the read decides a stored key, a storage context or what the
-    # store holds, which every reader shares.  The argument-order fold and the reified
-    # spelling are stored once, and the read walk hides the spelling a reader's belief
+    # store holds, which every view context shares.  The argument-order fold and the reified
+    # spelling are stored once, and the read walk hides the spelling a view context's belief
     # rules out (docs/canonicalization.md); the storage context of a decontextualized
     # mark, a teardown, a merge's retargeting, the forced-monotonic set a stored sentex is
     # classed by.
@@ -2274,8 +2299,8 @@ E17_ALLOW = {
     ("src/vaelii/impl/special.clj", "eternal-witnesses"),
     # A candidate superset a later step narrows: a candidate filter in front of a scoped read, a
     # trigger or seed whose re-join reads the rule's own context, a nogood candidate row
-    # kept where no reader exists and placed after (`decide/unscoped-closures`), a claim
-    # or reifiable function a per-reader test admits, and the eternal types a slice's
+    # kept where no view context exists and placed after (`decide/unscoped-closures`), a claim
+    # or reifiable function a per-view-context test admits, and the eternal types a slice's
     # scoped read of `eternal_predicate` narrows.
     ("src/vaelii/impl/chain.clj", "reified-fns"),
     ("src/vaelii/impl/special.clj", "eternal-types"),
@@ -2296,7 +2321,7 @@ E17_ALLOW = {
     ("src/vaelii/impl/decide/tuple.clj", "convicting"),
     ("src/vaelii/impl/decide/tuple.clj", "under-marks"),
     ("src/vaelii/impl/inherit.clj", "asymmetric-supporters"),
-    # `recover` and a `genlCx` move have no reader: the predicates a stored denial of a
+    # `recover` and a `genlCx` move have no view context: the predicates a stored denial of a
     # preserved one can be on, counted in a context set and listed under a limit.
     ("src/vaelii/impl/inherit.clj", "deniable-in?"),
     ("src/vaelii/impl/inherit.clj", "contraries-in"),
@@ -2336,8 +2361,8 @@ E17_ALLOW = {
     ("src/vaelii/impl/nat.clj", "names-reifiable-nat?"),
     ("src/vaelii/impl/nat.clj", "formula-position-rules"),
     # A candidate superset a later step narrows: a trigger whose firing names the mark it
-    # was read through, which the read walk hides per reader; a walk the prover filters
-    # again at its context; nogood candidate rows; a per-reader filter.
+    # was read through, which the read walk hides per view context; a walk the prover filters
+    # again at its context; nogood candidate rows; a per-view-context filter.
     ("src/vaelii/impl/chain.clj", "mirrored-antecedent?"),
     ("src/vaelii/impl/chain.clj", "permuting-antecedent?"),
     ("src/vaelii/impl/chain.clj", "symmetric-mirror"),
@@ -2360,12 +2385,35 @@ E17_ALLOW = {
     ("src/vaelii/impl/special.clj", "marked-roots"),
     # The re-join reads every context, so an edge's upper end is read through every edge.
     ("src/vaelii/impl/provers.clj", "support-answers-reading"),
-    # The joint reading's candidate readers of a computed goal: a context holding a fact
-    # its own readers cannot use is asked, and answers nothing.
+    # The joint reading's candidate view contexts of a computed goal: a context holding a fact
+    # its own view contexts cannot use is asked, and answers nothing.
     ("src/vaelii/impl/provers.clj", "adjacent-edge-contexts"),
     ("src/vaelii/impl/provers.clj", "prover-ingredient-contexts"),
     ("src/vaelii/impl/provers.clj", "relation-moved-answers"),
     ("src/vaelii/impl/provers.clj", "relation-membership?"),
+    # The unscoped backward-arg reads read the subtypes and inverse partners of a
+    # separation's ends, the reflexive and symmetric marks, and the stored facts an
+    # antecedent literal binds, in every context as a superset: each asker re-reads its
+    # own context.
+    ("src/vaelii/impl/provers.clj", "supers-fn"),
+    ("src/vaelii/impl/provers.clj", "stored-terms-at"),
+    ("src/vaelii/impl/provers.clj", "rule-bindings"),
+    ("src/vaelii/impl/provers.clj", "candidate-heads"),
+    ("src/vaelii/impl/provers.clj", "x-closure"),
+    ("src/vaelii/impl/provers.clj", "literal-bound-terms"),
+    ("src/vaelii/impl/provers.clj", "rule-seed-slots"),
+    ("src/vaelii/impl/provers.clj", "declaration-claim-reach"),
+    ("src/vaelii/impl/provers.clj", "backward-arg-reach"),
+    ("src/vaelii/impl/provers.clj", "variable-predicate-symbols"),
+    ("src/vaelii/impl/provers.clj", "claim-reach-for"),
+    ("src/vaelii/impl/provers.clj", "fact-claim-reach"),
+    # The claim precheck reads the reflexive marks and `genl` closures KB-wide as a
+    # superset: a mark or edge in any context can answer a literal a view context sees.
+    ("src/vaelii/impl/provers.clj", "self-answering-preds"),
+    # The AC operator map enumerates the prop census KB-wide, then filters every
+    # supporter through the view context's `visible?` predicate. The scoped read sees a subset
+    # of the same entries, and the functor set has no per-context read function of its own.
+    ("src/vaelii/impl/resolution.clj", "ac-operators-in"),
 }
 E17_DEF = re.compile(r"\(def[\w-]*\s+(?:\^[^\s]+\s+)*([^\s\)]+)")
 E17_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\n]*|\\.[^\s,()\[\]{}]*|#_|#?[(\[{]|[)\]}]|[^\s,()\[\]{}";]+')
@@ -2424,7 +2472,7 @@ def e17_flat_calls(text):
     return out
 
 
-# The check's own fixture: a reader of the flat caches that drops its context is found
+# The check's own fixture: a view context of the flat caches that drops its context is found
 # whether the arity is short, the context is nil or a `?var`, or the context is
 # required, and a census read outside an emptiness test is found; one that passes a
 # context, a census under `seq`, a `#_` form and a docstring are not.
@@ -2473,7 +2521,7 @@ for path in clj_files():
         flag("E17", path, read,
              f"{rel}:{i} `{enclosing}` calls `{read}` with no context — the flat-cache "
              f"read of every declaration the cache holds, one a defeat or an except "
-             f"hides from every reader included. Pass the reader's context, or add "
+             f"hides from every view context included. Pass the view context, or add "
              f"`{enclosing}` to E17_ALLOW and say in its docstring why it reads the "
              f"KB-wide answer")
 
@@ -2483,7 +2531,7 @@ for rel, enclosing in sorted(E17_ALLOW - E17_SEEN):
          f"read: drop the entry, so the allowlist names only the callers with a reason")
 
 # ── E24: a read of the IN label has a stated reason ────────────────────────────
-# `jtms/in?` is support, and a placed `defeat` moves no label, so a reader that filters
+# `jtms/in?` is support, and a placed `defeat` moves no label, so a view context that filters
 # on the label alone counts a defeated record.  The label reads are `E24_READS`:
 # `jtms/in?`, `jtms/in-datums`, `jtms/defeat-class` (nil when OUT), the `Tms` protocol's
 # `-believed?`, `-believed` and `-defeat-class`, `reads/in-…` and `res/rule-believed?`.
@@ -2532,11 +2580,11 @@ E24_ALLOW = {
             stated-pairs stated-records visible-orthogonals""",
         "impl/asp/label": "local-analysis:2",
         "impl/asp/solve_context": "program-rules",
-        "impl/provers": "candidate-rules membership-route nonempty-witness",
+        "impl/provers": "backward-declared-rules candidate-rules claim-candidates membership-route nonempty-witness",
         "impl/qcn_kb": "refuted-pairs",
         "impl/resolution": """
-            declared-by held-everywhere? hinting match-one matches-hierarchical-over
-            type-memberships visible-declarations""",
+            declared-by ground-negative-unary-matches held-everywhere? hinting match-one
+            matches-hierarchical-over type-memberships visible-declarations""",
         "impl/rete": "match-one-via-alpha",
         "impl/special": "held-mint?",
     },
@@ -2558,20 +2606,21 @@ E24_ALLOW = {
             preserving-moves:2""",
         "impl/inherit": "licensing-sets",
         "impl/integrate": "witness-among",
+        "impl/provers": "believed-visible-supporters arity-support-handles",
         "impl/nat": """
             collision-merges formula-rows formula-rows-joined hold-on! minted-applications
-            orphans-in-cycle own-reading region-from support-maps""",
+            orphans-in-cycle own-reading:2 region-from support-maps""",
         "impl/network_regions": "defeat-readers placement",
         "impl/recovery": "recover-from-records",
         "impl/resolution": "rule-believed?",
         "impl/settle": """
             defeat-moves:2 departed-handles idle-conditions lost-derivation-seeds
-            reask-seeds:2 rechain-exception-rules rechain-seeds settle-finish
+            reask-seeds:2 rechain-exception-rules rechain-seeds settle-finish:2
             stratified-seeds""",
         "impl/special": """
             believed-again-sweeps believed-facts-with-functors believed-restatements
             class-moved-merges:4 copy-witnesses:2
-            departed-context-edge-mints departed-edge-seeds
+            departed-context-edge-mints departed-edge-seeds:2
             drain-except-moves!:2 drop-replaced-routes! drop-unread-lifts!
             edges-subsumption-seeds entail-arg-type eternal-witnesses
             hold-type-mints! migrate-handle-metas moved-edges
@@ -2586,7 +2635,7 @@ E24_ALLOW = {
             reconcile-pair:2 subrelation-declarations unbroken-routes""",
         "impl/except": "unwithdrawn-own?",
         "impl/settle": "pass-reading:3 withdrawal-moves:2",
-        "impl/special": "lost-descended-derivations",
+        "impl/special": "lost-descended-derivations ordered-both-ways",
     },
     "reads a level below level 4, which applies the placed defeats and leaves the excepts to level 4 (docs/levels.md)": {
         "impl/levels": "level-2 level-3",
@@ -2622,10 +2671,11 @@ E24_ALLOW = {
         "impl/decide": "holding-class",
         "impl/decide/arity": "monotonic-members",
         "impl/decide/tuple": "monotonic-member? reading-class",
-        "impl/discovery": "member-priority preserving-entry:2",
+        "impl/discovery": "member-priority entry-map:2",
         "impl/except": "support-read verdict-at verdict-at-reader",
         "impl/inherit": "defeat-classes extent-index strongest-per-tuple",
         "impl/kb": "reach-strength",
+        "impl/provers": "backward-arg-claims",
         "impl/qcn_kb": "CalculusProver.solve-with-support asserted-pairs",
     },
     "defines the label and the defeat class the other entries read": {
@@ -2762,7 +2812,7 @@ for (rel, enclosing), n in sorted(E24_LISTED.items()):
 # docs/namespaces.md is the file map, and it makes a countable claim: the glossed
 # table covers N of the M namespaces under src/, and the "Not glossed above" block
 # names the rest. A map that is one arithmetic sentence away from being wrong is a
-# map a reader stops trusting the moment they find the file it forgot — and the
+# map a view context stops trusting the moment they find the file it forgot — and the
 # forgetting is silent, because a new namespace changes nothing that any other check
 # reads.
 #

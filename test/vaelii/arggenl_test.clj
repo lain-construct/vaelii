@@ -209,10 +209,10 @@
     (is (tu/stored-in-clash? kb (list byArity a (tu/tmp-ind)) 'CxUniverse))
     (is (tu/stored-in-clash? kb (list byType a (tu/tmp-ind)) 'CxUniverse))))
 
-(tu/deftest-kb two-arities-in-sibling-contexts-bind-no-reader
-  ;; Two contexts declaring different arities: the scoped read answers each reader
+(tu/deftest-kb two-arities-in-sibling-contexts-bind-no-view-context
+  ;; Two contexts declaring different arities: the scoped read answers each view context
   ;; with the declarations it sees, and a relation's length is read the same at every
-  ;; context, so the two lengths leave the relation unbound at every reader.
+  ;; context. The two lengths leave the relation unbound at every view context.
   (tu/with-terms [CxLeft CxRight CxBoth]
     (let [rel (tu/tmp-pred) a (tu/tmp-ind) b (tu/tmp-ind)]
       (v/assert kb (list 'genlCx CxLeft 'CxUniverse) 'CxUniverse)
@@ -226,7 +226,7 @@
       (is (nil? (arity/declared-length kb rel CxBoth))
           "sees both, so has no settled answer")
       (is (nil? (arity/declared-length kb rel)) "and unscoped is the same")
-      (testing "and no reader is bound by the length it sees"
+      (testing "and no view context is bound by the length it sees"
         (v/assert kb (list rel a) CxLeft)
         (is (v/ask? kb (list rel a) CxLeft))
         (v/assert kb (list rel a b) CxLeft)

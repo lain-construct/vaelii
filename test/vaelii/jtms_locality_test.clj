@@ -98,10 +98,10 @@
   ;; an already-IN node feeds its consequences identically on one witness or two, so a
   ;; second derivation must not walk its forward closure again.
   ;;
-  ;; **Still in the touched set** is what a reader of `touched` needs, and belief cannot say
-  ;; it: a reader of the touched set that kept an answer about the datum keeps one that reads
+  ;; **Still in the touched set** is what a view context of `touched` needs, and belief cannot say
+  ;; it: a view context of the touched set that kept an answer about the datum keeps one that reads
   ;; fewer reasons than the KB holds.  `touched-in` takes it too — the datum was believed before, and a
-  ;; touched set that said otherwise would read as "newly believed" to `preview` and the feed.
+  ;; touched set that said otherwise would be taken as "newly believed" to `preview` and the feed.
   (doseq [n sizes]
     (let [tms (fan-of n)]
       (jtms/reset-touched! tms)
@@ -110,7 +110,7 @@
       (is (contains? (jtms/touched tms) 1)
           "the consequence is not in the touched set, so a stale report is served for it")
       (is (contains? (jtms/touched-in tms) 1)
-          "and it reads as newly believed, which it is not"))))
+          "and it means newly believed, which it is not"))))
 
 (deftest adding-a-premise-touches-only-its-own-region
   (doseq [n sizes]
@@ -343,7 +343,7 @@
   ;; the flip set").  Both halves are needed and both are checked here.
   ;;
   ;; It is worth a protocol-level test because the failure is backend-specific and shows up
-  ;; far away: a reader of the touched set that kept an answer about a silently-arriving witness
+  ;; far away: a view context of the touched set that kept an answer about a silently-arriving witness
   ;; keeps one that reads fewer reasons than the KB holds — on one backend and not the
   ;; other.
   (doseq [[label make] networks]
@@ -359,7 +359,7 @@
           (is (contains? (set w) 1)
               (str label ": the consequence is outside the touched set, so a stale report is served for it"))
           (is (contains? (set (jtms/touched-in tms)) 1)
-              (str label ": it reads as newly believed, which it is not")))))))
+              (str label ": it means newly believed, which it is not")))))))
 
 (deftest every-representation-re-marks-a-premise-at-its-own-strength-without-a-relabel
   ;; `recovery/rebuild-tms` over a network that already holds its records re-marks every
@@ -408,7 +408,7 @@
                " (see the `Tms` docstring, obligation 4)")))))
 
 (deftest a-mark-reads-what-the-touched-set-recorded-after-it
-  ;; `touched-since` is what a reader that asks the touched set more than once between resets reads.
+  ;; `touched-since` is what a view context that asks the touched set more than once between resets reads.
   ;; Relabelling again a datum the touched set already holds is the case a set difference over
   ;; `touched` drops, and a redundant witness is the one that moves no label.
   (doseq [[label make] networks]
@@ -424,7 +424,7 @@
               (str label ": the datums relabelled again and the redundant witness's conclusion"))
           (let [m2 (jtms/touch-mark tms)]
             (justify tms 77778 [4] 5)
-            (is (= #{5} (jtms/touched-since tms m2)) "each reader's mark reads from its own point")
+            (is (= #{5} (jtms/touched-since tms m2)) "each view context's mark reads from its own point")
             (is (= #{1 3 5} (jtms/touched-since tms m)) "and a later mark leaves an earlier one whole"))
           (is (= (jtms/touched tms) (jtms/touched-since tms nil)) "a nil mark reads the whole touched set")
           (jtms/reset-touched! tms)

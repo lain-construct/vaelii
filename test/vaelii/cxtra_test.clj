@@ -16,7 +16,7 @@
 (use-fixtures :once (tu/loaded tu/load-starter!))
 (use-fixtures :each (tu/neutral))
 
-;; Each reader answers a boolean, so a failing `is` prints the question and not the KB.
+;; Each view context answers a boolean, so a failing `is` prints the question and not the KB.
 (tu/deftest-kb cxtra-is-a-shipped-middle-context
   (testing "kb/middle/CxTra.txt is discovered as a middle context"
     (is (some #{'CxTra} (shipped/layer-contexts "middle"))))

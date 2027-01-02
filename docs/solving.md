@@ -170,7 +170,7 @@ slot, so a hard constraint, its soft twin and its bare twin are three sentexes.
 
 It chains in neither direction (`forward-sentex?` / `backward-sentex?` are false for it),
 so the marker is never derived: asserting everything its body names concludes nothing. A
-solve is the only reader.
+solve is the only consumer.
 
 **Grounding it is a join.** Every constraint rule visible from the solve's base — the
 same `genlCx` up-closure that scopes the `assumptionRules` — has its body split by
@@ -256,7 +256,7 @@ of overshoot. A soft bound is the generalization of a soft `set/hardConstraint`'
 per-binding cost, and it composes with `functional` on the same predicate: the two bounds
 are separate constraints over the same heads.
 
-**Two degenerate groups read as you would expect.** An at-most-`k` with `k` at least the
+**Two degenerate groups behave as you would expect.** An at-most-`k` with `k` at least the
 group size is vacuous and emits nothing. An at-least-`k` over a group smaller than `k` is
 infeasible — a hard one excludes every model, a soft one always costs. An **empty** group
 reads by whether the bound is global or grouped. A **global** bound — the counted variable
@@ -326,6 +326,12 @@ idiom:
 **A leading integer on `set/softConstraint`** tags that soft with an objective level; with
 no tag a soft stays at level 1 (unchanged), and `set/hardConstraint` takes no priority — an
 integrity constraint is not minimized.
+
+A priority surface normalizes under `exceptWhen` and under a repeated `set/softConstraint`
+wrapper as the top-level form does, and a malformed priority under any wrapper is refused
+`:not-well-formed`. A conjunctive consequent splits into one soft constraint per conjunct,
+each keeping the `softPriority` marker, and the consequent is held to the naming invariants
+as the non-priority soft constraint's is.
 
 **Grounding rides the soft-constraint path.** Both normalize into an internal
 `set/softConstraint` whose consequent marker carries the operands — `(minimizeCost p ?w)` /

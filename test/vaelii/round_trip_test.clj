@@ -338,7 +338,7 @@
 (deftest the-public-pair-is-a-round-trip-too
   ;; Every trip above calls `export/export!` and `imp/import-dump` — the implementations,
   ;; reached through this namespace's own `:require`.  `v/import!` is the *public* half
-  ;; and it does not require its reader: it goes through `vaelii.impl.wiring`'s delayed
+  ;; and it does not require its view context: it goes through `vaelii.impl.wiring`'s delayed
   ;; `requiring-resolve`, which is the call a load-order break lands on and the one a
   ;; direct call to `imp/import-dump` steps over.  So the public pair gets a trip of its
   ;; own, calling nothing else.
@@ -479,7 +479,7 @@
 (defn splice-refused-frame!
   "Append a frame carrying `sentence` to `dir`'s sentex stream and tell `meta.edn` about
   it, so the dump states a count the stream can still meet.  The frame carries no
-  `:antecedent`, so the reader hands the sentence to the constructor as written — which
+  `:antecedent`, so the view context hands the sentence to the constructor as written — which
   is the whole point: the refusal has to happen on the reading side.  `fields` is merged
   into the frame — a `:strength`, for a frame that is to land as a premise."
   [^File dir sentence context & [fields]]
@@ -540,8 +540,11 @@
   ;; the dump already holds is the one row where the paths differ: the belief paths
   ;; collapse it onto the first handle at the stronger strength, and `{:belief? false}`
   ;; stores one record per frame (docs/naming.md).
-  (tu/with-terms [dog cat Fido Tom Rex physical_object bornIn linkedTo CxStory]
+  (tu/with-terms [dog cat Fido Tom Rex physical_object bornIn linkedTo FatherOfFn Aa CxStory]
     (let [rows [{:row "an open literal" :sentence (list dog '?x) :context CxStory
+                 :refused :not-ground}
+                {:row "an open compound equals"
+                 :sentence (list 'equals (list FatherOfFn '?x) Aa) :context CxStory
                  :refused :not-ground}
                 {:row "a rule whose antecedent functor is a variable"
                  :sentence (list 'implies (list '?p Fido) (list dog Fido)) :context CxStory
@@ -627,6 +630,239 @@
                  :context CxStory :refused :not-well-formed}
                 {:row "an exceptWhen over a fact"
                  :sentence (list 'exceptWhen (list cat '?x) (list dog Fido))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has a variable functor"
+                 :sentence (list 'exceptWhen
+                                 (list 'thereExists '?p (list 'and (list dog '?p) (list '?p '?x)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose vector query has a variable functor"
+                 :sentence (list 'exceptWhen
+                                 [(list dog '?x)
+                                  (list 'thereExists '?p (list 'and (list dog '?p) (list '?p '?x)))]
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose strength-wrapped query has a variable functor"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic
+                                       (list 'thereExists '?p (list 'and (list dog '?p) (list '?p '?x))))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an inline exceptWhen whose strength-wrapped query has a variable functor"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic
+                                       (list 'thereExists '?p (list 'and (list dog '?p) (list '?p '?x))))
+                                 (list 'implies (list dog '?x) (list cat '?x)))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose list-of-literals query has a variable functor"
+                 :sentence (list 'exceptWhen
+                                 (list (list dog '?x)
+                                       (list 'thereExists '?p (list 'and (list dog '?p) (list '?p '?x))))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose query has a variable functor beside a literal"
+                 :sentence (list 'exceptWhen
+                                 (list (list dog '?x) (list '?p '?x))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose query has an or"
+                 :sentence (list 'exceptWhen
+                                 (list 'or (list '?p '?x) (list dog '?x))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is wrapped in set/inert"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/inert (list 'thereExists '?p (list 'and (list dog '?p) (list '?p '?x))))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :shape}
+                {:row "an exceptWhen meta whose thereExists body is a vector with a variable functor"
+                 :sentence (list 'exceptWhen
+                                 (list 'thereExists '?p [(list '?p '?x)])
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose unknown body is a vector with a variable functor"
+                 :sentence (list 'exceptWhen
+                                 (list 'unknown [(list '?p '?x)])
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose query has a nested vector with a variable functor"
+                 :sentence (list 'exceptWhen
+                                 [(list dog '?x)
+                                  [(list 'thereExists '?p (list 'and (list dog '?p) (list '?p '?x)))]]
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-indexable}
+                {:row "an exceptWhen meta whose query is an empty (and)"
+                 :sentence (list 'exceptWhen (list 'and) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is an empty vector"
+                 :sentence (list 'exceptWhen [] (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a vector holding an empty vector"
+                 :sentence (list 'exceptWhen [[]] (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a nested empty and"
+                 :sentence (list 'exceptWhen (list 'and (list 'and)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is an and holding an empty vector"
+                 :sentence (list 'exceptWhen (list 'and []) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a vector holding an empty and"
+                 :sentence (list 'exceptWhen [(list 'and)] (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an inline exceptWhen whose query is an empty conjunction"
+                 :sentence (list 'exceptWhen (list 'and) (list 'implies (list dog '?x) (list cat '?x)))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has an empty unknown conjunction"
+                 :sentence (list 'exceptWhen (list 'unknown (list 'and)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has an empty unknown vector"
+                 :sentence (list 'exceptWhen (list 'unknown []) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has an empty thereExists conjunction"
+                 :sentence (list 'exceptWhen (list 'thereExists '?y (list 'and)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has a not over an empty conjunction"
+                 :sentence (list 'exceptWhen (list 'not (list 'and)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has an empty forall head"
+                 :sentence (list 'exceptWhen (list 'forall '?y (list 'implies (list dog '?y) (list 'and)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta with an empty conjunct beside a non-empty one"
+                 :sentence (list 'exceptWhen [(list dog '?x) (list 'and)] (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta with an empty vector beside a non-empty conjunct"
+                 :sentence (list 'exceptWhen (list 'and (list dog '?x) []) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta with a nested empty vector beside a non-empty conjunct"
+                 :sentence (list 'exceptWhen [(list dog '?x) []] (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta with two conjoined wrappers, one empty"
+                 :sentence (list 'exceptWhen [] (list 'exceptWhen (list dog '?x) (list 'sentexHandle 1)))
+                 :context CxStory :refused :not-well-formed}
+                {:row "a generator whose generated rule has an empty exceptWhen"
+                 :sentence (list 'set/forwardRule
+                                 (list 'implies (list dog '?x)
+                                       (list 'exceptWhen (list 'and)
+                                             (list 'implies (list cat '?x) (list dog '?x)))))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a list holding a string and an empty and"
+                 :sentence (list 'exceptWhen (list "x" (list 'and)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a list holding nil and an empty and"
+                 :sentence (list 'exceptWhen (list nil (list 'and)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a list holding a number"
+                 :sentence (list 'exceptWhen (list 5) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a list holding a number and an empty and"
+                 :sentence (list 'exceptWhen (list 5 (list 'and)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a list holding true and an empty vector"
+                 :sentence (list 'exceptWhen (list true []) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a list holding a literal and a number"
+                 :sentence (list 'exceptWhen (list (list dog '?x) 5) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a list holding a literal and a symbol"
+                 :sentence (list 'exceptWhen (list (list dog '?x) 'foo) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has a forall with an empty and antecedent"
+                 :sentence (list 'exceptWhen
+                                 (list 'forall '?y (list 'implies (list 'and) (list dog '?y)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has a forall with an empty vector antecedent"
+                 :sentence (list 'exceptWhen
+                                 (list 'forall '?y (list 'implies [] (list dog '?y)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is an arity-1 rule wrapper"
+                 :sentence (list 'exceptWhen (list 'set/forwardRule) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query holds an arity-1 rule wrapper in thereExists"
+                 :sentence (list 'exceptWhen (list 'thereExists '?y (list 'set/forwardRule))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a vector holding an arity-1 rule wrapper"
+                 :sentence (list 'exceptWhen [(list 'set/forwardRule)] (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a strength-wrapped or"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic (list 'or (list dog '?x) (list cat '?x)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a strength-wrapped empty or"
+                 :sentence (list 'exceptWhen (list 'set/monotonic (list 'or)) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a strength-wrapped unknown or"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic (list 'unknown (list 'or (list dog '?x) (list cat '?x))))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a strength-wrapped thereExists or"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic (list 'thereExists '?y (list 'or (list dog '?y) (list cat '?y))))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a double set/monotonic wrapper around an empty conjunction"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic (list 'set/monotonic (list 'and)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :shape}
+                {:row "an inline exceptWhen whose query is a double set/monotonic wrapper"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic (list 'set/monotonic (list 'and)))
+                                 (list 'implies (list dog '?x) (list cat '?x)))
+                 :context CxStory :refused :shape}
+                {:row "an exceptWhen meta whose query is a rule wrapper"
+                 :sentence (list 'exceptWhen (list 'set/forwardRule (list dog '?x))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a strength-wrapped rule wrapper"
+                 :sentence (list 'exceptWhen
+                                 (list 'set/monotonic (list 'set/forwardRule (list dog '?x)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a sentex handle"
+                 :sentence (list 'exceptWhen (list 'sentexHandle 1) (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a nested exceptWhen"
+                 :sentence (list 'exceptWhen
+                                 (list 'exceptWhen (list dog '?x) (list 'sentexHandle 1))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a softPriority marker"
+                 :sentence (list 'exceptWhen (list 'softPriority 2 (list dog '?x))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is an exists head"
+                 :sentence (list 'exceptWhen (list 'exists '?y (list dog '?y))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is an implies"
+                 :sentence (list 'exceptWhen (list 'implies (list dog '?x) (list cat '?x))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query is a vector holding a rule wrapper"
+                 :sentence (list 'exceptWhen [(list 'set/forwardRule (list dog '?x))]
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query holds a rule wrapper in thereExists"
+                 :sentence (list 'exceptWhen
+                                 (list 'thereExists '?y (list 'set/forwardRule (list dog '?y)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an exceptWhen meta whose query has a rule wrapper in a forall antecedent"
+                 :sentence (list 'exceptWhen
+                                 (list 'forall '?y
+                                       (list 'implies (list 'set/forwardRule (list dog '?y))
+                                             (list cat '?y)))
+                                 (list 'sentexHandle 1))
+                 :context CxStory :refused :not-well-formed}
+                {:row "an inline exceptWhen whose query is a rule wrapper"
+                 :sentence (list 'exceptWhen (list 'set/forwardRule (list dog '?x))
+                                 (list 'implies (list dog '?x) (list cat '?x)))
                  :context CxStory :refused :not-well-formed}
                 {:row "a preservation along a relation no frame declares transitive, which a later frame can"
                  :sentence (list 'transitiveInArg bornIn 1 linkedTo) :context CxStory :stored true}
@@ -1037,7 +1273,7 @@
   ;; and the dense one is not specified there (`vaelii.impl.dense-jtms` states the
   ;; precondition) — and a justification *concluding* the phantom would make it IN, so the
   ;; KB would come back believing a record it cannot show anyone and believing everything
-  ;; drawn from it.  Neither half of that is visible to a reader: the handle reads absent
+  ;; drawn from it.  Neither half of that is visible to a view context: the handle reads absent
   ;; and its belief reads true.
   ;;
   ;; So the rebuild leaves such a justification out and counts it, which is the policy
@@ -1213,7 +1449,7 @@
             (finally (backend/close-dir! (.getPath store)) (tu/rm-rf! store)))))
       (finally (tu/rm-rf! dump)))))
 
-;;; ── a reader that refuses the file still gives the descriptor back ─────
+;;; ── a parser that refuses the file still gives the descriptor back ─────
 
 (defn- open-fds
   "How many file descriptors this JVM holds, or nil where the platform bean cannot say.
@@ -1224,8 +1460,8 @@
     (when (instance? com.sun.management.UnixOperatingSystemMXBean b)
       (.getOpenFileDescriptorCount ^com.sun.management.UnixOperatingSystemMXBean b))))
 
-(deftest a-reader-that-refuses-the-compression-closes-the-file-it-opened
-  ;; The acquisition chain: the reader opens the file and *then* builds the
+(deftest a-parser-that-refuses-the-compression-closes-the-file-it-opened
+  ;; The acquisition chain: the parser opens the file and *then* builds the
   ;; decompressor over it.  Both ways that second step refuses are ordinary — a codec
   ;; this build has no dependency for, and a section whose bytes are not what the
   ;; dump's `meta.edn` says they are — and a stream left holding the descriptor with
@@ -1288,7 +1524,7 @@
 ;;; ── a refusal met after the first write ───────────────────────────────
 ;;; Four refusals of a dump's content are decided by a frame in the middle of the sentex
 ;;; stream, after the frames before it are stored: a handle claimed twice, a frame that is
-;;; not ours with no foreign reader to decode it, a foreign manifest that does not read,
+;;; not ours with no foreign parser to decode it, a foreign manifest that does not read,
 ;;; and a frame naming a class.  Each leaves the destination as empty as it was found, so
 ;;; the retry into the same KB needs no `clear!`.
 
@@ -1312,7 +1548,7 @@
                      (let [s (read-fn (io/file dir frames/sentex-file) compression)]
                        (reset! opened-by-replay s)
                        (dorun (take 1 s))
-                       (throw (ex-info "the foreign reader stops" {:type ::stops}))))})
+                       (throw (ex-info "the foreign parser stops" {:type ::stops}))))})
 
 (defn- stored-state
   "What a refused import is compared against: the records, the justifications, the
@@ -1375,7 +1611,7 @@
             (testing (str ":belief? " (pr-str mode))
               (tu/with-cleared-kb [kb memory-kb]
                 (check kb :duplicate-handle {:belief? mode})))))
-        (testing "a frame that is not ours, with no foreign reader present"
+        (testing "a frame that is not ours, with no foreign format plugin present"
           (plant! [:not-a-field-map 1])
           (with-redefs [foreign/reader (constantly nil)]
             (doseq [mode [true false]]
@@ -1395,7 +1631,7 @@
             (testing (str ":belief? " (pr-str mode))
               (tu/with-cleared-kb [kb memory-kb]
                 (check kb :disallowed-class {:belief? mode})))))
-        (testing "a foreign dump whose reader cannot replay belief"
+        (testing "a foreign dump whose parser cannot replay belief"
           (plant! (nth fs 3))
           (spit (io/file bad frames/meta-file)
                 (pr-str (assoc (imp/read-meta good) :format :round-trip-test/dump)))
@@ -1424,8 +1660,8 @@
 
 (deftest a-stream-a-foreign-replay-opens-is-closed-when-the-replay-throws
   ;; A frame seq closes its file when it is read to the end or fails inside itself, and a
-  ;; foreign reader that throws between frames does neither.  The importer closes every
-  ;; stream the `:read-fn` it hands the reader opened.
+  ;; foreign parser that throws between frames does neither.  The importer closes every
+  ;; stream the `:read-fn` it hands the parser opened.
   (let [dump (tu/temp-dir "vaelii-rt-" "replay-stream" "-")]
     (tu/rm-rf! dump)
     (try
@@ -1472,7 +1708,7 @@
       (testing "a variant that is not a record dump"
         (meta! {:format :vaelii/export :format-version 1 :variant :pg-memory})
         (is (= :unsupported-variant (:type (refusal)))))
-      (testing "a framing neither stream reader knows"
+      (testing "a framing neither stream parser knows"
         (meta! {:format :vaelii/export :format-version 1 :framing :interpretive-dance})
         (is (= :unknown-framing (:type (refusal)))))
       (testing "and every one of them left the destination exactly as it found it"
@@ -1483,7 +1719,7 @@
 ;;; ── the on-disk layout has one home ───────────────────────────────────
 
 (deftest the-dump-layout-is-stated-once-and-these-are-its-names
-  ;; The writer (`export`) and the reader (`import`) must agree on which streams a dump
+  ;; The writer (`export`) and the parser (`import`) must agree on which streams a dump
   ;; holds and what each is called — a rename on one side alone produces a dump the
   ;; other reports as *missing* rather than misnamed, and the discovery moment is a
   ;; restore.  So the names live once, in `frames` beside the framing they name, and

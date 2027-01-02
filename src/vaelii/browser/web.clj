@@ -300,13 +300,89 @@
            (trove/log! {:level :warn :id ::extension-start :error t
                         :msg (str "extension " (name n) " failed to start")})))))
 
-(def ^:private build
-  "This process's `{:version … :revision …}`, read from the Maven descriptor Leiningen
-  writes onto the classpath and into the jar, or nil when the classpath holds none."
+(defn- checkout-root
+  "The source checkout `vaelii/browser/web.clj` was loaded from, as a `File`, or nil when
+  the classpath holds the namespace in a jar.  The checkout is the nearest directory above
+  the source file that holds `project.clj`."
+  []
+  (when-let [u (io/resource "vaelii/browser/web.clj")]
+    (when (= "file" (.getProtocol ^java.net.URL u))
+      (loop [dir (-> (.toURI u) io/file .getParentFile .getParentFile .getParentFile
+                     .getParentFile)]
+        (when dir
+          (if (.isFile (io/file dir "project.clj"))
+            dir
+            (recur (.getParentFile dir))))))))
+
+(defn- checkout-version
+  "The version `project.clj` in checkout `root` declares for `com.vaelii/vaelii`, or nil."
+  [root]
+  (try
+    (some->> (slurp (io/file root "project.clj"))
+             (re-find #"(?m)^\(defproject\s+com\.vaelii/vaelii\s+\"([^\"]+)\"")
+             second)
+    (catch Exception _ nil)))
+
+(defn- git-head
+  "The full commit hash the checkout `root` is at, or nil when its `.git` cannot be read.
+  A linked worktree's `.git` file names its git directory, whose `commondir` names where
+  the refs live; a ref is read loose or from `packed-refs`."
+  [root]
+  (try
+    (let [g  (io/file root ".git")
+          gd (cond
+               (.isDirectory g) g
+               (.isFile g) (when-let [[_ p] (re-find #"(?m)^gitdir:\s*(\S+)" (slurp g))]
+                             (let [d (io/file p)]
+                               (if (.isAbsolute d) d (io/file root p))))
+               :else nil)]
+      (when gd
+        (let [line   (some-> (io/file gd "HEAD") slurp str/trim)
+              common (let [f (io/file gd "commondir")]
+                       (if (.isFile f)
+                         (let [d (io/file (str/trim (slurp f)))]
+                           (if (.isAbsolute d) d (io/file gd (str d))))
+                         gd))]
+          (when (seq line)
+            (if (str/starts-with? line "ref: ")
+              (let [ref   (subs line 5)
+                    loose (io/file common ref)]
+                (or (when (.isFile loose) (str/trim (slurp loose)))
+                    (when-let [f (io/file common "packed-refs")]
+                      (when (.isFile f)
+                        (some (fn [l]
+                                (when (str/ends-with? l (str " " ref))
+                                  (first (str/split l #"\s+"))))
+                              (str/split-lines (slurp f)))))))
+              line)))))
+    (catch Exception _ nil)))
+
+(defn- checkout-build
+  "`{:version … :revision …}` for source checkout `root`: its `project.clj` version and
+  its git HEAD.  Nil when neither is readable."
+  [root]
+  (let [version  (checkout-version root)
+        revision (git-head root)]
+    (when (or version revision)
+      {:version version :revision revision})))
+
+(defn- descriptor-build
+  "`{:version … :revision …}` off the Maven descriptor Leiningen writes onto the
+  classpath and into the jar, or nil when the classpath holds none."
+  []
   (when-let [u (io/resource "META-INF/maven/com.vaelii/vaelii/pom.properties")]
     (let [props (java.util.Properties.)]
       (with-open [in (io/input-stream u)] (.load props in))
-      {:version (.getProperty props "version") :revision (.getProperty props "revision")})))
+      {:version (.getProperty props "version")
+       :revision (.getProperty props "revision")})))
+
+(def ^:private build
+  "This process's `{:version … :revision …}`: the source checkout's `project.clj` version
+  and git HEAD when the classpath holds the engine's source, else the Maven descriptor
+  Leiningen writes onto the classpath and into the jar, else nil.  A checkout's
+  `target/classes` descriptor names an earlier build there, so the checkout is read first."
+  (or (some-> (checkout-root) checkout-build)
+      (descriptor-build)))
 
 (defn- header
   "The site header.  The logo, wordmark and running version (a home link), the term-search
@@ -332,7 +408,7 @@
     [:a {:href "/"} "Ontology"]
     [:a {:href "/reasoning"} "Reasoning"]
     [:a {:href "/levels"} "Query"]
-    ;; the assert page writes into the reader's sandbox, names it and offers the reset
+    ;; the assert page writes into the user's sandbox, names it and offers the reset
     [:a {:href "/assert"} "Assert"]
     [:a {:href "/removed" :title "the last sentexes removed from this KB, to put back"}
      "Removed"]
@@ -341,7 +417,7 @@
     [:a {:href "/stats" :title "counts, reasoning health and the whole-KB lists: defeats, contradictions, types without a genl, held facts and rules"}
      "Stats"]
     ;; long work runs on its own thread, so the way to it has to be in the chrome rather
-    ;; than on the page that started it — the reader who wants it navigated away
+    ;; than on the page that started it — the user who wants it navigated away
     [:a {:href "/jobs" :title "long work: what is running, and how to stop it"}
      "Jobs" (jobs-badge)]
     (when-some [ext (seq (extension-menu))]
@@ -473,16 +549,16 @@
 
 (defn- asked-derived
   "`\"hide\"`, `\"show\"`, or nil — what this request said about derived rows, if
-  anything.  Read off `:params`, so it arrives the same way from a link's query string."
+  anything.  Taken from `:params`, so it arrives the same way from a link's query string."
   [req]
   (#{"hide" "show"} (some-> (get-in req [:params "derived"]) str/trim str/lower-case)))
 
 (defn- hide-derived?
   "Does this request want the derived rows of a term page's index groups left out?
 
-  The request's own answer first, then the cookie, then no.  Derived is read off the
+  The request's own answer first, then the cookie, then no.  Derived is derived from the
   record — an asserted sentex carries a `:strength` and a derived one does not — which is
-  the same discriminant `badge` draws a ring for, so a row the reader sees as derived is
+  the same discriminant `badge` draws a ring for, so a row the user sees as derived is
   a row this leaves out.  Not `vaelii.core/premise?`, which asks the network whether
   anything concludes the sentex: a sentex can be asserted **and** derivable, and the two
   answers then disagree with each other and with what the page drew."
@@ -516,7 +592,7 @@
 
 (defn- asked-orient
   "`:lr` or `:td` — what this request said about the layered drawings' orientation, or
-  nil.  Read off `:params`, so it arrives the same way from a link's query string."
+  nil.  Taken from `:params`, so it arrives the same way from a link's query string."
   [req]
   (when-let [a (#{"lr" "td"} (some-> (get-in req [:params "orient"]) str/trim str/lower-case))]
     (keyword a)))
@@ -576,7 +652,7 @@
                              (v/sentexes-with-functor kb 'logical_connective
                                                       {:believed? true})))
    :fragment? (fragment-request? req)
-   ;; whether this reader wants only what the KB was told, not what it concluded.  It
+   ;; whether this user wants only what the KB was told, not what it concluded.  It
    ;; rides the render env rather than a parameter because a group's continuation
    ;; (`/term/rows`) has to page the same sequence the page it continues did.
    :hide-derived? (hide-derived? req)
@@ -760,7 +836,7 @@
           [:ul.kb-caveat-why
            (when-not (= :done status)
              [:li "Everything below is drawn from what is stored " [:i "now"] ", so a term "
-              "or a rule that has not arrived yet reads as absent — which is what an "
+              "or a rule that has not arrived yet means absent — which is what an "
               "absent fact always means here, and never as false."])
            (when loading?
              [:li "Writing is on hold: a load is this process's one writer, so this KB can "
@@ -803,7 +879,7 @@
   along because htmx lifts one out of a fragment to retitle the tab.
 
   Every page is headed by `caveat-banner`, since every page reads the active KB and any
-  of them can be the one a reader lands on first."
+  of them can be the one a user lands on first."
   [{:keys [fragment?]} title & body]
   (let [body (list (caveat-banner) body)]
     (if fragment?
@@ -819,7 +895,7 @@
   (apply render {:fragment? (fragment-request? req)} title body))
 
 (defn- edges-of
-  "The [sub super] edges of a transitivity relation, read as the believed sentexes
+  "The [sub super] edges of a transitivity relation, taken as the believed sentexes
   that state them.  The taxonomy caches the *closure*; the tree wants the direct
   edges it was built from, and those are exactly the believed `(genl a b)` /
   `(genlCx a b)` sentexes — the same input the cache is maintained from, and
@@ -1225,7 +1301,7 @@
 
 (defn- readable
   "A sentex's sentence with the author's variable names restored, so a stored rule
-  reads as it was written rather than as ?var0 / ?var1 — `vaelii.core/readable-sentence`."
+  appears as it was written rather than as ?var0 / ?var1 — `vaelii.core/readable-sentence`."
   [s]
   (v/readable-sentence s))
 
@@ -1252,7 +1328,7 @@
                   :says "Its body is a nogood a solve grounds: a hard constraint excludes each answer set the body holds in, and a soft one counts a violation against it. Forward chaining and backward proof do not run it."}})
 
 (defn- rule-run
-  "How the rule record `s` runs, as a key of `rule-runs`, read off its `:effect` and
+  "How the rule record `s` runs, as a key of `rule-runs`, derived from its `:effect` and
   `:engines`.  A choice or constraint head runs in a solve and nowhere else."
   [s]
   (let [e (set (:engines s))]
@@ -1267,7 +1343,7 @@
 
 (defn- badge-kind
   "What the badge of record `s` says of its kind: `{:hue :word :run}`, `:run` the key of
-  `rule-runs` and nil for a fact.  A negation's hue outranks every other: a reader who
+  `rule-runs` and nil for a fact.  A negation's hue outranks every other: a user who
   misses a `not` has the sentex backwards, and no other confusion costs that."
   [s]
   (let [rule?    (some? (:antecedent s))
@@ -1354,7 +1430,7 @@
 (defn- belief-span
   "`content` in a span classed by whether sentex `h` is believed: `.sx-in` or `.sx-out`,
   which set how much of its colour each sentence part keeps (`--lit`, vaelii.css).  Each
-  nested sentex sets its own, so an IN sentence inside an OUT meta-sentex reads as IN."
+  nested sentex sets its own, so an IN sentence inside an OUT meta-sentex means IN."
   [env h & content]
   [:span {:class (if (believed? env h) "sx-in" "sx-out")} content])
 
@@ -1394,7 +1470,7 @@
   reason (superseded / defeated / excepted / inert / unsupported / not-stored), followed for a placed
   defeat by the declarations its nogood convicts through, and for an inert tuple by the
   grounds of the length it breaks.  The sentex page shows it always; a list row shows only the reason and only when the row is OUT — a believed
-  row's dimmed badge already reads as believed.  The one authority `believed?` folds every
+  row's dimmed badge already means believed.  The one authority `believed?` folds every
   not-believed reason into, and the page reads it back."
   [{:keys [kb] :as env} h]
   (if (believed? env h)
@@ -1419,7 +1495,7 @@
                     :aria-label label} "edit"])
 
 (defn- sentex-actions
-  "What a reader does to one sentex: Copy, Edit, Remove.  The sentex page's action bar,
+  "What a user does to one sentex: Copy, Edit, Remove.  The sentex page's action bar,
   and the menu a right-click on a badge opens (vaelii.js fetches it from
   `/sentex-actions`), so the two are one definition.  Copy opens the assert form seeded
   with the sentex; Edit opens the editor panel on it; Remove opens the retraction's
@@ -1470,7 +1546,7 @@
   `data-h` is what an out-of-band swap addresses after a save, so a row can be replaced
   where it sits.
 
-  The row carries no selection state and no script.  A sentence is text a reader copies,
+  The row carries no selection state and no script.  A sentence is text a user copies,
   so a press-drag across it selects that text; editing is the row's own `[edit]`."
   [env s]
   [:li {:data-h (:id s) :class "sx-item"}
@@ -1482,12 +1558,12 @@
                 " " (edit-link (str "handles=" (:id s)) (str "edit sentex " (:id s))))])
 
 (defn- sx-list
-  "A list of sentex rows, labelled for a reader who arrives at it out of context."
+  "A list of sentex rows, labelled for a user who arrives at it out of context."
   [label & rows]
   [:ul.sx-list {:aria-label label} rows])
 
 (def ^:private complete-cap
-  "How many completions a keystroke asks for.  A list longer than a reader takes in at a
+  "How many completions a keystroke asks for.  A list longer than a user takes in at a
   glance is one they read instead of one they pick from."
   12)
 
@@ -1526,7 +1602,7 @@
 
 (defn- panel
   "One region: a title row over a rule, then the region's content.  `n` is the key the
-  reader's folded state is stored under, and the caret that folds the region; `title` is
+  user's folded state is stored under, and the caret that folds the region; `title` is
   the rest of the heading, and everything after it is the region's content."
   [n title & body]
   [:section.panel (when n {:data-panel n})
@@ -1534,7 +1610,7 @@
    body])
 
 (defn- visit-mark
-  "A hidden element naming the page for the reader's browsing history, which vaelii.js
+  "A hidden element naming the page for the user's browsing history, which vaelii.js
   records in localStorage and the front page's `#history` panel lists.  `kind` is
   `term`, `literal` or `rule`, and `cls` the role class a term's entry is coloured by."
   [kind href label cls]
@@ -1542,7 +1618,7 @@
 
 (def ^:private history-panel
   "The front page's browsing history: empty and hidden as served, and filled by
-  vaelii.js from localStorage, since the server keeps no per-reader state."
+  vaelii.js from localStorage, since the server keeps no per-user state."
   [:section#history.panel {:hidden true}
    [:h2.panel-title "Browsed"]
    [:div.history-body]])
@@ -1704,13 +1780,13 @@
 (def ^:private group-cap
   "How many sentexes a single index group renders at a time.  The O(1) stored count is
   always shown, so a large root reports its true size; the rest arrives a page at a time
-  as the reader scrolls (`more-rows`)."
+  as the user scrolls (`more-rows`)."
   60)
 
 (defn- more-rows
   "The continuation sentinel that ends a capped list: a row which fetches the next page
   and **replaces itself** with it.  `revealed` is htmx's intersection trigger; `click` and
-  Enter are the same request for a reader who asks.  `tr?` makes the sentinel a row
+  Enter are the same request for a user who asks.  `tr?` makes the sentinel a row
   spanning the columns of a `<table>`; `div?` a `<div>` card for the funnel; every other
   list takes the plain `<li>` shape."
   ([href label] (more-rows href label nil))
@@ -1729,7 +1805,7 @@
 
 (defn- fact-body
   "The positive body of a stored fact sentence — `(P a b)` unchanged, `(not (P a b))`
-  unwrapped — so an argument position reads off the same body the `[:argument-root]` root keys."
+  unwrapped — so an argument position derives from the same body the `[:argument-root]` root keys."
   [sent]
   (if (and (sequential? sent) (= 'not (first sent)) (sequential? (second sent)))
     (second sent)
@@ -1758,7 +1834,7 @@
   instead.  The order costs a `pr-str` of a context per member plus the sort, and the page
   shows sixty rows of it: at a functor group of millions, as `genl`'s is on a large store,
   that cost grows with the group and is paid twice per page.
-  Past the cap the group pages in the order the index read it in, which is reproducible
+  Past the cap the group pages in the order the index fetch it in, which is reproducible
   for an unchanged store — the one property paging needs — and is the order
   `comment-rows` already pages the predicate extents in."
   20000)
@@ -1853,7 +1929,7 @@
          nested    (remove :antecedent remainder)
          ;; the two extents, largest last (the docstring's one size rule), and each a
          ;; `:fetch` rather than a seq: the read behind an extent is the one read on this
-         ;; page that is not bounded by the index, so it happens when a reader reaches the
+         ;; page that is not bounded by the index, so it happens when a user reaches the
          ;; group and not when the page is built (`group-sentexes`)
          extents   (sort-by :count
                             (concat
@@ -2068,7 +2144,7 @@
      (list " " [:a.muted {:href (str "/why/" handle)} "why"]))])
 
 (defn- consequence-group
-  "One collapsed group.  `<details>` so the summary is the whole panel until a reader
+  "One collapsed group.  `<details>` so the summary is the whole panel until a user
   asks, and so opening one costs no script and no request — the consequences are already
   rendered, just folded."
   [env {:keys [class glyph label items open?]}]
@@ -2079,7 +2155,7 @@
 
 (defn- refusal-items
   "The lines the KB would not take, and the conclusions it would drop — one group,
-  because a reader asking \"what will not land?\" does not care which side of the
+  because a user asking \"what will not land?\" does not care which side of the
   assert/derive line the answer came from.  Each keeps its own type tag, which is where
   that distinction actually matters."
   [{:keys [refused violations]}]
@@ -2102,7 +2178,7 @@
   the same panel reads an open edit and whatever batch an extension previews
   (`consequences`).
 
-  The refused group leads and opens itself: it is the one a reader must not miss, and it
+  The refused group leads and opens itself: it is the one a user must not miss, and it
   is what catches a stratification cycle or a disjointness clash *before* anything is
   stored.  The other two are counts until asked for."
   [env heading {:keys [believed-added believed-removed contradictions bounded?] :as result}]
@@ -2117,7 +2193,7 @@
            [:li [:span.tag tag] " " message
             (when where [:span.muted " · " where])])]])
      ;; a dilemma is not a refusal and not a withdrawal — both sides stay believed — so
-     ;; it gets its own group, open, because it is the answer a reader asserting a
+     ;; it gets its own group, open, because it is the answer a user asserting a
      ;; negation would otherwise never be given
      (when (seq contradictions)
        [:details.p-cons.p-cons-tie {:open "open"}
@@ -2165,7 +2241,7 @@
 
 (def ^:private callout-cap
   "How many consequences the callout names before it counts the rest.  Three is the
-  prompt's number and it is about attention, not cost: a wall of conclusions is read as a
+  prompt's number and it is about attention, not cost: a wall of conclusions is taken as a
   log, and the point of the callout is that it is *not* one."
   3)
 
@@ -2184,7 +2260,7 @@
           :when (and (= 2 (count s)) (symbol? t) (not (coll? x)))
           ;; nearest first: a nearer supertype has the *larger* up-closure of its own,
           ;; since everything above it is above the further one too; then the name, so
-          ;; two supertypes the same distance up are ordered by something a reader can
+          ;; two supertypes the same distance up are ordered by something a user can
           ;; account for.  The list is capped, so the tie decides which claims are shown
           super (v/sort-by-content (juxt #(- (count (v/genls kb %))) print-key)
                                    compare (v/genls kb t))
@@ -2320,7 +2396,7 @@
   predicate-scoped argument root (the node `[pred 1 node]`), so the cost is this
   node's own fan-*in* rather than the number of edges in the KB.  Deduped for the same
   reason — one edge asserted in two contexts is two sentexes and one parent.  `ctx` is
-  read as `child-terms` reads it."
+  taken as `child-terms` reads it."
   ([kb pred node] (parent-terms kb pred node nil))
   ([kb pred node ctx]
    (if (= 'genl pred)
@@ -2470,7 +2546,7 @@
 
 (def ^:private summary-cap
   "How many rows a **ranked summary** shows.  A summary does not continue: its point is
-  the top of an order, not the whole of a set, and a reader who wants the rest wants a
+  the top of an order, not the whole of a set, and a user who wants the rest wants a
   different page rather than more of this one."
   12)
 
@@ -2502,7 +2578,7 @@
 
 (defn- separating-types
   "How many types are separated from anything, and the ones separated from the most.  At a
-  size where the pairs are unreadable, what a reader can use is *which* types the
+  size where the pairs are unreadable, what a user can use is *which* types the
   ontology's partitions are about — and each one links to its own page, where its own
   partners are now listed.
 
@@ -2515,7 +2591,7 @@
 
 (defn- stat-card
   "One headline number: a big count over a small label.  `cls` tags a card by state
-  (e.g. \"stat-warn\" / \"stat-ok\") so a health count reads as one at a glance."
+  (e.g. \"stat-warn\" / \"stat-ok\") so a health count means one at a glance."
   ([label n] (stat-card label n nil))
   ([label n cls]
    [:div {:class (str "stat" (when cls (str " " cls)))}
@@ -2532,7 +2608,7 @@
     (render env "upper ontology"
             history-panel
             ;; what this KB *is*, before anything it contains.  Four O(1) reads, and the
-            ;; question a reader landing on an unfamiliar corpus asks first
+            ;; question a user landing on an unfamiliar corpus asks first
             ;; the four destinations on one line, each named by what it does.  The page
             ;; each one opens says what it is for
             (panel 1 "This knowledge base"
@@ -2596,7 +2672,7 @@
                      (let [{:keys [distinct top]} (separating-types pairs)]
                        (list
                         [:p.muted (commas (count pairs)) " separated pairs, declared and "
-                         "metatype-induced, over " (commas distinct) " types — too many to read as "
+                         "metatype-induced, over " (commas distinct) " types — too many to be taken as "
                          "pairs, so: the types separated from the most. Any type's own separations "
                          "are on its page."]
                         [:ul (for [[t n] top]
@@ -2686,7 +2762,7 @@
   [env v]
   ;; **Not every entry is about a sentence.**  The cross-context reports and both sweep
   ;; notices carry a `:detail` and no `:sentence` or `:context`.  `:message` sits at the
-  ;; top level on `:non-confluent` and `:aggregate` and under `:detail` elsewhere.  The
+  ;; top level on `:aggregate` and under `:detail` elsewhere.  The
   ;; present-field arms are seqs, not `[:span …]` wrappers, so an entry with a sentence
   ;; renders the same markup.
   [:li [:span.tag (name (:violation v))]
@@ -2700,7 +2776,7 @@
 (defn- violation-rows
   "The filed ledger of dropped derivations (`filed-violations`), a page at a time.  The
   ledger accumulates across runs and is capped at the newest 1000, so which run dropped a
-  conclusion is part of the entry rather than something the reader can infer from where
+  conclusion is part of the entry rather than something the user can infer from where
   it sits."
   [{:keys [kb] :as env} offset]
   (ledger-rows "violations" (v/filed-violations kb) offset #(violation-row env %)))
@@ -2765,7 +2841,7 @@
   "The contradictions and conflicts the placed nogoods come to, behind a control.
 
   The settle stores a `(contradicts …)` where it places a nogood, so the card above counts
-  them in one index read.  What it does not file is the reading: whether a placement is a
+  them in one index fetch.  What it does not file is the reading: whether a placement is a
   dilemma or a conflict at its context, whether that context believes and sees it, and
   which declarations convicted it.  Each is a belief read at the placement's own context,
   so the lists cost a read per placement — minutes on a corpus holding tens of thousands
@@ -2943,7 +3019,7 @@
 (def ^:private graph-width 520)
 (def ^:private graph-line-gap 14)
 ;; the clear space between two group frames of one row, wider than the gap between two
-;; boxes so a frame's edge is not read as the next box's
+;; boxes so a frame's edge is not taken as the next box's
 (def ^:private graph-group-gap 32)
 (def ^:private graph-flank-gap 12)
 ;; a flank edge crosses a lane as wide as its side's widest label and `graph-lane-pad` past
@@ -3180,7 +3256,7 @@
     (:id s)))
 
 (defn- flank-edges
-  "The centre's binary-relation neighbours, read off the groups the page **already built**,
+  "The centre's binary-relation neighbours, derived from the groups the page **already built**,
   so the ego edges cost no extent read.  An edge is:
 
     · **binary facts only**: a ternary `(arg parentOf 1 person)` drops the position;
@@ -3486,7 +3562,7 @@
   "The radial graph, for a term with no subsumption structure at all: the term at the
   origin, its relation neighbours on an inner ring, and each of the first few of *those*
   neighbours' own relations clustered on a short arc outside it.  Edges carry the
-  predicate, so two hops of a relation graph read as claims rather than as connectivity.
+  predicate, so two hops of a relation graph taken as claims rather than as connectivity.
   The labels are then moved clear of every edge, node and label placed before them
   (`svg/clear-labels`).  Two edges out of the origin at close angles have midpoints a few
   pixels apart, and a label placed against its own edge alone can overlap the other's."
@@ -3532,7 +3608,7 @@
 
 (defn- elision-note
   "How a row says what it left out.  A truncated picture that does not announce itself is
-  worse than no picture, and worse here than in a list — a picture reads as complete.  The
+  worse than no picture, and worse here than in a list — a picture looks complete.  The
   count is exact where the neighbours were read whole.  A relation flank's count is
   otherwise the argument-root bound, worded as the bound it is rather than passed off as an
   edge count.  A taxonomy node past `graph-row-limit` (`:more?`) draws no row, and the note
@@ -3545,7 +3621,7 @@
 
 (def ^:private flank-sample-note
   "What the caption says a partial flank *is*.  A picture drawing eight of forty
-  neighbours has sampled, and a sample a reader can name — the term's earliest mentions,
+  neighbours has sampled, and a sample a user can name — the term's earliest mentions,
   by handle (`flank-scan`) — is the difference between a bound that can be reasoned about
   and an arbitrary one."
   "the related terms shown are the term's earliest mentions")
@@ -3598,7 +3674,7 @@
     (let [notes (seq (remove nil? (if (string? notes) [notes] notes)))]
       ;; the picture scrolls inside its own box and the caption sits under the box rather
       ;; than inside it — a caption that scrolls out of the viewport with the thing it describes
-      ;; is a caption a reader does not have
+      ;; is a caption a user does not have
       [:figure.kb-graph-fig
        control
        [:div.kb-graph-box svg]
@@ -3986,7 +4062,7 @@
         groups (vec groups)
         ;; a large extent's first page is deferred with the rest of it, so rendering this
         ;; page reads no root it cannot afford: the group shows its O(1) count and fetches
-        ;; its rows when a reader scrolls it into the viewport (`extent-defer-cap`)
+        ;; its rows when a user scrolls it into the viewport (`extent-defer-cap`)
         pages  (mapv #(when-not (:deferred? %)
                         (group-page (group-order (group-sentexes %) (:count %)) 0
                                     (:hide-derived? env)))
@@ -4120,7 +4196,7 @@
 
 (defn find-page
   "Term search over the KB's vocabulary: list every term whose name matches `q`, each
-  linking to its term page.  `q` reads as `re-find` does (a bare `dog` finds every term
+  linking to its term page.  `q` means `re-find` does (a bare `dog` finds every term
   containing it, `^parent` anchors) and filters the index's term-name set.  **A pattern
   that resolves to a single term jumps to that term's page**, because it is the only match
   or is a literal naming exactly one term ignoring case; the jump sets `HX-Push-Url`.
@@ -4280,7 +4356,7 @@
                             (state-tag env h)
                             (when premise? [:span.tag.tag-premise "premise"])
                             ;; a rule is exactly a sentex with a decomposed antecedent —
-                            ;; read off the record `v/sentex` returned, rather than
+                            ;; derived from the record `v/sentex` returned, rather than
                             ;; re-deriving it from the sentence
                             (when (:antecedent s) [:span.tag "rule"])
                             (when-let [st (:strength s)] [:span.tag (str "assumed " (name st))])
@@ -4320,7 +4396,7 @@
   "How many results a level shows at a time.  The page takes cap+1 from each level and
   never more: every level is lazy, so browsing a goal with thousands of answers costs
   cap+1 results per level rather than a full answer set, and the tail is fetched only if
-  the reader asks for it.  This is why the page uses `v/lookup` per level instead of
+  the user asks for it.  This is why the page uses `v/lookup` per level instead of
   `v/explain-levels`, which counts and so realizes everything."
   25)
 
@@ -4341,7 +4417,7 @@
                     [:span (render-form env k) " = " (render-form env val)])))
 
 (defn- result-item
-  "One result.  A result read off the store carries a handle, so the answer links to
+  "One result.  A result derived from the store carries a handle, so the answer links to
   its sentex: every result of levels 0-4 and the level-4 matches level 5 includes.  A
   closure answer at level 5 and every answer of levels 6-7 is derived and carries none,
   so the sentence is rendered inline and tagged."
@@ -4419,7 +4495,7 @@
   "The order a conjunction's literals will actually run in, with the three numbers the
   order was decided on.  `est. matches` is the sound upper bound on one literal's
   fan-out under the bindings the rows above produce — sideways information passing, and
-  why the column does not read as sorted.  `rows` is the literal's own expected size,
+  why the column is not taken as sorted.  `rows` is the literal's own expected size,
   and `plan rows` the expected size of everything up to and including it, which is the
   number a join was actually costed in and the one to read a surprising order against."
   [env rows]
@@ -4565,7 +4641,7 @@
   "The deepest rule expansion the search page will run.  The form's `max` and the route's
   bound are the *same* number rather than two: a form that offers 12 beside a route that
   accepts any depth is a control that describes nothing, and a hand-edited URL is how a
-  reader finds out."
+  user finds out."
   12)
 (def ^:private debug-max-ms 4000)
 (def ^:private tree-render-cap
@@ -5617,7 +5693,7 @@
       nil)))
 
 (defn vantage-page
-  "What `q`, a sentence pattern or a term, reads as from context `ctx` and from the
+  "What `q`, a sentence pattern or a term, means from context `ctx` and from the
   contexts around it: drawn (`vantage-figure`), then listed per context.  With no `ctx` or
   no `q`, the form alone.  A pattern the engine refuses throws its refusal, which the
   route answers as a 400."
@@ -5870,7 +5946,7 @@
 (defn- sign-table
   "Each quantity of `facts` with what the reading leaves its sign and its trend
   (`sign-value-text`), in print order.  An attribute no fact gives the quantity is an empty
-  cell, since a dash would read as the sign `−`."
+  cell, since a dash would be taken as the sign `−`."
   [env facts reading]
   (let [roles  (sign-roles facts)
         stated (sign-stated facts)
@@ -5928,7 +6004,7 @@
 ;; ---- the non-monotonicity demo ------------------------------------------
 ;; `(able Pingu flying)` is believed; the KB then learns `(penguin Pingu)` and
 ;; stops believing it, with nothing deleted or overridden.  Retracting the penguin claim
-;; brings it back.  Every step is an ordinary `edit` against the reader's own sandbox, and
+;; brings it back.  Every step is an ordinary `edit` against the user's own sandbox, and
 ;; every handle links to its record.  The conclusion that comes back is the **same
 ;; sentex**: `exceptWhen` blocks rather than rebuts, so the firing stays stored and a guard
 ;; defeat resting on `(penguin Pingu)` hides it (docs/naf.md).  The page names the handle
@@ -5936,8 +6012,8 @@
 ;; from what is stored.
 
 (def ^:private demo-subject
-  "Who the walkthrough is about.  One individual, in the reader's own sandbox, so two
-  readers of one process never collide and the sandbox reset takes every trace away."
+  "Who the walkthrough is about.  One individual, in the user's own sandbox, so two
+  users of one process never collide and the sandbox reset takes every trace away."
   'Pingu)
 
 (defn- demo-claim
@@ -5969,7 +6045,7 @@
 
 (def ^:private demo-watched
   "The five sentences the walkthrough touches, in the order they make sense in: the two
-  the reader asserts, the conclusion under test, what the event-kind hierarchy answers
+  the user asserts, the conclusion under test, what the event-kind hierarchy answers
   from it, and the positive claim a penguin carries.  All five are rendered at every step, because the
   cascade is the part worth seeing — the conclusion does not go alone, and the KB does
   not merely fail to conclude flight, it concludes flightlessness, which is a different
@@ -5987,7 +6063,7 @@
     :note "derived from (penguin Pingu) — a positive claim, not the absence of one"}])
 
 (defn- demo-state
-  "Where the walkthrough stands, read off the KB rather than remembered.  `first-h` is
+  "Where the walkthrough stands, derived from the KB rather than remembered.  `first-h` is
   the handle the flight conclusion carried the first time round, threaded through the step
   forms, so step 3 can name the handle step 1 reached.  `returned?` is true on the answer
   to step 3's write: the KB after step 3 holds what it held after step 1, so the write is
@@ -6003,7 +6079,7 @@
                       (and returned? flight)     :returned
                       :else                      :believed)]
     {:bird bird :penguin penguin :flight flight :stage stage
-     ;; carried forward: at :believed we adopt whatever handle is visible, so a reader
+     ;; carried forward: at :believed we adopt whatever handle is visible, so a user
      ;; who arrives part-way through still gets step 3's comparison
      :first (if (= :believed stage) (or first-h flight) first-h)}))
 
@@ -6013,7 +6089,7 @@
 
 (defn- demo-ledger
   "The script, with the step you are on marked.  Which one that is comes from the KB
-  (`demo-state`), so a reader who reloads, navigates away, or resets lands on the line
+  (`demo-state`), so a user who reloads, navigates away, or resets lands on the line
   that is actually true."
   [{:keys [stage]}]
   (let [done (demo-done stage 0)]
@@ -6176,15 +6252,15 @@
 ;; message beside the line rather than an exception out of `assert`.
 
 (defn- problem-line
-  "One check problem, as the reader needs it: which line, what kind, and what it says."
+  "One check problem, as the user needs it: which line, what kind, and what it says."
   [{:keys [line type message]}]
   [:li (when line [:span.tag (str "line " (inc line))]) " "
    [:span.tag (name (or type :error))] " " message])
 
 (defn- assert-form
   "The new-sentex form: the sentences, a context, and the known-true switch.  The text is
-  read as successive **forms**, so a rule may be laid out over as many lines as it needs.
-  `state` carries back what the reader typed and whatever `check` said about it."
+  taken as successive **forms**, so a rule may be laid out over as many lines as it needs.
+  `state` carries back what the user typed and whatever `check` said about it."
   [{:keys [text ctx monotonic? problems sandbox]}]
   [:form.assert-form {:method "post" :action "/assert"
                       :hx-post "/assert" :hx-target "#main" :hx-select "#main"
@@ -6244,7 +6320,7 @@
 (defn- sandbox-panel
   "Where this session's writing goes, and the one control that takes it back.
 
-  It names the context rather than offering a choice of one: the reader is not picking a
+  It names the context rather than offering a choice of one: the user is not picking a
   context, they are being told they have somewhere safe.  The reset is a **write**,
   so it is a POST and origin-checked like the rest, and it is the only irreversible
   control on the page — which is why it says what it would take with it before it does."
@@ -6279,7 +6355,7 @@
             "The " [:a {:href "/levels"} "levels page"] " is for asking; this is for telling."]
            (sandbox-panel env)
            ;; the context field defaults to this session's sandbox, so writing somewhere
-           ;; safe is what happens when the reader changes nothing
+           ;; safe is what happens when the user changes nothing
            (assert-form (cond-> (assoc state :sandbox sandbox)
                           (str/blank? (str (:ctx state))) (assoc :ctx (str sandbox))))
            (when-let [added (seq (flatten (:added result)))]
@@ -6296,7 +6372,7 @@
 ;; the sentexes it rests on**, looked up before anything is claimed, so a corpus that
 ;; lacks them greys the example out.  Each declares what the ontology should answer, which
 ;; `examples_test` asserts.  Most cards cost no write; those needing individuals write
-;; them into the reader's own sandbox, one click at a time.
+;; them into the user's own sandbox, one click at a time.
 
 (defn- example-dependency
   "One sentex an example rests on: the record itself where the KB holds it, and plainly
@@ -6378,7 +6454,7 @@
         [:span.muted " — which this example did not expect."])]]))
 
 (defn- example-run-form
-  "The button that establishes one example's premises in the reader's sandbox."
+  "The button that establishes one example's premises in the user's sandbox."
   [id label]
   [:form.demo-run {:method "post" :action "/reasoning"
                    :hx-post "/reasoning" :hx-target "#main" :hx-select "#main"
@@ -6417,7 +6493,7 @@
      (example-verdict env ex result))])
 
 (defn- example-context
-  "Where an example's question is asked: the reader's sandbox for one with premises, and
+  "Where an example's question is asked: the user's sandbox for one with premises, and
   its own context, else CxWell, for one without."
   [{:keys [sandbox]} {:keys [premises context]}]
   (if (seq premises) sandbox (or context 'CxWell)))
@@ -6437,7 +6513,7 @@
 (defn reasoning-page
   "The gallery.  The page asks nothing itself: each available card asks its question
   after the page has loaded, under `example-ms` (`/reasoning/verdict`).  The ones with
-  premises ask the sandbox once the reader has established them, and show a button until
+  premises ask the sandbox once the user has established them, and show a button until
   then."
   [{:keys [kb sandbox] :as env}]
   (let [live?  (boolean @(:sandbox-live? env))
@@ -6666,7 +6742,7 @@
 
 (defn- funnel-run-form
   "Run forward chaining to a fixpoint and land back here, so the funnel fills in front of
-  the reader.  The same job `/chain` runs — bounded by `max-derivations`, watchable and
+  the user.  The same job `/chain` runs — bounded by `max-derivations`, watchable and
   cancellable on `/jobs` — only its result page is this one rather than `/stats`."
   [_env]
   [:form.chain-form {:method "post" :action "/funnel"
@@ -6737,7 +6813,7 @@
   [rows]
   ;; **The last key is what the rule says, never its handle.**  Every silent rule placed
   ;; and refused nothing, so the first two keys tie across the silent block, and with
-  ;; `funnel-render-cap` rules per page the tie decides *which rules a reader sees first*.
+  ;; `funnel-render-cap` rules per page the tie decides *which rules a user sees first*.
   ;; A handle would answer "which rules were written first".  Keyed once per row, printed
   ;; with the print bounds released.  The same order on every request lets `/funnel/rows`
   ;; continue at an offset.
@@ -6814,7 +6890,7 @@
 (defn ->form
   "Read a `?q=` / `?ctx=` query param as EDN, or nil when it is not readable.  Every route
   that takes a term or a goal parses through this, since a URL may carry `(`.  It catches
-  `Throwable`, not `Exception`, because a deeply nested form overflows the reader's stack
+  `Throwable`, not `Exception`, because a deeply nested form overflows the Clojure user's stack
   with a `StackOverflowError`, which would escape as a 500."
   [s]
   (try (edn/read-string (str s)) (catch Throwable _ nil)))
@@ -6849,14 +6925,14 @@
         eof (Object.)]
     (loop [forms []]
       (if-let [line (skip-to-form! rdr lnr)]
-        ;; `Throwable` for `->form`'s reason: a nested-enough form overflows the reader's
+        ;; `Throwable` for `->form`'s reason: a nested-enough form overflows the Clojure user's
         ;; stack, and that form is a problem to report rather than a 500
         (let [v (try {:ok (edn/read {:eof eof} rdr)}
                      (catch Throwable e {:bad (.getMessage e)}))]
           (cond
             (:bad v)                 {:forms forms
                                       :problem {:line line :type :unreadable
-                                                :message (str "does not read as EDN: "
+                                                :message (str "does not parse as EDN: "
                                                               (:bad v))}}
             (identical? eof (:ok v)) {:forms forms :problem nil}
             :else                    (recur (conj forms {:pos  (count forms)
@@ -6932,8 +7008,8 @@
   of the same alignment, so a rule reads in the field the way it reads on the page it
   was opened from.  `col` is the column the form starts at.
 
-  The whitespace is not read back: `read-entries` reads EDN **forms** and the save diffs
-  by content, so the layout is for the reader and the sentence reaching the KB is the one
+  The whitespace is not read back: `read-entries` parses EDN **forms** and the save diffs
+  by content, so the layout is for the user and the sentence reaching the KB is the one
   that was there."
   [form col]
   (first (pretty-layout form col)))
@@ -7041,7 +7117,7 @@
 
 (defn- save-result
   "What lands in the editor panel after a save: the tally, the sentexes that were added
-  without replacing a row (a line the reader appended has no row to swap, so this is
+  without replacing a row (a line the user appended has no row to swap, so this is
   where it becomes visible and linkable), the named sentexes the save left stored with
   why each stays (`stayed-rows`), and a Close button — `#sx-cancel`, which vaelii.js
   already wires to close the editor.  `n-removed` counts the named handles gone from the
@@ -7060,7 +7136,7 @@
 
 (defn- batch-problems
   "What `vaelii.core/check` says of the batch a save is about to apply, rewritten in
-  the reader's terms: an `:add` problem carries the **textarea line** its entry came
+  the user's terms: an `:add` problem carries the **textarea line** its entry came
   from rather than the batch index, since the line is what there is to go back and fix.
 
   This is why the editor never surfaces an exception: `check` runs `assert`'s own chain
@@ -7255,7 +7331,7 @@
                              (v/edit-with-consequences! kb batch)))))
 
 (defn- retract-apply
-  "Apply a checked retraction batch and render what it did, read off the store after the
+  "Apply a checked retraction batch and render what it did, derived from the store after the
   settle: the heading and the sweep's count follow the selected handles that are gone.  A
   selected sentex still stored is listed with why it stays and its row is re-rendered in
   place; every row that is gone is deleted.  The batch holds the handles `retraction-plan`
@@ -7304,7 +7380,7 @@
 ;; ---- what was removed, to put back ---------------------------------------
 ;;
 ;; Every removal the browser makes is noted after its write returns (`removed/note!`), so
-;; a retraction the reader regrets is one click from undone rather than a sentence to
+;; a retraction the user regrets is one click from undone rather than a sentence to
 ;; retype from memory.
 
 (defn- copy-href
@@ -7426,7 +7502,7 @@
   (if (= :remove kind) [term] {term to}))
 
 (defn- term-op-name-status
-  "What a rename or copy panel says of the new name `to` as it is typed (read as a
+  "What a rename or copy panel says of the new name `to` as it is typed (taken as a
   parameter: nil for none, anything but a symbol for text that names no term): not a name,
   the term's own name, a new term or an existing one, and what `check-term-edit` refuses
   of the operation it would run.  A GET: it writes nothing."
@@ -7614,7 +7690,7 @@
   "Where a knob's default sits on its 0–1000 track.  A count that ranges to millions is
   useless on a linear track — every interesting value is in the first pixel — so those
   knobs are marked `:scale :log` and mapped logarithmically here and in vaelii.js, which
-  does the inverse when the reader drags."
+  does the inverse when the user drags."
   [v lo hi scale]
   (let [v (double (max lo (min hi (or v lo))))]
     (long (Math/round
@@ -7689,7 +7765,7 @@
   "The memory strip that heads the loaded list, collapsed or expanded.  Two htmx requests
   that must not be confused for each other: the header line **toggles** (it fetches the
   state it is not in), while the panel itself **refreshes** at the state it is in, and
-  only while a load is running — a corpus arriving is exactly when a reader wants to
+  only while a load is running — a corpus arriving is exactly when a user wants to
   watch this number, and the server decides by including the trigger, as the entries list
   does.  One element carrying both would poll the toggle and flip the breakdown open and
   shut every two seconds."
@@ -7744,7 +7820,7 @@
 (defn- refused-count
   "How many sentences a load refused.  An import accounts for them as a map,
   `{:checked n :skipped n :by-type {…}}` (docs/naming.md), and the skipped frames are the
-  refused ones; a summary carrying a bare count is read as it stands."
+  refused ones; a summary carrying a bare count is taken as it stands."
   [summary]
   (let [r (:refused summary 0)] (if (map? r) (:skipped r 0) r)))
 
@@ -7840,7 +7916,7 @@
   since a different shape is a different KB.
 
   A source that knows how much it holds also says what loading it would cost in RAM —
-  which is the number that decides whether to load it at all, and the one the reader
+  which is the number that decides whether to load it at all, and the one the user
   otherwise finds out by watching the heap fill."
   [{:keys [id name blurb scale options repeat? missing? path] :as src} loaded? busy?]
   [:div.kb-card.kb-source
@@ -8014,7 +8090,7 @@
              (export-panel)
              [:h3 "Available"]
              ;; the cap says so on the page as well as in the log: a list silently
-             ;; ending early reads as "this machine has no other KBs", which is the
+             ;; ending early means "this machine has no other KBs", which is the
              ;; one answer a KB list must not give by accident (docs/catalog.md)
              (let [srcs (catalog/sources)]
                (list
@@ -8034,7 +8110,7 @@
 (defn- job-card
   "One job: what it is, where it has got to, and what it left behind.  A running one offers
   the cancel; a finished one offers the page its result is on, since a job that ran while
-  the reader was elsewhere is exactly the case a result link is for."
+  the user was elsewhere is exactly the case a result link is for."
   [{:keys [id label kind status progress error elapsed-ms summary result-url writes? no-cancel]}]
   [:div.kb-card {:class (str "kb-" (clojure.core/name status))}
    [:div.kb-head
@@ -8045,7 +8121,7 @@
    (when (#{:running :cancelling} status) (progress-bar progress))
    (when error [:p.kb-error error])
    ;; A stopped job has **no summary** — it never reached its return value — so its last
-   ;; progress reading is the only account of what landed, and a reader who cancelled is
+   ;; progress reading is the only account of what landed, and a user who cancelled is
    ;; owed exactly that.  It is what a stopped run left in the KB, not a fraction of a
    ;; run that is still going, so it is said in the past tense and not as a bar.
    (when (and (#{:cancelled :failed} status) (pos? (:done progress 0)))
@@ -8091,7 +8167,7 @@
 
 (defn- inflight-list
   "The page reads running now, each with its age and the engine frame it is in, or nil
-  when there are none. `except` is an id to leave out: the reader's own, on its waiting
+  when there are none. `except` is an id to leave out: the user's own, on its waiting
   page."
   ([] (inflight-list nil))
   ([except]
@@ -8366,7 +8442,7 @@
   not offer it (`:unknown-option`).  Both sides are read through `(comp keyword name)`,
   since a `:choices` entry is a keyword or a string, and `option-control` builds the
   `<option value>` from the same `name`.  Refused, not coerced, for `opts/check!`'s reason:
-  an unmatched keyword falls to a reader's default, and `:belief?`'s default is the
+  an unmatched keyword falls to the EDN user's default, and `:belief?`'s default is the
   records-only load.  A non-string value refuses the same way."
   [{:keys [key label choices]} raw]
   (let [legal (into #{} (map (comp keyword name first)) choices)
@@ -8503,7 +8579,7 @@
 (defn- bad-parameter
   "The 400 a request carrying a parameter this page cannot read gets: the parameter named,
   the value quoted, and what would have been legal.  A rendered page, since the caller is a
-  reader who edited a URL.  A refusal, not a fallback: a bound that does not parse would run
+  user who edited a URL.  A refusal, not a fallback: a bound that does not parse would run
   the work **unbounded**, and a calculus name nothing answers to would draw a *different*
   calculus."
   [env param value legal]
@@ -8539,7 +8615,7 @@
   on the two pages would be two promises."
   (str "a whole number of derivations, at least 1 — or leave it out to chain to a "
        "fixpoint. It is the one parameter whose absence is unbounded work, so a value "
-       "that does not read as a number is refused rather than dropped."))
+       "that is not taken as a number is refused rather than dropped."))
 
 (def ^:private unreadable
   "What `param-long` and `param-strength` answer for a parameter that **was** given and is
@@ -8576,7 +8652,7 @@
     :else                                                     unreadable))
 
 (defn- param-form
-  "A request parameter read as EDN: nil when it was not given — absent, or a control
+  "A request parameter parsed as EDN: nil when it was not given — absent, or a control
   submitted empty — and `unreadable` when it was given and does not read.  `->form`
   answers nil for both, so a route reading through it takes `(` as the absent value."
   [raw]
@@ -8586,7 +8662,7 @@
 
 (defn- param-context
   "A `ctx` parameter: nil when not given, the symbol it names, or `unreadable` for a value
-  that does not read or reads as something other than a symbol.  `42` reads, and names no
+  that does not read or means something other than a symbol.  `42` reads, and names no
   context."
   [raw]
   (let [f (param-form raw)]
@@ -8604,8 +8680,8 @@
 
 (defn- param-handles
   "A comma-separated `handles` list as a vector of longs, in the order given and without
-  repeats — or `unreadable` when any element does not read as a whole number.  Dropping
-  that element instead would leave `/edit` a save against fewer handles than the reader
+  repeats — or `unreadable` when any element is not taken as a whole number.  Dropping
+  that element instead would leave `/edit` a save against fewer handles than the user
   selected, and a save against none asserts the text as new."
   [raw]
   (let [parts (->> (str/split (str raw) #",") (map str/trim) (remove str/blank?))
@@ -8800,7 +8876,7 @@
   operations get no spinner.  A job that settled by *failing* goes to the screen, where its
   error is written.  When the registry **refuses** the job (another job holds this
   process's writer) the answer is that screen with the refusal as a note naming the job.
-  `wait-ms` replaces the fast path for a write the reader watches in place
+  `wait-ms` replaces the fast path for a write the user watches in place
   (`edit-wait-ms`)."
   ([env start done] (job-answer env start done jobs/fast-path-ms))
   ([env start done wait-ms]
@@ -8815,7 +8891,7 @@
 (def ^:private edit-wait-ms
   "How long a write made from the editor or the assert form is waited for before the
   answer is its job rather than its result.  Longer than `jobs/fast-path-ms`, because the
-  reader is looking at the panel the result replaces, and a few sentexes settle well
+  user is looking at the panel the result replaces, and a few sentexes settle well
   inside it on all but the largest KBs."
   5000)
 
@@ -8925,7 +9001,7 @@
 (defn- orphan-type-list
   "Every believed unary predicate whose only direct `genl` is `thing`, or which has none,
   `thing` itself aside, sorted by name.  A unary predicate is a member of
-  `unary_predicate` or of one of its subtypes.  The members are read off the index
+  `unary_predicate` or of one of its subtypes.  The members are derived from the index
   (`stored-first-args`), one read a subtype and no record fetched, and belief is asked
   (`isa?`) only of a member the genl test keeps."
   [kb progress!]
@@ -8943,7 +9019,7 @@
           (counted tell (by-print-key terms)))))
 
 (def ^:private held-kinds
-  "The `violations` kinds read off the stored state rather than filed: what the `held`
+  "The `violations` kinds derived from the stored state rather than filed: what the `held`
   list keeps."
   #{:inert-argument :inert-rule :forced-conclusion})
 
@@ -9049,7 +9125,7 @@
             (commas (:rows (:summary j))) " rows"])])
 
 (defn- lists-section
-  "The whole-KB lists on `/stats`, one table row each.  A `:stored` count is one index read.
+  "The whole-KB lists on `/stats`, one table row each.  A `:stored` count is one index fetch.
   Reading a list fetches records and asks belief, minutes on a corpus, so a page load reads
   none and each row's button runs `list-job`."
   [{:keys [kb]}]
@@ -9144,7 +9220,7 @@
              [:p.muted "Readings about the content (rules that never fire, extent skew, "
               "chain depth, taxonomy coverage, stranded declarations, covered rules and rule "
               "pairs that would clash) are on " [:a {:href "/quality"} "the quality page"] "."]
-             ;; a reader who arrived here asking why something is slow wants the process
+             ;; a user who arrived here asking why something is slow wants the process
              [:p.muted "The caches, heap and profiler are on "
               [:a {:href "/caches"} "the caches page"] "."]
              (lists-section env)
@@ -9407,7 +9483,7 @@
   "An `&offset=` param as a long in `[0 offset-cap]`: 0 when it was not given, the ceiling
   for anything past it, and `unreadable` for a value that is not a whole number 0 or more.
   Reading an unreadable one as the start would answer the first page again, appended to
-  the list the reader was scrolling."
+  the list the user was scrolling."
   [s]
   (if (str/blank? (str s))
     0
@@ -9426,7 +9502,7 @@
 
 (defn- by-id
   "Render `(page env id)` for the request's `:id` path parameter, or `bad-parameter`'s 400
-  quoting it when it does not read as a whole number.  An id that reads and names nothing
+  quoting it when it is not taken as a whole number.  An id that reads and names nothing
   stored is the page's own not-found answer, which quotes the number."
   [req target page legal]
   (let [raw (get-in req [:path-params :id])
@@ -9476,7 +9552,7 @@
 
 (defn- op-catalog
   "The `:kbs` op: the catalog as data — the active entry's key, the heap, and every entry
-  with its status, progress and error, plus `:sentexes`, the stored count read live (one
+  with its status, progress and error, plus `:sentexes`, the stored count fetch live (one
   O(1) read, so it climbs while a load runs).  The footprint estimate is left out: it reads
   the dense network per call (`catalog/footprint`), and an entry's `:source` holds the
   loader's functions."
@@ -9595,7 +9671,7 @@
              (writing target req (fn [kb] (extension-reply (f (render-env kb req) req)))))))
 
 (defn- extension-asset
-  "A registered extension's stylesheet or script, read off the classpath per request, so
+  "A registered extension's stylesheet or script, derived from the classpath per request, so
   an edit to one shows on a refresh; the browser's cache header still spares a repeat
   visit the download."
   [resource content-type]
@@ -9624,7 +9700,7 @@
 (defn- extension-handler
   "The ring handler for whatever is registered **now**: the route table is rebuilt when the
   registry value changes and reused while it does not, so a request costs one identity
-  check.  Answers nil for a path no extension serves, which `ring/routes` reads as \"try
+  check.  Answers nil for a path no extension serves, which `ring/routes` means \"try
   the next handler\"."
   [target]
   (let [built (atom nil)]                                   ; [registry value, handler]
@@ -9670,7 +9746,7 @@
             #(answer kb req %))))))))
 
 (defn- continued-route
-  "A GET continuation route: `(rows-page env arg… offset)`, each `arg` read off the
+  "A GET continuation route: `(rows-page env arg… offset)`, each `arg` derived from the
   request by one of `arg-fns`."
   [target rows-page & arg-fns]
   {:get (fn [req]
@@ -9714,7 +9790,7 @@
          ;; the per-rule breakdown behind the chain headline: which forward rules placed,
          ;; which refused (and why), which never fired.  GET reads the standing ledger;
          ;; POST runs the same chaining job as /chain but lands back here, so the funnel
-         ;; fills in front of the reader
+         ;; fills in front of the user
          ["/funnel"     {:get  (fn [req] (funnel-page (env-of target req)))
                          :post (chain-route target ["/funnel"]
                                             (fn [kb req _] (funnel-page (render-env kb req))))}]
@@ -9955,7 +10031,7 @@
                                       (if (instance? Throwable reading)
                                         (bad (str (ex-message reading) ". "))
                                         (signs-page env ctx reading))))))}]
-         ;; the same refusal.  A 400, not the empty fragment: htmx swaps only a 2xx, so the reader keeps
+         ;; the same refusal.  A 400, not the empty fragment: htmx swaps only a 2xx, so the user keeps
          ;; the list.  An unreadable `ctx` is refused, since `?ctx` would continue another list
          ["/levels/rows" {:get (fn [req]
                                  (let [q   (->form (get-in req [:query-params "q"]))
@@ -10008,7 +10084,7 @@
          ["/justification/:id" {:get (fn [req] (by-id req target justification-page
                                                       "a justification id"))}]
          ;; the editor: GET renders the textarea, POST applies the save (both htmx fragments for
-         ;; #editor).  The completion list is a bounded read off the term-name set.
+         ;; #editor).  The completion list is bounded, derived from the term-name set.
          ["/complete" {:get (fn [req]
                               (completions-page (env-of target req)
                                                 (get-in req [:params "q"])))}]
@@ -10441,7 +10517,7 @@
 
 (defn- kb-file-mtimes
   "`{path modified}` for each `.txt` file of the shipped `kb/upper/` and `kb/middle/`
-  layers, read off the classpath where it is a directory; a jar's files never change."
+  layers, derived from the classpath where it is a directory; a jar's files never change."
   []
   (into (sorted-map)
         (for [layer ["upper" "middle"]

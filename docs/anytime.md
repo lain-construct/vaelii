@@ -118,7 +118,7 @@ deadline and answers `:timeout` (`:budget-exhausted` at `prove` / `provable?`)
 (`inherit_test/a-prove-deadline-stops-the-claim-walk-at-the-row-it-passes-on`). The
 stopped leaf, or the node engine's stopped node, stays where it was, a goal-stack frame
 or a frontier entry, and the continuation runs that one leaf without the deadline, so a
-resume loop under a fixed budget terminates here too. The other readers of the same walk
+resume loop under a fixed budget terminates here too. The other callers of the same walk
 — the asymmetry check at `assert`, settle, forward chaining — run under no deadline.
 
 **A clock-bounded node-engine search stops on the heap mark.** `inference/step!` reads
@@ -258,10 +258,12 @@ for?* (`vaelii.impl.provers/cost-tiers`):
   argument-type meta-predicates read up `genl`. `thereExists`
   and the aggregates are the ones `{:max-cost :lookup}` is really about, since a `count`
   is a census of a whole extent.
-- `:search` — recursive backward chaining, open-ended proof search. **Unoccupied**, and
-  by construction: no member of the registry expands a rule, so nothing `ask` dispatches
-  opens a proof search — an application prover added through `add-prover` can claim it
-  [why the tier stays](defenses.md#qualitative-cost-tiers-over-time-estimates). Rule
+- `:search` — recursive backward chaining or a bounded search over the rewrite rules.
+  One shipped prover claims it: `EqualityUnificationProver`, a depth-, state- and
+  answer-bounded paramodulation search for an equality goal with a variable and a
+  compound side ([equality.md](equality.md#e-unification-and-paramodulation)). An
+  application prover added through `add-prover` can claim it too
+  [why the tier exists](defenses.md#qualitative-cost-tiers-over-time-estimates). Rule
   expansion itself is priced by the engine that does it, as `:max-depth` below, which is
   a bound rather than a tier.
 
@@ -269,22 +271,22 @@ The union path already orders applicable provers by this tier (cheapest first, s
 consumer taking one answer never pays for a closure when a lookup answers).
 `:max-cost` turns the tier into a **ceiling**: `ask-within` drops every prover above it
 *before* the stream is built. So `{:max-cost :lookup}` runs bounded retrieval only — no
-closure fixpoint, no `thereExists`, no aggregate — and, `:search` being empty, `:compute`
-and `:search` both keep the whole registry. A goal answerable only by a dropped tier
+closure fixpoint, no `thereExists`, no aggregate — and `{:max-cost :compute}` drops the
+`:search` tier's `EqualityUnificationProver`. A goal answerable only by a dropped tier
 simply yields nothing (an empty result, not a hang). Combined with `:max-ms` it is a
 genuine anytime strategy: *cheap tiers only, and stop at N milliseconds*.
 
 **`unknown` is the one prover no ceiling drops**, and the asymmetry is what the meaning of
 an empty result rests on. Dropping a `:compute` prover makes a run *under-report*, which
 is the trade a ceiling is asking for; dropping the closed-world one **inverts** it — an
-empty result for `(unknown S)` reads as *S is derivable*, and the run reports `:complete`
+empty result for `(unknown S)` means *S is derivable*, and the run reports `:complete`
 while saying it. So `cost-capped-provers` retains `UnknownProver` at every ceiling. It is
 applicable only to `unknown` goals, so keeping it narrows nothing else, and a wrong answer
 outranks a best-effort cost bound. `thereExists` and the aggregates under-report rather
 than invert, so they stay droppable.
 
 A value that is not one of the three tiers is **refused** (`:type :unknown-option`), not
-read as no ceiling
+taken as no ceiling
 [why refuse](defenses.md#refusing-an-unrecognized-cost-ceiling).
 
 `:max-cost` bounds `ask`'s prover tiers rather than a search, so `prove-within` ignores

@@ -71,7 +71,7 @@ mtime_of() {                   # mtime_of <path>
 
 # The revision header at the top of every log these read:
 #   `# <name> at <rev> — <state clause> — <YYYY-MM-DD HH:MM:SS>`
-# Three readers rather than one call returning three values, because a log
+# Three view contexts rather than one call returning three values, because a log
 # missing its header must leave each field empty rather than shift the others.
 header_line() { head -1 "$1" 2>/dev/null | grep '^# ' || true; }
 header_rev()  { printf '%s' "$1" | sed -n 's/^# [^ ]* at \([0-9a-f]\{6,\}\) .*/\1/p'; }
@@ -215,7 +215,7 @@ for dir in logs/test-matrix/run-*; do
   if (( bad == 0 )); then state=passed; else state=failed; fi
   # `config set backfilled` and not a configuration-set name: which group was ASKED for is the
   # one fact these artifacts do not carry, and naming a guess would put a wrong
-  # word in a column a reader compares runs on.
+  # word in a column a view context compares runs on.
   #
   # What RAN is a count, though, and that is the fact the variant needs: a run
   # short of the routine configuration set is a subset and is filed as one, the same rule

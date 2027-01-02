@@ -59,7 +59,7 @@
 ;; two frames of reference apart. See docs/space.md.
 ;;
 ;; Each converse pair is stated inert, as (set/inert (inverse P Q)), so the pair is
-;; written down where a reader looks. Each of RCC-8's eight base relations states the
+;; written down where a person looks. Each of RCC-8's eight base relations states the
 ;; rest of its algebra's properties inert too: (set/inert (asymmetric P)) for the four
 ;; proper-part relations, and (set/inert (negates P Q)) for every pair. The algebra
 ;; computes every converse itself, so a believed copy adds no answer, and the calculus

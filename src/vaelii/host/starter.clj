@@ -120,7 +120,7 @@
 
 (defn warn-retired
   "Log at `:warn` each symbol of `retired` that a stored sentex of `kb` names, with how
-  many name it, and return those counts as a sorted map.  One term-index read per symbol
+  many name it, and return those counts as a sorted map.  One term-index fetch per symbol
   (`v/find-sentexes`), so an empty `retired` reads nothing."
   [kb retired]
   (let [named (into (sorted-map)
@@ -207,16 +207,21 @@
 
 (defn- edited-since-start?
   "Did a source file or a shipped KB file change after this JVM started?  The code this JVM
-  compiled and a `dump-name` read from the files then describe different engines."
+  compiled and a `dump-name` read from the files then describe different engines.  Only a
+  `file:` resource names a file to stat; a resource inside a jar names none, so a jar
+  start reads no file and answers false."
   []
-  (let [started (.getStartTime (ManagementFactory/getRuntimeMXBean))]
+  (let [started (.getStartTime (ManagementFactory/getRuntimeMXBean))
+        file    (fn [path]
+                  (when-let [^java.net.URL res (io/resource path)]
+                    (when (= "file" (.getProtocol res)) (io/file res))))]
     (boolean
-     (some (fn [^File dir] (some #(> (.lastModified ^File %) started) (file-seq dir)))
-           [(.getParentFile (io/file (io/resource "vaelii/core.clj")))
-            (.getParentFile (io/file (io/resource "kb/upper")))]))))
+     (some (fn [^File f]
+             (some #(> (.lastModified ^File %) started) (file-seq (.getParentFile f))))
+           (keep file ["vaelii/core.clj" "kb/upper"])))))
 
 (defn- write-dump!
-  "Export `kb` to `dir`, through a temporary sibling and an atomic rename so a reader never
+  "Export `kb` to `dir`, through a temporary sibling and an atomic rename so a view context never
   sees a partial dump, and delete every other dump under `dir`'s parent.  Nothing is written
   under `edited-since-start?`.  A failed write is logged: the dump only shortens a later
   start, and the KB is already loaded."

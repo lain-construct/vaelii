@@ -177,7 +177,7 @@ else
   ln -sfn "$(basename "$OUT_DIR")" "$BACKENDS_ROOT/latest" 2>/dev/null || true
 fi
 
-# The colours, the marks and the log readers, shared with `test-sweeps.sh` — the
+# The colours, the marks and the log helpers, shared with `test-sweeps.sh` — the
 # other script that runs the whole suite more than once, and which would otherwise
 # carry a second copy of them to drift against this one.
 # shellcheck source=scripts/lib/suite-marks.sh
@@ -307,7 +307,7 @@ for backend in "${BACKENDS[@]}"; do
   # backgrounded and waited on, so ^C reaches the handler above rather than
   # being swallowed by a foreground child.  `tee` keeps the whole run in the
   # log; the terminal gets the marks alone.  With `pipefail` the pipeline's
-  # status is `lein`'s, since neither reader fails.
+  # status is `lein`'s, since neither view context fails.
   #
   # `< /dev/null` is what keeps it RUNNING.  `set -m` puts the job in its own
   # process group, which is therefore not the terminal's foreground group, and

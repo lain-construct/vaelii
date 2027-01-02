@@ -28,11 +28,13 @@ nat/a
 
 # Bare names W3 reads that are not this repo's code: Cyc's API (from-cyc.md), reitit's
 # resource handler and a CSS media feature (web.md), a private clojure.core fn
-# (defenses.md), and two example spellings (naming.md, catalog.md).
+# (defenses.md), nippy's thaw allowlist check (defenses.md), and two example spellings
+# (naming.md, catalog.md).
 find-assertion-cycl
 wff?
 create-resource-handler
 prefers-reduced-motion
 elide-top-frames
+thaw-serializable-allowed?
 a-b-c-d
 starter-export-20261009-142301

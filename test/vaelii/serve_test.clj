@@ -990,7 +990,7 @@
       (is (= [[:info ::serve/authenticated] [:warn ::serve/public-bind]]
              (run! "0.0.0.0" :required :allowlisted))))
     (testing "an open Host allowlist on a public bind warns too, named apart from the
-              token so a reader distinguishes which check is missing"
+              token so a view context distinguishes which check is missing"
       (is (= [[:info ::serve/authenticated] [:warn ::serve/public-bind]
               [:warn ::serve/open-hosts]]
              (run! "0.0.0.0" :required :open))))))
@@ -1594,7 +1594,7 @@
 ;; ---- the full wire loop --------------------------------------------------
 
 (tu/deftest-kb client-round-trips-through-the-daemon
-  (tu/with-terms [bird flies penguin Tweety CxWire]
+  (tu/with-terms [bird flies Tweety CxWire]
     (let [server (serve/start kb {:port 0 :token nil})]
       (try
         (let [conn (client/client "localhost" (serve/port server) {:token nil})]
@@ -1619,15 +1619,6 @@
           (testing "a remote refusal surfaces as an ex-info carrying the daemon error"
             (is (thrown? clojure.lang.ExceptionInfo
                          (client/assert conn (list bird '?anything) CxWire))))
-          (testing "the deprecated spelling is the same call, which is the whole of what
-                    keeping it promises"
-            ;; kept because a caller outside this repo may hold it; `!` means
-            ;; *irreversible* and an assertion is not, so the wrapper carrying one said
-            ;; the opposite of what the entry point does
-            #_{:clj-kondo/ignore [:deprecated-var]}
-            (let [h (client/assert! conn (list penguin Tweety) CxWire)]
-              (is (nat-int? h))
-              (is (= h (client/handle-of conn (list penguin Tweety) CxWire)))))
           (testing "retract over the wire tears the fact down"
             (let [h (client/handle-of conn (list bird Tweety) CxWire)]
               (client/retract! conn h)

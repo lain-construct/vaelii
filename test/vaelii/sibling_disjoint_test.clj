@@ -284,7 +284,7 @@
 
 (tu/deftest-kb retracting-an-ab-initio-exception-re-arms-the-clash
   ;; The exception stands before the memberships.  The nogood over the pair is placed
-  ;; whatever exception is stated, and the reader reads the exception's belief
+  ;; whatever exception is stated, and the view context reads the exception's belief
   ;; (`decide/exempt-at?`), so the retraction places nothing again.
   (let [collection (tu/tmp-type) a (tu/tmp-type) b (tu/tmp-type) x (tu/tmp-ind)]
     (v/assert kb (list 'genl a collection) 'CxUniverse)
@@ -436,7 +436,7 @@
         [denied (read)]))))
 
 (defn- defeated-then-exempt
-  "`denied-exception-reads` when the denial defeats the exception at the readers that see
+  "`denied-exception-reads` when the denial defeats the exception at the view contexts that see
   it.  They read the two memberships as a dilemma, and `exposed-clashes` reads the clash at
   the denial's context.  Retracting the denial leaves the exception believed, so the pair
   is exempt again.  A denial `below?` CxUniverse leaves CxUniverse exempt."

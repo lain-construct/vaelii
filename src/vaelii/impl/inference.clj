@@ -174,10 +174,12 @@
                 :leaf-solver (:leaf-solver opts)
                 :head-reader (:head-reader opts)
                 :conclusion-check (:conclusion-check opts)
+                :wff-check   (:wff-check opts)
                 ;; the cost model the leaf is planned by, and only ever supplied with
                 ;; one — the index model is right for a stored-facts leaf (`solve-inline`)
                 :est-override (:est-override opts)
                 :proof?      (boolean (:proof? opts))
+                :ground?     (empty? vm)                     ; a ground query answers {} or nothing
                 :prune-dead? (not= false (:prune-dead? opts)) ; off for `why-not`'s nearest report
                 ;; What belief has already defeated, read once for the whole search: a
                 ;; query writes nothing, so the derived defeated set cannot move
@@ -461,7 +463,7 @@
       {:goal S :via :leaf}                     a literal the search never rewrote
 
   The proof is a replay of `:parent-id`; `:slots` says where each spliced literal landed, and
-  sentences carry the node's canonical variables.  `:because` reads as `core/why` does, about
+  sentences carry the node's canonical variables.  `:because` means `core/why` does, about
   something merely derived."
   [kb {:keys [nodes]} node]
   (let [ns    @nodes
@@ -580,12 +582,13 @@
 
   Solutions are run past the node's guards, projected onto the query's variables and deduped
   against everything already returned.  Under `:first-result?` a productive node builds no
-  children; a dead child is not enqueued (`dead-child?`).  `dl` is the `System/nanoTime`
-  instant a leaf's walk stops at; a node the deadline or the heap mark (`caches/heap-critical?`)
-  stops returns as `::budget/interrupted`.  An interrupted thread throws before expanding."
+  children; a dead child is not enqueued (`dead-child?`).  A ground query stops at its first
+  solution, building no children and clearing the frontier.  `dl` is the `System/nanoTime`
+  instant a leaf's walk stops at; a node the deadline or the heap mark (`caches/heap-critical?`) stops returns as `::budget/interrupted`.  An interrupted thread throws before expanding."
   ([sess] (step! sess nil))
   ([{:keys [kb context queue nodes counter stats seen strategy leaf-solver est-override
-            proof? prune-dead? defeated truncated unenumerated head-reader conclusion-check]
+            proof? prune-dead? defeated truncated unenumerated head-reader conclusion-check
+            wff-check ground?]
      :as sess}
     dl]
    ;; An interrupted thread stops here, between two expansions, with the session intact:
@@ -612,7 +615,9 @@
                  _     (when (and truncated (not @truncated) (depth-truncated? kb node context head-reader))
                          (reset! truncated true))
                  found (budget/interruptible
-                        dl #(binding [provers/*unenumerated* unenumerated]
+                        dl #(binding [provers/*unenumerated* unenumerated
+                                      res/*conclusion-check* conclusion-check
+                                      res/*wff-check* wff-check]
                               (node-solutions kb node context leaf-solver est-override defeated
                                               head-reader conclusion-check)))]
              (if (identical? ::budget/interrupted found)
@@ -632,7 +637,8 @@
                                   [] found)
                      paid (boolean (seq sols))
                      bias (tactics/child-bias strategy paid)]
-                 (when-not (and (:first-result? strategy) paid)
+                 (when-not (or (and (:first-result? strategy) paid)
+                               (and ground? paid))
                    (doseq [kid (children kb node context defeated head-reader conclusion-check)
                            :when (or (not prune-dead?)
                                      (not (dead-child? kb kid context)))]
@@ -643,6 +649,8 @@
                          (swap! queue queue-push (+ (long (*estimate* kb strategy kid)) (long bias))
                                 (frontier-key kid) kid-id))
                        (swap! stats update :dropped inc))))
+                 (when (and ground? paid)
+                   (reset! queue (empty-queue)))
                  (swap! stats (fn [s] (-> s (update :expanded inc)
                                           (update :solutions + (count sols)))))
                  sols)))))))))

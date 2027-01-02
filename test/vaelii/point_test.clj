@@ -40,7 +40,7 @@
 
 (def ^:private derived-composition
   "The composition table computed from `by-value`: lay out three instants every way they can
-  be laid out, read off the three relations, and record that r1 ∘ r2 admits r3."
+  be laid out, derived from the three relations, and record that r1 ∘ r2 admits r3."
   (delay
     (reduce (fn [tbl [a b c]]
               (update-in tbl [(relation-of a b) (relation-of b c)]
@@ -119,7 +119,7 @@
     (testing "so a relation the network excludes is not answered"
       (is (not (v/ask? kb (list 'instantAfter P R) C)))
       (is (not (v/ask? kb (list 'instantEqual P R) C))))
-    (testing "and the converse is read off the same constraint"
+    (testing "and the converse is derived from the same constraint"
       (is (v/ask? kb (list 'instantAfter R P) C)))))
 
 (tu/deftest-kb a-long-chain-stays-strict

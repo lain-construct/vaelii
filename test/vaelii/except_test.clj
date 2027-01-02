@@ -19,8 +19,9 @@
   House rules apply as everywhere else: gensym'd temporaries via `tu/with-terms`,
   engine vocabulary (`genl`, `set/defaultRule`, `exceptWhen`, `transitive`,
   contexts) literal, and the neutral fixture asserts the KB is restored."
-  (:require [clojure.test :refer [is testing use-fixtures]]
+  (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [vaelii.core :as v]
+            [vaelii.impl.checks :as checks]
             [vaelii.impl.rules :as vr]
             [vaelii.impl.sentex :as sx]
             [vaelii.test-util :as tu]))
@@ -231,6 +232,37 @@
                                                    (catch clojure.lang.ExceptionInfo e e))))))
       (is (= [:not-well-formed] (mapv :type (v/check kb bad CxBird)))))))
 
+(tu/deftest-kb a-nested-forall-exception-desugars-to-the-nested-naf
+  (tu/with-terms [bird childOf sick flies Opus Kid CxBird]
+    (let [sugar  (list 'unknown
+                       (list 'forall '?c
+                             (list 'implies (list childOf '?b '?c) (list sick '?c))))
+          nested (list 'unknown
+                       (list 'unknown
+                             (list 'thereExists '?d
+                                   (list 'and (list childOf '?b '?d)
+                                         (list 'unknown (list sick '?d))))))
+          h1     (v/assert kb (except-rule sugar [(list bird '?b)] (list flies '?b)) CxBird)
+          h2     (v/assert kb (except-rule nested [(list bird '?b)] (list flies '?b)) CxBird)]
+      (is (= h1 h2) "the two spellings are one meta-sentex")
+      (v/assert kb (list bird Opus) CxBird)
+      (testing "no child: the universal holds, so the outer unknown fails and the rule fires"
+        (is (seq (v/sentexes-matching kb (list flies Opus) CxBird))))
+      (v/assert kb (list childOf Opus Kid) CxBird)
+      (testing "a child who is not sick makes the outer unknown hold"
+        (is (empty? (v/sentexes-matching kb (list flies Opus) CxBird))))
+      (v/assert kb (list sick Kid) CxBird)
+      (testing "every child sick makes the universal hold again"
+        (is (seq (v/sentexes-matching kb (list flies Opus) CxBird)))))
+    (let [bad (except-rule (list 'unknown
+                                 (list 'forall '?b
+                                       (list 'implies (list childOf '?b '?b) (list sick '?b))))
+                           [(list bird '?b)] (list flies '?b))]
+      (is (= :quantifier-not-local
+             (:type (ex-data (try (v/assert kb bad CxBird)
+                                  (catch clojure.lang.ExceptionInfo e e))))))
+      (is (= [:quantifier-not-local] (mapv :type (v/check kb bad CxBird)))))))
+
 (tu/deftest-kb a-count-exception-compares-under-a-thereExists
   ;; the conjuncts of a vector share no variable, so a count is compared inside a
   ;; quantifier that binds it
@@ -265,6 +297,51 @@
              (:type (ex-data (try (v/assert kb rule CxBird)
                                   (catch clojure.lang.ExceptionInfo e e))))))
       (is (= [:quantifier-not-local] (mapv :type (v/check kb rule CxBird)))))))
+
+(tu/deftest-kb an-exception-binder-named-by-another-conjunct-is-refused-on-both-paths
+  (tu/with-terms [bird pOf qOf rOf flies Opus CxBird]
+    (let [h         (v/assert kb (list 'implies (list bird '?b) (list flies '?b)) CxBird)
+          forall-exc (vector (list 'unknown
+                                   (list 'forall '?w
+                                         (list 'implies (list pOf '?w '?b) (list qOf '?w Opus))))
+                             (list rOf '?w Opus))
+          exists-exc (vector (list 'thereExists '?w (list pOf '?w '?b))
+                             (list rOf '?w Opus))
+          and-exc    (list 'and
+                           (first forall-exc)
+                           (second forall-exc))
+          types      (fn [s]
+                       (into [(try (v/assert kb s CxBird) nil
+                                   (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))]
+                             (map :type (v/check kb s CxBird))))]
+      (doseq [[label exc] [["forall" forall-exc]
+                           ["thereExists" exists-exc]
+                           ["forall in an and query" and-exc]]]
+        (testing (str label " binder named by another conjunct, inline")
+          (is (= [:quantifier-not-local :quantifier-not-local]
+                 (types (except-rule exc [(list bird '?b)] (list flies '?b))))))
+        (testing (str label " binder named by another conjunct, handle")
+          (is (= [:quantifier-not-local :quantifier-not-local]
+                 (types (list 'exceptWhen exc (sx/sentex-handle h))))))))))
+
+(tu/deftest-kb an-exception-aggregate-local-named-by-another-conjunct-is-refused-on-both-paths
+  (tu/with-terms [t aggP rOf out A CxBird]
+    (let [h     (v/assert kb (list 'implies (list t A) (list out A)) CxBird)
+          types (fn [s]
+                  (into [(try (v/assert kb s CxBird) nil
+                              (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))]
+                        (map :type (v/check kb s CxBird))))]
+      (doseq [[label exc]
+              [["reduction" (vector (list 'agg/count 2 '?w (list aggP A '?w '?j) '?j)
+                                    (list rOf '?w A))]
+               ["uniquifier" (vector (list 'agg/count 2 '?w (list aggP A '?w '?j) '?j)
+                                     (list rOf '?j A))]]]
+        (testing (str label " variable named by another conjunct, inline")
+          (is (= [:quantifier-not-local :quantifier-not-local]
+                 (types (except-rule exc [(list t A)] (list out A))))))
+        (testing (str label " variable named by another conjunct, handle")
+          (is (= [:quantifier-not-local :quantifier-not-local]
+                 (types (list 'exceptWhen exc (sx/sentex-handle h))))))))))
 
 ;; ---- 7. the exception is a level-6 query, not a literal lookup ----------
 ;; DECISION (The exception is a query, not a literal): "an exception may reach
@@ -582,3 +659,404 @@
                                                           [(list base '?x)] (list q '?x))
                                           CxCyc)
                                 (catch clojure.lang.ExceptionInfo e e))))))))
+
+(tu/deftest-kb an-exception-literal-with-a-variable-functor-is-refused
+  (tu/with-terms [CxTheory CxRoom lump_kind firm phase_kind melted Lump]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (v/assert kb (list 'metatype phase_kind) 'CxUniverse)
+    (v/assert kb (list phase_kind melted) 'CxUniverse)
+    (let [rule   (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          exc    (list 'thereExists '?p (list 'and (list phase_kind '?p) (list '?p '?x)))
+          form   (list 'exceptWhen exc rule)
+          refused? (fn [sentence]
+                     (let [e (is (thrown? clojure.lang.ExceptionInfo
+                                          (v/assert kb sentence CxTheory)))]
+                       [(ex-data e) (ex-message e)]))]
+      (testing "the refusal reads no premise, so it holds before any is asserted"
+        (let [before (tu/sentex-ids kb)
+              [d msg] (refused? form)]
+          (is (= :not-indexable (:type d)))
+          (is (= :exception (:role d)))
+          (is (= '(?p ?x) (:literal d)))
+          (is (re-find #"one exceptWhen per predicate" msg))
+          (is (= before (tu/sentex-ids kb)) "nothing was stored")))
+      (v/assert kb (list lump_kind Lump) CxRoom)
+      (v/assert kb (list melted Lump) CxRoom)
+      (testing "the condition holds when asked as a query"
+        (is (v/ask? kb (list 'thereExists '?p (list 'and (list phase_kind '?p) (list '?p Lump)))
+                    CxRoom)))
+      (testing "the inline exception is refused with the premises present"
+        (let [before (tu/sentex-ids kb)
+              [d _]  (refused? form)]
+          (is (= :not-indexable (:type d)))
+          (is (= before (tu/sentex-ids kb)) "nothing was stored")))
+      (testing "check reports the same refusal"
+        (is (= [:not-indexable] (mapv :type (v/check kb form CxTheory)))))
+      (testing "the bare-handle form is refused too"
+        (let [h      (v/assert kb rule CxTheory)
+              form   (list 'exceptWhen exc (sx/sentex-handle h))
+              before (tu/sentex-ids kb)
+              [d _]  (refused? form)]
+          (is (= :not-indexable (:type d)))
+          (is (= :exception (:role d)))
+          (is (= before (tu/sentex-ids kb)) "nothing was stored")
+          (is (= [:not-indexable]
+                 (mapv :type (v/check kb form CxTheory)))))))))
+
+(tu/deftest-kb a-variable-functor-is-refused-under-every-exception-frame
+  (tu/with-terms [CxTheory CxRoom lump_kind firm phase_kind melted rel]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (v/assert kb (list 'metatype phase_kind) 'CxUniverse)
+    (v/assert kb (list phase_kind melted) 'CxUniverse)
+    (let [rule  (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          query (list 'thereExists '?p (list 'and (list phase_kind '?p) (list '?p '?x)))]
+      (doseq [[label exc literal]
+              [["a bare conjunct" query '(?p ?x)]
+               ["a negated conjunct"
+                (list 'thereExists '?p (list 'and (list phase_kind '?p)
+                                             (list 'not (list '?p '?x))))
+                '(?p ?x)]
+               ["under unknown" (list 'unknown query) '(?p ?x)]
+               ["under a forall"
+                (list 'forall '?q (list 'implies (list rel '?x '?q) (list '?q '?q)))
+                '(?q ?q)]
+               ["a vector conjunction" [(list lump_kind '?x) query] '(?p ?x)]
+               ["an aggregate census body"
+                (list 'thereExists '?n
+                      (list 'and (list 'agg/count '?n '?c
+                                       (list 'and (list phase_kind '?p) (list '?p '?c)))
+                            (list 'lessThan 1 '?n)))
+                '(?p ?c)]
+               ["a census variable in functor position"
+                (list 'thereExists '?n
+                      (list 'and (list 'agg/count '?n '?c (list '?c '?x))
+                            (list 'lessThan 1 '?n)))
+                '(?c ?x)]
+               ["a strength-wrapped query" (list 'set/monotonic query) '(?p ?x)]
+               ["a nested vector conjunction" [(list lump_kind '?x) [query]] '(?p ?x)]
+               ["a list of literals" (list (list lump_kind '?x) query) '(?p ?x)]
+               ["a nested list in a vector" [(list lump_kind '?x) (list query)] '(?p ?x)]
+               ["a vector inside thereExists"
+                (list 'thereExists '?p [(list '?p '?x)]) '(?p ?x)]
+               ["a vector inside unknown"
+                (list 'unknown (list 'thereExists '?p [(list '?p '?x)])) '(?p ?x)]
+               ["bravely" (list 'bravely query) '(?p ?x)]]]
+        (testing label
+          (let [before (tu/sentex-ids kb)
+                e      (is (thrown? clojure.lang.ExceptionInfo
+                                    (v/assert kb (list 'exceptWhen exc rule) CxTheory)))]
+            (is (= :not-indexable (:type (ex-data e))))
+            (is (= :exception (:role (ex-data e))))
+            (is (= literal (:literal (ex-data e))))
+            (is (= before (tu/sentex-ids kb)))))))))
+
+(deftest a-variable-functor-is-refused-under-the-warn-naming-policy
+  (tu/with-neutral-kb [kb #(tu/fresh {:naming :warn})]
+    (tu/with-terms [CxTheory CxRoom lump_kind firm phase_kind melted Lump]
+      (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+      (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+      (v/assert kb (list 'metatype phase_kind) 'CxUniverse)
+      (v/assert kb (list phase_kind melted) 'CxUniverse)
+      (v/assert kb (list lump_kind Lump) CxRoom)
+      (v/assert kb (list melted Lump) CxRoom)
+      (let [rule  (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+            query (list 'thereExists '?p (list 'and (list phase_kind '?p) (list '?p '?x)))]
+        (doseq [[label exc literal]
+                [["a nested vector conjunction" [(list lump_kind '?x) [query]] '(?p ?x)]
+                 ["a list of literals" (list (list lump_kind '?x) query) '(?p ?x)]
+                 ["a vector inside thereExists"
+                  (list 'thereExists '?p [(list '?p '?x)]) '(?p ?x)]]]
+          (testing label
+            (let [form   (list 'exceptWhen exc rule)
+                  before (tu/sentex-ids kb)
+                  e      (is (thrown? clojure.lang.ExceptionInfo (v/assert kb form CxTheory)))]
+              (is (= :not-indexable (:type (ex-data e))))
+              (is (= :exception (:role (ex-data e))))
+              (is (= literal (:literal (ex-data e))))
+              (is (= before (tu/sentex-ids kb)) "nothing was stored")
+              (is (= [:not-indexable] (mapv :type (v/check kb form CxTheory)))))))
+        (testing "a constant-functor nested vector flattens to the conjunction it spells"
+          (v/assert kb (list 'exceptWhen [(list lump_kind '?x) [(list melted '?x)]] rule) CxTheory)
+          (is (not (v/ask? kb (list firm Lump) CxRoom)))
+          (is (= :excepted (:reason (v/why-not kb (list firm Lump) CxRoom)))))))))
+
+(tu/deftest-kb an-exception-query-or-and-a-set-inert-wrapper-are-refused-on-both-forms
+  (tu/with-terms [CxTheory CxRoom lump_kind firm phase_kind melted Lump]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (v/assert kb (list 'metatype phase_kind) 'CxUniverse)
+    (v/assert kb (list phase_kind melted) 'CxUniverse)
+    (let [rule  (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          h     (v/assert kb rule CxTheory)
+          cases [["an or in an inline query"
+                  (list 'or (list melted '?x) (list lump_kind '?x)) :not-well-formed true]
+                 ["an or in a handle query"
+                  (list 'or (list melted '?x) (list lump_kind '?x)) :not-well-formed false]
+                 ["a set/inert wrapper on an inline query"
+                  (list 'set/inert (list melted '?x)) :shape true]
+                 ["a set/inert wrapper on a handle query"
+                  (list 'set/inert (list melted '?x)) :shape false]
+                 ["a double set/monotonic wrapper on an inline query"
+                  (list 'set/monotonic (list 'set/monotonic (list 'and))) :shape true]
+                 ["a double set/monotonic wrapper on a handle query"
+                  (list 'set/monotonic (list 'set/monotonic (list 'and))) :shape false]]]
+      (doseq [[label exc expected inline?] cases]
+        (testing label
+          (let [form   (list 'exceptWhen exc (if inline? rule (sx/sentex-handle h)))
+                before (tu/sentex-ids kb)
+                e      (is (thrown? clojure.lang.ExceptionInfo (v/assert kb form CxTheory)))]
+            (is (= expected (:type (ex-data e))))
+            (is (= before (tu/sentex-ids kb)) "nothing was stored")
+            (is (= [expected] (mapv :type (v/check kb form CxTheory))))))))))
+
+(tu/deftest-kb an-empty-exception-conjunction-is-refused-on-both-forms
+  (tu/with-terms [CxTheory CxRoom lump_kind firm phase_kind melted Lump]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (v/assert kb (list 'metatype phase_kind) 'CxUniverse)
+    (v/assert kb (list phase_kind melted) 'CxUniverse)
+    (let [rule (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          h    (v/assert kb rule CxTheory)]
+      (doseq [[label exc] [["(and)" (list 'and)]
+                           ["[]" []]
+                           ["[[]]" [[]]]
+                           ["(and (and))" (list 'and (list 'and))]
+                           ["(and [])" (list 'and [])]
+                           ["[(and)]" [(list 'and)]]
+                           ["(unknown (and))" (list 'unknown (list 'and))]
+                           ["(unknown [])" (list 'unknown [])]
+                           ["(thereExists ?y (and))" (list 'thereExists '?y (list 'and))]
+                           ["(not (and))" (list 'not (list 'and))]
+                           ["(forall ?y (implies (lump_kind ?y) (and)))"
+                            (list 'forall '?y (list 'implies (list lump_kind '?y) (list 'and)))]
+                           ["(and (lump_kind ?x) (and))"
+                            (list 'and (list lump_kind '?x) (list 'and))]
+                           ["(and (lump_kind ?x) [])" (list 'and (list lump_kind '?x) [])]
+                           ["[(lump_kind ?x) []]" [(list lump_kind '?x) []]]
+                           ["[(lump_kind ?x) (and)]" [(list lump_kind '?x) (list 'and)]]
+                           ["(\"x\" (and))" (list "x" (list 'and))]
+                           ["(nil (and))" (list nil (list 'and))]
+                           ["(5)" (list 5)]
+                           ["(5 (and))" (list 5 (list 'and))]
+                           ["(true [])" (list true [])]
+                           ["((lump_kind ?x) 5)" (list (list lump_kind '?x) 5)]
+                           ["((lump_kind ?x) foo)" (list (list lump_kind '?x) 'foo)]
+                           ["(forall ?y (implies (and) (lump_kind ?y)))"
+                            (list 'forall '?y (list 'implies (list 'and) (list lump_kind '?y)))]
+                           ["(forall ?y (implies [] (lump_kind ?y)))"
+                            (list 'forall '?y (list 'implies [] (list lump_kind '?y)))]]]
+        (doseq [[form-label form] [["inline" (list 'exceptWhen exc rule)]
+                                   ["handle" (list 'exceptWhen exc (sx/sentex-handle h))]]]
+          (testing (str label ", " form-label)
+            (let [before (tu/sentex-ids kb)
+                  e      (is (thrown? clojure.lang.ExceptionInfo (v/assert kb form CxTheory)))]
+              (is (= :not-well-formed (:type (ex-data e))))
+              (is (= before (tu/sentex-ids kb)) "nothing was stored")
+              (is (= [:not-well-formed] (mapv :type (v/check kb form CxTheory)))))))))))
+
+(tu/deftest-kb an-empty-conjoined-exception-wrapper-and-a-generated-rule-are-refused
+  (tu/with-terms [CxTheory CxRoom lump_kind firm melted dog cat flies]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (let [rule (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          h    (v/assert kb rule CxTheory)]
+      (doseq [[label form]
+              [["two wrappers, one empty, inline"
+                (list 'exceptWhen [] (list 'exceptWhen (list melted '?x) rule))]
+               ["two wrappers, one empty, handle"
+                (list 'exceptWhen [] (list 'exceptWhen (list melted '?x) (sx/sentex-handle h)))]
+               ["two empty wrappers"
+                (list 'exceptWhen (list 'and) (list 'exceptWhen [] rule))]
+               ["a generator's generated rule with an empty exceptWhen"
+                (list 'set/forwardRule
+                      (list 'implies (list dog '?x)
+                            (list 'exceptWhen (list 'and)
+                                  (list 'implies (list cat '?x) (list flies '?x)))))]
+               ["a generator's generated rule with an empty-vector exceptWhen"
+                (list 'set/forwardRule
+                      (list 'implies (list dog '?x)
+                            (list 'exceptWhen []
+                                  (list 'implies (list cat '?x) (list flies '?x)))))]
+               ["a generator's generated rule with a non-empty exceptWhen"
+                (list 'set/forwardRule
+                      (list 'implies (list dog '?x)
+                            (list 'exceptWhen (list melted '?x)
+                                  (list 'implies (list cat '?x) (list flies '?x)))))]
+               ["a generator with an empty exceptWhen on its own rule"
+                (list 'exceptWhen (list 'and)
+                      (list 'set/forwardRule
+                            (list 'implies (list dog '?x)
+                                  (list 'implies (list cat '?x) (list flies '?x)))))]]]
+        (testing label
+          (let [before (tu/sentex-ids kb)
+                e      (is (thrown? clojure.lang.ExceptionInfo (v/assert kb form 'CxUniverse)))]
+            (is (= :not-well-formed (:type (ex-data e))))
+            (is (= before (tu/sentex-ids kb)) "nothing was stored")
+            (is (= [:not-well-formed] (mapv :type (v/check kb form 'CxUniverse))))))))
+    (testing "a generated rule carrying an empty exception vector is refused by the generator check"
+      (tu/with-terms [dog cat flies]
+        (let [sentence (list 'set/forwardRule
+                             (list 'implies (list dog '?x)
+                                   (list 'exceptWhen []
+                                         (list 'implies (list cat '?x) (list flies '?x)))))]
+          (is (= :not-well-formed
+                 (try (checks/check-generator! kb sentence 'CxUniverse) nil
+                      (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))))))
+
+(tu/deftest-kb an-arity-one-wrapper-and-a-strength-wrapped-or-in-an-exception-query-are-refused
+  (tu/with-terms [CxTheory CxRoom lump_kind firm melted Lump]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (let [rule     (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          h        (v/assert kb rule CxTheory)
+          wrappers ['set/forwardRule 'set/backwardRule 'set/inertRule 'set/forwardOnlyRule
+                    'set/lazyForwardRule 'set/defaultRule 'set/assumptionRule 'set/solveRule
+                    'set/oneJustificationRule 'set/hardConstraint 'set/softConstraint]
+          cases    (concat
+                    (for [w wrappers] [(str "(" w ")") (list w)])
+                    (for [w wrappers]
+                      [(str "(thereExists ?y (" w "))") (list 'thereExists '?y (list w))])
+                    (for [w wrappers] [(str "[(" w ")]") [(list w)]])
+                    [["a strength-wrapped or"
+                      (list 'set/monotonic (list 'or (list melted '?x) (list lump_kind '?x)))]
+                     ["a strength-wrapped empty or" (list 'set/monotonic (list 'or))]
+                     ["a strength-wrapped unknown or"
+                      (list 'set/monotonic (list 'unknown (list 'or (list melted '?x) (list lump_kind '?x))))]
+                     ["a strength-wrapped thereExists or"
+                      (list 'set/monotonic (list 'thereExists '?y (list 'or (list melted '?y) (list lump_kind '?y))))]])]
+      (doseq [[label exc] cases]
+        (doseq [[form-label form] [["inline" (list 'exceptWhen exc rule)]
+                                   ["handle" (list 'exceptWhen exc (sx/sentex-handle h))]]]
+          (testing (str label ", " form-label)
+            (let [before (tu/sentex-ids kb)
+                  e      (is (thrown? clojure.lang.ExceptionInfo (v/assert kb form CxTheory)))]
+              (is (= :not-well-formed (:type (ex-data e))))
+              (is (= before (tu/sentex-ids kb)) "nothing was stored")
+              (is (= [:not-well-formed] (mapv :type (v/check kb form CxTheory)))))))))))
+
+(tu/deftest-kb a-rule-frame-in-an-exception-query-is-refused
+  (tu/with-terms [CxTheory CxRoom lump_kind firm melted Lump]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (let [rule     (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          h        (v/assert kb rule CxTheory)
+          wrappers ['set/forwardRule 'set/backwardRule 'set/inertRule 'set/forwardOnlyRule
+                    'set/lazyForwardRule 'set/defaultRule 'set/assumptionRule 'set/solveRule
+                    'set/oneJustificationRule 'set/hardConstraint 'set/softConstraint]
+          cases    (concat
+                    (for [w wrappers]
+                      [(str "(" w " (melted ?x))") (list w (list melted '?x))])
+                    (for [w wrappers]
+                      [(str "(set/monotonic (" w " (melted ?x)))")
+                       (list 'set/monotonic (list w (list melted '?x)))])
+                    [["(sentexHandle 1)" (list 'sentexHandle 1)]
+                     ["(exceptWhen (melted ?x) (sentexHandle 1))"
+                      (list 'exceptWhen (list melted '?x) (list 'sentexHandle 1))]
+                     ["(softPriority 2 (melted ?x))" (list 'softPriority 2 (list melted '?x))]
+                     ["(exists ?y (melted ?y))" (list 'exists '?y (list melted '?y))]
+                     ["(implies (lump_kind ?x) (firm ?x))"
+                      (list 'implies (list lump_kind '?x) (list firm '?x))]
+                     ["[(set/forwardRule (melted ?x))]" [(list 'set/forwardRule (list melted '?x))]]
+                     ["(and (set/forwardRule (melted ?x)) (lump_kind ?x))"
+                      (list 'and (list 'set/forwardRule (list melted '?x)) (list lump_kind '?x))]
+                     ["(thereExists ?y (set/forwardRule (melted ?y)))"
+                      (list 'thereExists '?y (list 'set/forwardRule (list melted '?y)))]
+                     ["(forall ?y (implies (set/forwardRule (melted ?y)) (lump_kind ?y)))"
+                      (list 'forall '?y (list 'implies (list 'set/forwardRule (list melted '?y))
+                                              (list lump_kind '?y)))]])]
+      (doseq [[label exc] cases]
+        (doseq [[form-label form] [["inline" (list 'exceptWhen exc rule)]
+                                   ["handle" (list 'exceptWhen exc (sx/sentex-handle h))]]]
+          (testing (str label ", " form-label)
+            (let [before (tu/sentex-ids kb)
+                  e      (is (thrown? clojure.lang.ExceptionInfo (v/assert kb form CxTheory)))]
+              (is (= :not-well-formed (:type (ex-data e))))
+              (is (= before (tu/sentex-ids kb)) "nothing was stored")
+              (is (= [:not-well-formed] (mapv :type (v/check kb form CxTheory)))))))))))
+
+(tu/deftest-kb a-rule-frame-exception-query-stores-nothing-and-the-rule-does-not-fire
+  (tu/with-terms [CxTheory CxRoom lump_kind firm melted Lump]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (v/assert kb (list lump_kind Lump) CxRoom)
+    (v/assert kb (list melted Lump) CxRoom)
+    (let [rule   (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          form   (list 'exceptWhen (list 'set/forwardRule (list melted '?x)) rule)
+          before (tu/sentex-ids kb)
+          e      (is (thrown? clojure.lang.ExceptionInfo (v/assert kb form CxTheory)))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (= before (tu/sentex-ids kb)) "the rule and its exception were not stored")
+      (is (not (v/ask? kb (list firm Lump) CxRoom)))
+      (is (nil? (v/handle-of kb form CxTheory))))))
+
+(tu/deftest-kb a-constant-functor-exception-blocks-in-every-arrival-order
+  (doseq [[label order] [["rule, lump, melted" [:rule :lump :melt]]
+                         ["rule, melted, lump" [:rule :melt :lump]]
+                         ["lump, melted, rule" [:lump :melt :rule]]
+                         ["melted, lump, rule" [:melt :lump :rule]]]]
+    (testing label
+      (tu/with-terms [CxTheory CxRoom lump_kind firm phase_kind melted Lump Blob]
+        (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+        (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+        (v/assert kb (list 'metatype phase_kind) 'CxUniverse)
+        (v/assert kb (list phase_kind melted) 'CxUniverse)
+        (let [rule (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+              exc  (list melted '?x)
+              acts {:rule #(v/assert kb (list 'exceptWhen exc rule) CxTheory)
+                    :lump #(v/assert kb (list lump_kind Lump) CxRoom)
+                    :melt #(v/assert kb (list melted Lump) CxRoom)}]
+          (doseq [k order] ((acts k)))
+          (is (not (v/ask? kb (list firm Lump) CxRoom)))
+          (is (= :excepted (:reason (v/why-not kb (list firm Lump) CxRoom))))
+          (testing "a lump no phase covers flies"
+            (v/assert kb (list lump_kind Blob) CxRoom)
+            (is (v/ask? kb (list firm Blob) CxRoom)))
+          (testing "retracting the blocker releases the firing"
+            (v/retract! kb (v/handle-of kb (list melted Lump) CxRoom))
+            (is (v/ask? kb (list firm Lump) CxRoom)))
+          (testing "retracting the lump retracts the conclusion"
+            (v/retract! kb (v/handle-of kb (list lump_kind Lump) CxRoom))
+            (is (not (v/ask? kb (list firm Lump) CxRoom)))))))))
+
+(tu/deftest-kb one-exceptWhen-per-predicate-blocks-when-any-holds
+  (tu/with-terms [CxTheory CxRoom lump_kind firm melted vaporized Lump Blob Ice]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxRoom CxTheory) 'CxUniverse)
+    (let [rule (tu/default-rule [(list lump_kind '?x)] (list firm '?x))
+          h    (v/assert kb rule CxTheory)]
+      (v/assert kb (list 'exceptWhen (list melted '?x) (sx/sentex-handle h)) CxTheory)
+      (v/assert kb (list 'exceptWhen (list vaporized '?x) (sx/sentex-handle h)) CxTheory)
+      (doseq [[x pred] [[Lump melted] [Blob vaporized] [Ice nil]]]
+        (v/assert kb (list lump_kind x) CxRoom)
+        (when pred (v/assert kb (list pred x) CxRoom)))
+      (testing "each excepted lump is blocked by its own exception"
+        (doseq [x [Lump Blob]]
+          (is (not (v/ask? kb (list firm x) CxRoom)))
+          (is (= :excepted (:reason (v/why-not kb (list firm x) CxRoom))))))
+      (testing "a lump neither exception names flies"
+        (is (v/ask? kb (list firm Ice) CxRoom))))))
+
+(tu/deftest-kb an-inert-rule-with-a-variable-functor-exception-is-refused
+  (tu/with-terms [CxTheory lump_kind firm phase_kind melted]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list 'metatype phase_kind) 'CxUniverse)
+    (v/assert kb (list phase_kind melted) 'CxUniverse)
+    (let [rule (list 'set/inertRule (list 'implies (list 'and (list lump_kind '?x)) (list firm '?x)))
+          exc  (list 'thereExists '?p (list 'and (list phase_kind '?p) (list '?p '?x)))
+          e    (is (thrown? clojure.lang.ExceptionInfo
+                            (v/assert kb (list 'exceptWhen exc rule) CxTheory)))]
+      (is (= :not-indexable (:type (ex-data e))))
+      (is (= :exception (:role (ex-data e)))))))
+
+(tu/deftest-kb an-open-variable-functor-handle-exception-is-refused-not-indexable
+  (tu/with-terms [CxTheory lump_kind firm A]
+    (v/assert kb (list 'genlCx CxTheory 'CxUniverse) 'CxUniverse)
+    (let [rule (list 'implies (list lump_kind '?x) (list firm '?x))
+          h    (v/assert kb rule CxTheory)
+          form (list 'exceptWhen (list '?p A) (sx/sentex-handle h))]
+      (is (= [:not-indexable] (mapv :type (v/check kb form CxTheory))))
+      (is (= :not-indexable
+             (try (v/assert kb form CxTheory) nil
+                  (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))))

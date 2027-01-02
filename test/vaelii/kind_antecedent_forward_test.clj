@@ -5,7 +5,7 @@
   `(sentence ?q)` and their neighbours.
 
   A value kind is computed once another antecedent binds its argument
-  (`sentex/deferred-predicates`), and an expression kind read off a quoted form's shape is
+  (`sentex/deferred-predicates`), and an expression kind derived from a quoted form's shape is
   answered with empty support.  Either joins beside a stored fact, which supports the
   firing.  A rule whose only antecedent is a kind fires on nothing: a value-kind one is
   refused, and an expression-kind one rests on no stored fact (docs/argtypes.md, \"What a
@@ -97,7 +97,7 @@
                                    'CxUniverse {:direction :forward})
                          nil
                          (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))))))
-  (testing "an expression kind read off the form's shape supports nothing"
+  (testing "an expression kind derived from the form's shape supports nothing"
     (tu/with-terms [valueOf kinded Ann]
       (let [q (list Quote (list 'not (list 'dog 'Muffet)))]
         (v/assert kb (list 'implies (list 'sentence '?x) (list kinded '?x))

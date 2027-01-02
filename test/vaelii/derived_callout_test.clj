@@ -24,7 +24,7 @@
     (let [r (v/edit-with-consequences! kb {:add [[(list dog Muffet) CxRule]]})
           derived (remove :premise? (:believed-added r))]
       (testing "the premise the caller wrote is reported, and marked as one — that mark is
-                how a reader tells what it said from what followed"
+                how a view context tells what it said from what followed"
         (is (= [(list dog Muffet)]
                (sentences (filter :premise? (:believed-added r))))))
       (testing "and the conclusion it produced, which `edit` alone never mentions"
@@ -119,7 +119,7 @@
 ;; ---- the browser: the callout --------------------------------------------
 
 (defn- callout-text
-  "The rendered callout, tags stripped — what a reader actually reads.  Nil when the page
+  "The rendered callout, tags stripped — what a view context actually reads.  Nil when the page
   shows none, which is the answer for a commit that derived nothing."
   [body]
   (when-let [i (str/index-of body "class=\"callout\"")]
@@ -147,7 +147,7 @@
         (testing "and the explanation names the two premises, not handles"
           (is (str/includes? out (str "because (" dog_ " " Muffet ")")))
           (is (str/includes? out (str "every " dog_ " is a " animal_)))
-          (is (not (re-find #"#\d+" out)) "no bare handle is shown to a first-time reader")))
+          (is (not (re-find #"#\d+" out)) "no bare handle is shown to a first-time view context")))
       (testing "there is genuinely no such sentex — the callout is not describing a record"
         (is (nil? (v/handle-of kb (list animal_ Muffet) CxGenl)))
         (is (v/ask? kb (list animal_ Muffet) CxGenl) "it is still true, answered on demand")))))
@@ -199,4 +199,4 @@
         (is (str/includes? out (str "(" mammal_ " " Rex ")"))
             "the supertype nobody stated is exactly what a callout is for")
         (is (not (str/includes? out (str "(" hound_ " " Rex ") because")))
-            "the reader wrote it; telling them it follows is noise")))))
+            "the view context wrote it; telling them it follows is noise")))))

@@ -16,13 +16,19 @@
                      kv-intersect kv-load kv-member? kv-members unknown-op!]]
             [vaelii.impl.sentex :as sx]))
 
+(def ^:dynamic *index-digest*
+  "The base content digest a running `index-sentex` or `unindex-sentex!` batch also writes
+  to the `:content-digest` family, or nil.  `flat-family-adds` and `flat-family-retires`
+  read it so the op rides the sentex's own index batch."
+  nil)
+
 (def index-layout-version
   "This number names the key shapes this build's index is written in (docs/indexing.md §7).
   Bump it whenever
   a key shape changes (a new family, a renamed tag, a different arity, a different value type
   at an existing key), when the set of sentences a family files changes, or when the test
   that files a body under one of two families changes."
-  29)
+  32)
 
 (defn apply-op
   "Apply one `kv-batch` write op to map `m`, returning `[m' reply]`.  Only
@@ -125,7 +131,11 @@
      :term-index (name-set :sentex (merge {:leaf :handles :canon? true :root :term-names}
                                           (scan "special/trigger-entailments" "special/migrate-handle-metas"
                                                 "except/conflicts-naming" "settle's partners"
-                                                "chain/placed-justifications-within")))
+                                                "chain/placed-justifications-within"
+                                                "theory/naming-handles on create, respell, removal and fork-follow")))
+     :content-digest (name-set :sentex (assoc (scan "theory/delete-empty-digest! reads the leaf after retiring a key"
+                                                    "theory/sync-overlay-digest-index! on fork follow")
+                                              :leaf :handles))
      :term-names (name-set :sentex (scan))
      :mint-rules (name-set :sentex {:class :access-path
                                     :class-evidence {:oracle '[vaelii.index-test/the-mint-rule-family-agrees-with-the-trie]
@@ -176,7 +186,7 @@
 (defn- opposed-functor-key
   "The name set the opposed body `b` is filed in by its functor `f`, or nil when `f` is not
   a symbol.  It is `[:opposed-between f]` when `b` is `nm/between-predicates?` with every
-  minted argument read as a predicate, a superset over any belief; else `[:opposed-functor
+  minted argument taken as a predicate, a superset over any belief; else `[:opposed-functor
   f]`."
   [b]
   (let [f (first b)]
@@ -280,14 +290,15 @@
   node, a positive fact its `:shape-tuple` node and a length binding its `:arity-binding`
   node.  A fact naming a time enters the `:calendar` node `[f frame y m]` of each point, and a
   `natFormula` map its `nat-argument-nodes`.  A negative fact enters its positive body's
-  nodes.  A rule enters the rule extent's `[:rule]` node, and its `[:solve]` / `[:lazy]` /
-  `[:one-justification]` node when that member is among its `:engines`.  Empty otherwise."
+  nodes.  A rule enters the rule extent's `[:rule]` node and the `[:solve]` / `[:lazy]` /
+  `[:one-justification]` / `[:backward]` node for each of its `:engines`.  Empty otherwise."
   [sentex]
   (if (some? (:antecedent sentex))
     (cond-> [[:rule-extent [:rule]]]
       (contains? (:engines sentex) :solve) (conj [:rule-extent [:solve]])
       (contains? (:engines sentex) :lazy)  (conj [:rule-extent [:lazy]])
-      (contains? (:engines sentex) :one-justification) (conj [:rule-extent [:one-justification]]))
+      (contains? (:engines sentex) :one-justification) (conj [:rule-extent [:one-justification]])
+      (contains? (:engines sentex) :backward) (conj [:rule-extent [:backward]]))
     (let [b (sx/body sentex)]
       (if (and (sequential? b) (seq b) (symbol? (first b)))
         (let [ab (sx/fact-arity-binding sentex)
@@ -525,7 +536,7 @@
 ;; ---- the bodies stored in both polarities -----------------------------------
 ;; docs/indexing.md, "The bodies stored in both polarities", describes the family.  A
 ;; positive prefix `(sx/key-stream B)` also counts a longer sentence extending it, so the
-;; positive side is read as the leaves one level below it.
+;; positive side is taken as the leaves one level below it.
 
 (defn- opposed-side
   "`[B denial?]` for a fact whose body `B` is a compound, else nil."
@@ -600,7 +611,7 @@
 
 (defn- denied-adds
   "Write ops entering the fact `sentex`'s term under `unary-denied-key` when it is the
-  first stored denial `(not (pred term))`, read off the trie's `[:false body]` count
+  first stored denial `(not (pred term))`, derived from the trie's `[:false body]` count
   before the write, and the predicate in `unary-denied-types-key` when the term is the
   first it lists."
   [backend trie sentex]
@@ -638,7 +649,7 @@
       (when-let [h (sx/handle-id (second s))] [(first s) h]))))
 
 (defn- named-relations
-  "The relations (`key-relation`) of the taxonomy keys `h` installs, read off
+  "The relations (`key-relation`) of the taxonomy keys `h` installs, derived from
   `[:tax-installs h]`."
   [backend h]
   (into #{} (map key-relation) (kv-members backend [:tax-installs h])))
@@ -666,7 +677,7 @@
             (named-relations backend h)))))
 
 (defn trie-reads
-  "The two trie reads the opposed family's writes take, over `count-at` (prefix ->
+  "The two trie fetches the opposed family's writes take, over `count-at` (prefix ->
   count) and `children` and `leaf` (prefix -> set): `:count`, and `:leaves`, the
   `[child handles]` of each child of a prefix whose leaf one level below holds a handle."
   [count-at children leaf]
@@ -705,7 +716,7 @@
                mint-rules)))
 
 (defn mint-rule-kind
-  "The kind whose rule of `mint-rules` the stored sentex `s` is, or nil, read off `s`
+  "The kind whose rule of `mint-rules` the stored sentex `s` is, or nil, derived from `s`
   alone.  A sentex that is not an inert rule costs two field reads."
   [s]
   (when (and (some? (:antecedent s)) (empty? (:engines s))
@@ -791,12 +802,15 @@
                     (shape-adds sentex)
                     (root-level-adds fnodes)
                     (as-> ops (reduce conj! ops (binding-adds backend sentex)))
-                    (as-> ops (reduce conj! ops (denied-adds backend trie sentex))))] ; the trie
-    {:ops    ops
-     :counts {:terms  (- (long n1) (long n0))
-              :roots  (- (long n2) (long n1))
-              :term-names (- (long n3) (long n2))
-              :slots  (- (long (count ops)) (long n3))}}))
+                    (as-> ops (reduce conj! ops (denied-adds backend trie sentex)))) ; the trie
+        counts  {:terms  (- (long n1) (long n0))
+                 :roots  (- (long n2) (long n1))
+                 :term-names (- (long n3) (long n2))
+                 :slots  (- (long (count ops)) (long n3))}
+        ops     (if-let [d *index-digest*]
+                  (conj! ops [:add-to-set [:content-digest d] handle])
+                  ops)]
+    {:ops ops :counts counts}))
 
 (defn flat-family-retires
   "`{:ops [...] :counts {:terms n :roots n :term-names n :slots n}}` — the mirror of
@@ -819,9 +833,11 @@
                     (into (root-level-retires retires))
                     (into (binding-retires backend retires))
                     (into (denied-retires backend trie sentex)))]
-    {:ops    (concat (map (fn [t] [:remove-from-set (term-key t) handle]) terms)
-                     (map (fn [k] [:remove-from-set k handle]) roots)
-                     nodes opposed named mrules names slots)
+    {:ops    (cond-> (concat (map (fn [t] [:remove-from-set (term-key t) handle]) terms)
+                             (map (fn [k] [:remove-from-set k handle]) roots)
+                             nodes opposed named mrules names slots)
+               *index-digest*
+               (concat [[:remove-from-set [:content-digest *index-digest*] handle]]))
      :counts {:terms  (count terms)
               :roots  (+ (count roots) (count nodes) (count opposed) (count named) (count mrules))
               :term-names (count names)
@@ -838,7 +854,7 @@
               #(kv-members backend (leaf-key %))))
 
 (defn- seen-ctxs
-  "The children of the `tag` trie's `node` a reader with ancestor set `ctxs` sees, or
+  "The children of the `tag` trie's `node` a view context with ancestor set `ctxs` sees, or
   every child when `ctxs` is nil.  The intersection iterates the smaller side: the node's
   children filtered by membership in `ctxs`, or `ctxs` probed against the children with
   `kv-member?`, so it costs min(|children|, |ctxs|) probes."
@@ -868,7 +884,7 @@
 
 (defn- nodes-intersect
   "The handles under every one of `nodes` (two or more, one predicate), per context: the
-  contexts all of them state and the reader sees, then one `kv-intersect` of the leaves
+  contexts all of them state and the view context sees, then one `kv-intersect` of the leaves
   in each."
   [backend nodes ctxs]
   (let [common (reduce (fn [cs node]
@@ -1008,7 +1024,7 @@
 
 (defn family-ctxs
   "`ctxs` as a family read takes it: nil for `p/every-context`, the set otherwise.  Throws
-  on nil, which a reader passes by forgetting its ancestor set.  Both implementers call it."
+  on nil, which a view context passes by forgetting its ancestor set.  Both implementers call it."
   [op ctxs]
   (cond
     (nil? ctxs) (bad-family! op "ctxs is a set of contexts or p/every-context, never nil" {:ctxs nil})
@@ -1017,7 +1033,7 @@
 
 (defmacro ^:private by-shape
   "`case` on the family tag `f`: `tries` for a trie or count trie, `flat` for a set,
-  `counter` for a counter, each group of tags read off `index-families` at compile time."
+  `counter` for a counter, each group of tags derived from `index-families` at compile time."
   [op f tries flat counter]
   (let [tags (fn [& shapes]
                (apply list (sort (keep (fn [[t r]] (when (some #{(:shape r)} shapes) t))
@@ -1405,7 +1421,7 @@
   (throw (UnsupportedOperationException. (str "the index before the write takes no " op))))
 
 (deftype PriorKv [live rec]
-  ;; `live`, a backend, read as it stood before the write that recorded `rec` (`batch!`):
+  ;; `live`, a backend, taken as it stood before the write that recorded `rec` (`batch!`):
   ;; a key `rec` holds answers from its record and the live members, every other key from
   ;; `live`, which no write since moved
   p/KvBackend
@@ -1469,3 +1485,9 @@
   [entry]
   (let [k (when (sequential? entry) (first entry))]
     (and (vector? k) (= :justification (:source (index-families (first k)))))))
+
+(defn content-digest-family-entry?
+  "Is `entry`, a `[key value]` index entry, one of the `:content-digest` family?"
+  [entry]
+  (let [k (when (sequential? entry) (first entry))]
+    (and (vector? k) (= :content-digest (first k)))))

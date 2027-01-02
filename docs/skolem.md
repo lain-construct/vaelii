@@ -32,7 +32,11 @@ Range restriction (`rules/range-problems`) exempts **only** the marked variables
 typo such as `(exists ?y (Q ?z ?y))`, with `?z` bound by nothing, is still refused
 `:not-range-restricted`. The `sentex` constructor strips the wrapper: the stored
 consequent is the inner `C`, and the marked variable stays an ordinary unbound
-consequent variable, which the chainer finds still unbound after substitution.
+consequent variable, which the chainer finds still unbound after substitution. A
+variable that a matched non-ground fact carries into the substituted conclusion is not a
+consequent variable of the rule, so the chainer does not skolemize that variable. A
+derived fact conclusion with a free variable is dropped `:not-ground`
+([defns.md](defns.md)).
 
 ## Determinism — why the constant is a NAT
 

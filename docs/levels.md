@@ -1,6 +1,6 @@
 # The lookup-to-query stack
 
-- **Covers:** the eight-level stack from a raw index read to full backward chaining, and
+- **Covers:** the eight-level stack from a raw index fetch to full backward chaining, and
   `escalate`/`explain-levels` for naming which level a goal needs.
 - **Not here:** the forward/backward chaining machinery levels 6–7 wrap →
   [inference.md](inference.md); the retired-spelling filter levels 3–4 apply but do not own →
@@ -48,11 +48,11 @@ the predicate extent and does **not** look at arguments. Both carry O(1)
 cardinality, so it drives from whichever is smaller.
 
 Level 3's fan-out up the `genlCx` ancestor set is also what *creates* a retired spelling,
-so the reader-scoped filter that drops one belongs to it: a fact stated above an
+so the view-context-scoped filter that drops one belongs to it: a fact stated above an
 equality merge is believed where it lives — its own context was told nothing — while a
 context below the merge sees both it and the twin migration placed there. Reading up
 the ancestor set without `res/without-retired` would hand one fact back twice, under two names
-the reader knows denote one thing ([equality.md](equality.md)). That is an artifact of
+the view context knows denote one thing ([equality.md](equality.md)). That is an artifact of
 the fan-out rather than something the fan-out found.
 
 Levels 6 and 7 differ by exactly one mechanism: level 6 is the registry, none of whose
@@ -82,10 +82,10 @@ about storage:
 - the **`except` filter** (`exc/without-excepted`) — a believed
   `(except (sentexHandle H))` visible from the query context hides `H` there and in
   every context that sees it ([contexts.md](contexts.md));
-- the **retired-spelling filter** (`res/without-retired`) — the reader-scoped half of
+- the **retired-spelling filter** (`res/without-retired`) — the view-context-scoped half of
   supersession. A fact stated above a merge is believed where it lives, while a context
   below the merge sees both it and the twin migration placed there; this drops the
-  spelling that reader has retired, so a count over an answer set means something
+  spelling that view context has retired, so a count over an answer set means something
   ([equality.md](equality.md)). Seeing both is a *cross-context* read, so this one also
   belongs to level 3 and is applied there — level 2 stands in one literal context,
   where there is no second name for the fact to arrive under;
@@ -94,11 +94,11 @@ about storage:
   stays a usable question even though it is no longer a usable answer
   ([equality.md](equality.md));
 - the **time filter** (`res/time-visible-fn`) — a stored positive fact in a context with a
-  bounded `cxTimeOf` is hidden at a reader whose time does not overlap that time
+  bounded `cxTimeOf` is hidden at a view context whose time does not overlap that time
   ([time.md](time.md#reading-a-fact-through-its-contexts-time));
 - the **existence filter** (`existence/read-filter`, attached by `res/with-existence-filter`)
   — a stored positive fact whose predicate is existence-bounded at an argument position is
-  hidden at a reader whose time does not overlap that argument's existence
+  hidden at a view context whose time does not overlap that argument's existence
   ([time.md](time.md#reading-a-membership-through-the-values-existence)).
 
 `sentexes-matching` returns the stored sentex records; level 2 wraps each in the uniform result
@@ -136,7 +136,7 @@ became reachable. `explain-levels` is what answers that question.
 ## Monotonicity, and the two joints where it is not free
 
 Climbing must never *lose* an answer, or a level's contribution is the net of two
-effects and reads as neither. Levels 3–5 are wider calls to the same matcher and level
+effects and means neither. Levels 3–5 are wider calls to the same matcher and level
 5 is literally `level 4 ∪ the closure`, so across those an answer reachable at one rung
 is reachable at the next. Two joints are not like that, and naming them is half of what
 naming the levels is for.

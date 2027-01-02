@@ -34,7 +34,7 @@
 (defn- GET [uri] (*app* {:request-method :get :uri uri :headers {}}))
 
 (defn- text-of
-  "The page as a reader sees it — a rendered sentence is a nest of role-coloured links,
+  "The page as a view context sees it — a rendered sentence is a nest of role-coloured links,
   so a test asking what the page *says* asks it of the text and not of the markup."
   [body]
   (-> body (str/replace #"<[^>]+>" " ") (str/replace #"\s+" " ")))
@@ -102,7 +102,7 @@
 
 (tu/deftest-kb a-card-links-the-sentexes-it-reasons-from
   ;; the line that makes the page checkable: every claim on a card is about these
-  ;; handles, and a reader can open each one
+  ;; handles, and a view context can open each one
   (let [c (card (:body (GET "/reasoning")) "arg-preserving")
         h (v/handle-of kb '(typeLargerThan mammal insect) 'CxSize)]
     (is (nat-int? h))
@@ -146,7 +146,7 @@
   (let [c (card (:body (GET "/reasoning")) "grandparent")]
     (is (str/includes? c "Run it in my sandbox"))
     (is (not (str/includes? (text-of c) "Answered"))
-        "nothing is claimed until the reader has established the premises")))
+        "nothing is claimed until the view context has established the premises")))
 
 (tu/deftest-kb running-a-card-establishes-its-premises-and-answers
   (let [open   (GET "/reasoning")

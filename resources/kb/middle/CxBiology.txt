@@ -115,7 +115,7 @@
 (acknowledgedFinding :rule-macro (Quote (genl organism mortal))
                      "The rule is a default on purpose (life.txt's mortal comment): something known not to die defeats it, and the edge beside life.txt's (genl mortal organism) makes the two types one.")
 
-;; ---- warm-bloodedness, read off the class --------------------------------
+;; ---- warm-bloodedness, derived from the class --------------------------------
 ;; Never asserted of any particular animal: the five vertebrate classes are pairwise
 ;; disjoint, so a typed animal is under exactly one of them and the KB cannot hold
 ;; both halves of the contradiction.  Every bird and every mammal is warm-blooded, so

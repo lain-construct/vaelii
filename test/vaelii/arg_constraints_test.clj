@@ -190,7 +190,7 @@
 
 (tu/deftest-kb one-inverse-sentence-types-both-partners
   ;; core.txt's rules read (inverse ?p ?q) from ?p to ?q only, and inverse is symmetric,
-  ;; so the one sentence (inverse parentOf childOf) also reads as (inverse childOf
+  ;; so the one sentence (inverse parentOf childOf) also means (inverse childOf
   ;; parentOf) and a declaration on either partner types the other
   (tu/with-terms [parentOf childOf parent_k child_k]
     (doseq [t [parent_k child_k]]

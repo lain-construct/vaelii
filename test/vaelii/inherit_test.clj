@@ -405,7 +405,7 @@
       (is (integer? (v/assert kb (list 'transitiveInArgInverse (list Milli 'thing) 1 inheritsAlong)
                               'CxUniverse))))
     (testing "but the relation preserved *along* stays a symbol: the reach walk builds
-              (R x ?v) from it, and there is no transitivity to read off a compound"
+              (R x ?v) from it, and there is no transitivity to derived from a compound"
       (let [e (try (v/assert kb (list 'transitiveInArgInverse chases 1 (list Milli 'thing))
                              'CxUniverse)
                    nil
@@ -462,7 +462,7 @@
   ;; decide the argument order a sentex is stored in, and a sentex has one key for every
   ;; context, so the store answers the mirror of a fact from a context that cannot see the
   ;; mark.  The engine lifts each statement of one into CxUniverse whatever the KB
-  ;; declares (`special/deduce-lifts`), so every other reader answers as the store does —
+  ;; declares (`special/deduce-lifts`), so every other view context answers as the store does —
   ;; here, with no `decontextualized_predicate` anywhere, as on a KB carrying the upper layer.
   (doseq [[kind mark] [[:symmetric #(list 'symmetric %)]
                        [:commutative #(list 'commutative %)]
@@ -1276,7 +1276,7 @@
                 "a resume runs the stopped walk to its end, so a resume loop under the same
                  budget terminates with the unbounded answer")))))))
 
-(tu/deftest-kb a-claims-reader-other-than-the-ask-prover-walks-past-the-deadline
+(tu/deftest-kb a-claims-consumer-other-than-the-ask-prover-walks-past-the-deadline
   ;; `claims` is also read by the asymmetry check at assert, settle and forward chaining,
   ;; and those walk the whole extent under a deadline already passed.
   (tu/with-terms [dog_t cat_t typeLargerThan]

@@ -43,7 +43,7 @@
 (defn- wire-clean?
   "Does `x` survive the wire — `pr-str` then `edn/read-string` back to an equal value?
   The daemon's reply body is exactly that round trip, so a value that fails it reaches
-  a client as text the EDN reader refuses or as a *different* value that reads."
+  a client as text the EDN parser refuses or as a *different* value that reads."
   [x]
   (= x (edn/read-string (pr-str x))))
 
@@ -152,7 +152,7 @@
         (is (seq (ok-result handler :calculi []))))
       (testing "a stored rule's sentence with the author's variable names put back"
         ;; the read a client needs to *display* a rule it fetched: a rule is stored
-        ;; canonically numbered, which reads as gibberish
+        ;; canonically numbered, which looks like gibberish
         (let [h  (v/assert-rule kb [(list dog '?x)] (list fed '?x) CxKbLess)
               sx (ok-result handler :sentex [h])
               readable (ok-result handler :readable-sentence [sx])]
@@ -233,7 +233,7 @@
     (v/assert kb (list 'genlCx CxProv 'CxUniverse) 'CxUniverse)
     (let [handler (open-app kb)
           h (v/assert kb (list dog Muffet) CxProv)]
-      (testing "the creation record reads"
+      (testing "the creation record fetches"
         (let [p (ok-result handler :provenance [h])]
           (is (contains? p :created))))
       (testing "an application field is merged on, and reads back"

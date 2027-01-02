@@ -107,7 +107,7 @@
      [sibling '{X Z} nil] [sibling '{Y Z} :nat-map-outside-universe]]))
 
 (defn- renames-read-as-written
-  "Each ordering `pick` takes from each row of `writer-spelled-rows`, renamed, reads as
+  "Each ordering `pick` takes from each row of `writer-spelled-rows`, renamed, means
   the KB written with the new name, or, for a refused row, throws that refusal and reads
   as the KB written."
   [kb pick]

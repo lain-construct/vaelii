@@ -11,7 +11,7 @@
   own tests, and the difference surfaces later as a test that fails for a reason nobody
   can place.
 
-  So this compares the two KBs on everything a test can read off one — the stored
+  So this compares the two KBs on everything a test can derived from one — the stored
   sentences with their contexts, truth and strength, what is believed, the taxonomy
   closures, and the justification graph.  Content, never handles: a handle is minted in
   assertion order and `import!` preserves the dump's, so comparing them would assert
@@ -60,7 +60,7 @@
           (v/handles kb))))
 
 (defn- taxonomy-content
-  "The two cached closures a reader sees: the type hierarchy and the context hierarchy."
+  "The two cached closures a view context sees: the type hierarchy and the context hierarchy."
   [kb]
   (let [t (reasoning/taxonomy kb)]
     {:types    (into {} (for [x (tax/types t)]    [x (set (tax/genls-global t x))]))
@@ -108,7 +108,7 @@
 
 (deftest a-dump-built-under-an-altered-root-is-not-restored-once-the-root-is-back
   ;; `web_jobs_test` alters the root reading around its namespace, and a dump its fixture
-  ;; builds first is built under that root.  A restore under the other root reads a dump
+  ;; builds first is built under that root.  A restore under the other root loads a dump
   ;; of its own, or the namespaces after it start from a KB missing the mints their
   ;; settles then write, and `neutral`'s teardown reports them as leaked.
   (let [space   (fn [k] (assoc tu/core-build-space :space [::root-reading k]))

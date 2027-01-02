@@ -22,7 +22,7 @@
 
   **`genlInverse` is binary `genl` with the arguments swapped**: `(genlInverse P Q)`
   makes a stored `(P a b)` answer `(Q b a)`, through the same fan.  The tests at the end
-  assert that every reader of the fan takes the swap — query, forward trigger, join,
+  assert that every consumer of the fan takes the swap — query, forward trigger, join,
   backward rule, negation — that the swaps compose by parity along a chain (an even
   number of `genlInverse` edges answers exactly what a `genl` chain answers), and that a
   justification names the `genlInverse` edges as it names `genl` ones."
@@ -417,7 +417,7 @@
                                          :rule    (v/assert kb (list 'implies (list kinOf '?x '?y) (list kin_ '?x))
                                                             'CxUniverse {:direction :forward}))]))
             believed? #(boolean (some->> (v/handle-of kb (list kin_ %) 'CxUniverse) (v/believed? kb)))]
-        (testing (str order " (parentOf A B) is (kinOf A B), and read as (childOf B A), (kinOf B A)")
+        (testing (str order " (parentOf A B) is (kinOf A B), and be taken as (childOf B A), (kinOf B A)")
           (is (believed? A))
           (is (believed? B)))
         (testing (str order " the swapped reading names the inverse, the reading as written does not")
@@ -653,7 +653,7 @@
 
 (tu/deftest-kb a-wide-fan-answers-what-reading-every-member-answers
   ;; `slot-cut` leaves out the members whose slot predicate sets miss a ground argument; the
-  ;; members left are read as the uncut fan reads them, so the two answer one set
+  ;; members left are taken as the uncut fan reads them, so the two answer one set
   (tu/with-terms [A B C D]
     (let [top   (wide-fan! kb 90 [A B C])
           raw   (fn [s] (res/raw-match kb s '?ctx))

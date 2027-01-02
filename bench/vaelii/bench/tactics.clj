@@ -164,7 +164,7 @@
 
   The corpus above cannot measure time-to-first-answer, because its goals are answered
   by the first node the frontier pops — every ordering ties at one node and the metric
-  reads as noise.  What separates orderings is a goal whose answer is *rare and deep*,
+  means noise.  What separates orderings is a goal whose answer is *rare and deep*,
   which is what this builds:
 
       step0 ⟸ step1 ⟸ … ⟸ stepC ⟸ (needleOf Needle0 Needle1)      the one derivation
@@ -269,7 +269,7 @@
 
   A correctness pass has to compare *complete* answer sets, so a goal the baseline cannot
   finish has nothing to compare against.  Which goals those are is reported rather than
-  quietly dropped — a silent cap reads as 'covered everything' when it did not."
+  quietly dropped — a silent cap means 'covered everything' when it did not."
   [kb goals depth cap-ms]
   (reduce (fn [acc g]
             (lc/clear-cache kb)

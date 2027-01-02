@@ -60,7 +60,7 @@
        (not (sx/variable? (first goal)))))
 
 (defn- memoizing
-  "Wrap the index read `f`, of arity 2 or 3, in a cache that lives for one plan.  A
+  "Wrap the index fetch `f`, of arity 2 or 3, in a cache that lives for one plan.  A
   cached nil is served as an answer.  The arities are fixed and the cache nests one map
   level per argument, so a hit allocates one `MapEntry` and no key tuple."
   [f]
@@ -141,7 +141,7 @@
 (defn est-matches
   "A sound upper bound on how many stored facts `goal` matches with the variables in
   `bound` bound.  The result may be too large and is never too small, so 1 proves the
-  literal matches at most once.  `opts` overrides the index reads (`:count-at`,
+  literal matches at most once.  `opts` overrides the index fetches (`:count-at`,
   `:count-with-arg`, `:count-with-functor`) and gives the `:context` that scopes a
   unary type literal's subtype fan."
   ([kb goal bound] (est-matches kb goal bound {}))
@@ -619,7 +619,7 @@
     (if (settled-when-run? goal bound) [(min e 1) true] [e false])))
 
 (defn- memo-opts
-  "The estimator options for one plan: each of the four index reads behind its own
+  "The estimator options for one plan: each of the four index fetches behind its own
   `memoizing` cache, and `context`.  `explain` reuses the plan's set, so its report
   reads no count the ranking already read."
   [context]
@@ -752,7 +752,7 @@
   - `:deferred?`, `:recursive?`, and `:isolated?`, a cartesian factor ranked behind
     another block.
 
-  The flags and `:block` are read off the plan that ran.  The numbers are recomputed
+  The flags and `:block` are derived from the plan that ran.  The numbers are recomputed
   through the same estimator calls, the `:est-override` and the plan's memoized reads.
   `opts` is `order`'s."
   ([kb goals context] (explain kb goals context {}))

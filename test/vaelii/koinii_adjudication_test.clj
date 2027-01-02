@@ -989,7 +989,7 @@
 
 (defn- imported-ballot
   "Export a KB holding the house and Atlas's `:for` ballot in CxAtlas, stored with the
-  `:principal` a daemon records, read the dump into a second KB with `(land! kb dir)`, and
+  `:principal` a daemon records, load the dump into a second KB with `(land! kb dir)`, and
   return `{:provenance :unattested}` for the ballot there.  Both KBs are bare in-RAM KBs
   beside the fixture's, so the dump holds the house and the ballot and nothing else."
   [land!]

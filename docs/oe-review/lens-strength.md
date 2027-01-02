@@ -176,7 +176,7 @@ Source: [`docs/inference.md` § Predicate subsumption in matching](../inference.
 Source: [`docs/inference.md` § A `monotonic` antecedent reads the routes held at `:monotonic`](../inference.md#a-monotonic-antecedent-reads-the-routes-held-at-monotonic).
 
 > `(monotonic (genl x y))` holds for each pair the `genl` closure joins through edges a
-> reader holds at `:monotonic`. A `:default` edge does not contrapose, so a rule that
+> view context holds at `:monotonic`. A `:default` edge does not contrapose, so a rule that
 > concludes from a denial of the upper type reads its edges this way
 
 ### Y1: taxonomy.md: genl: the type hierarchy; two uses of genl

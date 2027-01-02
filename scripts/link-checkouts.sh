@@ -23,7 +23,7 @@
 # clone. Idempotent (ln -snf). A missing target is skipped with a WARN unless -f /
 # --force is given (a dangling link resolves once the sibling is cloned). Only a
 # published sibling is named here, because this script ships and every repo it names
-# must be one a reader can clone.
+# must be one a view context can clone.
 #
 # PREFIX / SUFFIX wrap the *target repo dir name* so a modified sibling clone can be
 # linked while the checkout name stays fixed (Leiningen matches a checkout by the

@@ -24,8 +24,8 @@
 
   **`excepted-handles`** (`vaelii.impl.except`) answers which handles a believed
   `(except (sentexHandle H))` hides from a view context.  It opens on the trie's
-  `[except]` count, so a KB that hides nothing pays one count read; past that it is a
-  `tax/context-up`, a record read and a `jtms/in?` per except stated in a visible context,
+  `[except]` count, so a KB that hides nothing pays one count fetch; past that it is a
+  `tax/context-up`, a record fetch and a `jtms/in?` per except stated in a visible context,
   **per call**,
   and the callers are per-placement (`chain/place-conclusion` → `antecedent-hidden?`) and
   per candidate justification (`chain/justification-excepted?`).  The excepted targets
@@ -140,7 +140,7 @@
                            ;; a read that answers with a *closure* has done only part of
                            ;; its work by the time it returns; `charge` hands the rest
                            ;; back to this tally instead of leaving it on whoever calls
-                           ;; the closure, where it would read as the caller's own cost
+                           ;; the closure, where it would be taken as the caller's own cost
                            (charge r charge!))
                          (apply orig args)))))]
      (with-redefs-fn (into {} (map (juxt identity wrap)) vars)

@@ -71,11 +71,11 @@
   back under, and the refusal carries it: a proxy's 502 and a daemon that answered 200
   with a truncated body are one `:bad-reply` to a caller reading the body alone, and the
   status is the only field that separates them (docs/operations.md, \"Client\").
-  `Throwable`, because a deeply nested reply overflows the reader's stack."
+  `Throwable`, because a deeply nested reply overflows the view context's stack."
   [^String body status]
   (let [form (try (edn/read-string body)
                   (catch Throwable t
-                    (throw (ex-info (str "the daemon's reply does not read as EDN"
+                    (throw (ex-info (str "the daemon's reply does not parse as EDN"
                                          " (HTTP " status "): " (.getMessage t))
                                     {:type :bad-reply :status status :body body}))))]
     (if (map? form)
@@ -183,10 +183,10 @@
 
 (defn ^:daemon-op all-specified-violations
   "Audit every binary `predAllSpecified` and `predSpecifiedAll` declaration visible in
-  `context`, each stored one in every known reader seeing its GAF and an ordinary defining
-  home, and every *Exists* declaration (`exists-violations`, keyed `[functor pred a b]`),
-  and return `{[functor pred indep] result…}`, each result `{:status :audited :violations
-  #{…}}` or a `{:status :gap …}` diagnostic (`:missing-slot-typing`,
+  `context`, each stored one in every known view context seeing its GAF and an ordinary
+  defining home, and every *Exists* declaration (`exists-violations`, keyed `[functor pred
+  a b]`), and return `{[functor pred indep] result…}`, each result `{:status :audited
+  :violations #{…}}` or a `{:status :gap …}` diagnostic (`:missing-slot-typing`,
   `:incomplete-defining-contexts`, or `:legacy-ternary-declaration` keyed by its whole
   argument tuple)."
   [conn context]
@@ -261,7 +261,7 @@
   "Is `handle` believed at `context`, or with no `context` at the context it is stored in:
   JTMS IN, stored in a context `context` sees through `genlCx`, and not hidden there by
   the `(except ...)` cascade, the target of a placed `defeat` in force there, or resting
-  only on such a handle (docs/nmtms.md, \"A read with no reader\")? `belief-status`
+  only on such a handle (docs/nmtms.md, \"A read with no view context\")? `belief-status`
   explains the answer."
   ([conn handle] (call conn :believed? [handle]))
   ([conn handle context] (call conn :believed? [handle context])))
@@ -528,7 +528,7 @@
 (defn ^:daemon-op filed-violations
   "The filed ledger alone: the entries `violations` begins with, in its order, without the
   `:forced-conclusion`, `:inert-argument`, `:inert-rule` and `:not-stratified` entries it
-  reads off the stored firings, the held sentexes and the refusal record."
+  derives from the stored firings, the held sentexes and the refusal record."
   [conn]
   (call conn :filed-violations []))
 
@@ -578,7 +578,7 @@
   (call conn :handle-of [sentence context]))
 
 (defn ^:daemon-op handles
-  "Every live sentex handle in the KB, premises and forward-derived alike, read off the
+  "Every live sentex handle in the KB, premises and forward-derived alike, derived from the
   record store."
   [conn]
   (call conn :handles []))
@@ -899,8 +899,9 @@
   ([conn sentence context] (call conn :sentexes-matching [sentence context])))
 
 (defn ^:daemon-op sentexes-naming
-  "Every **stored** sentex whose sentence nests `(sentexHandle handle)` — the meta-sentexes
-  naming `handle` — a defeated or unsupported one included."
+  "Every **stored** sentex holding `(sentexHandle handle)` anywhere in its content — the
+  meta-sentexes naming `handle` and content-literal references such as `(not (sentexHandle
+  h))` — a defeated or unsupported one included."
   ([conn handle] (call conn :sentexes-naming [handle]))
   ([conn handle opts] (call conn :sentexes-naming [handle opts])))
 
@@ -1070,26 +1071,6 @@
 
 ;; ---- end generated ------------------------------------------------------
 
-;; ---- the two deprecated spellings ---------------------------------------
-
-(defn ^:deprecated assert!
-  "Deprecated spelling of `assert`, which is what `vaelii.core` calls it, kept because a
-  caller outside this repo may hold it.  Identical in every other respect: `!` means
-  *irreversible* (`docs/api.md`) and an assertion is neither, `retract!` taking it back."
-  ([conn sentence] (assert conn sentence))
-  ([conn sentence context] (assert conn sentence context))
-  ([conn sentence context opts] (assert conn sentence context opts)))
-
-(defn ^:deprecated assert-rule!
-  "Deprecated spelling of `assert-rule`, which is what `vaelii.core` calls it.  Identical
-  in every other respect; see `assert!` for why the `!` went."
-  ([conn antecedents consequent]
-   (assert-rule conn antecedents consequent))
-  ([conn antecedents consequent context]
-   (assert-rule conn antecedents consequent context))
-  ([conn antecedents consequent context opts]
-   (assert-rule conn antecedents consequent context opts)))
-
 ;; ---- the change feed, held open with a cursor ----------------------------
 ;; Four calls over the same `{:op :args}` envelope as everything above, and no second wire
 ;; format: docs/feed.md, "Across the wire".
@@ -1137,6 +1118,6 @@
 (defn watchers
   "What the daemon is holding open — one entry per subscription, with its goal, how many
   events it has been `:delivered`, and how many are still `:pending` on its ring.
-  Neither is the *reader's* position, which lives on the client and is a thing the daemon
+  Neither is the *view context's* position, which lives on the client and is a thing the daemon
   has no way to know."
   [conn] (call conn :watchers []))

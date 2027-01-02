@@ -80,7 +80,7 @@
     (let [w (tu/why-root kb (v/handle-of kb (list outweighs chihuahua_t maine_coon_t) ctx))
           reasons (into #{} (comp (mapcat :because) (map :sentence)) (:support w))]
       (is (:believed? w))
-      (testing "the actual reasons, and the reader can read them"
+      (testing "the actual reasons, and the view context can read them"
         (is (contains? reasons (list typeLargerThan dog_t cat_t)))
         (is (contains? reasons (list 'genl chihuahua_t dog_t)))
         (is (contains? reasons (list 'genl maine_coon_t cat_t))))
@@ -361,7 +361,7 @@
           "and the edge arriving last reconnects and re-fires it"))))
 
 (tu/deftest-kb a-defeated-witness-with-a-surviving-route-keeps-the-entry-points-agreeing
-  ;; `supports-for` names one witness per reader, and arbitration can defeat that witness with no
+  ;; `supports-for` names one witness per view context, and arbitration can defeat that witness with no
   ;; sentence arriving or leaving: the denial lands where it sees nothing, and a lattice
   ;; edge arriving later exposes the pair.  The firing has to re-derive through the route
   ;; the named witness did not travel, in the very settle that defeated it, or the
@@ -394,7 +394,7 @@
       (testing "the lattice edge exposes the pair, and the firing re-derives on the
                 surviving route in the settle that defeated its witness"
         ;; The edge makes CxA see the denial, so CxA — the witness's own context — is the
-        ;; vantage and the defeat reaches every reader of the witness.  An edge the other
+        ;; vantage and the defeat reaches every view context of the witness.  An edge the other
         ;; way would make CxB the vantage, and the witness would stay believed in CxA
         ;; (docs/nmtms.md, "A defeat is scoped to its vantage").
         (v/assert kb (list 'genlCx CxA CxB) 'CxUniverse)
@@ -407,7 +407,7 @@
 (tu/deftest-kb the-witness-is-the-route-that-places-the-conclusion-highest
   ;; A reachability with two routes carries one witness, and which one it is decides where
   ;; the conclusion lives.  The route through the general context is taken even where it is
-  ;; longer, so the firing is placed above both routes' specific contexts and every reader
+  ;; longer, so the firing is placed above both routes' specific contexts and every view context
   ;; of either route holds it (docs/contexts.md, "The consumers, and what each of them may
   ;; reach").
   ;;
@@ -439,16 +439,16 @@
               (is (contains? reasons (list 'genl mid_t dog_t)))
               (is (contains? reasons (list 'genl chi_t mid_t)))
               (is (not (contains? reasons (list 'genl chi_t dog_t))))))
-          (testing "and every reader holds it, in either arrival order"
+          (testing "and every view context holds it, in either arrival order"
             (is (v/ask? kb goal 'CxUniverse))
             (is (v/ask? kb goal CxA))
             (is (v/ask? kb goal CxB)))
-          (testing "a clash below the general context moves no reader's answer"
+          (testing "a clash below the general context moves no view context's answer"
             (v/assert kb (list 'not (list 'genl chi_t dog_t)) CxB {:strength :monotonic})
             (is (v/ask? kb goal 'CxUniverse))
             (is (v/ask? kb goal CxA))
             (is (v/ask? kb goal CxB) "CxB sees the long route and reads the conclusion"))
-          (testing "and retracting it moves no reader's answer back"
+          (testing "and retracting it moves no view context's answer back"
             (v/retract! kb (v/handle-of kb (list 'not (list 'genl chi_t dog_t)) CxB))
             (is (v/ask? kb goal 'CxUniverse))
             (is (v/ask? kb goal CxA))
@@ -483,7 +483,7 @@
 (tu/deftest-kb retracting-either-route-leaves-what-a-kb-built-without-it-holds
   ;; The short route first stores the firing twice — once over the short route in CxA, and
   ;; again in CxUniverse when the long route arrives — and the long route first stores it
-  ;; once.  Retracting either route from either order leaves the store and every reader's
+  ;; once.  Retracting either route from either order leaves the store and every view context's
   ;; answer that a KB built with only the other route holds.
   (doseq [order    [[:long :short] [:short :long]]
           retracted [:long :short]]
@@ -504,7 +504,7 @@
         (two-route-lattice! kb alone [kept])
         (is (= (two-route-reading kb alone) (two-route-reading kb built)))))))
 
-(tu/deftest-kb a-reader-that-loses-the-long-route-reads-the-conclusion-in-either-order
+(tu/deftest-kb a-view-context-that-loses-the-long-route-reads-the-conclusion-in-either-order
   ;; A scoped defeat of the long route at CxA hides that route there, while CxA still
   ;; reaches chi → dog over its own edge, so CxA reads the CxUniverse firing over it
   ;; (exc/rerouted).  The short route first stored a firing in CxA before the long route
@@ -778,7 +778,7 @@
 (tu/deftest-kb the-same-content-in-any-order-reaches-the-same-firings
   ;; Every failure on this path is a *missing* answer — a firing the trigger index
   ;; could not connect — and a KB that is merely less informative than it should be
-  ;; reads as correct against anything except another order of the same content.  So
+  ;; means correct against anything except another order of the same content.  So
   ;; the declaration, the edges, the claim and the rule are permuted together: "the
   ;; rule arrived last" is what a rule's own full join would otherwise paper over.
   (tu/with-terms [dog_t cat_t golden_retriever_t maine_coon_t chihuahua_t siamese_t
@@ -993,7 +993,7 @@
 
 (def ^:private reader-cases
   "`[name writes after believed]`: the `writes` in any order, then `after` in this one,
-  and the readers that believe `(noted lower_t)`.  `U` is CxUniverse, `C` and `S` are
+  and the view contexts that believe `(noted lower_t)`.  `U` is CxUniverse, `C` and `S` are
   siblings below it and `D` is below both.  A write is `[sentence context strength]`,
   `[:retract sentence context]` or `[:except sentence context at]`."
   '[[:monotonic-member [top rule sep [(plain_kind lower_t) U :monotonic]] [] #{}]
@@ -1064,7 +1064,7 @@
      [[(genlCx D S) U :monotonic]] #{S}]])
 
 (defn- readers-believing
-  "The readers that believe `(noted lower_t)` once `writes` and `after` are written over
+  "The view contexts that believe `(noted lower_t)` once `writes` and `after` are written over
   the world `reader-cases` assumes, and again after a `recover` where `recover?`, with
   `batch?` deciding whether `writes` share one settle."
   [writes after batch? recover?]
@@ -1116,7 +1116,7 @@
              [nm (into #{} cat (for [[order batch? recover?] (runs writes)]
                                  (readers-believing order after batch? recover?)))])))
 
-(tu/deftest-kb an-inherited-firing-is-believed-by-the-readers-no-contrary-reaches
+(tu/deftest-kb an-inherited-firing-is-believed-by-the-view-contexts-no-contrary-reaches
   (is (= (into {} (map (fn [[nm _ _ believed]] [nm #{believed}])) reader-cases)
          (believing-by-case (fn [ws] [[(reverse ws) false true]])))))
 
@@ -1126,7 +1126,7 @@
              :when (#{:context-edge-showing-a-contrary-last :context-edge-showing-a-firing-last} nm)]
        (is (= [believed] (readers-believing writes after false false)) (name nm)))))
 
-(tu/deftest-kb ^:slow an-inherited-firing-is-believed-by-the-readers-no-contrary-reaches-in-every-order
+(tu/deftest-kb ^:slow an-inherited-firing-is-believed-by-the-view-contexts-no-contrary-reaches-in-every-order
   (is (= (into {} (map (fn [[nm _ _ believed]] [nm #{believed}])) reader-cases)
          (believing-by-case #(for [o (tu/permutations %) batch? [false true]] [o batch? true])))))
 

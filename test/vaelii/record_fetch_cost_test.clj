@@ -8,11 +8,11 @@
   two come apart exactly where it hurts.  `kb/find-sentex-handle` asked the trie for a
   sentence's handle with `p/lookup`, whose wildcard token fans over every stored sentex of
   the same *shape*, and then read the record of each to find the one that was actually
-  this sentence.  By `:reads` that is **one** index read and unimpeachable; by what it
+  this sentence.  By `:reads` that is **one** index fetch and unimpeachable; by what it
   cost it was 2,779 µs against 13 µs per call at 800 candidates, because the eight hundred
   records behind those handles were paged one at a time.  On the durable store each of
   those is a positional slot read, a positional frame read and a nippy thaw past the LRU —
-  orders above what any index read costs — and nothing counted them.
+  orders above what any index fetch costs — and nothing counted them.
 
   `p/leaf-at` is the fix and the budgets below enforce it: a non-ground `handle-of`
   fetches **no** records, because the exact leaf of an α-renamed key holds only sentexes
@@ -98,7 +98,7 @@
   variable, over a KB holding `n` ground facts of exactly that shape.
 
   The pattern α-renames to `(rfCand ?0 RfVal)` and no sentex is stored at that key, so the
-  exact leaf is empty and the answer is nil with **no record read at all**.  Asked as a
+  exact leaf is empty and the answer is nil with **no record fetch at all**.  Asked as a
   *match* instead, the variable is a wildcard: the walk returns all `n` ground handles and
   the caller then reads a record apiece to find that none of them is this sentence.  That
   is the structure of the fix, and `n` is what this budget reads if it comes back."
@@ -142,9 +142,9 @@
 (def ^:private budgets
   [{:name :ground-assert
     :build ground-assert
-    ;; two sentex fetches per assert — the dedup probe and the settle's read of the
-    ;; sentex it just stored — plus one provenance read
-    :fetches {:sentex 200 :provenance 100}}
+    ;; two sentex fetches per assert — the dedup probe and the settle's read — plus one
+    ;; provenance read and the premise mark's digest-index check read
+    :fetches {:sentex 300 :provenance 100}}
 
    {:name :ground-handle-of
     :build ground-handle-of
@@ -153,27 +153,27 @@
 
    {:name :nonground-handle-of
     :build nonground-handle-of
-    ;; nothing, and this is the budget that would read 100 if the exact-leaf read went
+    ;; nothing, and this is the budget that would read 100 if the exact-leaf fetch went
     ;; back to a wildcard match
     :fetches {}}
 
    {:name :retraction
     :build retraction
-    ;; one per retraction: the record the teardown is about, and the digest the fold subtracts
-    :fetches {:sentex 200}}
+    ;; one per retraction, plus the digest the fold subtracts and the old digest captured
+    :fetches {:sentex 300}}
 
    {:name :rule-fired
     :build rule-fired
     ;; six per assert, for two stored sentexes — the datum, the candidate rule, the
-    ;; matched facts and the placement's re-reads.  The justification's content sort
-    ;; reads the antecedent facts alone, not the rule it drops from the stored vector.
-    :fetches {:sentex 600 :provenance 100}}])
+    ;; matched facts and the placement's re-reads — plus the premise mark's digest-index
+    ;; check.  The justification's content sort reads the antecedent facts alone, not the rule.
+    :fetches {:sentex 700 :provenance 100}}])
 
 ;; ---- measuring -----------------------------------------------------------
 
 (defn- measure
   "Run one workload under the instrument and return its fetch tally.  The KB is built
-  inside the fixed configuration too: a corpus laid down under one reader and priced
+  inside the fixed configuration too: a corpus laid down under one view context and priced
   under another would be a workload nobody runs."
   [build]
   (tu/with-shipped-config
@@ -185,7 +185,7 @@
 
 (defn- delta-report
   "The kinds whose count moved, as a table — every kind either side names, so one that
-  appeared from nowhere reads as `0 -> 100` rather than going missing."
+  appeared from nowhere means `0 -> 100` rather than going missing."
   [expected actual]
   (->> (sort (into (set (keys expected)) (keys actual)))
        (keep (fn [k]
@@ -327,7 +327,7 @@
           (str "what pruning pages on a genl edge must be flat in the members below it that "
                "hold no mint (" (pruning 20) " -> " (pruning 200) ")")))))
 
-(deftest a-genl-edge-pages-the-readers-of-a-lazy-conclusion-once-per-functor
+(deftest a-genl-edge-pages-the-view-contexts-of-a-lazy-conclusion-once-per-functor
   (tu/with-shipped-config
     (let [k     4
           probe (fn [readers]
@@ -344,10 +344,10 @@
                     (long (get-in (prof/stop) [:fetches :sentex] 0))))]
       (is (= (* n k) (- (probe k) (probe 0)))
           (str "the upper ontology's five arity converses conclude `arity`, and an edge into "
-               "binary_predicate reaches the `binary` one reads: " k " more readers of `arity` "
+               "binary_predicate reaches the `binary` one reads: " k " more view contexts of `arity` "
                "must add " k " sentex fetches per edge, not " (* 5 k))))))
 
-(deftest a-lazy-reader-s-batch-re-join-reads-each-owing-membership-once
+(deftest a-lazy-rule-s-batch-re-join-reads-each-owing-membership-once
   (tu/with-shipped-config
     (let [probe (fn [tagged members]
                   (let [kb (fresh)]
@@ -369,12 +369,12 @@
                     (- many few)))
           [a b] [(per 10) (per 100)]]
       (is (= a b)
-          (str "the reader joins `(rf_tag ?r)` before the lazy `(rfArity ?r ?n)`, so the "
+          (str "the view context joins `(rf_tag ?r)` before the lazy `(rfArity ?r ?n)`, so the "
                "settle proves the lazy literal once per tagged relation from the owing "
                "memberships (`chain/delta-lazy-rows`): ten more memberships must add the same "
                "sentex fetches beside 10 tagged relations as beside 100 (" a " -> " b ")")))))
 
-(deftest a-run-reads-each-reader-of-a-lazy-conclusion-once
+(deftest a-run-reads-each-view-context-of-a-lazy-conclusion-once
   (tu/with-shipped-config
     (let [k     4
           probe (fn [readers members]
@@ -393,8 +393,8 @@
           [a b] [(added 10) (added 20)]]
       (is (= a b)
           (str "the rule's arrival concludes one `rf_cls` membership per `rf_src` member in "
-               "one run, and each owes the inert readers of `rfArity` a re-join "
-               "(`chain/lazy-readers`): " k " readers must add the same sentex fetches to a "
+               "one run, and each owes the inert view contexts of `rfArity` a re-join "
+               "(`chain/lazy-readers`): " k " view contexts must add the same sentex fetches to a "
                "run concluding 10 memberships as to one concluding 20 (" a " -> " b ")")))))
 
 (deftest a-type-antecedent-no-declared-type-reaches-pages-no-declaration-per-rule
@@ -475,7 +475,7 @@
 (deftest a-recover-walks-the-types-under-its-edges-once
   ;; A `recover` brings every record IN in one settle, so every `genl` edge asks at once
   ;; which mints it gave a new route, and each asked for the types under its own sub: a
-  ;; closure walk and a count read per type, per edge.  Over a subtree many edges leave
+  ;; closure walk and a count fetch per type, per edge.  Over a subtree many edges leave
   ;; from, that is the subtree once per edge, so a recover grows with edges times subtree
   ;; rather than with the taxonomy.  Each edge moved still costs pruning a read or so of
   ;; its own, so what is priced is what one more edge adds, and it must not grow with the

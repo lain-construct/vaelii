@@ -11,7 +11,7 @@
 
   ## On failure
 
-  - **The writer appends a column.**  A reader keys on column names, so the format
+  - **The writer appends a column.**  A consumer keys on column names, so the format
     stays where it is.  Add the name to `columns` below.
   - **The writer renames or drops a column, or a value means something else.**  Raise
     `RUNLOG_FORMAT` in `runlog.sh`, then change `columns` and `row-format` below.

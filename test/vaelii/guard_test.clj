@@ -58,7 +58,7 @@
 (deftest an-allowlist-entry-is-read-in-the-shape-a-host-header-is-compared-in
   ;; `host-allowed?` strips the port off the request's `Host`, so an entry that keeps one
   ;; matches nothing at all — every request refused, while the startup line reports the
-  ;; allowlist as set.  Driven through the parser rather than the reader, since
+  ;; allowlist as set.  Driven through the parser rather than `allowed-hosts`, since
   ;; `System/getenv` is a static call with no var to fake.
   (let [parse #'guard/parse-allowlist]
     (testing "a port on an entry is the name it is written beside"
@@ -86,7 +86,7 @@
 ;; ---- allowlist-open? -------------------------------------------------------
 
 (deftest allowlist-open-names-the-one-sentinel
-  (testing "the ::any sentinel, and only it, reads as open"
+  (testing "the ::any sentinel, and only it, means open"
     (is (true?  (guard/allowlist-open? ::guard/any)))
     (is (false? (guard/allowlist-open? guard/loopback-hosts)))
     (is (false? (guard/allowlist-open? #{"kb.example.com"})))
@@ -231,7 +231,7 @@
     (str f)))
 
 (deftest a-token-table-that-does-not-check-is-refused-naming-no-token
-  (doseq [[why content] [["text that does not read as EDN" "{\"s3cret-a\" {:principal"]
+  (doseq [[why content] [["text that does not parse as EDN" "{\"s3cret-a\" {:principal"]
                          ["a table naming no token" "{}"]
                          ["a vector" "[]"]
                          ["a blank token" "{\"  \" {:principal AgentA :writes #{CxA}}}"]
@@ -287,7 +287,7 @@
     (testing "it stopped reading, which is the whole difference from slurp"
       (is (pos? (.available in))
           "the body was drained: a ceiling checked after the read is not a ceiling")
-      ;; the ceiling is checked before the chunk is written, so the reader stops with at
+      ;; the ceiling is checked before the chunk is written, so the view context stops with at
       ;; most one chunk past it in hand — exactly one when the limit is a whole number of
       ;; chunks, as it is here
       (is (<= (- size (.available in)) (+ limit 8192))
@@ -342,7 +342,7 @@
 
 (deftest a-blank-ceiling-is-unset-and-a-bad-one-names-the-switch
   ;; `VAELII_MAX_BODY_BYTES=` exported empty is the shell saying nothing, as it is for every
-  ;; other switch; read as a value it refused guard's load, which is both servers' start.
+  ;; other switch; taken as a value it refused guard's load, which is both servers' start.
   (doseq [raw [nil "" "   "]]
     (is (= (* 16 1024 1024) (#'guard/body-ceiling raw)) (str (pr-str raw) " is unset")))
   (is (= 2000 (#'guard/body-ceiling " 2000 ")))

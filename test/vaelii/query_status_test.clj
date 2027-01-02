@@ -233,7 +233,7 @@
 
 (tu/deftest-kb a-misspelt-predicate-is-named-and-a-mentioned-one-is-not
   "`()` is also the answer a true \"no\" gets, so `query-status` names the predicates the
-  goal spells and the KB nowhere mentions, with the contexts that store one the reader
+  goal spells and the KB nowhere mentions, with the contexts that store one the view context
   does not see.  docs/troubleshooting.md, \"A query answers nothing\"."
   (tu/with-terms [parentOf Ann Bob CxWell]
     (v/assert kb (list parentOf Ann Bob) CxWell)
@@ -265,7 +265,7 @@
 
 (tu/deftest-kb an-unknown-over-an-unmentioned-predicate-holds-and-carries-unmentioned
   "The case with the most consequence: the typo inverts the answer inside `unknown`, and
-  the key says why a goal the reader expected to fail holds."
+  the key says why a goal the view context expected to fail holds."
   (tu/with-terms [Ann CxWell]
     (let [r (v/query-status kb (list 'unknown (list 'typoPred Ann)) CxWell {:max-depth 0})]
       (is (= [{}] (:answers r)))
@@ -287,7 +287,7 @@
         (is (= want (quality/unmentioned kb [(list 'parentof Ann Bob)
                                              (list parentOf Ann Bob)]
                                          CxWell))))
-      (testing "CxNothing sees no stored sentex, so its reader asked for the provers alone"
+      (testing "CxNothing sees no stored sentex, so its view context asked for the provers alone"
         (is (= [] (quality/unmentioned kb (list 'parentof Ann Bob) 'CxNothing))))
       (testing "a variable context reads the whole store, so only the no-postings case applies"
         (is (= [] (quality/unmentioned kb (list parentOf Ann Bob) '?ctx)))

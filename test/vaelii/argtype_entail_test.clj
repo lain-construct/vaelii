@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.argtype-entail-test
-  "Assertive argument types: `(arg parentOf 1 animal)` read as an entailment about
+  "Assertive argument types: `(arg parentOf 1 animal)` taken as an entailment about
   the argument, not only as a constraint on it.
 
   The check's open-world floor is what this fills — an argument with no visible place
@@ -83,7 +83,7 @@
   "The handle of the **stored, believed** sentex for `sentence` in `ctx`, or nil.
 
   Deliberately not `ask`.  `provers/ArgTypeProver` already answers a ground
-  `(Type Individual)` goal off the very declaration under test — arg read as an
+  `(Type Individual)` goal off the very declaration under test — arg taken as an
   inference is not what is new here.  What is new is that the type becomes a
   **record**: a handle, a justification naming what it rests on, a place in the
   taxonomy that `isa?` and the definitional checks read, and a datum the agenda can
@@ -293,8 +293,8 @@
           (is (v/believed? kb (v/handle-of kb (list animal Fred) CxWorld)) label))))))
 
 (tu/deftest-kb a-rule-stored-while-the-table-fills-stays-in-the-table
-  ;; The reader's index read answers what the index held before the writer stored `arg`'s
-  ;; rule, and the writer runs between that read and the reader's install (testing.md,
+  ;; The view context's index fetch answers what the index held before the writer stored `arg`'s
+  ;; rule, and the writer runs between that read and the view context's install (testing.md,
   ;; "Traps").
   (tu/with-terms [animal parentOf CxWorld]
     (a-context kb CxWorld)
@@ -308,7 +308,7 @@
                           (without-entailing (v/assert kb (list 'arg parentOf 1 animal) CxWorld)))
                         pre))]
         (kb/mint-rule-table kb))
-      (is @wrote "the writer ran inside the reader's fill")
+      (is @wrote "the writer ran inside the view context's fill")
       (is (= (v/handle-of kb (kv/mint-rules 'arg) 'CxUniverse) (get (kb/mint-rule-table kb) 'arg))))))
 
 ;; ---- both directions reach one KB ---------------------------------------
@@ -1108,7 +1108,7 @@
            (set (map second results)))
         (pr-str results))))
 
-;; ---- argArg: the type read off the sentence -----------------------------
+;; ---- argArg: the type derived from the sentence -----------------------------
 
 (tu/deftest-kb an-arg-arg-entails-the-type-the-sentence-names
   (tu/with-terms [kindOf dog Rex CxWorld]
@@ -1628,7 +1628,7 @@
 
 (defn- asking-everything
   "`(f)` with every check asked in full: no admission check's answer held
-  (`special/*admission-memo*`), every reader state built (`exc/build-reader-state`), no
+  (`special/*admission-memo*`), every view context state built (`exc/build-reader-state`), no
   inheritance read held (`inherit/*memo*`), the inheritance prover reading the verdict of
   every negation it is asked (`inherit/answers?` with no look at the stated denials
   first), and the cover arm proving every cover up to the first refuted one, which
@@ -2324,7 +2324,7 @@
 
 (tu/deftest-kb a-symmetric-fact-mints-over-its-stored-spelling
   ;; `(symmetric relates)` stores `(relates a b)` and `(relates b a)` as one sentex, so the
-  ;; declaration a mint rests on is read off the stored spelling in every arrival order; a text
+  ;; declaration a mint rests on is derived from the stored spelling in every arrival order; a text
   ;; export reloading in content order must keep the same justification.
   (tu/with-terms [kind relates a_kind b_kind CxWorld]
     (let [run (fn [fact-first? fact]
@@ -2360,10 +2360,10 @@
 ;; states those declarations by hand over a fresh KB, in every arrival order.
 
 (defn- support-by-content
-  "The justifications of `sentence` in `ctx`, each as its informant (a rule read as its
+  "The justifications of `sentence` in `ctx`, each as its informant (a rule taken as its
   sentence) and the sentences of its antecedents, nil for an antecedent with no record.
   With `roles`, a map from each temporary to the symbol it was written as, the
-  temporaries read as those symbols, so readings over fresh terms compare."
+  temporaries taken as those symbols, so readings over fresh terms compare."
   ([kb sentence ctx] (support-by-content kb sentence ctx {}))
   ([kb sentence ctx roles]
    (let [read #(some-> (v/sentex kb %) v/sentence-of)]
@@ -2408,7 +2408,7 @@
   relation it names, as a value the fresh terms of one order do not vary: whether `fact`
   is believed (nil when it is not stored), the grounds of the binding `why-not` names for
   it inert, and the grounds of each `:arity-descension` report, with `sep` and
-  `(unary_predicate top)` read as `:separation` and `:binding`."
+  `(unary_predicate top)` taken as `:separation` and `:binding`."
   [kb sep fact ctx top]
   (let [sep   (some->> (v/handle-of kb sep ctx) (v/sentex kb) :sentence)
         named #(cond (= sep %) :separation (= (list 'unary_predicate top) %) :binding :else %)
@@ -2762,7 +2762,7 @@
         (str "the mint varied by arrival order: " (pr-str results)))))
 
 (tu/deftest-kb a-recovered-kb-withdraws-the-mint-a-membership-makes-redundant
-  ;; The mints a membership can displace are read off the mint family kept in memory, so a KB
+  ;; The mints a membership can displace are derived from the mint family kept in memory, so a KB
   ;; rebuilt from its store has to rebuild that family, or the membership arriving after the
   ;; restart would leave the mint standing that the same membership withdraws without one.
   (let [space {:space [::recovered-mints]}]

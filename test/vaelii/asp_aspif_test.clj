@@ -246,7 +246,7 @@
   ;; The solve limit counts conflicts, one thread under a fixed seed, so where it stops a
   ;; search is a function of the program: runs alone and runs sharing the machine agree
   ;; on the model, its cost and the status.  The time limit stops a search wherever the
-  ;; machine has got to.  A search the solve limit stops reads as stopped short — the
+  ;; machine has got to.  A search the solve limit stops means stopped short — the
   ;; best model unproven, or no answer — never as an answer.
   (let [cover (weighted-cover 60)]
     (doseq [[nm solve] (backends)]

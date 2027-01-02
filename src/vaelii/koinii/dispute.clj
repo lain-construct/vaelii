@@ -62,7 +62,7 @@
   (vec (sort (v/digests kb (:handles entry)))))
 
 (defn dispute-key
-  "`id` in the ONE spelling every reader compares — the sorted digest vector `dispute-id`
+  "`id` in the ONE spelling every view context compares — the sorted digest vector `dispute-id`
   builds.  The single home for that sort, and the reason there is one: a caller may hold
   the digests in either order (`dispute-id` sorts, but its contract accepts any digest
   seq and `disputes-in` hands the entries out), and a mark or a provenance tag written

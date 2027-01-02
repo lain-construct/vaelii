@@ -4,9 +4,9 @@
 # release's Breaking entries are read once with the question "who does this
 # break?" put to every one of them.
 #
-# The engine ships beside siblings that consume it — the reader plugin, the
+# The engine ships beside siblings that consume it — the person plugin, the
 # field harness, the store adapters — and a Breaking entry is a sentence
-# addressed to a reader, which nothing verifies. The 0.5.0 release renamed an
+# addressed to a view context, which nothing verifies. The 0.5.0 release renamed an
 # `open-kb` option and broke `vaelii-foreign`'s test scaffolding and a
 # downstream harness's benchmark cells; both were found by hand, afterwards.
 #
@@ -218,7 +218,7 @@ trap 'rm -f "$records"' EXIT
 
 awk -v want="$section" '
 # The headline is the entry claim — the bold run an entry opens with, which
-# wraps across lines as often as not, so it is read off the whole body rather
+# wraps across lines as often as not, so it is derived from the whole body rather
 # than off the first line.
 function headline(   h) {
   h = body

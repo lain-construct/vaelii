@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.refusal-types-test
   "Every refusal the tree can raise, checked for the two things that make a refusal
-  usable: **a test provokes it**, and **a reader can look it up**.
+  usable: **a test provokes it**, and **a view context can look it up**.
 
   `type_contract_test` asserts the `:type` vocabulary — which words exist. This asks the
   next question of each word, and it is the question a list of names cannot answer: a
@@ -44,7 +44,7 @@
   - **A refusal written down nowhere.** Give it a row in troubleshooting's `:type` index,
     with what a caller would have observed and the page that owns the mechanism.
   - **An excuse for a refusal the tree no longer throws, or that a test now provokes.**
-    Take the entry out. An excuse outliving its reason is what makes the next reader
+    Take the entry out. An excuse outliving its reason is what makes the next person
     distrust the whole list."
   (:require [clojure.java.io :as io]
             [clojure.set :as set]
@@ -235,7 +235,7 @@
              " if it cannot be reached from a test, add it to `unprovokable` with the"
              " one line saying why."))))
 
-(deftest every-refusal-is-one-a-reader-can-look-up
+(deftest every-refusal-is-one-a-person-can-look-up
   (let [gap (set/difference (thrown-types) (documented-types))]
     (is (empty? gap)
         (str "a refusal named in neither troubleshooting.md nor defenses.md: "
@@ -256,4 +256,4 @@
     (testing "each excuse says why in a sentence, not in a word"
       (doseq [[ty why] (sort-by key unprovokable)]
         (is (and (string? why) (< 20 (count why)))
-            (str ty " needs a reason a reader can act on"))))))
+            (str ty " needs a reason a person can act on"))))))

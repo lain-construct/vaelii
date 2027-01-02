@@ -11,7 +11,7 @@
   for a store to return one, and a store returning a shape that reads differently is a KB
   answering differently on that backend.
 
-  The two properties beyond equivalence: it is **immutable**, so the concurrent readers a
+  The two properties beyond equivalence: it is **immutable**, so the concurrent callers a
   networked store exists to have need no coordination; and `(set hs)` is the entry point back
   to an `IPersistentSet`, which is what a caller wanting `conj` / `disj` / `clojure.set`
   goes through.
@@ -97,10 +97,10 @@
       (is (thrown? UnsupportedOperationException (f r))
           (str label " is refused — a handle set is a read of the store, not a handle on it")))))
 
-;; ---- immutable, so readers need no coordination --------------------------
+;; ---- immutable, so view contexts need no coordination --------------------------
 
-(deftest concurrent-readers-see-one-answer
-  ;; The reason a handle set may be handed to a caller at all: a networked store's readers
+(deftest concurrent-callers-see-one-answer
+  ;; The reason a handle set may be handed to a caller at all: a networked store's view contexts
   ;; enumerate while its writer writes, and a structure that mutated on read (some
   ;; bitmaps cache a cumulative cardinality lazily) would answer differently under
   ;; contention and pass every single-threaded test.
@@ -110,7 +110,7 @@
         tasks  (repeatedly 8 (fn [] (future (into [] (map #(contains? r %)) probes))))
         answer (into [] (map #(contains? expect %)) probes)]
     (doseq [t tasks]
-      (is (= answer @t) "every reader sees the same membership as the set does"))
+      (is (= answer @t) "every view context sees the same membership as the set does"))
     (is (= (count expect) (count r)) "and the cardinality is unchanged by reading it")))
 
 ;; ---- it composes with what the recovery walks do to an enumeration -------
@@ -182,7 +182,7 @@
 (deftest the-bulk-writes-are-refused-too
   ;; `add` / `remove` / `clear` are not the whole write half of `java.util.Set`.  The three
   ;; bulk ops are what a java caller and `java.util.Collections` reach for, and one of them
-  ;; quietly succeeding would mutate a handle set every concurrent reader is holding.
+  ;; quietly succeeding would mutate a handle set every concurrent caller is holding.
   (let [r (fresh)]
     (doseq [[label f] [["addAll"    #(.addAll ^java.util.Set % [(long 5)])]
                        ["removeAll" #(.removeAll ^java.util.Set % [(long 5)])]
@@ -240,7 +240,7 @@
       (is (= 1 (hs/live-tally r)) "and it is writable again after"))))
 
 (deftest a-snapshot-does-not-move-when-the-handle-set-does
-  ;; The property both readers rest on.  `sentex-ids` hands its snapshot to a caller that
+  ;; The property both view contexts rest on.  `sentex-ids` hands its snapshot to a caller that
   ;; outlives the kind lock, and `rebuild-premises!` *walks* one while `kill!` tombstones
   ;; damaged records out of the handle set underneath — an iteration over the live bitmap
   ;; would be editing the structure it is reading.

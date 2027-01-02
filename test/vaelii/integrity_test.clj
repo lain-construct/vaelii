@@ -177,7 +177,7 @@
   (tu/with-terms [widget]
     (v/assert kb (list widget 7) 'CxUniverse {:strength :default})
     (v/assert kb (list 'not (list widget 7)) 'CxUniverse {:strength :default})
-    (is (seq (v/contradictions kb)) "the ordinary contradiction reader sees it")
+    (is (seq (v/contradictions kb)) "the ordinary contradiction view context sees it")
     (is (= {:status :audited :candidate-count 1}
            (sans-meter (v/kb-integrity kb #{7} 'CxUniverse)))
         "the definition audit neither aliases nor broadens contradictions")))
@@ -1207,7 +1207,7 @@
 
 (defn- shown-orthogonals
   "Each `:orthogonal-over-separation` finding of `report` as its `orthogonal` sentence
-  and the set of the sentences separating the pair, unordered pairs read as sets."
+  and the set of the sentences separating the pair, unordered pairs taken as sets."
   [report]
   (mapv (fn [{:keys [orthogonal separated-by]}]
           [(set (:sentence orthogonal)) (into #{} (map (comp set :sentence)) separated-by)])
@@ -1473,7 +1473,7 @@
 
 (tu/deftest-kb an-acknowledged-derivable-edge-carries-its-reason
   ;; Core.txt declares disjoint symmetric.  This KB holds the interface rules alone, so
-  ;; the test states the mark the reader canonicalizes both spellings under.
+  ;; the test states the mark the view context canonicalizes both spellings under.
   (tu/with-terms [whole_kind left_part right_part]
     (v/assert kb (list 'symmetric 'disjoint) 'CxUniverse)
     (v/assert kb (list 'partition whole_kind left_part right_part) 'CxUniverse)
@@ -2609,6 +2609,98 @@
             (v/retract! kb w)
             (is (= [nil nil] (audit)) (str label ", retracted"))))))))
 
+(tu/deftest-kb a-stated-membership-of-an-equal-term-declares-every-member-of-its-class
+  (doseq [rel ['sameAs 'equals 'rewriteOf]
+          stated-under [:representative :alias]
+          equality-first? [false true]]
+    (testing (str rel " " (name stated-under) (if equality-first? " equality first" " membership first"))
+      (tu/with-terms [person_kind ownsX Ann Bob CxName]
+        (let [[lo hi] (sort [Ann Bob])
+              stated  (if (= stated-under :representative) lo hi)
+              other   (if (= stated-under :representative) hi lo)
+              eq      #(v/assert kb (list rel lo hi) CxName)]
+          (v/assert kb (list 'unary_predicate person_kind) 'CxUniverse)
+          (v/assert kb (list 'binary_predicate ownsX) 'CxUniverse)
+          (v/assert kb (list 'genlCx CxName 'CxUniverse) 'CxUniverse)
+          (v/assert kb (list ownsX lo hi) CxName)
+          (let [he (when equality-first? (eq))
+                hm (v/assert kb (list person_kind stated) CxName)
+                he (or he (eq))]
+            (is (nil? (undeclared-terms kb #{lo hi} CxName))
+                "the class's stated membership declares both spellings")
+            (v/retract! kb he)
+            (is (= [{:term other}] (undeclared-terms kb #{lo hi} CxName))
+                "retracting the equality leaves the spelling that carries the membership declared and the other reported")
+            (v/retract! kb hm)
+            (is (= #{{:term lo} {:term hi}}
+                   (set (map #(select-keys % [:term])
+                             (undeclared-terms kb #{lo hi} CxName))))
+                "retracting the membership leaves both spellings undeclared")))))))
+
+(tu/deftest-kb an-equal-term-with-no-stated-membership-is-undeclared
+  (tu/with-terms [ownsX Ann Bob CxName]
+    (v/assert kb (list 'binary_predicate ownsX) 'CxUniverse)
+    (v/assert kb (list 'genlCx CxName 'CxUniverse) 'CxUniverse)
+    (v/assert kb (list ownsX Ann Bob) CxName)
+    (is (= #{{:term Ann} {:term Bob}}
+           (set (map #(select-keys % [:term]) (undeclared-terms kb #{Ann Bob} CxName)))))
+    (v/assert kb (list 'sameAs Ann Bob) CxName)
+    (is (= #{{:term Ann} {:term Bob}}
+           (set (map #(select-keys % [:term]) (undeclared-terms kb #{Ann Bob} CxName))))
+        "a merge whose class states no membership declares neither spelling")))
+
+(tu/deftest-kb a-merge-the-audit-context-does-not-see-does-not-declare-the-alias
+  (tu/with-terms [person_kind ownsX Ann Bob CxName CxHidden]
+    (let [[lo hi] (sort [Ann Bob])]
+      (v/assert kb (list 'unary_predicate person_kind) 'CxUniverse)
+      (v/assert kb (list 'binary_predicate ownsX) 'CxUniverse)
+      (v/assert kb (list 'genlCx CxName 'CxUniverse) 'CxUniverse)
+      (v/assert kb (list 'genlCx CxHidden 'CxUniverse) 'CxUniverse)
+      (v/assert kb (list person_kind lo) 'CxUniverse)
+      (v/assert kb (list ownsX lo hi) 'CxUniverse)
+      (v/assert kb (list 'sameAs lo hi) CxHidden)
+      (is (= [{:term hi}] (undeclared-terms kb #{lo hi} 'CxUniverse))
+          "CxUniverse does not see the merge, so the membership does not declare the alias")
+      (is (nil? (undeclared-terms kb #{lo hi} CxHidden))
+          "CxHidden sees the merge and the stated membership"))))
+
+(tu/deftest-kb a-defeated-stated-membership-of-an-equal-term-declares-nothing
+  (tu/with-terms [person_kind ownsX Ann Bob CxName]
+    (let [[lo hi] (sort [Ann Bob])]
+      (v/assert kb (list 'unary_predicate person_kind) 'CxUniverse)
+      (v/assert kb (list 'binary_predicate ownsX) 'CxUniverse)
+      (v/assert kb (list 'genlCx CxName 'CxUniverse) 'CxUniverse)
+      (v/assert kb (list ownsX lo hi) CxName)
+      (v/assert kb (list person_kind hi) CxName)
+      (v/assert kb (list 'not (list person_kind hi)) CxName {:strength :monotonic})
+      (v/assert kb (list 'sameAs lo hi) CxName)
+      (is (= #{{:term lo} {:term hi}}
+             (set (map #(select-keys % [:term]) (undeclared-terms kb #{lo hi} CxName))))
+          "a membership the audit context defeats declares neither spelling"))))
+
+(tu/deftest-kb a-stated-arity-binding-of-a-rewrite-alias-declares-the-class
+  (doseq [equality-first? [false true]]
+    (testing (if equality-first? "equality first" "arity first")
+      (tu/with-terms [parentRel childRel CxName]
+        (let [eq #(v/assert kb (list 'rewriteOf parentRel childRel) CxName)
+              ar #(v/assert kb (list 'arity childRel 2) CxName)]
+          (v/assert kb (list 'comment parentRel "Used.") CxName)
+          (v/assert kb (list 'comment childRel "Used.") CxName)
+          (let [he (when equality-first? (eq))
+                ha (ar)
+                he (or he (eq))]
+            (is (= :audited (:status (v/kb-integrity kb #{parentRel childRel} CxName
+                                                     {:categories #{:undeclared-term}})))
+                "the deprecated spelling's stated arity declares the class")
+            (v/retract! kb he)
+            (is (= [{:term parentRel}] (undeclared-terms kb #{parentRel childRel} CxName))
+                "retracting the rewriteOf leaves the spelling that carries the arity declared and the other reported")
+            (v/retract! kb ha)
+            (is (= #{{:term parentRel} {:term childRel}}
+                   (set (map #(select-keys % [:term])
+                             (undeclared-terms kb #{parentRel childRel} CxName))))
+                "retracting the arity leaves both spellings undeclared")))))))
+
 (tu/deftest-kb the-upper-ontology-declares-every-constant-it-uses
   (tu/with-cleared-kb [kb core-kb]
     (let [terms (into #{} (filter symbol?) (reads/stored-terms-global (:index kb)))]
@@ -2764,7 +2856,7 @@
           (is (= (if excepted? 1 0) (count review)))
           (is (= excepted? (:excepted (first (concat live review))))))))))
 
-(tu/deftest-kb a-quantified-exception-handles-only-readers-that-see-it
+(tu/deftest-kb a-quantified-exception-handles-only-view-contexts-that-see-it
   (tu/with-terms [bird_kind penguin_kind flies guardLink CxVisible CxHidden]
     (doseq [cx [CxVisible CxHidden]]
       (v/assert kb (list 'genlCx cx 'CxUniverse) 'CxUniverse))

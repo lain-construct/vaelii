@@ -3,7 +3,7 @@
 (ns vaelii.run-test
   "Reading and running a run file (`vaelii.host.run`): the entries a run asserts and the
   context each asserts into.  The reads it answers, a solve read's answer sets among them,
-  the refusals of a directive the reader cannot honour, and the base a run starts from."
+  the refusals of a directive the view context cannot honour, and the base a run starts from."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [vaelii.core :as v]
@@ -59,7 +59,7 @@
            (:entries r)))
     (is (= 3 (count (:files r))))))
 
-(deftest a-directive-the-reader-cannot-honour-is-refused-by-mismatch
+(deftest a-directive-the-parser-cannot-honour-is-refused-by-mismatch
   (doseq [[files mismatch] [[[["a.vae" "#shwo (dog ?x)\n"]] :unknown-key]
                             [[["a.vae" "(dog #show Rex)\n"]] :misplaced]
                             [[["a.vae" "#show (dog #truth Rex)\n"]] :misplaced]

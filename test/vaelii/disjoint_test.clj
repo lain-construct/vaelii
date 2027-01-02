@@ -220,7 +220,7 @@
              (mapv #(set (map :sentence (:sides %))) (v/contradictions kb)))))
 
     (testing "retracting the one supporter releases the declaring context too"
-      ;; one supporter, so retracting it removes the cache entry at every reader
+      ;; one supporter, so retracting it removes the cache entry at every view context
       (v/retract! kb (v/handle-of kb (list 'disjoint a_place an_agent) CxPhysicalGeography))
       (is (not (v/disjoint? kb a_place an_agent)))
       (v/assert kb (list a_city Rome) CxPhysicalGeography)
@@ -247,7 +247,7 @@
 
 (defn- clash-readers
   "Which of `readers` read a dilemma after `sentence` is stored in each of them — a map
-  from reader to whether `contradictions` answers that reader with a pair."
+  from view context to whether `contradictions` answers that view context with a pair."
   [kb sentence readers]
   (doseq [c readers] (v/assert kb sentence c))
   (into {} (for [c readers] [c (boolean (seq (v/contradictions kb c)))])))

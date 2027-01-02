@@ -15,8 +15,7 @@
             [vaelii.impl.disk.files :as dfiles]
             [vaelii.impl.io.digest :as digest]
             [vaelii.impl.io.export :as export]
-            [vaelii.impl.jtms :as jtms]
-            [vaelii.impl.kb :as kb]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.naming :as nm]
             [vaelii.impl.opts :as opts]
             [vaelii.impl.progress :as progress]
@@ -58,23 +57,23 @@
 
 (defn- unreadable
   "The refusal for a form of `source` that does not read, opening on `line`.  The EDN
-  reader's own message is not carried, since it can quote the file (a token, a tag), and
+  view context's own message is not carried, since it can quote the file (a token, a tag), and
   `kb-diff` sends a refusal's message over the wire; the failure is named by kind."
   [source line ^Throwable t]
   (let [m    (str (ex-message t))
         kind (cond
                (instance? StackOverflowError t)
-               "it nests deeper than the reader's stack"
+               "it nests deeper than the view context's stack"
                (str/starts-with? m "EOF while reading")
                "the file ends before the form closes"
-               (str/starts-with? m "No reader function for tag")
-               "it holds a #tag the EDN reader has no function for"
+               (str/starts-with? m "No view context function for tag")
+               "it holds a #tag the EDN parser has no function for"
                (str/starts-with? m "No dispatch macro for")
-               "it holds a # dispatch the EDN reader does not read, #= among them"
+               "it holds a # dispatch the EDN parser does not read, #= among them"
                :else
-               "it holds a token or delimiter the EDN reader does not read")]
+               "it holds a token or delimiter the EDN parser does not read")]
     (ex-info (str "text KB file " source ", line " line ": the form that opens there does not"
-                  " read as EDN — " kind)
+                  " parsed as EDN — " kind)
              {:type :unreadable :file (str source) :line line})))
 
 (defn- directive-span
@@ -214,7 +213,7 @@
 
 (defn load-entries!
   "Assert every `[form context]` of `entries` through `assert!` (`(assert! sentence context
-  opts)`, or `(assert-inert! sentence context)` for a form `peel-form` reads as inert),
+  opts)`, or `(assert-inert! sentence context)` for a form `peel-form` means inert),
   order-insensitively: an entry refused because content further down the list has not
   arrived is retried. Returns how many entries were read. Both writers are passed in
   because this sits under `vaelii.core`. The context topology and the reference declarations
@@ -350,45 +349,6 @@
           (when-not (some #{::unwritten} args)
             [(apply list args) @out]))))))
 
-(defn- premise-records
-  "Every live premise of `kb`, as records.  A premise **is** a sentex whose `:strength`
-  is non-nil, and `p/premise-ids` is the set of them."
-  [kb]
-  (let [recs (:records kb)
-        ids  (p/premise-ids recs)]
-    (with-open [r (progress/start ::premise-records "text export: read the premise records"
-                                  (count ids))]
-      (into [] (keep (fn [h] (progress/tick! r) (p/get-sentex recs h))) ids))))
-
-(defn- inert-records
-  "Every inert sentex of `kb` (`assert-inert`), as records: a stored sentex that is no
-  premise and that the TMS holds no node for.  A derived sentex has a node, so the two
-  read apart only over a built network.  Over an unbuilt one (`kb/write-hazards` names
-  `:no-belief` or `:stale-belief`) a record outside the premise set is either, and
-  this refuses `:unrecovered-kb` rather than write a derived sentex as inert."
-  [kb]
-  (let [recs     (:records kb)
-        tms      (reasoning/tms kb)
-        premises (p/premise-ids recs)
-        all      (p/sentex-ids recs)
-        ids      (with-open [r (progress/start ::inert-ids "text export: find the inert sentexes"
-                                               (count all))]
-                   (into [] (remove (fn [h]
-                                      (progress/tick! r)
-                                      (or (contains? premises h) (jtms/known-datum? tms h))))
-                         all))
-        hz       (when (seq ids) (kb/write-hazards kb))]
-    (when (or (:no-belief hz) (:stale-belief hz))
-      (let [msg (str "export-text! over a KB whose belief is not built: " (count ids)
-                     " stored sentexes are neither premises nor TMS nodes, and an inert"
-                     " sentex and a derived one read alike until the network is built."
-                     "  Call (recover kb) and export then.")]
-        (throw (ex-info msg {:type :unrecovered-kb :hazards (vec (sort (keys hz)))
-                             :operation "export-text!" :repair 'recover :message msg}))))
-    (with-open [r (progress/start ::inert-records "text export: read the inert records"
-                                  (count ids))]
-      (into [] (keep (fn [h] (progress/tick! r) (p/get-sentex recs h))) ids))))
-
 (defn premise-entries
   "`[entries skipped]` for `records` of `kb`, premises and inert sentexes: each as the form a KB
   file writes it, `{:context c :form f :handles [h …] :digests [d …]}`, and the records
@@ -509,7 +469,8 @@
    (let [t0            (System/nanoTime)
          ^File d       (export/ensure-empty-dir! dir "text export destination" "a text KB")
          [written skipped] (context-forms kb (or records
-                                                 (into (premise-records kb) (inert-records kb))))
+                                                 (into (theory/premise-records kb)
+                                                       (theory/inert-records kb))))
          contexts      (sort (selected-contexts kb written o))
          files         (with-open [r (progress/start ::write-kb "text export: write the context files"
                                                      (count contexts))]

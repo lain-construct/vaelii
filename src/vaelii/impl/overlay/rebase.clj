@@ -22,6 +22,7 @@
             [vaelii.impl.integrate :as integrate]
             [vaelii.impl.io.import :as io-import]
             [vaelii.impl.io.text :as text]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.kv :as kv]
@@ -384,7 +385,7 @@
 
 (defn- mint-concluded
   "The handles the justifications among `arrivals` conclude under a mint rule
-  (`kb/records-mint-kind`), read off `records`."
+  (`kb/records-mint-kind`), derived from `records`."
   [records arrivals]
   (let [kind (memoize #(kb/records-mint-kind records %))]
     (into #{} (keep #(when-let [j (p/get-justification records %)]
@@ -448,6 +449,46 @@
                         (when-let [h (want [(:informant j) (vec (:antecedents j)) (:consequence j)])]
                           [h %])))
             (p/justification-ids brs)))))
+
+(defn- old-base-digests
+  "Map of handle to base content digest before the change to `kb`: handles in `hidden`
+  are absent, handles in `old-sxs` resolve to their old sentex, fork-own records take
+  precedence, and every other handle resolves through the current records.  Computes
+  only `handles` and the transitive reference closure they need."
+  [kb handles old-sxs hidden]
+  (let [rs  (:records kb)
+        own (:overlay rs)
+        sp  [::old-digest-space (gensym)]
+        temp (mem/memory-record-store {:space sp})
+        seen (volatile! #{})]
+    (try
+      (letfn [(sentex-at [h]
+                (or (p/get-sentex own h)
+                    (when-not (contains? hidden h)
+                      (or (get old-sxs h) (p/get-sentex rs h)))))
+              (visit [h]
+                (when-not (contains? @seen h)
+                  (vswap! seen conj h)
+                  (when-let [sx (sentex-at h)]
+                    (p/put-sentex temp (assoc sx :id h))
+                    (doseq [x (tree-seq sequential? seq (sx/sentence-of sx))
+                            :when (sx/sentex-handle? x)]
+                      (visit (sx/handle-id x))))))]
+        (doseq [h (filter integer? handles)]
+          (let [old (get old-sxs h)
+                inert? (or (:inert old) (:inert (meta old)))
+                pv (cond
+                     (and old inert?) {:inert true}
+                     (and old (some? (:strength old))) nil
+                     :else (p/get-provenance rs h))]
+            (when pv (p/put-provenance temp h pv)))
+          (visit h))
+        (let [tkb {:records temp}]
+          (into {} (keep (fn [h]
+                           (when-let [d (theory/content-digest-of tkb h)]
+                             [h d])))
+                (filter integer? handles))))
+      (finally (mem/drop-record-space! sp)))))
 
 (defn- resolve-moved
   "`{named handle  base handle or nil}` for each handle the fork `kb` names whose content
@@ -520,7 +561,11 @@
         moved   (keys m)
         named   (merge (into {} (map (fn [h] [h nil])) moved)
                        (into {} (keep (fn [h] (when-let [to (m h)] [to (ostore/named-content rs h)])))
-                             moved))]
+                             moved))
+        named-records (merge (into {} (map (fn [h] [h nil])) moved)
+                             (into {} (keep (fn [h] (when-let [to (m h)]
+                                                      [to (ostore/named-record rs h)])))
+                                   moved))]
     {:sentexes       (writes sxs :sx)
      :justifications (writes jds :rec)
      :premises       (into {} (keep (fn [{:keys [from to changed?]}]
@@ -533,7 +578,8 @@
                                   moved))
      :sets           (into {} (map (fn [[k hs]] [k (into #{} (keep img) hs)]))
                            (ostore/bookkeeping-sets rs))
-     :named          named}))
+     :named          named
+     :named-records  named-records}))
 
 (defn- replay-ops
   "The `kv-batch` ops that take the fork `kb`'s index to the one its rewritten records give
@@ -585,14 +631,48 @@
         fork (mount/kv-backend-of (:index kb))
         m    (or (:m (:plan (ostore/remap-owed rs))) (resolve-moved kb))
         plan (or (:plan (ostore/remap-owed rs))
-                 (let [p (assoc (remap-plan kb m) :m m)] (ostore/begin-remap! rs p) p))]
+                 (let [p (assoc (remap-plan kb m) :m m)] (ostore/begin-remap! rs p) p))
+        base-affected (into (set (keys (:sentexes plan)))
+                            (concat (filter integer? (keys (:m plan)))
+                                    (filter integer? (vals (:m plan)))
+                                    (keys (:provenance plan)) (keys (:premises plan))))
+        affected (into base-affected (mapcat #(theory/naming-handles kb %)) base-affected)
+        own (:overlay rs)
+        named-old (into {} (keep (fn [h]
+                                   (when-let [c (ostore/named-content rs h)]
+                                     (when (= :sentex (first c))
+                                       (let [content [(second c) (nth c 2)]
+                                             to (if (contains? m h) (m h) h)
+                                             base-sx (when (some? to)
+                                                       (p/get-sentex (:base rs) to))
+                                             own-sx (p/get-sentex own h)
+                                             old (or (ostore/named-record rs h)
+                                                     (when (and base-sx
+                                                                (= (ostore/sentex-content base-sx)
+                                                                   content))
+                                                       base-sx)
+                                                     (when (and own-sx
+                                                                (= (ostore/sentex-content own-sx)
+                                                                   content))
+                                                       own-sx)
+                                                     (throw (ex-info (str "remap cannot reconstruct the old record of named base handle "
+                                                                          h ": its bookkeeping holds the content but no"
+                                                                          " recorded record to tell its strength or inert kind")
+                                                                     {:type :missing-old-record
+                                                                      :handle h
+                                                                      :content content})))]
+                                         [h old])))))
+                        affected)
+        captured (old-base-digests kb affected named-old #{})]
     (ostore/apply-remap! rs plan)
     (ostore/remap-aliases! rs (:m plan))
     (ostore/owe-follow! rs (vec (sort (p/sentex-ids (:overlay rs)))))
     (ostore/begin-follow! rs (if (okv/index-cleared? fork)
                                {:rebuild? true}
                                {:ops (replay-ops kb (:m plan))}))
-    (ostore/end-remap! rs)))
+    (ostore/end-remap! rs)
+    (theory/apply-captured-digests! kb captured)
+    affected))
 
 (defn- record-all-named!
   "Name every base handle the fork `kb` refers to (`ostore/record-all-named!`).  Those are
@@ -746,7 +826,7 @@
       (decide/note-candidate! kb bsx true)
       (exc/note-stored! kb bsx true)
       (kb/note-mint-rule-moved! kb bsx)
-      (kb/note-engine-rule-moved! kb bsx)
+      (kb/note-engine-rule-moved! kb bsx nil)
       (tax/cache-installed! (reasoning/taxonomy kb) h)
       (when-not cleared? (unhide-base-postings! kb bsx h)))
     h))
@@ -858,6 +938,22 @@
                              events)
         old-of         (fn [h] (when follower (follow/old-sentex follower (get old-token-of h))))
         sx-hs  (into [] (comp (filter #(#{:sx+ :sx- :prem} (first %))) (map second) (distinct)) events)
+        prior-sxs (into {} (keep (fn [e]
+                                   (when (#{:sx+ :sx-} (first e))
+                                     (let [h (second e)]
+                                       (when-let [o (old-of h)]
+                                         [h (cond-> o
+                                              (:old-inert? (meta e))
+                                              (vary-meta assoc :inert true))])))))
+                        events)
+        hidden-hs (into #{} (keep (fn [e]
+                                    (when (and (= :sx+ (first e))
+                                               (nil? (old-of (second e))))
+                                      (second e))))
+                        events)
+        affected (into (set sx-hs) (mapcat #(theory/naming-handles kb %)) sx-hs)
+        captured (volatile! (old-base-digests kb affected prior-sxs hidden-hs))
+        digest-hs (volatile! affected)
         jd-ids (into [] (comp (filter #(#{:jd+ :jd-} (first %))) (map second) (distinct)) events)
         known  (into {} (map (fn [h] [h (jtms/known-datum? tms h)])) sx-hs)
         results (volatile! [])
@@ -886,8 +982,11 @@
                               (fork-own-handle-with-content kb (ostore/sentex-content base-sx) h))]
                 (cond
                   (and base-sx (nil? own-sx) dup)
-                  (do (adopt-duplicate! kb dup h)
-                      (vswap! arrivals conj h))
+                  (let [dh (into #{dup} (theory/naming-handles kb dup))]
+                    (vswap! captured into (old-base-digests kb dh prior-sxs hidden-hs))
+                    (vswap! digest-hs into dh)
+                    (adopt-duplicate! kb dup h)
+                    (vswap! arrivals conj h))
 
                   merged
                   (let [base-gone? (and (nil? base-sx) own-sx
@@ -906,7 +1005,7 @@
                       (decide/note-candidate! kb own-sx true)
                       (exc/note-stored! kb own-sx true)
                       (kb/note-mint-rule-moved! kb own-sx)
-                      (kb/note-engine-rule-moved! kb own-sx)
+                      (kb/note-engine-rule-moved! kb own-sx nil)
                       (tax/cache-installed! (reasoning/taxonomy kb) h))
                     (when new? (checks/force-sentex! kb merged))
                     (cond
@@ -926,7 +1025,7 @@
                       (decide/note-candidate! kb merged true)
                       (exc/note-stored! kb merged true)
                       (kb/note-mint-rule-moved! kb merged)
-                      (kb/note-engine-rule-moved! kb merged)
+                      (kb/note-engine-rule-moved! kb merged nil)
                       (tax/cache-installed! (reasoning/taxonomy kb) h)
                       (vswap! arrivals conj h))
                     (when (and (contains? replaced-hs h) (not base-gone?))
@@ -954,9 +1053,9 @@
                                (not= (ostore/sentex-content old-sx) (ostore/sentex-content merged)))
                       (unindex-cleared! kb fork old-sx h)
                       (kb/note-mint-rule-moved! kb old-sx)
-                      (kb/note-engine-rule-moved! kb old-sx)
+                      (kb/note-engine-rule-moved! kb old-sx nil)
                       (kb/note-mint-rule-moved! kb merged)
-                      (kb/note-engine-rule-moved! kb merged)
+                      (kb/note-engine-rule-moved! kb merged nil)
                       (when-not new?
                         (p/index-sentex (:index kb) merged h)
                         (when (rules/rule? merged)
@@ -1001,6 +1100,7 @@
                                               (when-let [j (old-of jid)] [jid j]))))
                                  removed-jids)
                   gone (into [] (distinct) (concat (integrate/swept-records kb removed-hs) old-sxs))]
+              (vswap! digest-hs into (concat removed-hs (map :id old-sxs)))
               (let [seeds-v (volatile! nil)
                     rederive-v (volatile! nil)
                     prov-before (into {} (keep (fn [osx]
@@ -1028,6 +1128,10 @@
                       rederive @rederive-v]
                   (doseq [osx old-sxs]
                     (integrate/sentex-cache-removed! kb osx))
+                  (let [extra (into #{} (concat removed-hs (map :id old-sxs)))]
+                    (vswap! digest-hs into extra)
+                    (when (seq extra)
+                      (vswap! captured into (old-base-digests kb extra prior-sxs hidden-hs))))
                   (teardown-swept! kb result)
                   (let [touched (into (set (jtms/touched tms))
                                       (concat sx-hs (mapcat :removed-sentexes [result])))
@@ -1048,7 +1152,11 @@
                           (binding [chain/*report-no-placement?* false]
                             (settle/rechain-seeds kb seed-list)))
                         (when (or (seq released) (seq seed-list))
-                          (settle/settle kb)))))))))))
+                          (settle/settle kb))))))))))
+        (when (and (not (some #(= [:clear] %) events))
+                   (seq @digest-hs))
+          (theory/apply-captured-digests! kb @captured)
+          (theory/sync-overlay-digest-index! kb @digest-hs)))
       (catch Throwable t
         (try (cleanup!)
              (catch Throwable t2 (.addSuppressed t t2)))
@@ -1107,8 +1215,11 @@
   (let [rs  (:records base)
         tms (reasoning/tms base)]
     (if (p/get-sentex rs h)
-      (do (p/unmark-premise! rs h)
-          (base-teardown! base (jtms/retract! tms h) h))
+      (let [captured (theory/capture-digests base [h])
+            res (do (p/unmark-premise! rs h)
+                    (base-teardown! base (jtms/retract! tms h) h))]
+        (theory/apply-captured-digests! base captured)
+        res)
       {:seeds [] :rederive []})))
 
 (defn- base-add-moved!
@@ -1119,7 +1230,8 @@
         idx  (:index base)
         tms  (reasoning/tms base)
         rec  (assoc osx :id h)
-        st   (:strength rec)]
+        st   (:strength rec)
+        captured (theory/capture-digests base [h])]
     (p/put-sentex rs rec)
     (p/index-sentex idx rec h)
     (let [inert? (and (true? (:inert prov)) (nil? (:strength rec)))]
@@ -1134,9 +1246,10 @@
         (decide/note-candidate! base rec true)
         (exc/note-stored! base rec true)
         (kb/note-mint-rule-moved! base rec)
-        (kb/note-engine-rule-moved! base rec)
+        (kb/note-engine-rule-moved! base rec nil)
         (tax/cache-installed! (reasoning/taxonomy base) h)))
     (when prov (p/put-provenance rs h prov))
+    (theory/apply-captured-digests! base captured)
     h))
 
 (defn- base-add-moved-justification!
@@ -1159,7 +1272,8 @@
         tms  (reasoning/tms base)
         bsx  (p/get-sentex rs h)
         same? (= (ostore/sentex-content osx) (ostore/sentex-content bsx))
-        inert? (and (true? (:inert prov)) (nil? (:strength osx)))]
+        inert? (and (true? (:inert prov)) (nil? (:strength osx)))
+        captured (theory/capture-digests base [h])]
     (if same?
       (if inert?
         (let [r (when (jtms/known-datum? tms h)
@@ -1201,9 +1315,10 @@
             (decide/note-candidate! base rec true)
             (exc/note-stored! base rec true)
             (kb/note-mint-rule-moved! base rec)
-            (kb/note-engine-rule-moved! base rec)
+            (kb/note-engine-rule-moved! base rec nil)
             (tax/cache-installed! (reasoning/taxonomy base) h))
-          (when prov (p/put-provenance rs h prov))))))
+          (when prov (p/put-provenance rs h prov)))))
+    (theory/apply-captured-digests! base captured))
   nil)
 
 (defn- base-add-provenance!
@@ -1211,14 +1326,24 @@
   [base own rs]
   (let [b-r   (:records base)
         wr    (ostore/provenance-written rs)
-        tomb  @(:pv-tombstoned rs)]
+        tomb  @(:pv-tombstoned rs)
+        tms   (reasoning/tms base)
+        hs    (into (set tomb)
+                    (keep (fn [h]
+                            (when-let [v (p/get-provenance own h)]
+                              (when (or (contains? wr h) (p/get-justification own h))
+                                (when-not (and (true? (:inert v)) (jtms/raw-in? tms h))
+                                  h)))))
+                    (into (set wr) (p/justification-ids own)))
+        captured (theory/capture-digests base hs)]
     (doseq [h (into (set wr) (p/justification-ids own))
             :when (or (contains? wr h) (p/get-justification own h))]
       (when-let [v (p/get-provenance own h)]
-        (when-not (and (true? (:inert v)) (jtms/raw-in? (reasoning/tms base) h))
+        (when-not (and (true? (:inert v)) (jtms/raw-in? tms h))
           (p/put-provenance b-r h v))))
     (doseq [h (disj (set tomb) (set wr))]
-      (p/delete-provenance! b-r h)))
+      (p/delete-provenance! b-r h))
+    (theory/apply-captured-digests! base captured))
   nil)
 
 (defn- merge-locked!
@@ -1260,12 +1385,16 @@
           (let [{s :seeds r :rederive} (base-teardown! base res nil)]
             (vswap! seeds into s)
             (vswap! rederive into r)))))
-    (doseq [h (sort @(:released rs))]
-      (when (and (not (contains? @(:sx-tombstoned rs) h))
-                 (:strength (p/get-sentex b-r h))
-                 (not (:strength (p/get-sentex own h))))
+    (let [released-hs (sort (filter (fn [h]
+                                      (and (not (contains? @(:sx-tombstoned rs) h))
+                                           (:strength (p/get-sentex b-r h))
+                                           (not (:strength (p/get-sentex own h)))))
+                                    @(:released rs)))
+          captured (theory/capture-digests base released-hs)]
+      (doseq [h released-hs]
         (p/unmark-premise! b-r h)
-        (jtms/suspend-premise tms h)))
+        (jtms/suspend-premise tms h))
+      (theory/apply-captured-digests! base captured))
     (let [touched (into (set (jtms/touched tms)) (concat @moved
                                                          (map first own-sxs)
                                                          @(:sx-tombstoned rs)))
@@ -1332,18 +1461,38 @@
   (let [rs   (:records kb)
         fork (mount/kv-backend-of (:index kb))]
     (when (and (ostore/overlay-record-store? rs) (okv/overlay-kv? fork))
-      (let [apply! (fn []
-                     (let [pending (ostore/pending-follow rs)]
-                       (if (:rebuild? pending)
-                         (reindex/reindex kb)
-                         (p/kv-batch fork (:ops pending)))
-                       (ostore/end-follow! rs)))]
-        (when (ostore/pending-follow rs) (apply!))
+      (let [changed  (volatile! #{})
+            captured (volatile! {})
+            full?    (volatile! false)
+            capture-arrivals! (fn [arrivals]
+                                (let [affected (into (set arrivals)
+                                                     (mapcat #(theory/naming-handles kb %))
+                                                     arrivals)]
+                                  (vswap! captured into
+                                          (old-base-digests kb affected {} (set arrivals)))
+                                  (vswap! changed into arrivals)))
+            apply!   (fn []
+                       (let [pending (ostore/pending-follow rs)]
+                         (if (:rebuild? pending)
+                           (do (vreset! full? true) (reindex/reindex kb))
+                           (p/kv-batch fork (:ops pending)))
+                         (ostore/end-follow! rs)))]
+        (when-let [pending (ostore/pending-follow rs)]
+          (when-not (:rebuild? pending)
+            (capture-arrivals! (:arrivals pending)))
+          (apply!))
         (if (ostore/remap-owed rs)
-          (do (remap! kb) (apply!))
+          (do (vswap! changed into (remap! kb))
+              (apply!))
           (when-let [{:keys [arrivals]} (ostore/follow-owed rs)]
+            (capture-arrivals! arrivals)
             (ostore/begin-follow! rs {:ops (follow-ops kb arrivals)})
             (apply!)))
+        (when (seq @captured)
+          (theory/apply-captured-digests! kb @captured))
+        (cond
+          @full? (theory/sync-overlay-digest-index! kb)
+          (seq @changed) (theory/sync-overlay-digest-index! kb @changed))
         (when (and (:durable? rs) (not (ostore/names-complete? rs)))
           (record-all-named! kb)))))
   (install-follower! kb))

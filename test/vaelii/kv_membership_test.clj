@@ -148,7 +148,7 @@
         (doseq [f (reverse (file-seq (java.io.File. dir)))] (.delete ^java.io.File f))))))
 
 ;; ---- the overlay ----------------------------------------------------------
-;; The merge rule, read off the overlay's raw bookkeeping rather than out of the decorator
+;; The merge rule, derived from the overlay's raw bookkeeping rather than out of the decorator
 ;; — an oracle that shares no code with what it is checking.  The reserved keys are spelled
 ;; in full because they are private to `vaelii.impl.overlay.kv`, and a test that reached for
 ;; them through the ns would be reading the implementation it is meant to be independent of.

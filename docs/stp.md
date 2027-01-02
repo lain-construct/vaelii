@@ -36,7 +36,7 @@ tightening is `min`. A table-driven path-consistency loop would hide the algorit
 
 | Half | Knows about |
 |------|-------------|
-| the algorithm | pure data. A network is `{[p q] → [lo hi]}`, a closure is a function of it, and a **closed state** is that closure beside the distance matrix it was read off — also a function of the network, and what the next arriving constraint is relaxed into |
+| the algorithm | pure data. A network is `{[p q] → [lo hi]}`, a closure is a function of it, and a **closed state** is that closure beside the distance matrix it was derived from — also a function of the network, and what the next arriving constraint is relaxed into |
 | the KB half | measures, the unit table, belief, context, the violations ledger, the prover |
 
 So the closure is testable with no KB in sight, and memoizable on the network *value*, for
@@ -88,12 +88,12 @@ catches that case — `D'[p][p]` becomes `min(0, w + D[q][p])`, the weight of th
 new edge closes. Tightening both sides of a `[lo hi]` bound is two such updates.
 
 `close-state` is the pass answering `{:net :node-vec :idx :d}` — the closure beside the matrix
-it was read off — and `close-state-from` relaxes a network into an earlier state. An instant
+it was derived from — and `close-state-from` relaxes a network into an earlier state. An instant
 new to the state is placed after the earlier state's instants, so the earlier matrix is the
 new one's top-left block, copied a row at a time. The matrix is
 kept rather than rebuilt from the closed network, because rebuilding it costs a map lookup
 per instant pair, which at four hundred instants is more than the update it precedes. It is
-written once and every reader copies it before an update, so a state is a value; `close` is
+written once and every view context copies it before an update, so a state is a value; `close` is
 `close-state`'s `:net`.
 
 **It applies to tightening only.** A retraction, a defeat, a loosened bound — anything that
@@ -382,7 +382,7 @@ of two *different* instants, is not read at all.
 ### The interval algebra reads it
 
 `vaelii.impl.interval` declares the narrowing as the Allen calculus's **narrowing**
-([qcn.md](qcn.md), "A network can have a second reader"), so every read of an interval
+([qcn.md](qcn.md), "A network can have a second view context"), so every read of an interval
 network in a context takes it, and a KB that states two meetings' endpoints and the gap
 between them answers `(before A B)` with no interval relation written anywhere:
 
@@ -397,13 +397,13 @@ between them answers `(before A B)` with no interval relation written anywhere:
 (v/ask? kb '(not (sharesTimeWith Standup Review)) ctx)   ;=> true
 ```
 
-The two readers compose in the pass: one pair narrowed metrically and the next by a stored
+The two view contexts compose in the pass: one pair narrowed metrically and the next by a stored
 fact compose as two stored facts do, because `qcn/path-consistent` runs over one network
 value either way.
 
 **A pair's support is built as a derived bound's is**: the `startOf` / `endOf` facts
 naming both intervals' instants, plus `path-support` over the four `endpoint-gaps`, the same
-four gaps the relation was read off. A conclusion drawn from `(before A B)` goes when a
+four gaps the relation was derived from. A conclusion drawn from `(before A B)` goes when a
 constraint behind it goes and stays when an unrelated interval's does, so a forward rule
 joining on a metrically-entailed relation is an ordinary firing.
 

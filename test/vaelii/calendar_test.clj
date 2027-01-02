@@ -76,7 +76,7 @@
   (is (not (v/ask? kb '(startOf (YearFn 2000) (InstantFn 2000 1 2 0 0 0)) C)))
   (is (not (v/ask? kb '(endOf (YearFn 2000) (InstantFn 2000 12 31 0 0 0)) C))))
 
-;; ---- the convention, read as Allen relations ----------------------------
+;; ---- the convention, taken as Allen relations ----------------------------
 
 (tu/deftest-kb consecutive-calendar-terms-meet-and-are-not-before
   ;; Allen's `before` is strict and wants a gap; there is none between 1999 and 2000, so
@@ -206,7 +206,7 @@
             (is (= expected (answers stored-q)))))))))
 
 (tu/deftest-kb a-term-the-calendar-cannot-place-has-no-endpoints
-  (testing "a date the calendar does not have — stricter than the containment reader,
+  (testing "a date the calendar does not have — stricter than the containment view context,
             which bounds a day at 31 whatever the month"
     (is (dt/subinterval? '(DayFn 2000 2 30) '(MonthFn 2000 2)))
     (is (nil? (dt/bounds '(DayFn 2000 2 30))))
@@ -217,7 +217,7 @@
     (is (empty? (v/ask kb '(endOf (YearFn 9999) ?i) C)))))
 
 (tu/deftest-kb the-clock-answers-in-a-context-with-no-edge
-  ;; Every context sees CxUniverse, so a reader with no `genlCx` edge reads the clock's
+  ;; Every context sees CxUniverse, so a view context with no `genlCx` edge reads the clock's
   ;; vocabulary there.
   (tu/with-terms [CxOutside]
     (is (v/ask? kb '(during (MonthFn 2000 3) (YearFn 2000)) 'CxUniverse))
@@ -251,7 +251,7 @@
   ;; are a source the calculus does not read.  That is `shadowing-channels`' `:calendar`
   ;; channel, and without it the union would drop the clock's answer.
   (v/add-reasoner kb :allen :point)
-  (testing "the channel names the goal's own terms, and no index read decides it"
+  (testing "the channel names the goal's own terms, and no index fetch decides it"
     (is (contains? (provers/shadowing-channels
                     kb '(during (MonthFn 2000 3) (YearFn 2000)) C)
                    :calendar))
@@ -410,7 +410,7 @@
 ;; ---- the vocabulary the answers are written in --------------------------
 
 (tu/deftest-kb the-clock-answers-the-whole-shipped-vocabulary-and-only-what-holds
-  ;; The predicate lists are read off the algebras: for a pair whose relation is `:during`,
+  ;; The predicate lists are derived from the algebras: for a pair whose relation is `:during`,
   ;; exactly the predicates denoting `:during` hold.
   (let [a '(MonthFn 2000 3)
         b '(YearFn 2000)

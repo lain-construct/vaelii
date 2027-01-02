@@ -71,7 +71,7 @@ one.
 
 The consequence, stated plainly: **the conversation is in the graph, not in the
 client.** Who spoke is the sentex's own context and `:creator`; what was said is its
-sentence. A client holds no conversation state a fresh reader could not reconstruct from the
+sentence. A client holds no conversation state a fresh caller could not reconstruct from the
 KB.
 
 ## The deployment shape
@@ -478,7 +478,7 @@ dispute reads and `ask?` already use: a channel's answer is usually placed in th
 context that holds its premises rather than in the channel, so a flag keyed on the reading
 context's own store would call a conclusion built on a disputed claim uncontested. Where
 several contexts in the ancestor set hold the conclusion their support closures are unioned — a
-reader is trusting whichever derivation answered — and only believed ones count, since a
+caller is trusting whichever derivation answered — and only believed ones count, since a
 defeated sentex holds up no answer. `contested-premises` reports its handles in **content
 order**: the support
 walk collects them into a set, and the handles in it are allocated in assertion order, so
@@ -612,7 +612,7 @@ Five ideas, each grounded on a primitive that ships:
   can revive — and they are no part of what the seat *holds*. Folding them in would make the
   id a function of a seat's retraction history as well as its knowledge: two seats agreeing
   on every belief but differing in what each had once stored would compute different ids and
-  read as disagreeing about the knowledge, which is the one question these ids answer. So
+  be taken as disagreeing about the knowledge, which is the one question these ids answer. So
   `commit-id`, `state-root` and `inclusion-proof` all enumerate the believed records, and a
   defeat moves the id exactly as a retraction does. `inclusion-proof` on an unbelieved
   record's locator is `nil`: there is no leaf, and a path that verified against the published
@@ -632,7 +632,8 @@ Five ideas, each grounded on a primitive that ships:
   holds: a defeated default resolves nowhere, which is the same set `inclusion-proof` will
   not prove. It finds the record by the marker's sentence and context and tells the two
   absences apart (`:not-received` vs `:not-believed`). A bare locator resolves nothing: a
-  digest is a checksum, and no index is keyed by it ([storage.md](storage.md#content-digests)).
+  digest is a checksum, and the `:content-digest` family keys only the theory records' base
+  content digests ([sync.md](sync.md#the-digest-index)), not a record locator.
 - **`dereference` fails closed on a malformed payload**, the way `verify-inclusion` does on a
   malformed proof. A marker that is not a map, one whose `:locator` is not the `"sha256:"` +
   64-hex format, one missing `:sentence` or `:context`, and one whose sentence the engine

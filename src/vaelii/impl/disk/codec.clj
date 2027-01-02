@@ -73,7 +73,7 @@
     polarity-literal-tok-tag polarity-rule-tok-tag})
 
 ;; A rule's `:engines` rides a frame as one small integer, a bit per member, rather than
-;; as a set nippy would tag and count.  A reader drops a bit it has no member for.
+;; as a set nippy would tag and count.  A view context drops a bit it has no member for.
 (def ^:private engine-bits {:forward 1 :backward 2 :solve 4 :lazy 8 :one-justification 16})
 
 (defn- engines-mask [engines]
@@ -273,7 +273,7 @@
     (doseq [x xs] (emit! out dict lits x))
     [(.toByteArray out) @lits]))
 
-;; The reader walks a ByteBuffer, whose own position is the cursor — a body is decoded
+;; The view context walks a ByteBuffer, whose own position is the cursor — a body is decoded
 ;; on every fetch, so it allocates only what it rebuilds.
 
 (defn- read-varint! ^long [^java.nio.ByteBuffer bb]

@@ -31,7 +31,7 @@ check fails on two kinds of unregistered state:
 
 The keys inside a field that holds several rows' entries (`:taxonomy`,
 `:nogood-candidates`) are written from many namespaces under keys that
-are partly data (a reader), so `derived_state_test` checks them at run time instead.
+are partly data (a view context), so `derived_state_test` checks them at run time instead.
 
 State that is not derived from the KB's knowledge (instrumentation, storage spaces,
 locks, configuration, warning flags, native handles) is named in `NOT_DERIVED` below
@@ -94,8 +94,8 @@ NOT_DERIVED: dict[tuple[str, str], str] = {
     ("disk/lock.clj", "held"): "the directory locks this process holds",
     ("disk/record_store.clj", "rewrite-barrier"): "a test hook inside compaction",
     ("feed.clj", "dispatch"): "the renderer `vaelii.core` installs",
-    ("foreign.clj", "registered"): "configuration: the reader formats registered in code",
-    ("io/frames.clj", "open-readers"): "resource lifecycle: the frame readers to close",
+    ("foreign.clj", "registered"): "configuration: the format parsers registered in code",
+    ("io/frames.clj", "open-readers"): "resource lifecycle: the frame parsers to close",
     ("io/thaw.clj", "installed"): "the thaw allowlist hook",
     ("io/thaw.clj", "original-read-record"): "the thaw allowlist hook",
     ("io/thaw.clj", "original-read-deftype"): "the thaw allowlist hook",

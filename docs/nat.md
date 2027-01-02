@@ -57,8 +57,7 @@ shape: a **symbol** second argument is term equality (the equality partition —
 declaration. The equality integrate arm and `wff/equality-problems` both skip the
 compound shape for the partition, so it never enters the closure. The integrate arm
 caches one whose `T` is an argument of a ground `E` as the rewrite rule `E → T`
-([equational.md](equational.md#part-b--schematic-equational-rules)), which reaches an
-application left as a term.
+([equational.md](equational.md)), which reaches an application left as a term.
 
 ## Which mark a function gets
 
@@ -105,8 +104,8 @@ checks**:
   outer NAT;
 - the expression `E` a constant is named and found by has its own arguments in the order
   `F`'s `symmetric` and commuting marks give them (`nat-read/sorted-expression`), so both
-  spellings of a commuted application reify to one constant. Where some reader does not
-  believe one of those marks, a reader sorts by the marks it believes
+  spellings of a commuted application reify to one constant. Where some view context does not
+  believe one of those marks, a view context sorts by the marks it believes
   ([A reifiable mark moving](#a-reifiable-mark-moving)). The associative, idempotent,
   meet and distinct arms are not applied, since they can change an application's arity.
   A row naming such a constant records the sentence as written, unreified
@@ -171,11 +170,11 @@ the membership in `(CxTimeFn monad time)`. The monad is the declaring context's.
 is that context's time (`cxTimeOf`), read from the declaring context; the value's
 existence is not part of the placement. A declaration whose context states no time places
 the membership in the declaring context's monad itself. A read of the membership checks
-the value's existence at the reader
+the value's existence at the view context
 ([time.md](time.md#reading-a-membership-through-the-values-existence)): a read before the
 value exists answers unknown and a read after it answers true. A bound stated in a
-context the declaring context does not see still bounds a reader that sees that context,
-and does not bound a sibling reader that does not. A read at the declaration's monad
+context the declaring context does not see still bounds a view context that sees that context,
+and does not bound a sibling view context that does not. A read at the declaration's monad
 answers true where the value has a visible non-empty bound, because the monad's time
 overlaps every time. A read in a slice inside the value's existence answers true, and a
 read outside it answers unknown. A copy a lift stores places nothing of its own. The
@@ -240,7 +239,7 @@ during a network mutation, or observe a read-copy network.
 Both ordinary writes and a deferred batch's closing settle bind the listener.
 Compound-binding presence is a counted, belief-following taxonomy mark, so a write
 beside no active compound binding does no discovery read.
-Independent proof alternatives are checked at each output reader, including the
+Independent proof alternatives are checked at each output view context, including the
 guard-covered justifications of a row another proof keeps believed. Distinct demand
 facts remain distinct supports even when they are `genl` edges: this producer reconciles
 its exact support sets, rather than treating those facts as alternative routes of one
@@ -309,7 +308,7 @@ antecedent is spelled with the constant the facts it matches are stored under.
 the firing.** The conclusion is justified like every other firing; the map and the result
 types are premises. The map is one map: it says what the constant denotes, independent of
 which firing named it, so it is stored in `CxUniverse` and belongs to no one derivation.
-Which constant an expression resolves to depends on the merges the reader sees (Read path,
+Which constant an expression resolves to depends on the merges the view context sees (Read path,
 below). When the derived use goes — its antecedent retracted, or the settle's sweep
 deleting what it solely supported — the removal reaches the orphan sweep through
 `integrate/*removed-sink*` like any other removal (Rename and remove, below), and the
@@ -404,8 +403,8 @@ Four things fix what that reading is and is not.
 - **Context-scoped, like every definitional check.** The declaration is read from the
   asking context's vantage, so a context that cannot see it is not refused by it. That
   is where the check parts company with the **mint**, which reads globally: a mint
-  materializes into `CxUniverse`, where every reader sees the result, and what a term
-  denotes is not a thing a reader may vary. `nat/result-types` and
+  materializes into `CxUniverse`, where every view context sees the result, and what a term
+  denotes is not a thing a view context may vary. `nat/result-types` and
   `genl-result-types` carry both arities for exactly that split.
 - **One declaration, one verdict.** Under the constraint reading, `(result F measure)`
   refuses the same sentence whether `F` is reifiable or unreifiable — through the constant
@@ -489,16 +488,16 @@ never mints, since a `natFormula` is a belief-carrying write this entry point do
 `handle-of`; a NAT with no minted constant has no canonical stored form yet, and the
 compound stands.
 
-### A NAT resolves under the reader's merges
+### A NAT resolves under the view context's merges
 
 A read resolves an expression for the context it reads from, and a write for the context
 it stores in (`CxUniverse` for a caller that names none). `nat-read/map-rows` reads the
-map from every context, so a reader that does not see `CxUniverse` still finds the constant a mint
-stored there. The merges applied to the expression are the ones the reader sees. A
-`natFormula` row answers when its expression, normalized under the reader's merges, is the
+map from every context, so a view context that does not see `CxUniverse` still finds the constant a mint
+stored there. The merges applied to the expression are the ones the view context sees. A
+`natFormula` row answers when its expression, normalized under the view context's merges, is the
 expression's normal form there, and either the row is stated (a premise, superseded or
-not) or the reader reads it (`res/visible-supporter-fn`). A row the reader reads is
-believed there: IN, stored in a context the reader sees, and removed by no `except` or
+not) or the view context reads it (`res/visible-supporter-fn`). A row the view context reads is
+believed there: IN, stored in a context the view context sees, and removed by no `except` or
 `defeat` in force there, of it or of a handle it rests on. A migration twin is not stated, so it answers only where its merge is
 visible. A write, in either namespace, reads only a stated row of
 the expression as written (`dedup-constant` with `write?`), with no class spelling and no
@@ -512,21 +511,21 @@ A firing's conclusion is a write, so it names its application's own constant, an
 equality migration moves it onto the representative. A firing spelled through a twin would
 rest on the merge without naming it, and an equality derived from that firing would hold
 the twin IN after the merge's own support leaves
-(`nat_test/a-firing-spells-an-application-with-its-own-constant-so-a-retracted-merge-leaves`). The stated rows are probed once per spelling the reader's
+(`nat_test/a-firing-spells-an-application-with-its-own-constant-so-a-retracted-merge-leaves`). The stated rows are probed once per spelling the view context's
 equality classes give each symbol argument (`class-spellings`), one spelling when no
 argument has merged. A compound `(rewriteOf T E)` target is read the same way
-(`rewrite-target`), except that a stated row answers only where the reader sees its
+(`rewrite-target`), except that a stated row answers only where the view context sees its
 context: `(rewriteOf Fredville (CapitalFn Freedonia))` in `CxStory` resolves the application in
 `CxStory` and below, and not in `CxUniverse` or a sibling of `CxStory`. A use of a
-constant `K` minted for the expression before such a reader saw the `rewriteOf` takes
+constant `K` minted for the expression before such a view context saw the `rewriteOf` takes
 the merge `(rewriteOf T K)`, derived from the `rewriteOf` and the use and placed where
 their contexts meet, wherever `T` is the target the placement reads; the equality
 migration folds the use onto `T`. `chain/sync-values!` places it as it places a
 `:monotonic` value's merge ([below](#the-corresponding-predicate)): the `rewriteOf`'s
 arrival, a use of `K` and a `genlCx` move queue `K`
 (`nat_test/a-compound-rewriteof-reads-the-same-in-every-order-of-rewrite-use-and-edge`).
-With `(sameAs Apple Pomme)` in `CxUniverse`, a reader that does not see
-`CxUniverse` leaves `(FruitFn Pomme)` unresolved; with the merge in the reader's own
+With `(sameAs Apple Pomme)` in `CxUniverse`, a view context that does not see
+`CxUniverse` leaves `(FruitFn Pomme)` unresolved; with the merge in the view context's own
 context, `(FruitFn Pomme)` resolves to the constant minted for `(FruitFn Apple)`.
 
 ## The corresponding predicate
@@ -561,7 +560,7 @@ position (`functionalInArg` at 3), and a predicate and position have one functio
 forced-monotonic, so neither side of the nogood loses and both stay believed. Two
 functions for one predicate and position collide the same way
 (`nat_test/two-functions-for-one-predicate-and-position-collide`). One function may still
-correspond to several predicates, and the rest of this section says how each reader
+correspond to several predicates, and the rest of this section says how each view context
 reads them.
 
 It is read in **both** directions, and that is the point: a KB told only one of the two
@@ -605,7 +604,7 @@ spellings can otherwise reason with only that one.
 A corresponding predicate marked `not_assertible` ([naf.md](naf.md)) has no stored facts,
 and a prover answers it. An application of its function resolves to the one ground value
 the prover registry binds at the value position. The prover solves that value in the
-reader's or writer's context (`nat-read/correspondence-value`), and nothing is minted
+view context's or writer's context (`nat-read/correspondence-value`), and nothing is minted
 while it exists. `CxMonadOfFn` is the shipped case
 ([time.md](time.md#a-context-at-a-time-cxtimefn-and-the-monad)). The resolution is order
 independent only where the prover's answer is fixed once the application can be written.
@@ -713,7 +712,7 @@ a context reading two values beside a placeholder neither merges nor copies it. 
 `rewrite-target` answers nil when the believed `(rewriteOf T E)` declarations name two
 targets, and two declarations of one target are one answer.
 
-**A declaration respells where the reader sees it.** A rule's stored row reads the
+**A declaration respells where the view context sees it.** A rule's stored row reads the
 declarations its own context's `genlCx` ancestor set holds, and a goal reads the ones its
 reading context's ancestor set holds. A rule also reads each declaration its context
 does not see at the contexts that see both: the spelling is stored at the maximal common
@@ -721,7 +720,7 @@ descendants of the rule's context and the declaration's (`res/exception-aware-pl
 justified `respell` by the rule and the declaration, as a firing is placed. A rule stored
 in `CxUniverse` beside a declaration in `CxSide` is held in `CxUniverse` and respelled in
 `CxSide`; a goal read in `CxUniverse` answers nothing. A declaration an `except` hides
-from a reader is not read there (`res/visible-declarations` asks `exc/hidden-fn`): a rule
+from a view context is not read there (`res/visible-declarations` asks `exc/hidden-fn`): a rule
 below the except stays as written and held, and a goal below it reads no value through the
 declaration. A `genlCx` edge stored, removed or relabelled re-spells the rules that apply
 a function a declaration in the moved contexts declares, and, when a moved context stores
@@ -731,7 +730,7 @@ the function and the rules a correspondence of it respelled, with no read of its
 or constants
 (`nat_test/a-correspondence-respells-a-rule-where-its-context-meets-the-declarations-in-every-order`). A query
 context or a variable context reads every declaration through a predicate variable, so
-each reader matches the declarations it sees. The value side reads the declarations the
+each view context matches the declarations it sees. The value side reads the declarations the
 context sees as well: read-mode reification looks up an application's value through the
 declarations its context sees (`res/correspondence-of`). A write names its own constant;
 correspondence maintenance reads the declarations to place a projection, merge or copy
@@ -813,7 +812,7 @@ rule is not read: the rule it generates is respelled or held when it is stored.
 
 A `modal_predicate`'s proposition is a mention on every path. An application in it stays
 as written in an antecedent, a consequent and a goal, holds no rule, and is minted by no
-firing ([Write path](#write-path)); the agent position is read as a term. So
+firing ([Write path](#write-path)); the agent position is taken as a term. So
 `(implies (believes ?a (likes ?a (FruitFn ?t))) (fanOf ?a ?t))` is stored as written,
 needs no correspondence, and matches the stored `(believes Ann (likes Ann (FruitFn
 Apple)))`. A rule concluding `(believes Bob (likes Bob (FruitFn ?t)))` from `(tagged
@@ -919,9 +918,9 @@ merges their answers, each projected onto the variables every conjunction binds:
 position an `arg`, `argN` or `quotedArg` declaration types as a `formula`
 (`res/formula-position?`), or in a construct's argument, is a sentence pattern and is not
 expanded: `(believes Ann (?p Rex))` matches `(believes Ann (dog Rex))`. An `and` goal is
-read as its conjuncts.
+taken as its conjuncts.
 
-`prove`, `provable?`, `query` and their bounded forms merge the conjunctions. The readers
+`prove`, `provable?`, `query` and their bounded forms merge the conjunctions. The view contexts
 that report on one search, `query-status`, `abduce`, `search-tree`, `compare-tacticians`
 and `prove-within`, refuse a goal that needs more than one with a `:shape` refusal
 (`quasiquote/prepare-conjunction-for-read`). A goal applying a function with no
@@ -937,7 +936,7 @@ an `ask` goal finds nothing.
 
 `resources/kb/upper/structure.txt` declares four collection constructors. Each is an
 `unreifiable_function` and an `unbounded_arity_function` with `arityMin` 0, so a ground
-application stays a structural term whose elements a reader sees, and `(ListFn)`,
+application stays a structural term whose elements a view context sees, and `(ListFn)`,
 `(SetFn)` and the others are the empty structures. The term marks
 ([canonicalization.md](canonicalization.md)) give each kind its canonical spelling:
 
@@ -1049,7 +1048,7 @@ back to its functional expression — `(color (FruitFn AppleTree) Red)`, never a
 `nat/` symbol. Non-reified NAT content is returned unchanged (same identity); only
 reified NAT-bearing forms are rebuilt.
 
-**A constant is never what a reader sees.** It is an implementation of term *identity*
+**A constant is never what a view context sees.** It is an implementation of term *identity*
 — a `nat/`-namespaced hash is not a name anybody wrote — so a display layer resolves
 it, and `vaelii.core` carries the pair that lets one: `reified-term?`, a pure test on the
 reserved namespace that adds no work on a KB that has minted none, and
@@ -1092,8 +1091,8 @@ A merge derived in `CxQ` joins `(FruitFn AppleTree)` and
 Three writes can join a collision, and each reads only the rows it can have joined. An
 equality reads the rows naming its terms' classes, and a mint's `natFormula` the rows naming
 its expression's merged arguments. A `genlCx` edge reads the rows stored in the contexts it
-shows a reader under its lower context, and each row sharing a constant with one of them:
-the twin migration restates at a reader. It also reads the rows naming a term that a merge
+shows a view context under its lower context, and each row sharing a constant with one of them:
+the twin migration restates at a view context. It also reads the rows naming a term that a merge
 stated in those contexts, or one the edge derives, puts in play. To those it adds the rows
 sharing an expression with any of them, so a row below the lower context that the edge
 joins to no other row is not read (`lein perf`'s `genlcx-edge-over-formula-rows`). A mint's
@@ -1112,7 +1111,7 @@ to a `cx/` constant beside the `nat/` one its argument-position use maps to, and
 ([context-nat.md](context-nat.md#one-constant-per-expression-per-namespace)).
 
 A collision can also run the other way — one constant mapped to two expressions — and
-until the repair reaches it, **every reader of the map takes the same one**: the
+until the repair reaches it, **every view context of the map takes the same one**: the
 content-least (`nat/authoritative-expression`, the choice `dedup-constant` makes on the
 other side of the map). That is what keeps the orphan sweep coherent: `orphan?` decides
 orphanhood against the expression `bookkeeping-handles` then computes the retraction set
@@ -1166,7 +1165,7 @@ before the round's first retraction.
 **The sweep asks about the region the teardown removed, not about the KB.** A constant
 becomes an orphan only when something that referenced it goes, so the candidates are the
 constants the departing sentexes named (`orphans-named-by`), and each is settled by one
-inverted-term-index read — `orphan?`, since a constant's uses, its map and its
+inverted-term-index fetch — `orphan?`, since a constant's uses, its map and its
 materialized types are all sentexes naming it ([indexing.md](indexing.md)). What a
 retraction costs is the size of what it removed, and a KB that has minted a hundred
 thousand NATs the retraction is not about adds nothing to it.
@@ -1216,8 +1215,8 @@ sentences with the mark already in place holds:
 |---|---|
 | arrives: asserted, derived, or revived from OUT | each stored ground application of `F` becomes its term, minted as `assert` mints it |
 | leaves: retracted, or OUT | each use of a constant minted for `F` names the application again |
-| is defeated or excepted at or above a use's context, so no reader of the use believes it | the use is spelled as written, and its constant is collected |
-| is defeated or excepted below a use's context, so the use's readers disagree | the use stays as written, and the reified use is stored beside it, justified `respell` by the use and the mark |
+| is defeated or excepted at or above a use's context, so no view context of the use believes it | the use is spelled as written, and its constant is collected |
+| is defeated or excepted below a use's context, so the use's view contexts disagree | the use stays as written, and the reified use is stored beside it, justified `respell` by the use and the mark |
 | a `symmetric` or commuting mark of `F` is defeated or excepted below a use's context | the use names the constant of its written order, and the use naming the sorted constant is stored beside it, justified `respell` by the use and the mark |
 
 The move is noted where the mark changes in the taxonomy (`special/note-permuting-moves!`,
@@ -1234,7 +1233,7 @@ own walk. A rule's antecedents move the same way: a rule whose antecedents hold 
 application of `F` is respelled through `F`'s correspondence or held, and a rule whose
 consequent holds one fires again
 ([A rule or a goal that names an open application](#a-rule-or-a-goal-that-names-an-open-application)).
-A settle that stores the readers' spellings of a new use, with no mark moved
+A settle that stores the view contexts' spellings of a new use, with no mark moved
 (`[:reifiable-use F]`), fires no rule again: the rule's firings were placed under the
 marks that hold.
 
@@ -1263,8 +1262,8 @@ marks that hold.
   re-check that decides whether a firing is blocked reads each such binding as its
   constant (`chain/settled-bindings`), as it reads a merged term at its representative.
   A `recover` re-checks every firing, so it keeps the ones the running KB holds. A guard
-  is asked at each reader with the bindings as that reader spells them
-  (`chain/reader-bindings`, at the readers `chain/binding-readers` finds), so a reader
+  is asked at each view context with the bindings as that view context spells them
+  (`chain/reader-bindings`, at the view contexts `chain/binding-readers` finds). A view context
   that does not believe the mark reads the application its rows hold.
 - **The constants the moved rows stop naming are collected** by the orphan rule of
   [Rename and remove](#rename-and-remove--keeping-the-11-invariant), over the spellings
@@ -1282,15 +1281,15 @@ use keeps its spelling and the constant is minted again, map included, under a n
 handle. With the mark gone the use names the application. The mark and its maps
 therefore leave the same store in any retraction order.
 
-A reader that does not believe the mark reads no row naming a constant minted for `F`,
-the mint and its result types included, and a reader that believes it reads no row holding
-an application of `F` unreified (`res/without-unbelieved-spellings`). A reader reads no row
+A view context that does not believe the mark reads no row naming a constant minted for `F`,
+the mint and its result types included, and a view context that believes it reads no row holding
+an application of `F` unreified (`res/without-unbelieved-spellings`). A view context reads no row
 naming a constant whose expression the permuting marks it believes sort otherwise. A goal
-is reified with the marks its reader believes (`nat-read/maybe-reify-for-read` given the
-reader, `nat-read/sorted-by-at`). A firing names an application by the permuting marks the
-readers of its placement context agree on, or by its written order where they disagree
-(`chain/home-sorted-by`). The readers are found as for a permuting mark
-([canonicalization.md](canonicalization.md#a-mark-a-reader-does-not-believe)), and a write
+is reified with the marks its view context believes (`nat-read/maybe-reify-for-read` given the
+view context, `nat-read/sorted-by-at`). A firing names an application by the permuting marks the
+view contexts of its placement context agree on, or by its written order where they disagree
+(`chain/home-sorted-by`). The view contexts are found as for a permuting mark
+([canonicalization.md](canonicalization.md#a-mark-a-view-context-does-not-believe)), and a write
 naming such an application queues the function for the settle (`nat/queue-split-uses!`).
 
 The settle reaches stored rows, believed or not, so a use sitting OUT is spelled as the KB
@@ -1388,7 +1387,7 @@ justification when it is asserted after the declaration, as a text KB's reload a
   An application inside an `unknown`, `thereExists`, `forall`, `exists`, `ist` or
   aggregate condition is held with one too. One inside a `modal_predicate`'s proposition
   is matched as written, and only a stored belief spelled the same way answers it.
-- **The respell reads the reifiable mark unscoped.** A reader that does not believe the
+- **The respell reads the reifiable mark unscoped.** A view context that does not believe the
   mark reads the rule respelled.
 - **No rule reads a variable-functor application in an antecedent.** A rule whose
   antecedents hold `(?fn a…)` outside a sentence position is held inert and fires nothing;
@@ -1398,7 +1397,7 @@ justification when it is asserted after the declaration, as a text KB's reload a
   consequent names that application.
 - **A sentence position moves a rule only when its declaration or `genl` edge is stored
   or torn down.** A declaration a rule derives re-decides no rule as it arrives, and one
-  hidden from a reader by an `except` re-decides none.
+  hidden from a view context by an `except` re-decides none.
 - **A variable-functor goal matches no stored compound.** `(likes ?x (?f Bob))` reads only
   the declared correspondences, so a structural application of an undeclared function
   stored as a compound term does not answer it.
@@ -1412,9 +1411,9 @@ justification when it is asserted after the declaration, as a text KB's reload a
   declaration for any application.
 - **A context that does not see `CxUniverse` reads no collision repair.** Its reads
   resolve an expression to the content-least constant it reads (A NAT resolves under the
-  reader's merges), and the uses of the other constant do not answer there.
-- **A spelling rename nested in a quoted compound reaches a reader only through a twin.**
-  `class-spellings` varies the symbol arguments at the top level, so a reader that does
+  view context's merges), and the uses of the other constant do not answer there.
+- **A spelling rename nested in a quoted compound reaches a view context only through a twin.**
+  `class-spellings` varies the symbol arguments at the top level, so a view context that does
   not see `CxUniverse` does not resolve `(Quote (foo Muffet))` through a rename of
   `Muffet` stated in a context it sees.
 - **A placeholder is retired in each context holding a `:monotonic` value, separately.**
@@ -1438,7 +1437,7 @@ justification when it is asserted after the declaration, as a text KB's reload a
   each `nat/` constant to its expression and reifies it again under the marks and maps
   believed then. `(svrRel SvC nat/SvWq)`, written by name, becomes `(svrRel SvC (SvFn
   SvA))` when `SvFn`'s mark is retracted.
-- **A fact written while readers disagree on a mark stores one row per spelling, each
+- **A fact written while view contexts disagree on a mark stores one row per spelling, each
   resolved at the write.** A respell row `(svqRel SvB nat/SvWq)` stored for `(svqRel SvB
   (SvFn SvA))` stays after `(natFormula nat/SvWq (SvFn SvA))` is retracted.
 - **A firing's conclusion is reified at the firing.** `(implies (svpRel ?x ?y) (svqRel ?x

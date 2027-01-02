@@ -1,15 +1,17 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.vantage
-  "The joint reading of `CxInference` and a variable context: which readers can answer a
+  "The joint reading of `CxInference` and a variable context: which view contexts can answer a
   goal, and the two strategies that answer it, `:fan` (the reference) and `:post-hoc`,
   which return the same answers and witnesses.  See docs/contexts.md."
-  (:require [vaelii.impl.except :as exc]
+  (:require [vaelii.impl.checks :as checks]
+            [vaelii.impl.except :as exc]
             [vaelii.impl.naming :as nm]
             [vaelii.impl.protocols :as p]
             [vaelii.impl.provers :as provers]
             [vaelii.impl.resolution :as res]
             [vaelii.impl.sentex :as sx]
+            [vaelii.impl.special :as special]
             [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.types.prover :as prover-types]
             [vaelii.impl.types.reasoning :as reasoning]))
@@ -26,7 +28,7 @@
   (docs/defenses.md#post-hoc-placement-is-the-default-because-it-is-bounded)."
   :post-hoc)
 
-;; ---- the readers --------------------------------------------------------
+;; ---- the view contexts --------------------------------------------------------
 
 (defn- candidate-contexts
   "The contexts holding a stored fact some literal of `goals` matches, read unscoped:
@@ -82,8 +84,8 @@
                  by-binding))))
 
 (defn fan
-  "Ask every reader the scoped question through `run-at`, a fn of the context to read in,
-  and return the witnessed answers.  With no reader at all, `run-at` reads at `'?ctx`
+  "Ask every view context the scoped question through `run-at`, a fn of the context to read in,
+  and return the witnessed answers.  With no view context at all, `run-at` reads at `'?ctx`
   under `exc/*unscoped-own*` and the answers carry no witness."
   [kb goals witness run-at]
   (let [rs (readers kb goals)]
@@ -97,7 +99,7 @@
 
 (defn fan-distinct
   "The fan for a read answering sentex records (`sentexes-matching`): the distinct records
-  some reader returns, with no witness attached.  Lazy over the readers; the `readers`
+  some view context returns, with no witness attached.  Lazy over the view contexts; the `readers`
   seed is paid before the first element."
   [kb goals run-at]
   (let [rs (readers kb goals)]
@@ -123,7 +125,7 @@
   `applicable?` tests groundness: `(zt_t ?a)` reaches the stored-fact prover alone and
   `(zt_t ZX)` reaches `ArgTypeProver` as well.  A literal a `BackingContexts` prover
   answers in one of its contexts is nil: post-hoc reads the lattice, and the fan's
-  readers include the backing contexts."
+  view contexts include the backing contexts."
   [kb reg g]
   (when (and (sequential? g) (not (sx/deferred-literal? g))
              (empty? (provers/backing-contexts kb g)))
@@ -139,31 +141,89 @@
   (let [reg (provers/registry kb)]
     (every? #(placing-provers kb reg %) goals)))
 
+(defn- retires-an-ingredient?
+  "Does the view context `w` retire the stored spelling of one of `supporters`
+  (`res/retired-for?`)?  Called on a KB holding a merge only."
+  [kb merged? supporters w]
+  (let [visible (delay (res/visible-supporter-fn kb w))
+        recs    (:records kb)]
+    (some (fn [h]
+            (when-let [sx (p/get-sentex recs h)]
+              (res/retired-for? kb visible merged? (sx/sentence-of sx))))
+          supporters)))
+
+(defn- placements
+  "The contexts an answer resting on `supporters`, stored in `ctxs`, is read from:
+  `tax/maximal-common-descendant-contexts` of `ctxs`, or, when a supporter is defeated or
+  closure-excepted anywhere, the maximal common descendants that see every supporter
+  (`res/supporter-visible?`), the descent `res/exception-aware-placements` makes forward.
+  On a KB holding a merge, a context that retires an ingredient is dropped."
+  [kb supporters ctxs]
+  (let [tax     (reasoning/taxonomy kb)
+        merged? (tax/merged-term-pred tax)
+        base    (if (some #(or (exc/defeated-anywhere? kb %) (exc/closure-excepted-anywhere? kb %))
+                          supporters)
+                  (tax/max-cxs
+                   tax (filterv (fn [c] (every? #(res/supporter-visible? kb % c) supporters))
+                                (tax/common-descendants tax ctxs)))
+                  (tax/maximal-common-descendant-contexts tax ctxs))]
+    (cond->> base
+      merged? (remove #(retires-an-ingredient? kb merged? supporters %)))))
+
+(defn- with-deferred-checks
+  "`s` with `check` bound as the conclusion check and a permissive wff check around each
+  element it realizes."
+  [check s]
+  (let [step (fn step [xs]
+               (lazy-seq
+                (binding [res/*conclusion-check* check
+                          res/*wff-check* (fn [_ _] nil)]
+                  (when-let [c (seq xs)]
+                    (cons (first c) (step (rest xs)))))))]
+    (step s)))
+
 (defn- literal-rows
   "The unscoped answers `ps` give the literal `g`, as `[bindings handles contexts]`, one per
   derivation: a stored match once per `genl` route it subsumes through
   (`provers/subsumption-routes`, memoized in the volatile `routes` by functor pair), or a
-  `SupportingProver` answer with its support, with the contexts of every handle.  Lazy."
+  `SupportingProver` answer with its support, with the contexts of every handle.  A
+  backward derivation's conclusion is checked at the placements of its supports, under the
+  read checks.  Lazy."
   [kb routes ps g]
   (let [recs  (:records kb)
         gf    (nm/functor g)
+        tax   (reasoning/taxonomy kb)
+        memo  (volatile! {})
+        admit? (fn [sentence handles]
+                 (let [ctxs (into #{} (keep #(:context (p/get-sentex recs %))) handles)]
+                   (boolean
+                    (some (fn [w]
+                            (and (empty? (special/wff-problems tax sentence w))
+                                 (nil? (checks/conclusion-conviction kb sentence w memo))))
+                          (placements kb handles ctxs)))))
+        check {:constrained? (constantly false)
+               :convicted? (constantly false)
+               :admit? admit?}
         route (fn [sf]
                 (or (get @routes [gf sf])
                     (let [r (provers/subsumption-routes kb gf sf)]
                       (vswap! routes assoc [gf sf] r)
                       r)))]
-    (mapcat
-     (fn [pr]
-       (if (provers/fact-prover? pr)
-         (for [[h b] (res/matches-visible kb g '?ctx)
-               :let  [sx (p/get-sentex recs h)]
-               :when sx
-               r     (route (nm/functor (:sentence sx)))]
-           [b (into #{h} (map first) r) (into #{(:context sx)} (keep second) r)])
-         (map (fn [[b sup]]
-                [b sup (into #{} (keep #(:context (p/get-sentex recs %))) sup)])
-              (prover-types/solve-with-support pr kb g '?ctx))))
-     ps)))
+    (with-deferred-checks
+      check
+      (lazy-seq
+       (mapcat
+        (fn [pr]
+          (if (provers/fact-prover? pr)
+            (for [[h b] (res/matches-visible kb g '?ctx)
+                  :let  [sx (p/get-sentex recs h)]
+                  :when sx
+                  r     (route (nm/functor (:sentence sx)))]
+              [b (into #{h} (map first) r) (into #{(:context sx)} (keep second) r)])
+            (map (fn [[b sup]]
+                   [b sup (into #{} (keep #(:context (p/get-sentex recs %))) sup)])
+                 (prover-types/solve-with-support pr kb g '?ctx))))
+        ps)))))
 
 (defn- join-carrying-contexts
   "The conjunctive join of `goals` answered at `'?ctx`, as `[bindings handles contexts]`
@@ -171,7 +231,7 @@
   contexts.  A row whose contexts have no common descendant is dropped at the stage it
   dies.  Returns `abandoned` once a stage after the first builds more than `budget` rows,
   or a substituted literal dispatches to other provers than the literal as written.  A
-  reader's scoped read plans the literals in its own order, and a plan that leads with
+  view context's scoped read plans the literals in its own order, and a plan that leads with
   `(t1 ?a)` never reaches the argument-type prover that `(t1 X)` reaches here."
   [kb goals budget]
   (let [tax    (reasoning/taxonomy kb)
@@ -212,35 +272,6 @@
      [[res/no-bindings #{} #{}]]
      goals)))
 
-(defn- retires-an-ingredient?
-  "Does the reader `w` retire the stored spelling of one of `supporters`
-  (`res/retired-for?`)?  Called on a KB holding a merge only."
-  [kb merged? supporters w]
-  (let [visible (delay (res/visible-supporter-fn kb w))
-        recs    (:records kb)]
-    (some (fn [h]
-            (when-let [sx (p/get-sentex recs h)]
-              (res/retired-for? kb visible merged? (sx/sentence-of sx))))
-          supporters)))
-
-(defn- placements
-  "The contexts an answer resting on `supporters`, stored in `ctxs`, is read from:
-  `tax/maximal-common-descendant-contexts` of `ctxs`, or, when a supporter is defeated or
-  closure-excepted anywhere, the maximal common descendants that see every supporter
-  (`res/supporter-visible?`), the descent `res/exception-aware-placements` makes forward.
-  On a KB holding a merge, a context that retires an ingredient is dropped."
-  [kb supporters ctxs]
-  (let [tax     (reasoning/taxonomy kb)
-        merged? (tax/merged-term-pred tax)
-        base    (if (some #(or (exc/defeated-anywhere? kb %) (exc/closure-excepted-anywhere? kb %))
-                          supporters)
-                  (tax/max-cxs
-                   tax (filterv (fn [c] (every? #(res/supporter-visible? kb % c) supporters))
-                                (tax/common-descendants tax ctxs)))
-                  (tax/maximal-common-descendant-contexts tax ctxs))]
-    (cond->> base
-      merged? (remove #(retires-an-ingredient? kb merged? supporters %)))))
-
 (defn post-hoc
   "The witnessed answers of `goals` from one unscoped join, each row placed by
   `placements` and its bindings projected onto the goals' variables before grouping.
@@ -248,7 +279,7 @@
   `CxNothing` differently from `goals`, which means a merge rewrote it."
   [kb goals witness budget prepared-at]
   (let [vars (or (sx/symbols-where sx/variable? goals) #{})
-        ;; a reader above a merge asks the goal as written, so one unscoped pass cannot
+        ;; a view context above a merge asks the goal as written, so one unscoped pass cannot
         ;; answer for it; `CxNothing` sees no equality and prepares the goal as written
         rewritten? (and prepared-at (not= goals (prepared-at 'CxNothing)))
         rows (if rewritten? abandoned (join-carrying-contexts kb goals budget))]

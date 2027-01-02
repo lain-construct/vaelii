@@ -269,10 +269,10 @@ licences: its `commutative*` groups and a `symmetric` binary literal's two posit
 mirrored conclusion is therefore tested at the positions the mirror gives it. Take an
 argument that is an application `(F …)`, at a position where the read has a variable `?v`
 that another read `(T ?v)` types. That argument feeds nothing when a `(result F R)`
-visible at CxUniverse gives an `R` that a separation denies `T` of at every reader. The
+visible at CxUniverse gives an `R` that a separation denies `T` of at every view context. The
 separation is read at CxUniverse, at `:monotonic`, and no stored
 `siblingDisjointException` spares the pair. An application denotes an instance of each
-result type of its function, and every reader denies it `T`. A type read of a predicate
+result type of its function, and every view context denies it `T`. A type read of a predicate
 the conclusion arrives as cuts nothing, because the conclusion arrives as that read. Take
 a hypothetical generator that reads `(unqualified_kinship_predicate ?p)` and the edge
 `(genl ?p ?g)` on its generating level, and generates the rule concluding
@@ -282,7 +282,7 @@ separates it from the time-agnostic unqualified inputs.
 The `result` facts and the separations are read when the generator arrives, as the
 stored generators are. A variable functor names no predicate, so a generator concluding
 one feeds nothing and a generator reading one is fed by nothing. A feed with no path back
-is a finite chain: core.txt's `partitionedByType` generator concludes `genl`, and a
+is a finite chain: core.txt's `separatedByType` generator concludes `genl`, and a
 generator reading `genl` to conclude a predicate no generator reads passes. A cycle is
 refused outright rather than depth-capped
 ([why](defenses.md#a-generator-cycle-is-refused-not-depth-capped)) — the call
@@ -324,7 +324,7 @@ rule remains the `(sentexHandle H)` meta-sentex layer
 ## Where the code is
 
 - `vaelii.impl.rules` — `generated-rule`, `generator?`, `holes`, `nesting` (the peel
-  every generator question is read off), `innermost-rule`, the generator arm of
+  every generator question is derived from), `innermost-rule`, the generator arm of
   `range-problems`, and the level-aware `variable-functor-literals`.
 - `vaelii.impl.sentex` — `connective-problems`, whose consequent arm reads a rule in
   consequent position as the next level and recurses.

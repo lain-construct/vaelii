@@ -27,7 +27,7 @@ counts them.
 
 ## The register
 
-`vaelii.impl.caches` **requires only `config`**, a leaf that holds no cache, so the reader
+`vaelii.impl.caches` **requires only `config`**, a leaf that holds no cache, so the view context
 still has no require edge down to a namespace that holds one. Every such namespace requires
 *it* and calls `register-cache` once at load, so there is no list here for a new cache to
 be added to twice. The one `config` edge reads `VAELII_CACHE_SCALE`. The register is
@@ -35,7 +35,7 @@ open: a cache in a namespace this process never loaded — a qualitative calculu
 touched — is absent from the read rather than present as a row of
 zeroes.
 
-Each descriptor carries what a reader needs to compare rows that count different things:
+Each descriptor carries what a person needs to compare rows that count different things:
 
 - **`:scope`** — `:kb` for a cache hanging off one KB record, `:process` for a static one
   every KB in the JVM shares. It says what `:entries` counts.
@@ -106,7 +106,7 @@ asked once is not a scan.
 Every counted bound `caches` reports is a **shipped default** the process scales by one
 number. At scale 1.0 — the default — a cache enforces exactly its shipped bound, so a
 process that sets nothing holds the bounds it always did. `VAELII_CACHE_SCALE` sets the
-scale a process starts with (default `1.0`, read as the engine loads): below 1 shrinks
+scale a process starts with (default `1.0`, taken as the engine loads): below 1 shrinks
 every counted cache for a small heap, above 1 grows them for a bulk load. A per-cache floor
 (`caches/min-limit`, 16 entries) keeps a small scale from taking a cache below the point
 where the reads it serves are a fraction of the reads it forces to recompute.
@@ -271,7 +271,7 @@ A row declares:
 - **`:kind`** — `:cache` (filled at a read, droppable without moving a belief), `:index`
   (kept at the write, rebuilt only by recover), `:journal`, `:queue` (take-and-empty),
   `:counter` or `:pass` (scoped to one pass, run or call).
-- **`:keyed-by`** — what an entry is keyed by: handle, functor, type, context, reader,
+- **`:keyed-by`** — what an entry is keyed by: handle, functor, type, context, view context,
   node, term, literal, value or global. A global row holds one entry per scope.
 - **`:reads`** — the rows and stores it is computed from, by id.
 - **`:retired-by`** — each write event that retires entries, with the code saying how:
@@ -290,7 +290,7 @@ A row declares:
   and perf-ab probes that fail when the row is replaced by a recompute at its read. A row
   no measurement needs costs a retirement path and serves no read faster.
 - **`:imaged?`** — which section of a reasoning image carries it. The image's list of
-  carried atoms (`reasoning-image/state-atoms`) is read off the register, so the image and
+  carried atoms (`reasoning-image/state-atoms`) is derived from the register, so the image and
   the register cannot disagree.
 
 The **write events** are a closed set, `caches/events`: each names the vars it passes
@@ -398,7 +398,7 @@ The tables are generated from the register by `lein regen-goldens`, and
 | Q4 | Respell queue | `special` | kb | functor | index | E6 Q, E17 W | write | queue | no |  |  |
 | Q5 | Equality moves | `taxonomy` | kb | term | T3 | E8 K, E11 K, E16 Q, E17 R, E18 R, E22 Q | write | queue | taxonomy |  |  |
 | Q6 | Feed accumulator | `feed` | kb | handle | M2 | E16 Q, E17 Q | settle | queue | no |  |  |
-| Q7 | Negation placement queue | `decide.negation` | kb | literal | records index | E3 K, E17 R, E18 R, E22 Q | write | queue | state |  |  |
+| Q7 | Negation candidates and placement queue | `decide.negation` | kb | literal | records index T1 T2 J5 | E1 K, E3 K, E4 K, E7 K, E8 K, E9 K, E17 R, E18 R, E19 K, E22 Q | read | cache | state |  |  |
 | Q8 | Mint departures | `special` | kb | handle | records | E17 W, E19 W, E22 Q | write | queue | no |  |  |
 | Q9 | Unpremised mints | `special` | kb | handle | records | E17 W, E19 W, E22 Q | write | queue | no |  |  |
 | Q10 | Owed mint releases | `special` | kb | handle | records Q8 | E18 R, E19 W | write | queue | state |  |  |
@@ -431,19 +431,19 @@ The tables are generated from the register by `lein regen-goldens`, and
 | K11 | Calculus registry memo | `qcn-kb` | process | value |  | every event I | read | cache | no |  |  |
 | K12 | Built calculi | `qcn-kb` | process | value |  | C | read | cache | no |  |  |
 | K13 | Mint rule handles | `special` | kb | value | index | E1 W, E3 W, E17 W, E19 W | read | cache | no |  |  |
-| K14 | Rule presence per engine and stored-length rule presence | `special` | kb | value | index | E1 W, E3 W, E17 W, E19 W | read | cache | no |  |  |
+| K14 | Rule presence per engine, stored-length rule presence, rule-move cache and declared argument types | `special` | kb | value | index | E1 W, E3 W, E17 W, E19 W | read | cache | no |  |  |
 
 | id | event | choke points | names | rows it retires |
 |---|---|---|---|---|
-| E1 | `stored` | `kb/create-sentex` | handle, sentence, context | T5 T7 T12 J1 J2 N1 N2 N3 N5 N6 N8 N10 X1 X3 X4 X5 R1 R2 R3 R6 R9 R10 R13 K10 K11 K13 K14 |
+| E1 | `stored` | `kb/create-sentex` | handle, sentence, context | T5 T7 T12 J1 J2 N1 N2 N3 N5 N6 N8 N10 X1 X3 X4 X5 Q7 R1 R2 R3 R6 R9 R10 R13 K10 K11 K13 K14 |
 | E2 | `integrated` | `special/integrate-sentex`, `special/derived-sentex-added`, `special/integrate-twin` | handle, functor | S5 T4 T5 T7 X1 X3 X4 R1 R2 R3 K10 K11 |
 | E3 | `removed` | `integrate/sentex-removed!` | record, except target | S5 T2 T4 T5 T7 T12 J1 J2 N1 N2 N3 N5 N6 N8 N10 X1 X3 X4 X5 D3 Q7 R1 R2 R3 R6 R8 R9 R10 R13 K10 K11 K13 K14 |
-| E4 | `respelled` | `kb/respell-sentex!` | old and new sentex, one handle | T5 T7 T12 J1 J2 N1 N2 N5 N6 X1 X3 X4 X5 R1 R2 R3 R6 R8 R9 R10 R13 K10 K11 |
+| E4 | `respelled` | `kb/respell-sentex!` | old and new sentex, one handle | T5 T7 T12 J1 J2 N1 N2 N5 N6 X1 X3 X4 X5 Q7 R1 R2 R3 R6 R8 R9 R10 R13 K10 K11 |
 | E5 | `relabelled` | `jtms/supersede`, `jtms/ensure-node`, `jtms/add-premise`, `jtms/suspend-premise`, `jtms/add-justification`, `jtms/restrength-informant`, `jtms/set-forced`, `jtms/relabel`, `jtms/set-blocked`, `jtms/retract!`, `jtms/sweep!`, `jtms/drop-justification!` | the handles of the region, held in the network | T5 T7 T12 M1 M2 M4 M5 N3 N10 X1 X3 X4 Q3 R1 R2 R3 K10 K11 |
 | E6 | `held` | `settle/hold-belief!`, `settle/publish-belief!` | hold token | T5 T7 T12 M3 X1 X3 X4 Q4 R1 R2 R3 K10 K11 |
-| E7 | `edge` | `taxonomy/add-genl`, `taxonomy/del-genl!`, `taxonomy/add-genlCx`, `taxonomy/del-genlCx!` | handle, edge, context | T1 T5 T7 T11 T13 J1 J5 N1 N2 N3 N5 N6 N8 N10 X1 X3 X4 R1 R2 R3 K10 K11 |
-| E8 | `edge-belief` | `special/reconcile-belief-change`, `taxonomy/refresh-beliefs` | moved handles, or nil for all | T1 T2 T3 T4 T5 T7 T11 T13 J1 J2 J4 J5 N2 N3 N5 N6 N8 N10 X1 X3 X4 Q5 R1 R2 R3 K10 K11 |
-| E9 | `declared` | `taxonomy/add-supported`, `taxonomy/del-supported!` | handle, [kind key], context | T2 T5 T7 T11 J1 J4 N1 N2 N5 N6 X1 X3 X4 R1 R2 R3 K10 K11 |
+| E7 | `edge` | `taxonomy/add-genl`, `taxonomy/del-genl!`, `taxonomy/add-genlCx`, `taxonomy/del-genlCx!` | handle, edge, context | T1 T5 T7 T11 T13 J1 J5 N1 N2 N3 N5 N6 N8 N10 X1 X3 X4 Q7 R1 R2 R3 K10 K11 |
+| E8 | `edge-belief` | `special/reconcile-belief-change`, `taxonomy/refresh-beliefs` | moved handles, or nil for all | T1 T2 T3 T4 T5 T7 T11 T13 J1 J2 J4 J5 N2 N3 N5 N6 N8 N10 X1 X3 X4 Q5 Q7 R1 R2 R3 K10 K11 |
+| E9 | `declared` | `taxonomy/add-supported`, `taxonomy/del-supported!` | handle, [kind key], context | T2 T5 T7 T11 J1 J4 N1 N2 N5 N6 X1 X3 X4 Q7 R1 R2 R3 K10 K11 |
 | E10 | `forced-monotonic` | `checks/force-reach!` | predicate | T5 T7 M1 M2 X1 X3 X4 R1 R2 R3 K10 K11 |
 | E11 | `equality` | `taxonomy/add-equality`, `taxonomy/del-equality!` | handle, pair | T3 T5 T7 X1 X3 X4 Q5 R1 R2 R3 K10 K11 |
 | E12 | `except` | `special/recheck-except` | except, target, context | T5 T7 X1 X3 X4 R1 R2 R3 K10 K11 |
@@ -453,7 +453,7 @@ The tables are generated from the register by `lein regen-goldens`, and
 | E16 | `settle-exit` | `settle/settle-finish` | region | T1 T5 T7 T12 M2 X1 X3 X4 D3 Q2 Q3 Q5 Q6 Q12 R1 R2 R3 K10 K11 |
 | E17 | `recover` | `recovery/recover-from-records`, `recovery/install-rebuilt!` | the whole store | S5 T1 T2 T3 T4 T5 T7 T11 T12 T13 M1 M2 J1 J2 J4 J5 J6 N1 N2 N3 N5 N6 N7 N8 N10 X1 X3 X4 D3 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9 Q11 Q12 R1 R2 R3 R6 R9 K10 K11 K13 K14 |
 | E18 | `image-install` | `reasoning-image/install-from!` | the image | S5 S7 T1 T2 T3 T4 T5 T7 T12 T13 M1 J1 J2 J5 J6 N1 N2 N3 N5 N6 N7 N10 X1 X3 X4 D3 Q1 Q2 Q5 Q7 Q10 Q11 R1 R2 R3 K10 K11 |
-| E19 | `cleared` | `vaelii.core/clear!`, `reindex/reindex`, `io.import/clearing-on-refusal` | the stores, wiped | S5 T5 T7 X1 X3 X4 X5 Q2 Q8 Q9 Q10 Q11 Q12 R1 R2 R3 R4 R10 K10 K11 K13 K14 |
+| E19 | `cleared` | `vaelii.core/clear!`, `reindex/reindex`, `io.import/clearing-on-refusal` | the stores, wiped | S5 T5 T7 X1 X3 X4 X5 Q2 Q7 Q8 Q9 Q10 Q11 Q12 R1 R2 R3 R4 R10 K10 K11 K13 K14 |
 | E20 | `closed` | `vaelii.core/close!` | the KB | T5 T7 X1 X3 X4 R1 R2 R3 R9 R13 K10 K11 |
 | E21 | `caches-cleared` | `caches/clear-caches`, `caches/shrink!` | the KB, or every live KB | T5 T7 T11 N8 X1 X3 X4 R1 R2 R3 R6 R9 K3 K4 K5 K6 K10 K11 |
 | E22 | `settle-pass` | `settle/pass-work`, `settle/apply-pass!` | the region, the queues a pass drains | S5 T5 T7 J1 J6 N2 N3 N5 N6 N8 N10 X1 X3 X4 D3 Q1 Q3 Q5 Q7 Q8 Q9 Q11 R1 R2 R3 K10 K11 |

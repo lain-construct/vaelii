@@ -63,13 +63,13 @@
 ;; a rule's exceptions from those meta-sentexes (`provers/rule-exceptions`), never off
 ;; the record.
 ;;
-;; A rule holds **no sentence**.  `antecedent` and `consequent` are the form its readers
+;; A rule holds **no sentence**.  `antecedent` and `consequent` are the form its view contexts
 ;; use — the chainers, the indexers, the checks — and `sentence-of` builds the
 ;; `(implies …)` form from them for the few that want it whole (the trie key, display).
 (defrecord RuleSentex [context id antecedent consequent strength varmap engines
                        defeasible effect])
 
-;; ---- the term readers the columnar trie calls ----------------------------
+;; ---- the term view contexts the columnar trie calls ----------------------------
 
 (defn variable?
   "A pattern variable is a symbol whose name starts with '?', plus the anonymous

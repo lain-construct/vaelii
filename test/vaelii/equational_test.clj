@@ -1,38 +1,39 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.equational-test
-  "Symbolic (schematic) equational reasoning — the gap docs/equality.md names.
+  "Ground equality over structural NATs and evaluated function terms, and E-unification
+  over ground rewrite rules.
 
-  Two pieces, on top of ground congruence (which is already free — a `(equals a b)`
-  over symbols rewrites every sentex mentioning `a`, at any nesting, via the inverted
-  term index; see `ground-congruence-is-free` below):
+  Ground congruence is already free: a `(equals a b)` over symbols rewrites every sentex
+  mentioning `a`, at any nesting, via the inverted term index (`ground-congruence-is-free`).
 
-  * **Part A — compound equality over reifiable NATs.**  `(equals (MotherOf Alice)
-    (MotherOf Bob))` — *Alice and Bob have the same mother, so they are siblings* —
+  * **Compound equality over reifiable NATs.**  `(equals (MotherOf Alice) (MotherOf Bob))`
     is accepted when `MotherOf` is a `reifiable_function`.  It reduces to ordinary
     individual equality: each side reifies to its constant *before* wff runs
-    (docs/nat.md), so `(equals K1 K2)` merges in the partition and a fact about one
-    holds of the other.  A compound equality that does **not** reduce — a structural NAT
-    measure like `(QuantityFn 5 Kilogram)` — stays refused.
+    (docs/nat.md), so `(equals K1 K2)` merges in the partition and a fact about one holds
+    of the other.
 
-  * **Part B — schematic equational rules.**  `(equals (fatherOf (fatherOf ?x))
-    (grandfather_of ?x))` is an oriented rewrite `fatherOf∘fatherOf → grandfather_of`.
-    A stored `(parent_chain (fatherOf (fatherOf Tom)))` normalizes to `(parent_chain
-    (grandfather_of Tom))`, so a query on the `grandfather_of` normal form matches.
-    Oriented by a reduction order (strict size decrease + the variable condition), so
-    rewriting terminates.
+  * **Ground compound equality over structural NATs and evaluated functions.**  A ground
+    `(equals (QuantityFn 5 Kilogram) (QuantityFn 5000 Gram))` or `(sameAs L R)` with a
+    compound side is a ground rewrite rule (`rewrite/ground-compound-equation?`); the
+    stored facts it reaches normalize to justified twins.  Computed equality answers
+    `equals` and `sameAs` over measures, evaluated arithmetic, and structure terms, and
+    `different` reads the same equality.
 
-  Both are belief-following: every rewrite is a JTMS-justified twin, so retracting
-  the equation collects the rewrites and revives the originals — exactly the
-  discipline ground migration already has.
+  Function reasoning over variables uses `functionCorrespondingPredicate` declarations
+  and rules, not open `equals` literals: an open function goal respells through the
+  correspondence to predicate literals, which the rule set answers.
 
-  House rules: gensym'd temporaries via `tu/with-terms`; engine vocabulary
-  (`equals`, `reifiable_function`, `QuantityFn`, `Kilogram`, contexts) literal; the
-  neutral fixture asserts the KB is restored.  CxUniverse is loaded because the NAT
-  bookkeeping (`natFormula`, `result`) rides real vocabulary."
+  Every rewrite is a JTMS-justified twin, so retracting the equation collects the
+  rewrites and revives the originals — the same discipline ground migration has.
+
+  House rules: gensym'd temporaries via `tu/with-terms`; engine vocabulary (`equals`,
+  `reifiable_function`, `QuantityFn`, `Kilogram`, contexts) literal; the neutral fixture
+  asserts the KB is restored.  CxUniverse is loaded for the NAT vocabulary."
   (:require [clojure.test :refer [is testing use-fixtures]]
             [vaelii.core :as v]
             [vaelii.impl.nat-read :as nat-read]
+            [vaelii.impl.provers :as provers]
             [vaelii.test-util :as tu]))
 
 (use-fixtures :once (tu/loaded tu/load-core!))
@@ -77,373 +78,59 @@
       (testing "and Alice's own fact survives"
         (is (= [{'?c NYC}] (v/ask kb (list livesIn (list MotherOf Alice) '?c) 'CxUniverse)))))))
 
-(tu/deftest-kb structural-nat-compound-equality-is-refused
+(tu/deftest-kb structural-nat-compound-equality-is-a-ground-rule
   ;; A structural NAT measure stays structural (never reified), so `(equals (QuantityFn …)
-  ;; (QuantityFn …))` does not reduce to symbol equality and wff refuses the compound
-  ;; — measure sameness is `sameQuantity`, a computed comparison, not the closure.
-  (testing "equals over two ground QuantityFn measures is refused as not-well-formed"
-    (is (thrown-with-msg?
-         clojure.lang.ExceptionInfo #"compound"
-         (v/assert kb '(equals (QuantityFn 5 Kilogram) (QuantityFn 5000 Gram))
-                   'CxUniverse)))))
-
-;; ---- Part B: schematic equational rules ---------------------------------
-
-(defn- nest [f base n] (reduce (fn [t _] (list f t)) base (range n)))
-
-(tu/deftest-kb schematic-rewrite-normalizes-store-and-query
-  ;; (equals (fatherOf (fatherOf ?x)) (grandfather_of ?x)) orients fatherOf∘fatherOf →
-  ;; grandfather_of; a stored (parent_chain (fatherOf (fatherOf Tom))) normalizes so a
-  ;; query on the grandfather_of normal form matches.
-  (tu/with-terms [fatherOf grandfather_of parent_chain Tom]
-    (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-              'CxUniverse)
-    (v/assert kb (list parent_chain (list fatherOf (list fatherOf Tom))) 'CxUniverse)
-    (testing "the stored term meets a query at the grandfather_of normal form"
-      (is (seq (v/sentexes-matching kb (list parent_chain (list grandfather_of Tom)) 'CxUniverse))))
-    (testing "a query on the pre-normal form still matches — the goal normalizes too"
-      (is (= [(list parent_chain (list grandfather_of Tom))]
-             (map :sentence (v/sentexes-matching kb (list parent_chain (list fatherOf (list fatherOf Tom)))
-                                                 'CxUniverse)))))
-    (testing "ask binds through the normal form"
-      (is (= [{'?y Tom}]
-             (v/ask kb (list parent_chain (list grandfather_of '?y)) 'CxUniverse))))))
-
-(tu/deftest-kb schematic-rewrite-is-belief-following
-  ;; Every rewrite is a JTMS-justified twin, so retracting the equation collects it and
-  ;; the original revives — the same discipline ground migration has.
-  (tu/with-terms [fatherOf grandfather_of parent_chain Tom]
-    (let [he (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x))
-                                (list grandfather_of '?x))
-                       'CxUniverse)]
-      (v/assert kb (list parent_chain (list fatherOf (list fatherOf Tom))) 'CxUniverse)
-      (is (seq (v/sentexes-matching kb (list parent_chain (list grandfather_of Tom)) 'CxUniverse)))
-      (testing "retracting the equation drops the twin and revives the original"
-        (v/retract! kb he)
-        (is (empty? (v/sentexes-matching kb (list parent_chain (list grandfather_of Tom)) 'CxUniverse)))
-        (is (seq (v/sentexes-matching kb (list parent_chain (list fatherOf (list fatherOf Tom)))
-                                      'CxUniverse)))))))
-
-(tu/deftest-kb schematic-rewrite-terminates-on-a-cascade
-  ;; The reduction order guarantees termination whatever the nesting depth: fatherOf^6
-  ;; Tom reduces to grandfather_of^3 Tom, and normalization does not hang.
-  (tu/with-terms [fatherOf grandfather_of ancestry Tom]
-    (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-              'CxUniverse)
-    (v/assert kb (list ancestry (nest fatherOf Tom 6)) 'CxUniverse)
-    (is (seq (v/sentexes-matching kb (list ancestry (nest grandfather_of Tom 3)) 'CxUniverse)))))
-
-(tu/deftest-kb schematic-rewrite-is-order-independent
-  ;; Both migration paths converge on the same normal form: a fact asserted BEFORE the
-  ;; equation is migrated when the rule arrives (migrate-matching); one asserted AFTER
-  ;; is migrated on its own assert (migrate-sentex).  Two disjoint term sets exercise
-  ;; each order in one KB.
-  (tu/with-terms [pa gpa chaina TomA  pb gpb chainb TomB]
-    (testing "rule then fact — the fact migrates when it arrives"
-      (v/assert kb (list 'equals (list pa (list pa '?x)) (list gpa '?x)) 'CxUniverse)
-      (v/assert kb (list chaina (list pa (list pa TomA))) 'CxUniverse)
-      (is (seq (v/sentexes-matching kb (list chaina (list gpa TomA)) 'CxUniverse))))
-    (testing "fact then rule — the stored fact migrates when the rule arrives"
-      (v/assert kb (list chainb (list pb (list pb TomB))) 'CxUniverse)
-      (v/assert kb (list 'equals (list pb (list pb '?x)) (list gpb '?x)) 'CxUniverse)
-      (is (seq (v/sentexes-matching kb (list chainb (list gpb TomB)) 'CxUniverse))))))
-
-(tu/deftest-kb prove-and-backward-normalize-the-goal
-  ;; Parity: prove/backward now rewrite the top goal like query/ask, so a schematic
-  ;; normal form — and a merged (retired) spelling — is answered there too, closing the
-  ;; path-dependent-answer gap.
-  (tu/with-terms [fatherOf grandfather_of parent_chain Tom  bornIn Keep Retire Hawaii]
-    (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-              'CxUniverse)
-    (v/assert kb (list parent_chain (list fatherOf (list fatherOf Tom))) 'CxUniverse)
-    (testing "prove answers the grandfather_of normal form"
-      (is (seq (v/prove kb (list parent_chain (list grandfather_of Tom)) 'CxUniverse))))
-    (testing "backward answers the pre-normal form — the goal normalizes"
-      (is (seq (v/prove kb (list parent_chain (list fatherOf (list fatherOf Tom)))
-                        'CxUniverse))))
-    ;; merged-spelling equality parity: rewriteOf makes Retire the deprecated spelling
-    (v/assert kb (list bornIn Retire Hawaii) 'CxUniverse)
-    (v/assert kb (list 'rewriteOf Keep Retire) 'CxUniverse)
-    (testing "prove answers a goal under the retired spelling (goal rewrites to the rep)"
-      (is (= [{'?c Hawaii}] (v/prove kb (list bornIn Retire '?c) 'CxUniverse))))))
-
-(tu/deftest-kb schematic-rewrite-orients-equal-size-by-precedence
-  ;; KBO orients an equal-size pair by the symbol precedence (where the old size-only
-  ;; rule refused).  The direction is content-fixed, so both facts normalize to one
-  ;; canonical form and collapse to a single believed sentex.
-  (tu/with-terms [ff gg wrap Tom]
-    (v/assert kb (list 'equals (list ff (list gg '?x)) (list gg (list ff '?x)))
-              'CxUniverse)
-    (v/assert kb (list wrap (list ff (list gg Tom))) 'CxUniverse)
-    (v/assert kb (list wrap (list gg (list ff Tom))) 'CxUniverse)
-    (is (= 1 (count (distinct (map :sentence
-                                   (v/sentexes-matching kb (list wrap '?t) 'CxUniverse)))))
-        "the two equal-size-related facts collapse to one normal form")))
-
-(tu/deftest-kb schematic-rewrite-orients-a-pair-differing-at-a-constant
-  ;; `(equals (UnitFn Meter ?n) (UnitFn Metre ?n))`: same root, same weight, the first
-  ;; difference a constant.  KBO decides it on the constants' precedence, so the
-  ;; equation is admitted (not refused, and no throw) and both spellings of a fact
-  ;; normalize to the one the precedence elects.
-  (tu/with-terms [unit wrap]
-    (let [meter (tu/tmp-ind "Meter") metre (tu/tmp-ind "Metre")
-          h (v/assert kb (list 'equals (list unit meter '?n) (list unit metre '?n))
+  (tu/with-terms [weightOf Ann]
+    (v/assert kb (list weightOf Ann (list 'QuantityFn 5000 'Gram)) 'CxUniverse)
+    (let [h (v/assert kb '(equals (QuantityFn 5 Kilogram) (QuantityFn 5000 Gram))
                       'CxUniverse)]
-      (is (some? h) "a constant-differing schematic equation is admitted")
-      (v/assert kb (list wrap (list unit meter 5)) 'CxUniverse)
-      (v/assert kb (list wrap (list unit metre 5)) 'CxUniverse)
-      (is (= 1 (count (distinct (map :sentence
-                                     (v/sentexes-matching kb (list wrap '?t) 'CxUniverse)))))
-          "both spellings collapse to one normal form"))))
+      (is (some? h) "the ground compound equality is admitted")
+      (testing "the stored fact is restated under the oriented normal form"
+        (is (= 1 (count (v/sentexes-matching kb (list weightOf Ann '(QuantityFn 5 Kilogram))
+                                             'CxUniverse))))
+        (is (= 1 (count (v/sentexes-matching kb (list weightOf Ann '(QuantityFn 5000 Gram))
+                                             'CxUniverse))))
+        (is (= [(list 'QuantityFn 5 'Kilogram)]
+               (map #(last (:sentence %))
+                    (v/sentexes-matching kb (list weightOf Ann '?q) 'CxUniverse)))
+            "only the normal form is stored and believed"))
+      (testing "retracting the equation restores the stated spelling"
+        (v/retract! kb h)
+        (is (empty? (v/sentexes-matching kb (list weightOf Ann '(QuantityFn 5 Kilogram))
+                                         'CxUniverse)))
+        (is (= [(list 'QuantityFn 5000 'Gram)]
+               (map #(last (:sentence %))
+                    (v/sentexes-matching kb (list weightOf Ann '?q) 'CxUniverse))))))))
 
-(tu/deftest-kb schematic-rewrite-orients-a-pair-whose-root-is-itself-compound
-  ;; `((ff ?x) a)` is a legal term whose functor is a compound, so the precedence is
-  ;; asked to rank two compounds.  It must answer — an equation the order cannot decide
-  ;; is refused with a message (`permutative-schematic-equation-is-refused`), and a
-  ;; comparison that throws is not a refusal but a crash at the assert entry point.
-  (tu/with-terms [ff gg wrap]
-    (let [a (tu/tmp-ind "A")
-          h (v/assert kb (list 'equals (list (list ff '?x) a) (list (list gg '?x) a))
-                      'CxUniverse {:strength :monotonic})]
-      (is (some? h) "a compound-rooted schematic equation is admitted, not thrown at")
-      (v/assert kb (list wrap (list (list ff a) a)) 'CxUniverse)
-      (v/assert kb (list wrap (list (list gg a) a)) 'CxUniverse)
-      (is (= 1 (count (distinct (map :sentence
-                                     (v/sentexes-matching kb (list wrap '?t) 'CxUniverse)))))
-          "both spellings collapse to the one normal form the precedence elects"))))
+(tu/deftest-kb equality-over-structural-nats-and-evaluated-functions-is-computed
+  (testing "measures equal by sameQuantity answer equals and sameAs with no asserted equation"
+    (is (true? (v/ask? kb '(equals (QuantityFn 5 Kilogram) (QuantityFn 5000 Gram)) 'CxUniverse)))
+    (is (true? (v/ask? kb '(sameAs (QuantityFn 5000 Gram) (QuantityFn 5 Kilogram)) 'CxUniverse)))
+    (is (false? (v/ask? kb '(equals (QuantityFn 5 Kilogram) (QuantityFn 4 Kilogram)) 'CxUniverse))))
+  (testing "an evaluated arithmetic expression equals its value"
+    (is (true? (v/ask? kb '(equals (+ 1 2) 3) 'CxUniverse)))
+    (is (false? (v/ask? kb '(equals (+ 1 2) 4) 'CxUniverse))))
+  (testing "structure terms compare as their kind's values"
+    (is (true? (v/ask? kb '(equals (SetFn 1 2) (SetFn 2 1)) 'CxUniverse)))
+    (is (false? (v/ask? kb '(equals (ListFn 1 2) (ListFn 2 1)) 'CxUniverse))))
+  (testing "different reads the same computed equality"
+    (is (false? (v/ask? kb '(different (QuantityFn 5 Kilogram) (QuantityFn 5000 Gram)) 'CxUniverse)))
+    (is (true? (v/ask? kb '(different (QuantityFn 5 Kilogram) (QuantityFn 4 Kilogram)) 'CxUniverse)))))
 
-(tu/deftest-kb schematic-rewrite-composes-with-symbol-merge
-  ;; rewrite-term is symbol congruence THEN schematic normalization, so a schematic
-  ;; term containing a merged symbol normalizes both in one pass — congruence and
-  ;; rewriting compose.
-  (tu/with-terms [fatherOf grandfather_of parent_chain Tom Thomas]
-    (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-              'CxUniverse)
-    (v/assert kb (list parent_chain (list fatherOf (list fatherOf Tom))) 'CxUniverse)
-    (v/assert kb (list 'equals Tom Thomas) 'CxUniverse)      ; a symbol merge
-    (let [rep (v/representative kb Tom)]
-      (is (seq (v/sentexes-matching kb (list parent_chain (list grandfather_of rep)) 'CxUniverse))
-          "the fact normalizes under both the merge (Tom→rep) and the rewrite (∘→gp)"))))
-
-(tu/deftest-kb retracting-one-schematic-rule-leaves-the-other
-  ;; The rule cache is belief-following per equation handle: dropping one rule stops
-  ;; its normalization while another's stands.
-  (tu/with-terms [pp gpp qq ggqq wrap Tom]
-    (let [r1 (v/assert kb (list 'equals (list pp (list pp '?x)) (list gpp '?x)) 'CxUniverse)]
-      (v/assert kb (list 'equals (list qq (list qq '?x)) (list ggqq '?x)) 'CxUniverse)
-      (v/assert kb (list wrap (list pp (list pp Tom))) 'CxUniverse)
-      (v/assert kb (list wrap (list qq (list qq Tom))) 'CxUniverse)
-      (is (seq (v/sentexes-matching kb (list wrap (list gpp Tom)) 'CxUniverse)))
-      (is (seq (v/sentexes-matching kb (list wrap (list ggqq Tom)) 'CxUniverse)))
-      (testing "retracting the pp-rule stops its normalization but leaves the qq-rule's"
-        (v/retract! kb r1)
-        (is (empty? (v/sentexes-matching kb (list wrap (list gpp Tom)) 'CxUniverse)))
-        (is (seq (v/sentexes-matching kb (list wrap (list ggqq Tom)) 'CxUniverse)))))))
-
-(tu/deftest-kb conflicting-schematic-rules-surface-non-confluence
-  ;; Two equations with the same LHS but different RHS disagree about a shared term.
-  ;; Detection, not completion: nothing is dropped (the normal form stays
-  ;; deterministic), but the conflict is surfaced in the violations ledger.
-  (tu/with-terms [ff gg hh]
-    (let [h1 (v/assert kb (list 'equals (list ff (list ff '?x)) (list gg '?x)) 'CxUniverse)
-          _  (v/clear-violations! kb)
-          h2 (v/assert kb (list 'equals (list ff (list ff '?x)) (list hh '?x)) 'CxUniverse)
-          nc (filter #(= :non-confluent (:violation %)) (v/violations kb))]
-      (is (= #{[h2 h1]} (set (map (juxt :rule :with) nc)))
-          "the second equation conflicts with the first at their shared LHS")
-      (is (every? :message nc)))))
-
-(tu/deftest-kb disjoint-schematic-rules-report-no-conflict
-  ;; Rules over different predicates never overlap, so no non-confluence is reported.
-  (tu/with-terms [ff gg pp qq]
-    (v/assert kb (list 'equals (list ff (list ff '?x)) (list gg '?x)) 'CxUniverse)
-    (v/clear-violations! kb)
-    (v/assert kb (list 'equals (list pp (list pp '?x)) (list qq '?x)) 'CxUniverse)
-    (is (not-any? #(= :non-confluent (:violation %)) (v/violations kb)))))
-
-(tu/deftest-kb permutative-schematic-equation-is-refused
-  ;; A permutative equation has no terminating orientation under any term order, so it
-  ;; is refused before anything is stored (a limit of KBO — AC-rewriting is a
-  ;; separate, larger mechanism).
-  (tu/with-terms [rel]
-    (is (thrown-with-msg?
-         clojure.lang.ExceptionInfo #"orient"
-         (v/assert kb (list 'equals (list rel '?x '?y) (list rel '?y '?x)) 'CxUniverse)))))
-
-;; ---- the rule order is content, whatever the memo does ------------------
-
-(defn- by-role
-  "`form` with each temporary replaced by the role it plays, so two runs over disjoint
-  gensym'd vocabularies compare as one shape."
-  [m form]
-  (if (sequential? form) (apply list (map #(by-role m %) form)) (get m form form)))
-
-(tu/deftest-kb overlapping-schematic-rules-normalize-alike-either-order
-  ;; Two equations sharing an LHS both apply to `ff∘ff`, so which one wins decides the
-  ;; stored normal form.  `tax/rewrite-rules` orders by content, so the winner is a
-  ;; function of the pair rather than of which equation was asserted first — the property
-  ;; the memoized order has to preserve, since a memo keyed on anything the writer set
-  ;; does not move would hand back the order the *first* read happened to see.
-  ;;
-  ;; Two disjoint term sets spelled alike, each loaded in one arrival order, compared
-  ;; through `by-role` so the gensym'd names do not stand in the way.
-  (tu/with-terms [ffa gga hha wrapa TomA  ffb ggb hhb wrapb TomB]
-    (letfn [(landed [wrap m]
-              (->> (v/sentexes-matching kb (list wrap '?t) 'CxUniverse)
-                   (map #(by-role m (:sentence %)))
-                   set))]
-      (testing "the gg-equation first"
-        (v/assert kb (list 'equals (list ffa (list ffa '?x)) (list gga '?x)) 'CxUniverse)
-        (v/assert kb (list 'equals (list ffa (list ffa '?x)) (list hha '?x)) 'CxUniverse)
-        (v/assert kb (list wrapa (list ffa (list ffa TomA))) 'CxUniverse))
-      (testing "the hh-equation first"
-        (v/assert kb (list 'equals (list ffb (list ffb '?x)) (list hhb '?x)) 'CxUniverse)
-        (v/assert kb (list 'equals (list ffb (list ffb '?x)) (list ggb '?x)) 'CxUniverse)
-        (v/assert kb (list wrapb (list ffb (list ffb TomB))) 'CxUniverse))
-      (let [a (landed wrapa {ffa 'FF gga 'GG hha 'HH wrapa 'WRAP TomA 'TOM})
-            b (landed wrapb {ffb 'FF ggb 'GG hhb 'HH wrapb 'WRAP TomB 'TOM})]
-        (is (seq a) "the fact is stored under some normal form")
-        (is (= a b) "and it is the same normal form in either arrival order")))))
-
-;; ---- a denied instance of a schematic equation --------------------------
-
-(defn- reflexive-denial?
-  "Is `sentence` `(not (equals X X))` — a denial of reflexivity?"
-  [sentence]
-  (and (= 'not (first sentence))
-       (let [[f a b] (second sentence)] (and (= 'equals f) (= a b)))))
-
-(tu/deftest-kb a-denied-instance-of-a-schematic-equation-leaves-the-rewrite-standing
-  ;; A denial of one ground instance is stored as stated.  The equation answers the
-  ;; instance without storing it, so no negation nogood pairs the two and the denial is
-  ;; believed (docs/nmtms.md, "A denial of a forced-monotonic literal is believed until the
-  ;; literal is"); `equals` is forced-monotonic, so the denial moves no rewrite: the
-  ;; equation rewrites the denied instance as it rewrites every other, in either arrival
-  ;; order and at either strength, and no twin denies reflexivity.
-  (doseq [strength [:monotonic :default]
-          denial-first? [false true]]
-    (testing (str strength " denial, denial first: " denial-first?)
-      (tu/with-terms [fatherOf grandfather_of other_chain Ann Tom CxA]
-        (v/assert kb (list 'genlCx CxA 'CxUniverse) 'CxUniverse {:strength :monotonic})
-        (let [ff       (fn [n] (list fatherOf (list fatherOf n)))
-              g        (fn [n] (list grandfather_of n))
-              equation (list 'equals (ff '?x) (g '?x))
-              denial   (list 'not (list 'equals (ff Tom) (g Tom)))
-              deny!    #(v/assert kb denial CxA {:strength strength})
-              h        (if denial-first?
-                         (let [h (deny!)] (v/assert kb equation CxA) h)
-                         (do (v/assert kb equation CxA) (deny!)))]
-          (v/assert kb (list other_chain (ff Tom)) CxA {:strength :monotonic})
-          (v/assert kb (list other_chain (ff Ann)) CxA {:strength :monotonic})
-          (is (some? (v/sentex kb h)) "the denial is stored as stated")
-          (is (true? (v/believed? kb h)) "and believed, with no stored instance beside it")
-          (is (not-any? #(reflexive-denial? (:sentence %)) (v/sentexes-in-context kb CxA))
-              "no stored sentex denies reflexivity")
-          (is (= [true true true true]
-                 [(v/ask? kb (list 'equals (ff Tom) (g Tom)) CxA)
-                  (v/ask? kb (list 'equals (ff Ann) (g Ann)) CxA)
-                  (v/ask? kb (list other_chain (g Tom)) CxA)
-                  (v/ask? kb (list other_chain (g Ann)) CxA)])
-              "the equation rewrites the denied instance and every other"))))))
-
-(tu/deftest-kb an-excepted-schematic-equation-leaves-its-context-the-original-spelling
-  ;; An `except` of a schematic equation takes it out of rewriting at the contexts that
-  ;; read the except (docs/equational.md, "An except of an equation").  The twin rests on
-  ;; the equation, so it is hidden there; the original is no longer displaced in its own
-  ;; context, so its supersession drops and the fact is read as spelled.  The twin is not
-  ;; a premise, and excepting the equation hides no premise stated in the normal form.
-  (tu/with-terms [fatherOf grandfather_of eq_chain Ann Cal CxEq]
-    (v/assert kb (list 'genlCx CxEq 'CxUniverse) 'CxUniverse {:strength :monotonic})
-    (let [ff (fn [n] (list eq_chain (list fatherOf (list fatherOf n))))
-          g  (fn [n] (list eq_chain (list grandfather_of n)))
-          eh (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-                       CxEq)
-          ann (v/assert kb (ff Ann) CxEq {:strength :monotonic})
-          cal (v/assert kb (g Cal) CxEq {:strength :monotonic})
-          reads (fn [n] [(v/ask? kb (ff n) CxEq) (v/ask? kb (g n) CxEq)
-                         (count (v/sentexes-matching kb (ff n) CxEq))
-                         (count (v/sentexes-matching kb (g n) CxEq))])]
-      (is (= [true true 1 1] (reads Ann)) "before the except both spellings read the twin")
-      (let [x (v/assert kb (list 'except (list 'sentexHandle eh)) CxEq {:strength :monotonic})]
-        (testing "while the except stands"
-          (is (= [true false 1 0] (reads Ann))
-              "the fact is answered as spelled, and the equation's normal form is not")
-          (is (= [ann] (map :id (v/sentexes-matching kb (ff Ann) CxEq)))
-              "the read returns the stated sentex")
-          (is (true? (v/believed? kb ann)) "the original is believed, no longer superseded")
-          (is (= [cal] (map :id (v/sentexes-matching kb (g Cal) CxEq)))
-              "a premise stated in the normal form stays readable"))
-        (v/retract! kb x)
-        (testing "once the except goes"
-          (is (= [true true 1 1] (reads Ann)))
-          (is (false? (v/believed? kb ann)) "the original is superseded again"))))))
-
-(tu/deftest-kb a-fact-stored-under-an-excepted-equation-is-rewritten-when-the-except-goes
-  ;; A fact asserted while an except hides the equation from its context is stored as
-  ;; spelled, with no twin.  Retracting the except makes the equation visible again and
-  ;; normalizes every goal under it, so the settle re-runs the equation's arrival sweep
-  ;; (`special/except-move-sweeps`): the fact gets its twin and reads under both spellings.
-  (tu/with-terms [fatherOf grandfather_of eq_chain Bob CxEq]
-    (v/assert kb (list 'genlCx CxEq 'CxUniverse) 'CxUniverse {:strength :monotonic})
-    (let [ff (list eq_chain (list fatherOf (list fatherOf Bob)))
-          g  (list eq_chain (list grandfather_of Bob))
-          eh (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-                       CxEq)
-          x  (v/assert kb (list 'except (list 'sentexHandle eh)) CxEq {:strength :monotonic})
-          bob (v/assert kb ff CxEq {:strength :monotonic})
-          reads (fn [] [(v/ask? kb ff CxEq) (v/ask? kb g CxEq)
-                        (count (v/sentexes-matching kb ff CxEq))
-                        (count (v/sentexes-matching kb g CxEq))])]
-      (is (= [true false 1 0] (reads)) "under the except the fact reads as spelled")
-      (v/retract! kb x)
-      (is (= [true true 1 1] (reads)) "after the except both spellings answer the fact")
-      (is (false? (v/believed? kb bob)) "the original is superseded by its twin"))))
-
-(tu/deftest-kb an-except-below-the-fact-reads-a-copy-of-the-stated-spelling
-  ;; The fact and the equation are in `CxUp`, the except in `CxLow` below it.  `CxUp`
-  ;; still supersedes the original, and the twin rests on the equation `CxLow` cannot see,
-  ;; so migration stores the original's spelling in `CxLow`, justified by `[original,
-  ;; equation, except]` (docs/equational.md, "An except of an equation").  A second except
-  ;; in `CxUp` hands the original back there, and the reconcile retires the copy.
-  (tu/with-terms [fatherOf grandfather_of eq_chain eqSeen Ann Bob CxUp CxLow]
-    (v/assert kb (list 'genlCx CxUp 'CxUniverse) 'CxUniverse {:strength :monotonic})
-    (v/assert kb (list 'genlCx CxLow CxUp) 'CxUniverse {:strength :monotonic})
-    (v/assert kb (list 'implies (list eq_chain '?x) (list eqSeen '?x)) CxLow {:direction :forward})
-    (let [ff  (fn [n] (list eq_chain (list fatherOf (list fatherOf n))))
-          g   (fn [n] (list eq_chain (list grandfather_of n)))
-          eh  (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-                        CxUp)
-          ann (v/assert kb (ff Ann) CxUp {:strength :monotonic})
-          x   (v/assert kb (list 'except (list 'sentexHandle eh)) CxLow {:strength :monotonic})
-          _   (v/assert kb (ff Bob) CxUp {:strength :monotonic})
-          copy (fn [n] (map :id (v/sentexes-matching kb (ff n) CxLow)))
-          reads (fn [n c] [(v/ask? kb (ff n) c) (v/ask? kb (g n) c)])]
-      (testing "while the except stands"
-        (doseq [n [Ann Bob]]
-          (is (= [true true] (reads n CxUp)) "the fact's own context reads both spellings")
-          (is (= [true false] (reads n CxLow)) "the reader below reads the stated spelling")
-          (is (= 1 (count (copy n))) "from one copy stored in the reader"))
-        (is (false? (v/believed? kb ann)) "the original stays superseded in its own context")
-        (is (true? (v/ask? kb (list eqSeen (list fatherOf (list fatherOf Ann))) CxLow))
-            "a forward rule in the reader fires on the copy"))
-      (let [c  (first (copy Ann))
-            x2 (v/assert kb (list 'except (list 'sentexHandle eh)) CxUp {:strength :monotonic})]
-        (testing "a second except in the fact's own context"
-          (is (true? (v/believed? kb ann)) "hands the original back")
-          (is (false? (v/believed? kb c)) "and retires the copy")
-          (is (= [true false] (reads Ann CxLow))))
-        (v/retract! kb x2)
-        (is (= [false true] [(v/believed? kb ann) (v/believed? kb c)]) "retracting it restores the copy")
-        (v/retract! kb x)
-        (testing "once the except below goes"
-          (doseq [n [Ann Bob]]
-            (is (= [true true] (reads n CxLow)))
-            (is (empty? (copy n)) "the copy is gone"))
-          (is (nil? (v/sentex kb c))))))))
+(tu/deftest-kb structure-equality-compares-sets-and-maps-under-context-equality
+  (tu/with-terms [Aa Bb]
+    (v/assert kb (list 'sameAs Aa Bb) 'CxUniverse)
+    (is (true? (v/ask? kb (list 'equals (list 'SetFn Aa Bb) (list 'SetFn Aa)) 'CxUniverse)))
+    (is (false? (v/ask? kb (list 'equals (list 'MultisetFn Aa Bb) (list 'MultisetFn Aa))
+                        'CxUniverse)))
+    (is (true? (v/ask? kb (list 'equals
+                                (list 'MapFn (list 'EntryFn Aa 1) (list 'EntryFn Bb 1))
+                                (list 'MapFn (list 'EntryFn Aa 1)))
+                       'CxUniverse)))))
 
 (tu/deftest-kb an-except-below-a-ground-merge-reads-a-copy-of-the-stated-spelling
   ;; The ground analogue: `(gq Beta)` is superseded in `CxUp` by `(gq Alpha)`, and a
-  ;; reader below that excepts the merge reads `(gq Beta)` from its copy.
+  ;; view context below that excepts the merge reads `(gq Beta)` from its copy.
   (doseq [eq '[equals sameAs rewriteOf]]
     (tu/with-terms [gq Alpha Beta CxUp CxLow]
       (v/assert kb (list 'genlCx CxUp 'CxUniverse) 'CxUniverse {:strength :monotonic})
@@ -460,3 +147,199 @@
         (is (= [true true] (reads CxLow)) eq)
         (v/retract! kb eh)
         (v/retract! kb fh)))))
+
+(tu/deftest-kb e-unification-paramodulates-to-unify-a-goal
+  (tu/with-terms [PpFn QqFn Aa]
+    (v/assert kb (list 'equals (list PpFn Aa) (list QqFn Aa)) 'CxUniverse)
+    (testing "a ground equation binds a variable through an open compound side"
+      (is (= [{'?x Aa}]
+             (v/ask kb (list 'equals (list QqFn '?x) (list PpFn '?x)) 'CxUniverse))))
+    (testing "a :max-cost ceiling below :search drops the prover"
+      (let [goal (list 'equals (list QqFn '?x) (list PpFn '?x))]
+        (is (empty? (:results (v/ask-within kb goal 'CxUniverse {:max-cost :lookup}))))
+        (is (empty? (:results (v/ask-within kb goal 'CxUniverse {:max-cost :compute}))))
+        (is (seq (:results (v/ask-within kb goal 'CxUniverse {:max-cost :search}))))))))
+
+(tu/deftest-kb function-reasoning-uses-corresponding-predicates-and-rules
+  (tu/with-terms [FatherOfFn GrandfatherFn fatherOf grandfatherOf Tom Bob Carl]
+    (v/assert kb (list 'reifiable_function FatherOfFn) 'CxUniverse)
+    (v/assert kb (list 'reifiable_function GrandfatherFn) 'CxUniverse)
+    (v/assert kb (list 'functionCorrespondingPredicate FatherOfFn fatherOf 2) 'CxUniverse)
+    (v/assert kb (list 'functionCorrespondingPredicate GrandfatherFn grandfatherOf 2)
+              'CxUniverse)
+    (v/assert kb (list fatherOf Tom Bob) 'CxUniverse)
+    (v/assert kb (list fatherOf Bob Carl) 'CxUniverse)
+    (v/assert kb (list 'implies (list 'and (list fatherOf '?x '?y) (list fatherOf '?y '?z))
+                       (list grandfatherOf '?x '?z))
+              'CxUniverse)
+    (testing "the rule answers the predicate goal"
+      (is (= [{'?y Carl}] (v/prove kb (list grandfatherOf Tom '?y) 'CxUniverse))))
+    (testing "an open function goal respells through the correspondence"
+      (is (= [{'?x Tom}]
+             (v/prove kb (list 'equals (list GrandfatherFn '?x) Carl) 'CxUniverse))))))
+
+(tu/deftest-kb a-ground-equation-in-an-unwired-context-joins-the-joint-read
+  (tu/with-terms [FatherOfFn GrandfatherFn Aa CxIsle]
+    (v/assert kb (list 'equals (list FatherOfFn Aa) (list GrandfatherFn Aa)) CxIsle)
+    (let [goal (list 'equals (list FatherOfFn '?x) (list GrandfatherFn '?x))]
+      (is (contains? (provers/ingredient-contexts kb goal) CxIsle))
+      (is (seq (v/ask kb goal))))))
+
+(tu/deftest-kb a-ground-rule-normalizes-a-merged-term
+  (tu/with-terms [FfFn GgFn p q Aa Bb]
+    (v/assert kb (list 'rewriteOf Aa Bb) 'CxUniverse)
+    (v/assert kb (list p (list FfFn Bb)) 'CxUniverse)
+    (let [rh (v/assert kb (list 'equals (list FfFn Bb) (list GgFn Bb)) 'CxUniverse)]
+      (is (some? rh))
+      (is (seq (v/sentexes-matching kb (list p (list GgFn Aa)) 'CxUniverse))
+          "the fact stored before the rule is restated under the representative")
+      (is (true? (v/ask? kb (list 'equals (list FfFn Bb) (list GgFn Bb)) 'CxUniverse))))
+    (v/assert kb (list q (list FfFn Bb)) 'CxUniverse)
+    (is (seq (v/sentexes-matching kb (list q (list GgFn Aa)) 'CxUniverse))
+        "a fact stored after the rule normalizes through the representative")))
+
+(tu/deftest-kb a-rule-body-normalizes-under-a-ground-rule
+  (tu/with-terms [FfFn GgFn p q Aa]
+    (v/assert kb (list 'equals (list GgFn Aa) (list FfFn Aa)) 'CxUniverse)
+    (v/assert kb (list p (list GgFn Aa)) 'CxUniverse)
+    (v/assert kb (list 'implies (list p (list GgFn Aa)) (list q Aa)) 'CxUniverse)
+    (is (seq (v/prove kb (list q Aa) 'CxUniverse))
+        "the rule's antecedent normalized to match the stored fact")))
+
+(tu/deftest-kb a-symbol-merge-twin-names-the-rule-that-applies-after-congruence
+  (tu/with-terms [FfFn GgFn p Aa Bb]
+    (v/assert kb (list 'equals (list GgFn Aa) (list FfFn Aa)) 'CxUniverse)
+    (v/assert kb (list p (list GgFn Bb)) 'CxUniverse)
+    (let [rh   (v/handle-of kb (list 'equals (list GgFn Aa) (list FfFn Aa)) 'CxUniverse)
+          _    (v/assert kb (list 'rewriteOf Aa Bb) 'CxUniverse)
+          twin (v/handle-of kb (list p (list FfFn Aa)) 'CxUniverse)]
+      (is (some? twin))
+      (v/retract! kb rh)
+      (is (not (v/believed? kb twin))
+          "the twin rested on the ground rewrite rule that applied after congruence"))))
+
+(tu/deftest-kb an-except-below-a-ground-rewrite-reads-a-copy-of-the-stated-spelling
+  (tu/with-terms [FatherOfFn GrandfatherFn parent_chain Aa CxUp CxLow]
+    (v/assert kb (list 'genlCx CxUp 'CxUniverse) 'CxUniverse {:strength :monotonic})
+    (v/assert kb (list 'genlCx CxLow CxUp) 'CxUniverse {:strength :monotonic})
+    (let [eh   (v/assert kb (list 'equals (list FatherOfFn (list FatherOfFn Aa))
+                                  (list GrandfatherFn Aa)) CxUp)
+          orig (v/assert kb (list parent_chain (list FatherOfFn (list FatherOfFn Aa))) CxUp)
+          x    (v/assert kb (list 'except (list 'sentexHandle eh)) CxLow {:strength :monotonic})
+          orig-form (list parent_chain (list FatherOfFn (list FatherOfFn Aa)))
+          reads (fn [c] [(v/ask? kb orig-form c)
+                         (v/ask? kb (list parent_chain (list GrandfatherFn Aa)) c)])
+          copy (v/handle-of kb orig-form CxLow)]
+      (is (= [true true] (reads CxUp)))
+      (is (false? (v/believed? kb orig)))
+      (is (= [true false] (reads CxLow)))
+      (is (some? copy))
+      (is (v/believed? kb copy))
+      (is (some #{eh} (mapcat :because (:support (get-in (v/why kb copy) [:nodes copy]))))
+          "the copy's justification names the hidden rewrite rule")
+      (v/retract! kb x)
+      (is (= [true true] (reads CxLow)))
+      (v/retract! kb eh)
+      (is (= [true false] (reads CxLow))
+          "retracting the rule restores the stated spelling without a normal form"))))
+
+(tu/deftest-kb an-open-equals-in-a-bulk-load-does-not-enter-the-equality-closure
+  (tu/with-terms [FfFn Aa]
+    (v/bulk-assert-facts! kb [(list 'equals (list FfFn '?x) Aa)] 'CxUniverse)
+    (is (= #{Aa} (set (v/equiv-class kb Aa)))
+        "the compound side is not merged into Aa's class")))
+
+(tu/deftest-kb a-ground-rule-collapses-under-a-function-symbol-merge
+  (tu/with-terms [FfFn GgFn p Aa]
+    (v/assert kb (list 'equals (list FfFn Aa) (list GgFn Aa)) 'CxUniverse)
+    (v/assert kb (list p (list FfFn Aa)) 'CxUniverse)
+    (v/assert kb (list 'rewriteOf GgFn FfFn) 'CxUniverse)
+    (is (= [(list p (list GgFn Aa))]
+           (map :sentence (v/sentexes-matching kb (list p (list FfFn Aa)) 'CxUniverse)))
+        "the fact is stored under the merged function symbol")))
+
+(tu/deftest-kb a-ground-rule-and-a-symbol-merge-compose-to-a-chain
+  (tu/with-terms [FfFn GgFn HhFn p Aa Bb]
+    (v/assert kb (list 'rewriteOf Aa Bb) 'CxUniverse)
+    (v/assert kb (list 'equals (list FfFn Aa) (list GgFn Aa)) 'CxUniverse)
+    (v/assert kb (list 'equals (list GgFn Aa) (list HhFn Aa)) 'CxUniverse)
+    (v/assert kb (list p (list FfFn Bb)) 'CxUniverse)
+    (is (seq (v/sentexes-matching kb (list p (list HhFn Aa)) 'CxUniverse))
+        "the fact reaches the chain's normal form through the representative")))
+
+(tu/deftest-kb a-rule-body-normalizes-when-the-rule-arrives-before-the-ground-rule
+  (tu/with-terms [FfFn GgFn p q Aa]
+    (v/assert kb (list p (list GgFn Aa)) 'CxUniverse)
+    (v/assert kb (list 'implies (list p (list GgFn Aa)) (list q Aa)) 'CxUniverse)
+    (v/assert kb (list 'equals (list GgFn Aa) (list FfFn Aa)) 'CxUniverse)
+    (is (seq (v/prove kb (list q Aa) 'CxUniverse))
+        "the stored rule body normalizes after the ground rule arrives")))
+
+(tu/deftest-kb a-rule-consequent-normalizes-under-a-ground-rule
+  (tu/with-terms [FfFn GgFn p q Aa]
+    (v/assert kb (list 'equals (list GgFn Aa) (list FfFn Aa)) 'CxUniverse)
+    (v/assert kb (list p Aa) 'CxUniverse)
+    (v/assert kb (list 'implies (list p Aa) (list q (list GgFn Aa))) 'CxUniverse)
+    (is (seq (v/prove kb (list q (list FfFn Aa)) 'CxUniverse))
+        "the rule consequent normalized to the ground rule's normal form")))
+
+(tu/deftest-kb an-excepted-ground-rewrite-equation-leaves-its-context-the-original-spelling
+  (tu/with-terms [FatherOfFn GrandfatherFn parent_chain Aa CxEq]
+    (v/assert kb (list 'genlCx CxEq 'CxUniverse) 'CxUniverse {:strength :monotonic})
+    (let [eh   (v/assert kb (list 'equals (list FatherOfFn (list FatherOfFn Aa))
+                                  (list GrandfatherFn Aa)) CxEq)
+          orig (v/assert kb (list parent_chain (list FatherOfFn (list FatherOfFn Aa))) CxEq)
+          x    (v/assert kb (list 'except (list 'sentexHandle eh)) CxEq {:strength :monotonic})
+          reads (fn [] [(v/ask? kb (list parent_chain (list FatherOfFn (list FatherOfFn Aa))) CxEq)
+                        (v/ask? kb (list parent_chain (list GrandfatherFn Aa)) CxEq)])]
+      (is (= [true false] (reads)))
+      (is (true? (v/believed? kb orig)))
+      (v/retract! kb x)
+      (is (= [true true] (reads))))))
+
+(tu/deftest-kb a-symbol-lhs-ground-rule-rewrites-a-fact
+  (tu/with-terms [FfFn Zz p]
+    (v/assert kb (list 'equals (list FfFn) Zz) 'CxUniverse)
+    (v/assert kb (list p Zz) 'CxUniverse)
+    (is (seq (v/sentexes-matching kb (list p (list FfFn)) 'CxUniverse))
+        "the symbol-left rule rewrites the fact to the compound side")
+    (is (true? (v/ask? kb (list p (list FfFn)) 'CxUniverse)))))
+
+(tu/deftest-kb different-reads-computed-structure-and-evaluated-equality
+  (tu/with-terms [Aa Bb]
+    (v/assert kb (list 'sameAs Aa Bb) 'CxUniverse)
+    (is (false? (v/ask? kb (list 'different (list 'SetFn Aa Bb) (list 'SetFn Aa)) 'CxUniverse)))
+    (is (true? (v/ask? kb (list 'different (list 'MultisetFn Aa Bb) (list 'MultisetFn Aa))
+                       'CxUniverse)))
+    (is (false? (v/ask? kb (list 'different '(+ 1 2) 3) 'CxUniverse)))
+    (is (true? (v/ask? kb (list 'different '(+ 1 2) 4) 'CxUniverse)))))
+
+(tu/deftest-kb a-ground-compound-equality-over-evaluated-terms-is-a-rule
+  (tu/with-terms [p]
+    (v/assert kb (list 'equals '(+ 1 2) 3) 'CxUniverse)
+    (v/assert kb (list p '(+ 1 2)) 'CxUniverse)
+    (is (seq (v/sentexes-matching kb (list p 3) 'CxUniverse))
+        "the fact normalizes under the evaluated ground rule")))
+
+(tu/deftest-kb check-refuses-an-open-compound-equals-as-not-ground
+  (tu/with-terms [FfFn Aa]
+    (is (= :not-ground
+           (:type (first (v/check kb (list 'equals (list FfFn '?x) Aa) 'CxUniverse)))))))
+
+(tu/deftest-kb e-unification-answers-a-sameas-goal-over-a-ground-rule
+  (tu/with-terms [PpFn QqFn Aa]
+    (v/assert kb (list 'sameAs (list PpFn Aa) (list QqFn Aa)) 'CxUniverse)
+    (is (= [{'?x Aa}]
+           (v/ask kb (list 'sameAs (list QqFn '?x) (list PpFn '?x)) 'CxUniverse)))))
+
+(tu/deftest-kb a-ground-rule-normalizes-under-a-scoped-symbol-merge
+  (tu/with-terms [FfFn GgFn p Aa Bb CxUp CxLow]
+    (v/assert kb (list 'genlCx CxUp 'CxUniverse) 'CxUniverse {:strength :monotonic})
+    (v/assert kb (list 'genlCx CxLow CxUp) 'CxUniverse {:strength :monotonic})
+    (v/assert kb (list 'equals (list FfFn Bb) (list GgFn Bb)) CxUp)
+    (v/assert kb (list p (list FfFn Bb)) CxUp)
+    (v/assert kb (list 'rewriteOf Aa Bb) CxLow)
+    (is (true? (v/ask? kb (list p (list GgFn Aa)) CxLow))
+        "the view context below sees the merge and normalizes the rule under it")
+    (is (false? (v/ask? kb (list p (list GgFn Aa)) CxUp))
+        "the parent sees the rule without the merge")))

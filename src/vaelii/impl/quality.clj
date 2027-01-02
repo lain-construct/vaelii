@@ -96,7 +96,7 @@
 
 (defn- rule-line
   "A listed rule as something an author can read: its handle, the sentence as *written*
-  (a rule is stored canonically numbered, which reads as gibberish), and its context."
+  (a rule is stored canonically numbered, which looks like gibberish), and its context."
   [kb h]
   (when-let [sx (p/get-sentex (:records kb) h)]
     {:handle   h
@@ -105,7 +105,7 @@
 
 (defn- signature
   "A rule's **content** key: its consequent predicate and its antecedent predicates
-  sorted, both read off the vocabulary pass and neither of them a record read.
+  sorted, both derived from the vocabulary pass and neither of them a record fetch.
 
   What the listed sets are ranked on, because a handle is assertion order and ranking on
   one would make the capped list a function of the order the author happened to write the
@@ -265,7 +265,7 @@
         k      (count comps)
         ;; the condensation is keyed by a component **id**, not by the component itself:
         ;; two node sets compare equal in O(nodes), and the `remove` below runs one such
-        ;; comparison per edge — which is how an O(V+E) pass turns into O(V*E) and reads as
+        ;; comparison per edge — which is how an O(V+E) pass turns into O(V*E) and means
         ;; a second, quieter version of the memoize-the-path mistake (measured: 1,146ms to
         ;; 36ms on a 4,000-functor cycle)
         of     (into {} (for [i (range k), node (nth comps i)] [node i]))
@@ -329,7 +329,7 @@
 ;;
 ;; The two readings below relate a rule to another rule, so they read one record per rule
 ;; (`integrity/rule-rows`, read once for both) and unify per candidate pair: they add
-;; `O(rules + candidate pairs)`. Rules are read as stored, and the declarations they
+;; `O(rules + candidate pairs)`. Rules are taken as stored, and the declarations they
 ;; consult follow belief (docs/quality.md).
 
 (defn- freezing
@@ -563,14 +563,14 @@
 
 (defn census
   "The readings as one map, keyed by `readings`' `:key` and held to that table on the way
-  out (`reading-map`), with the exception reader states kept for the call
+  out (`reading-map`), with the exception view-context states kept for the call
   (`except/with-reader-states`).  `vaelii.core/kb-quality` is the entry point and documents
   the options."
   [kb {:keys [limit on-progress]}]
   (exc/with-reader-states
     ;; sequenced in a `let` rather than left to a map literal's argument order: the phases a
     ;; caller watching `:on-progress` sees are part of what this answers, and an evaluation
-    ;; order is not something to read off the structure of a literal
+    ;; order is not something to derived from the structure of a literal
     (let [limit     (or limit default-limit)
           progress! (or on-progress (fn [_] nil))
           pass      (vocabulary-pass kb progress!)
@@ -580,7 +580,7 @@
           chains    (chain-depth pass progress!)
           taxonomy  (taxonomy-coverage kb pass progress!)
           decls     (stranded-declarations kb limit progress!)
-          ;; one record read per rule, shared by the two readings that need the rules
+          ;; one record fetch per rule, shared by the two readings that need the rules
           ;; themselves rather than their postings
           rows      (integrity/rule-rows kb handles #(progress! (assoc % :phase :subsumption)))
           subsumed  (subsumed-rules kb rows limit progress!)
@@ -667,7 +667,7 @@
          " name a position their predicate does not have")
        "** (" (pct (:stranded-count d) (:total d)) ").\n\n"
        "Such a declaration is admitted while the predicate has no declared length and\n"
-       "goes inert when one arrives, so it reads as enforced while enforcing nothing.\n"
+       "goes inert when one arrives, so it means enforced while enforcing nothing.\n"
        "It is a finding rather than an error: nothing is wrong with the KB's belief,\n"
        "and the fix is to correct the position, to declare the arity the author meant,\n"
        "or to mark the predicate `unbounded_arity` where its tuples really do reach that\n"
@@ -777,7 +777,7 @@
                       (group-by :title readings))]
       (when (seq dupes)
         (throw (ex-info (str "two readings share a heading: " (pr-str (vec (sort dupes)))
-                             " — a reader cannot tell which section they are looking at, and"
+                             " — a view context cannot tell which section they are looking at, and"
                              " a search for the heading finds the wrong one.")
                         {:type :bad-table-entry :mismatch :duplicate-title :titles dupes}))))
     (when-not (= (count readings) (count keys-of))
@@ -869,7 +869,7 @@
   "`::mentioned` when a stored sentex `context` sees mentions `f`; `:unscanned` when `f`
   has more postings than `unmentioned-scan-limit`; else the sorted contexts of the
   postings read.  The count decides the bound before any record is read, so which posting
-  a handle order puts first cannot change the answer.  A whole-store reader sees every
+  a handle order puts first cannot change the answer.  A whole-store view context sees every
   posting, so any posting is a mention and only the no-postings case reaches it."
   [kb f context]
   (let [tx       (reasoning/taxonomy kb)

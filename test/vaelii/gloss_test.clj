@@ -39,7 +39,7 @@
     (let [t (gloss/template "A physical part of an organism (a wing, a heart).")]
       (is (empty? (:params t)))
       (is (str/starts-with? (:text t) "A physical part"))))
-  (testing "a signature naming a compound argument is read as a description, not parsed"
+  (testing "a signature naming a compound argument is taken as a description, not parsed"
     ;; substituting into `(list …)` would need to know it is one argument, not three
     (let [t (gloss/template
              "(totalDuration (list ?i1 ?i2 …) ?duration) means that ?duration is the sum of the lengths.")]
@@ -53,7 +53,7 @@
   (testing "a parameter is a variable, and `?` is not a word character — the boundary
            has to be written out or the substitution silently matches nothing"
     (is (= "Muffet takes kibble as nourishment." (:text (gloss/text kb '(eats Muffet kibble))))))
-  (testing "a type membership reads as one, with the type's comment as the apposition"
+  (testing "a type membership means one, with the type's comment as the apposition"
     (let [{:keys [text source]} (gloss/text kb '(bird Pingu))]
       (is (str/starts-with? text "Pingu is a bird — "))
       (is (= :composed source))))
@@ -96,7 +96,7 @@
   ;; A term carries a believed `comment` in more than one context routinely — an
   ;; imported vocabulary's beside ours, a theory's beside the upper ontology's — and the
   ;; gloss composes from one of them.  Reading whichever the retrieval yielded first
-  ;; makes the prose a reader is shown a fact about the order the KB was loaded in, which
+  ;; makes the prose a view context is shown a fact about the order the KB was loaded in, which
   ;; nothing on the page could explain.
   (doseq [flip [false true]]
     (tu/with-terms [wobbles Zork CxFirst CxSecond]
@@ -107,7 +107,7 @@
                       [(list 'comment wobbles
                              (str "(" wobbles " ?thing) means that ?thing tilts.")) CxSecond]]
             ;; the pick is content-least over the sentence and its context, so the
-            ;; expected verb is read off the same key rather than assumed
+            ;; expected verb is derived from the same key rather than assumed
             least    (first (sort-by (fn [[s c]] (pr-str [s (str c)])) comments))
             [word other] (if (= least (first comments)) ["sways" "tilts"] ["tilts" "sways"])
             what     (str "the " (if flip "second" "first") " comment asserted first")]

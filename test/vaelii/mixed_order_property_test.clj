@@ -250,7 +250,7 @@
    ;; the believed extents, the equality partition that decides which name a filler
    ;; carries, the slot contract that decides which fillers count, and the
    ;; `indeterminate_term` category that decides whether the filler counts at all. Each
-   ;; declaration audits every reader seeing the requirement and a defining home.
+   ;; declaration audits every view context seeing the requirement and a defining home.
    ;; The ancestor's requirement reaches the child-local populations. Bud has no keeper in this
    ;; pool, so the home reading remains nonempty rather than silently vacuous.
    [[:a-keeper-is-a-person
@@ -325,7 +325,7 @@
     {;; the believed sentences, grouped by the context they were asserted in
      :believed-by-context
      (reduce (fn [m r] (update m (:context r) (fnil conj #{}) (:sentence r))) {} rows)
-     ;; and grouped by the context a reader stands in: up the genlCx ancestor set, after the
+     ;; and grouped by the context a view context stands in: up the genlCx ancestor set, after the
      ;; exception cascade that context can see
      :visible-from
      (into {} (for [c view-contexts]
@@ -440,7 +440,7 @@
 
 (defn- steps-of
   "The drawn chain indices as chains of `[chain-index step-index]` steps — data, so a
-  shrunk counterexample prints as something a reader can map back to labels."
+  shrunk counterexample prints as something a view context can map back to labels."
   [picks]
   (mapv (fn [ci] (into [] (map-indexed (fn [si _] [ci si])) (nth chain-pool ci))) picks))
 
@@ -546,7 +546,7 @@
                     (is (= {'[predSpecifiedAll keeperOf dog]
                             {:status :audited :violations '#{Rex Bud}}}
                            (get-in r [:specified cx-base]))
-                        "the ancestor requirement is checked in both child readers")
+                        "the ancestor requirement is checked in both child view contexts")
                     (is (= {'[predSpecifiedAll keeperOf dog]
                             {:status :audited :violations '#{Rex Bud}}}
                            (get-in r [:specified cx-home]))
@@ -554,7 +554,7 @@
                     (is (= {'[predSpecifiedAll keeperOf dog]
                             {:status :audited :violations '#{Rex Bud}}}
                            (get-in r [:specified cx-field]))
-                        "the shared ancestor requirement retains the failing home reader")))))
+                        "the shared ancestor requirement retains the failing home view context")))))
   (testing "and the guard the pool suspends can be seen holding"
     ;; Every reading above is of a guard something has made false, which on its own would
     ;; leave a rule that never fires indistinguishable from one that always does. This

@@ -4,15 +4,15 @@
   "`describe` over the shipped schema and the test-world's cast: what can I ask about
   this term?
 
-  The question a reader arriving at a term actually has is answered by a dozen separate
+  The question a view context arriving at a term actually has is answered by a dozen separate
   reads — `genls`, `props`, `inverse-of`, the argument declarations, the extent counts —
   and the risk in assembling them is not that one of them is wrong but that the
   *assembly* is: a predicate described as a type, a declaration reported from a context
-  the reader cannot see, a truncated list shown without its size.  So the tests here are about
+  the view context cannot see, a truncated list shown without its size.  So the tests here are about
   the assembly.
 
   The one that matters most is the **scoping**: an `arg` declaration binds a predicate's
-  arguments only for a reader whose context sees the declaration, so `describe` at
+  arguments only for a context that sees the declaration, so `describe` at
   `CxUniverse` and at `CxWell` are two different answers about one predicate and both are
   right.  A `describe` that read the whole KB would answer the second everywhere, and
   every context-scoped vocabulary would look global."
@@ -88,7 +88,7 @@
 (tu/deftest-kb a-type-is-described-by-what-it-is-under-and-what-it-rules-out
   (let [d (v/describe kb 'dog W)]
     (testing "the taxonomy overrides the spelling: `dog` is a unary predicate and a type,
-             and a reader asking about it means the type"
+             and a view context asking about it means the type"
       (is (= :type (:role d))))
     (testing "its supertypes, up the genl chain, reflexively minus itself"
       (is (contains? (set (:terms (:genls d))) 'animal))
@@ -101,16 +101,16 @@
       (is (pos? (:instance-count d))))))
 
 (tu/deftest-kb a-subsumption-is-answered-twice-as-the-closure-and-as-the-edge
-  ;; `:genls` / `:specs` are the closures a membership check is against; `:genls-direct` /
-  ;; `:specs-direct` are its single `genl` steps: stated, installed by a cover, separating
-  ;; or partition declaration, or minted by an argument declaration with the entailment on.
-  ;; The closure restates one fact as many, and it is reflexive where the edge reading is not.
+  ;; `:genls` / `:specs` are the closures a membership check is against. `:genls-direct` /
+  ;; `:specs-direct` are its single `genl` steps: stated, installed by a cover, separating or
+  ;; partition declaration, concluded by a separatedByType rule, or minted by an argument
+  ;; declaration with the entailment on. The closure restates one fact as many; only it is reflexive.
   (let [d (v/describe tu/*kb* 'dog '?ctx)]
     (testing "the edge is what the KB stores"
       (is (= (if (and argument/*assertive-arg-types?*
                       (not checks/*prune-subsumed-mints?*))
                #{'mammal 'organism 'tangible}
-               #{'mammal})
+               #{'mammal 'organism})
              (set (:terms (:genls-direct d)))))
       (is (true? (:exact? (:genls-direct d)))))
     (testing "the closure reaches past it, and holds the term itself"
@@ -125,7 +125,7 @@
 (tu/deftest-kb a-separation-is-answered-twice-as-the-closure-and-as-what-was-declared
   ;; Two readings of one separation, because they answer different questions.  `:disjoint`
   ;; is every type the separation reaches, which is what a membership check is against;
-  ;; `:disjoint-maximal` is the types it was declared between, which is what a reader
+  ;; `:disjoint-maximal` is the types it was declared between, which is what a view context
   ;; asking "what is this not" can hold in their head.
   (tu/with-terms [left_type right_type]
     (v/assert kb (list 'genl left_type 'thing) 'CxUniverse {:chain? false})
@@ -182,7 +182,7 @@
 (tu/deftest-kb a-type-names-the-predicates-whose-declarations-admit-it
   ;; The question behind it: I have a `dog`, what may I say about one?  A predicate
   ;; admits it when some `arg` / `genlArg` declaration names a type `dog` is under, so
-  ;; the answer is read off the declarations' own argument root rather than by trying
+  ;; the answer is derived from the declarations' own argument root rather than by trying
   ;; every predicate in the KB against it.
   ;; `dog` sits under five types between them declaring well over fifty positions, so the
   ;; default limit truncates the list: the limit is raised here to ask about the whole answer
@@ -618,18 +618,18 @@
 
 ;; ---- the scoping, which is the whole point ------------------------------
 
-(tu/deftest-kb an-argument-declaration-is-reported-only-where-the-reader-can-see-it
+(tu/deftest-kb an-argument-declaration-is-reported-only-where-the-view-context-can-see-it
   ;; `(arg parentOf 1 organism)` is stated in CxUniverse, which every context sees.  A
-  ;; `describe` that read the whole KB would report a declaration to a reader for whom
+  ;; `describe` that read the whole KB would report a declaration to a view context for whom
   ;; it does not bind, and a declaration reported looks like one that applies.
-  (testing "a reader below the declaration sees it"
+  (testing "a view context below the declaration sees it"
     (is (= 2 (count (:arg-declarations (v/describe kb 'parentOf W))))))
-  (testing "a reader with no genlCx edge sees it through CxUniverse"
+  (testing "a view context with no genlCx edge sees it through CxUniverse"
     (tu/with-terms [CxOutside]
       (is (= 2 (count (:arg-declarations (v/describe kb 'parentOf CxOutside)))))))
   (testing "and the unscoped read sees every context's"
     (is (= 2 (count (:arg-declarations (v/describe kb 'parentOf '?ctx))))))
-  (testing "a declaration in a sibling context is reported only to its readers"
+  (testing "a declaration in a sibling context is reported only to its view contexts"
     (tu/with-terms [CxSide CxOutside]
       (v/assert kb (list 'arg 'parentOf 1 'animal) CxSide)
       (is (= 3 (count (:arg-declarations (v/describe kb 'parentOf CxSide)))))

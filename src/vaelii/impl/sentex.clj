@@ -19,7 +19,7 @@
 
 (defonce ^{:private true
            :doc "The symbol pool: an atom over `[current previous]`, two `ConcurrentHashMap`s
-  from a symbol to its one shared instance, which a reader may intern into beside the single
+  from a symbol to its one shared instance, which a view context may intern into beside the single
   writer (docs/storage.md, \"Symbol interning\")."}
   symbol-pool-generations
   (atom [(ConcurrentHashMap.) (ConcurrentHashMap.)]))
@@ -168,7 +168,7 @@
   pre-order, the order `(first (filter pred (tree-seq …)))` yields — or nil.  Descends
   compounds and asks `pred` of every node, so `pred` decides what a node has to be.
 
-  Nil is the whole of \"no match\", so a `pred` that holds of `nil` or `false` reads as
+  Nil is the whole of \"no match\", so a `pred` that holds of `nil` or `false` means
   one; every caller's holds of compounds, which are neither."
   [pred form]
   (if (pred form)
@@ -221,7 +221,7 @@
 
 (def one-justification-rule-wrapper
   "`(set/oneJustificationRule (implies …))`: a forward firing of the rule places nothing
-  where a stored justification of the rule for the same conclusion stands at every reader
+  where a stored justification of the rule for the same conclusion stands at every view context
   and outranks it.  Adds `:one-justification` to the record's `:engines`, beside the
   direction wrapper's engines, and changes only what a forward firing stores
   (docs/inference.md, \"A rule that stores one justification per conclusion\")."
@@ -375,7 +375,7 @@
       [form nil nil])))
 
 (defn strength-peel
-  "`[sentence opts problem]`: `sentence` with a whole-form `(set/monotonic S)` read as `S`
+  "`[sentence opts problem]`: `sentence` with a whole-form `(set/monotonic S)` taken as `S`
   and `:strength :monotonic` in `opts`, or both as they came with the `:shape` problem
   that refuses them, or nil.  A `(set/inert S)` comes back as it came, for the wrapper
   chain to refuse."
@@ -395,7 +395,7 @@
     [sentence opts nil]))
 
 (defn peel-strength
-  "`[sentence opts]`: a whole-form `(set/monotonic S)` read as `S` asserted
+  "`[sentence opts]`: a whole-form `(set/monotonic S)` taken as `S` asserted
   `{:strength :monotonic}`, as the text KB format reads it, and anything else as it came.
   Throws `:shape` for a malformed wrapper and for one beside an `opts` `:strength` other
   than `:monotonic`."
@@ -469,6 +469,10 @@
 (def and-functor  'and)
 (def or-functor   'or)
 (def ist-functor  'ist)
+
+(def soft-priority-marker
+  "The consequent-marker functor a normalized priority-tagged `set/softConstraint` carries: `(softPriority <priority> <the authored consequent>)`."
+  'softPriority)
 
 (def no-match
   "The reserved constant a read-mode reify resolves a never-minted NAT to, and a goal's
@@ -642,7 +646,7 @@
   a KB loaded without the rules has only what was written, so both spellings are read.
 
   core.txt ships fifteen classes: `unary` … `quinary` are relation-wide and ten specialize
-  them by kind, so a function's arity may be written `(binary_function F)`.  The arity readers
+  them by kind, so a function's arity may be written `(binary_function F)`.  The arity view contexts
   read a stored membership by its own functor (`arity-binding`).  The spellings of one term
   never disagree: a class and its specializations map to one number.  The table lives here,
   below the index, because `arity/relation-length` and `kb/relation?` read it."
@@ -700,8 +704,8 @@
 
 (defn implies?
   "Is `form` a rule form `(implies <ante> <conseq>)`?  Arity checked: an `implies` at
-  any other arity is never read as a rule — `rule-consequent` is an `nth`, so an
-  arity-4 form read as a rule would silently drop its tail.  `connective-problems`
+  any other arity is never taken as a rule — `rule-consequent` is an `nth`, so an
+  arity-4 form taken as a rule would silently drop its tail.  `connective-problems`
   refuses the malformed form at both entry points before this question is asked."
   [form]
   (and (sequential? form) (= rule-functor (first form)) (= 3 (count form))))
@@ -735,7 +739,7 @@
 
 (defn polarity
   "`:negative` for a negative literal, `:positive` for any other sentex — the keyword a
-  reader compares or hashes where it wants one value for the sign."
+  caller compares or hashes where it wants one value for the sign."
   [sx]
   (if (negative? sx) :negative :positive))
 
@@ -792,7 +796,10 @@
 
 (def aggregate-functors
   "The five aggregation operators, mapped to the reduction each names.  All five take
-  the shape `(<op> ?n ?v <body>)`."
+  the shape `(<op> ?n ?v <body>)`, or `(<op> ?n ?v <body> ?k1 ?k2 …)` with one or more
+  uniquifier variables after the body.  The body stays at position 3, the trailing
+  arguments are a homogeneous list of variables, and distinctness is on the tuple
+  `(?v ?k1 ?k2 …)`.  See docs/aggregate.md."
   '{agg/count :count
     agg/sum   :sum
     agg/min   :min
@@ -800,9 +807,10 @@
     agg/avg   :avg})
 
 (defn aggregate?
-  "Is `form` an `(<aggregate-op> ?n ?v <body>)` literal?"
+  "Is `form` an aggregate literal: an aggregate operator, its result and value, a body,
+  and zero or more trailing arguments (`aggregate-key-vars` checks they are variables)?"
   [form]
-  (and (sequential? form) (= 4 (count form))
+  (and (sequential? form) (not (dotted? form)) (>= (count form) 4)
        (contains? aggregate-functors (first form))))
 
 (defn aggregate-value-var
@@ -811,8 +819,23 @@
   [form]
   (let [v (nth form 2)] (when (variable? v) v)))
 
+(defn aggregate-key-vars
+  "The uniquifier variables of an aggregate, in order: the arguments after the body,
+  each one a named variable.  `[]` for the three-argument shape.  Nil when any trailing
+  argument is not a variable or is the anonymous wildcard `_`, or when one names the
+  aggregate's own output variable `?n`.  The body stays at position 3; the tail is a
+  homogeneous list of variables, the case unbounded arity is for.  See docs/aggregate.md."
+  [form]
+  (if (= 4 (count form))
+    []
+    (let [ks (subvec (vec form) 4)
+          n  (second form)]
+      (when (and (every? #(and (variable? %) (not= '_ %)) ks)
+                 (not (and (variable? n) (some #{n} ks))))
+        ks))))
+
 (defn aggregate-body
-  "The query an aggregate reduces the solutions of."
+  "The query an aggregate reduces the solutions of — position 3 in every shape."
   [form] (nth form 3))
 
 ;; ---- comparison siblings: only the `<` direction is ever stored ----------
@@ -981,8 +1004,9 @@
 (defn free-vars
   "The variables of `form` that must be bound before it can be evaluated: every variable
   it mentions, minus those a quantifier inside it binds.  `unknown` is transparent,
-  `thereExists` and `forall` subtract their binder, and an aggregate subtracts its `?v`
-  and its `?n` (docs/naf.md, \"Fully bound to evaluate\")."
+  `thereExists` and `forall` subtract their binder, and an aggregate subtracts its `?v`,
+  its `?n` and its trailing uniquifier variables (docs/naf.md, \"Fully bound to
+  evaluate\")."
   [form]
   (cond
     (variable? form)     #{form}
@@ -990,9 +1014,11 @@
     (unknown? form)      (free-vars (second form))
     (or (there-exists? form) (forall? form))
     (into #{} (remove (quantified-vars form)) (free-vars (nth form 2)))
-    (aggregate? form)    (disj (into #{} (free-vars (aggregate-body form)))
-                               (aggregate-value-var form)
-                               (when (variable? (second form)) (second form)))
+    (aggregate? form)    (let [drop (cond-> (into #{} (aggregate-key-vars form))
+                                      (aggregate-value-var form)
+                                      (conj (aggregate-value-var form))
+                                      (variable? (second form)) (conj (second form)))]
+                           (into #{} (remove drop) (free-vars (aggregate-body form))))
     :else                (into #{} (mapcat free-vars) form)))
 
 ;; ---- wrapper shape at the entry point -----------------------------------
@@ -1033,12 +1059,16 @@
       (contains? constraint-rule-wrappers h)
       (contains? modifier-wrappers h)))
 
-(defn- formula-children
-  "The formula positions of `form`, as a vector: the parts a sentence reads as sentences
+(def ^:private empty-exception-query
+  "The problem string an empty conjunction in an `exceptWhen` query carries: nothing can
+  make an empty conjunction hold, so the exception would block nothing."
+  "an exceptWhen query contains an empty conjunction — nothing can make it hold")
+
+(defn- formula-positions
+  "The indices of `form`'s formula positions: the parts of a sentence that are sentences
   rather than the argument terms of a literal.  Nil when `form` is a literal, and empty
-  for a `do/` imperative and a `(sentexHandle N)` term, which hold no formula.  The set
-  matches `naming/applied-literals`, which owns the sentence grammar; naming requires
-  sentex, so this namespace cannot call it."
+  for a `do/` imperative, a `(sentexHandle N)` term and a rule wrapper with no argument,
+  which hold no formula."
   [form]
   (when (and (sequential? form) (seq form))
     (let [h (first form)
@@ -1046,24 +1076,139 @@
       (cond
         (do-form? form)                    []
         (= sentex-handle-functor h)        []
-        (rule-wrapper-functor? h)          [(second form)]
-        (and (= except-wrapper h) (= 3 n)) [(second form) (nth form 2)]
-        (and (= not-functor h) (= 2 n))    [(second form)]
-        (= and-functor h)                  (vec (rest form))
-        (and (= rule-functor h) (= 3 n))
-        (into (vec (rule-antecedents form)) [(rule-consequent form)])
-        (and (= ist-functor h) (= 3 n))    [(nth form 2)]
-        (unknown? form)                    [(second form)]
-        (stored-sentence? form)            [(second form)]
-        (monotonic-read? form)             [(second form)]
-        (there-exists? form)               [(nth form 2)]
-        (head-exists? form)                [(head-exists-body form)]
-        (and (forall? form) (implies? (nth form 2)))
-        (let [body (nth form 2)]
-          (into (vec (rule-antecedents body)) [(rule-consequent body)]))
-        (aggregate? form)                  [(aggregate-body form)]
-        (and (contains? '#{bravely cautiously} h) (= 2 n)) [(second form)]
+        (and (contains? constraint-rule-wrappers h) (= 3 n)
+             (integer? (second form)))
+        [2]
+        (rule-wrapper-functor? h)          (if (>= n 2) [1] [])
+        (and (= except-wrapper h) (= 3 n)) [1 2]
+        (and (= not-functor h) (= 2 n))    [1]
+        (= and-functor h)                  (vec (range 1 n))
+        (= or-functor h)                   (vec (range 1 n))
+        (and (= rule-functor h) (= 3 n))   [1 2]
+        (and (= ist-functor h) (= 3 n))    [2]
+        (and (= soft-priority-marker h) (= 3 n)) [2]
+        (contains? '#{thereExists forall exists} h)
+        (vec (range 2 n))
+        (contains? '#{unknown stored monotonic bravely cautiously} h)
+        (vec (range 1 n))
+        (aggregate? form)                  [3]
         :else nil))))
+
+(defn- formula-children
+  "The formula children of `form` (`formula-positions`), as a vector, or nil for a
+  literal."
+  [form]
+  (when-let [ps (formula-positions form)]
+    (mapv #(nth form %) ps)))
+
+(defn- conjunction-elements
+  "The elements of `form` when `form` is a conjunction spelling — a vector, an `(and …)`,
+  or a sequential whose first element is not a symbol — else nil."
+  [form]
+  (cond
+    (vector? form) form
+    (not (and (sequential? form) (seq form))) nil
+    (= and-functor (first form)) (rest form)
+    (not (symbol? (first form))) form
+    :else nil))
+
+(defn- exception-literal-problem
+  "The problem string a non-sentence `form` at a formula position of an exception query
+  carries."
+  [form]
+  (str "an exception literal must be a sentence, got " (pr-str form)
+       (when (variable? form) " — a variable is a term, not a formula")))
+
+(defn- rule-frame-problem
+  "The problem string `form` carries when its head is a rule frame — `implies`, `exists`,
+  a rule wrapper, `exceptWhen`, `softPriority` or `(sentexHandle N)` — at an exception
+  query position, or nil."
+  [form]
+  (when (and (sequential? form) (seq form) (symbol? (first form)))
+    (let [h (first form)]
+      (cond
+        (rule-wrapper-functor? h)
+        (str (pr-str h) " wraps a rule; a rule cannot stand as an exception literal")
+        (= except-wrapper h)
+        "an exceptWhen cannot stand as an exception literal"
+        (= rule-functor h)
+        "a rule cannot stand as an exception literal"
+        (= exists-functor h)
+        "exists marks a rule consequent; it cannot stand in exception position"
+        (= soft-priority-marker h)
+        "a softPriority marker cannot stand as an exception literal"
+        (= sentex-handle-functor h)
+        "a (sentexHandle N) term cannot stand as an exception literal"))))
+
+(defn- read-exception-form
+  "`form`, a written `exceptWhen` query or a subform at a formula position of one, as
+  `[normalized problems]`.  A conjunction spelling (`conjunction-elements`) becomes
+  `(and …)` over its elements read the same way, and an empty one is a problem.  A rule
+  frame (`rule-frame-problem`) is a problem.  A `forall` reads its written `(implies B H)`
+  body as two query formulas.  A literal or query form keeps its shape with its formula
+  positions (`formula-positions`) read the same way; its arguments and a quantifier's
+  binder stay as written.  A non-sequential form is a problem.  `problems` are strings
+  for `connective-problems`; `normalized` is nil when any problem is found."
+  [form]
+  (cond
+    (not (sequential? form))
+    [nil [(exception-literal-problem form)]]
+
+    (empty? form)
+    [nil [empty-exception-query]]
+
+    :else
+    (if-let [es (conjunction-elements form)]
+      (if (empty? es)
+        [nil [empty-exception-query]]
+        (let [rs (map read-exception-form es)
+              ps (mapcat second rs)]
+          (if (seq ps)
+            [nil (vec ps)]
+            [(apply list and-functor (map first rs)) []])))
+      (if-let [p (rule-frame-problem form)]
+        [nil [p]]
+        (if (and (forall? form) (implies? (nth form 2)))
+          (let [body (nth form 2)
+                [a pa] (read-exception-form (second body))
+                [c pc] (read-exception-form (rule-consequent body))]
+            (if (or (seq pa) (seq pc))
+              [nil (vec (concat pa pc))]
+              [(list forall-functor (second form) (list rule-functor a c)) []]))
+          (if-let [ps (formula-positions form)]
+            (let [rs    (map (fn [i] (read-exception-form (nth form i))) ps)
+                  probs (mapcat second rs)]
+              (if (seq probs)
+                [nil (vec probs)]
+                (let [by (zipmap ps (map first rs))]
+                  [(apply list (map-indexed
+                                (fn [i x] (if (contains? by i) (get by i) x))
+                                form))
+                   []])))
+            [form []]))))))
+
+(defn read-exception-query
+  "Read the written `exceptWhen` query `form` as `[conjuncts problems]`.  A top-level
+  `(set/monotonic …)` query wrapper is peeled first.  The conjuncts are the elements of a
+  conjunction spelling (`conjunction-elements`) read by `read-exception-form`, with a
+  nested conjunction flattened into its own conjuncts, or the one normalized form when the
+  query is a single literal or query form.  `problems` are the strings
+  `read-exception-form` found.  The one grammar `exception-conjuncts`, `connective-problems`
+  and `naming/applied-literals` share."
+  [form]
+  (let [form (let [w (strength-wrapped form)] (if (vector? w) (first w) form))]
+    (if-let [es (conjunction-elements form)]
+      (if (empty? es)
+        [nil [empty-exception-query]]
+        (let [rs (map read-exception-form es)
+              ps (mapcat second rs)]
+          (if (seq ps)
+            [nil (vec ps)]
+            [(vec (mapcat conjuncts (map first rs))) []])))
+      (let [[norm ps] (read-exception-form form)]
+        (if (seq ps)
+          [nil (vec ps)]
+          [(conjuncts norm) []])))))
 
 (defn- formula-wrapper-problem
   "The `:shape` problem of the first `(set/monotonic …)` or `(set/inert …)` at a formula
@@ -1113,6 +1258,11 @@
                                 (pr-str q))})
                (nested-wrapper-problem q')
                inner-problem)])
+
+        (and (contains? constraint-rule-wrappers h) (= 3 (count form))
+             (integer? (second form)))
+        (let [[inner mono? problem] (walk-exception-strength (nth form 2))]
+          [(list h (second form) inner) mono? problem])
 
         (or (= h default-rule-wrapper)
             (= h assumption-rule-wrapper)
@@ -1233,40 +1383,103 @@
                     (filter computed cs))
             (mapcat #(unproducible-inputs (second %)) (filter unknown? cs)))))
 
+(defn- forall-not-implies-message
+  "The refusal message for a `forall` whose second argument is not an `(implies …)`."
+  [inner]
+  (str "forall quantifies " (pr-str inner)
+       ", which is not an (implies Body Head) — a universal is a guard over the bindings"
+       " its body produces, so it needs a body to range over and a head to hold of them"))
+
+(defn- desugar-foralls*
+  "`form` with every well-formed `(forall …)` at a formula position replaced by its nested
+  NAF, recursively through every formula position: an aggregate's census body, an
+  `unknown` or `thereExists` query, an `or` alternative, a nested rule and an exception
+  query alike.  With `strict?`, a `forall` whose second argument is not an `(implies …)`
+  is refused `:not-well-formed`; without, it is left as written for the caller's check
+  to refuse.  Literal arguments are terms and are left alone."
+  [strict? form]
+  (letfn [(walk [f]
+            (cond
+              (vector? f) (mapv walk f)
+              (not (and (sequential? f) (seq f))) f
+              :else
+              (let [h (first f) n (count f)]
+                (cond
+                  (forall? f)
+                  (let [inner (nth f 2)]
+                    (if-not (implies? inner)
+                      (if strict?
+                        (throw (ex-info (forall-not-implies-message inner)
+                                        {:type :not-well-formed :forall f}))
+                        f)
+                      (let [antes (mapv walk (rule-antecedents inner))
+                            head  (walk (rule-consequent inner))]
+                        (list unknown-functor
+                              (list there-exists-functor (second f)
+                                    (apply list and-functor
+                                           (conj (vec antes)
+                                                 (list unknown-functor head))))))))
+
+                  (do-form? f)                f
+                  (= sentex-handle-functor h) f
+                  (and (= except-wrapper h) (= 3 n))
+                  (list except-wrapper (walk (second f)) (walk (nth f 2)))
+                  (and (contains? constraint-rule-wrappers h) (= 3 n)
+                       (integer? (second f)))
+                  (list h (second f) (walk (nth f 2)))
+                  (rule-wrapper-functor? h)
+                  (if (= 2 n) (list h (walk (second f))) f)
+                  (and (= not-functor h) (= 2 n))
+                  (list not-functor (walk (second f)))
+                  (contains? '#{and or} h)
+                  (apply list h (map walk (rest f)))
+                  (and (= rule-functor h) (= 3 n))
+                  (list rule-functor (walk (second f)) (walk (nth f 2)))
+                  (and (= ist-functor h) (= 3 n))
+                  (list ist-functor (second f) (walk (nth f 2)))
+                  (contains? '#{thereExists exists} h)
+                  (if (>= n 2)
+                    (apply list h (second f) (map walk (drop 2 f)))
+                    f)
+                  (contains? '#{unknown stored monotonic} h)
+                  (apply list h (map walk (rest f)))
+                  (and (= soft-priority-marker h) (= 3 n))
+                  (list h (second f) (walk (nth f 2)))
+                  (contains? '#{bravely cautiously} h)
+                  (apply list h (map walk (rest f)))
+                  (aggregate? f)
+                  (apply list (concat (take 3 f) [(walk (nth f 3))] (drop 4 f)))
+                  :else f))))]
+    (walk form)))
+
 (defn desugar-forall-literal
   "The nested NAF an antecedent `(forall ?y (implies Body Head))` is:
 
       (unknown (thereExists ?y (and Body… (unknown Head))))
 
-  A conjunctive `Body` contributes its conjuncts; `Head` is left whole.  Throws
+  A conjunctive `Body` contributes its conjuncts; `Head` is left whole.  A `forall`
+  nested in the body, the head or another formula position is desugared too.  Throws
   `:not-well-formed` when the second argument is not an `(implies …)` (docs/naf.md,
   \"`forall` is sugar for a nested `unknown`\")."
   [form]
   (let [inner (nth form 2)]
     (when-not (implies? inner)
-      (throw (ex-info (str "forall quantifies " (pr-str inner)
-                           ", which is not an (implies Body Head) — a universal is a"
-                           " guard over the bindings its body produces, so it needs a"
-                           " body to range over and a head to hold of them")
+      (throw (ex-info (forall-not-implies-message inner)
                       {:type :not-well-formed :forall form})))
-    (list unknown-functor
-          (list there-exists-functor (second form)
-                (apply list and-functor
-                       (conj (vec (rule-antecedents inner))
-                             (list unknown-functor (rule-consequent inner))))))))
+    (desugar-foralls* true form)))
 
 (defn exception-conjuncts
   "Normalize an `exceptWhen` query to its one internal shape — a vector of literals,
-  *all* of which must hold.  A conjunction is written as a vector, the way
-  `core/prove` spells one; a single literal may be written bare.
-
-  A `forall` conjunct is the nested NAF it is (`desugar-forall-literal`), as a `forall`
-  antecedent is, so the re-check index and the stratification graph read the
-  predicates under it.  A malformed one is left for `check-exception-closed` to refuse:
-  this runs inside `peel-rule-wrapper`, which reports rather than throws."
+  *all* of which must hold.  A conjunction is written as a vector, the way `core/prove`
+  spells one; a single literal may be written bare.  A vector, an `(and …)` and a
+  sequential whose first element is not a symbol are conjunctions, and a nested one
+  flattens (`read-exception-query`).  A `forall` anywhere in a conjunct is the nested NAF
+  it is (`desugar-foralls*`), as a `forall` antecedent is, so the re-check index and the
+  stratification graph read the predicates under it.  A malformed one is left for
+  `check-exception-closed` to refuse: this runs inside `peel-rule-wrapper`, which reports rather than throws."
   [form]
-  (mapv #(canon (if (and (forall? %) (implies? (nth % 2))) (desugar-forall-literal %) %))
-        (if (vector? form) form [form])))
+  (mapv #(canon (desugar-foralls* false %))
+        (first (read-exception-query form))))
 
 (defn peel-rule-wrapper
   "Strip the virtual rule wrappers, returning
@@ -1282,7 +1495,9 @@
         (cond
           (= h default-rule-wrapper)    (recur (second f) dir true exc assum con)
           (= h assumption-rule-wrapper) (recur (second f) dir def? exc true con)
-          (constraint-rule-wrappers h)  (recur (second f) dir def? exc assum (constraint-rule-wrappers h))
+          (constraint-rule-wrappers h)
+          (recur (if (and (= 3 (count f)) (integer? (second f))) (nth f 2) (second f))
+                 dir def? exc assum (constraint-rule-wrappers h))
           (rule-direction-wrappers h)   (recur (second f) (rule-direction-wrappers h) def? exc assum con)
           (modifier-wrappers h)         (recur (second f) dir def? exc assum con)
           (and (= h except-wrapper) (= 3 (count f)))
@@ -1291,15 +1506,15 @@
       [dir def? exc assum con f])))
 
 (defn desugar-forall-rule
-  "`rule-form` with every `(forall …)` antecedent replaced by `desugar-forall-literal`'s
-  nested NAF.  A form with none, and a form that is not a rule, is returned unchanged.
+  "`rule-form` with every `(forall …)` at a formula position replaced by its nested NAF,
+  recursively through the antecedents, the consequent and any nested rule, aggregate
+  census body or query.  A form that is not a rule is returned unchanged.  Throws
+  `:not-well-formed` for a `forall` whose second argument is not an `(implies …)`.
   Called by the sentex constructor and `rules/inner-rule` (docs/naf.md)."
   [rule-form]
-  (let [antes (when (implies? rule-form) (rule-antecedents rule-form))]
-    (if-not (some forall? antes)
-      rule-form
-      (rule-sentence (mapv #(if (forall? %) (desugar-forall-literal %) %) antes)
-                     (rule-consequent rule-form)))))
+  (if (implies? rule-form)
+    (desugar-foralls* true rule-form)
+    rule-form))
 
 (defn check-exception-closed
   "Throw unless the `exceptWhen` exception is **closed** over `antecedents`: every
@@ -1310,11 +1525,11 @@
   Free as `free-vars` counts it, so a `thereExists` the exception carries binds its own
   witness — \"birds fly unless they have a sick child\" is
   `(thereExists ?c (and (childOf ?b ?c) (sick ?c)))`.  That binder must be **local**
-  (`:quantifier-not-local`): one the antecedents also name would be substituted with
-  the rule's binding before the query runs, leaving a quantifier over a constant."
+  (`:quantifier-not-local`): one the antecedents or another conjunct of the query names would
+  be substituted with the rule's binding before the query runs, leaving a quantifier over a constant."
   [antecedents exception]
   ;; a well-formed `forall` was desugared by `exception-conjuncts`; this refuses the rest
-  (run! desugar-forall-literal (filter forall? exception))
+  (desugar-foralls* true exception)
   ;; `_` is an anonymous wildcard: two occurrences are two *different* variables, so
   ;; an antecedent can never bind one for the exception to read.
   (when-let [w (seq (filter #(= '_ %) (mapcat form-vars exception)))]
@@ -1325,15 +1540,22 @@
                          " antecedent")
                     {:type :exception-not-closed :unbound (vec w)
                      :exception (vec exception) :antecedents (vec antecedents)})))
-  (let [bound  (into #{} (mapcat form-vars) antecedents)
-        leaked (distinct (filter bound (mapcat quantified-vars
-                                               (forms-where #(or (there-exists? %) (forall? %))
-                                                            exception))))
-        loose  (distinct (remove bound (mapcat free-vars exception)))]
+  (let [bound       (into #{} (mapcat form-vars) antecedents)
+        quantifiers (forms-where #(or (there-exists? %) (forall? %)) exception)
+        exc-occ     (frequencies (remove #{'_} (form-vars exception)))
+        leaked      (distinct
+                     (concat
+                      (filter bound (mapcat quantified-vars quantifiers))
+                      (for [q quantifiers
+                            :let [local (frequencies (remove #{'_} (form-vars q)))]
+                            v (quantified-vars q)
+                            :when (> (get exc-occ v 0) (get local v 0))]
+                        v)))
+        loose       (distinct (remove bound (mapcat free-vars exception)))]
     (when (seq leaked)
       (throw (ex-info (str "exception quantifier variable " (pr-str (vec leaked))
-                           " is also a rule variable — a bound existential variable must"
-                           " appear only inside its own quantifier")
+                           " appears outside its own quantifier — a bound quantifier"
+                           " variable must appear only inside its own quantifier")
                       {:type :quantifier-not-local :leaked (vec leaked)
                        :exception (vec exception) :antecedents (vec antecedents)})))
     (when (seq loose)
@@ -1343,37 +1565,58 @@
                       {:type :exception-not-closed :unbound (vec loose)
                        :exception (vec exception) :antecedents (vec antecedents)})))))
 
+(defn check-exception-not-empty
+  "Throw `:type :not-well-formed` when an `exceptWhen` exception query's normalized
+  `conjuncts` are empty — `(and)`, `[]`, `(and (and))` and the like.  Nothing can make an
+  empty conjunction hold, so the exception would block nothing.  `assert` and `check` reach
+  this through `check-naf-closed`, and the import meta branch calls it directly."
+  [conjuncts]
+  (when (empty? conjuncts)
+    (throw (ex-info (str "an exceptWhen query contains an empty conjunction — nothing"
+                         " can make it hold, so the exception would block nothing.  State"
+                         " the condition it should test")
+                    {:type :not-well-formed :exception (vec conjuncts)}))))
+
 (defn check-naf-closed
   "Throw unless rule antecedents `antes` (with consequent `conseq` and exception `exc`) use
   their NAF and deferred literals soundly:
 
   - every free variable of an `unknown`, aggregate or other deferred literal is bound by a
     generator antecedent or by a deferred literal written before it (`:naf-not-closed`);
-  - a `thereExists` binder or an aggregate's reduction variable appears nowhere outside its
-    own literal (`:quantifier-not-local`);
+  - a `thereExists` or `forall` binder escapes its literal nowhere in the rule body, or in
+    an exception query unless its antecedent is standalone; an aggregate's reduction or uniquifier variable nowhere outside its literal (`:quantifier-not-local`);
   - a quantified variable a computed conjunct of an `unknown` query reads is produced by a
     generator conjunct of the same query (`unproducible-inputs`, `:naf-not-closed`), and an
     aggregate's local census variables are ones `census-bound-vars` reaches;
-  - an `unknown` query is not an empty conjunction, and a reduction slot and every
-    `thereExists`, `forall` and head `exists` binder hold a variable (`:not-well-formed`).
+  - an `unknown` or exception query is not an empty conjunction.  A reduction slot, trailing
+    uniquifiers (named, not `_` or `?n`) and every `thereExists`/`forall`/head `exists` binder hold variables, and a `forall` whose second argument is not an `(implies …)` is refused, `:not-well-formed`.
 
   See docs/naf.md, \"Fully bound to evaluate\", and docs/aggregate.md, \"Grouping\"."
   [antes conseq exc]
+  (desugar-foralls* true (vec (concat antes [conseq] exc)))
+  (when (some? exc)
+    (check-exception-not-empty exc))
   (let [scope    (vec (concat antes [conseq] exc))
+        standalone-exists (set (filter there-exists? antes))
         ;; delayed: a rule with no quantifier never counts occurrences
-        rule-occ (delay (frequencies (form-vars scope)))
+        rule-occ (delay (frequencies (remove #{'_} (form-vars scope))))
+        rule-occ-ante (delay (frequencies (remove #{'_} (form-vars (vec (concat antes [conseq]))))))
         ;; "does this variable of `lit` reach the rest of the rule": locality reads it to
-        ;; refuse a leak, the aggregate to tell a group variable from a local one
+        ;; refuse a leak, the aggregate to tell a group variable from a local one; `_` never escapes.  A standalone thereExists binder may be named in the exception query
         escapes?
         (fn [lit]
-          (let [local (frequencies (form-vars lit))]
+          (let [local (frequencies (remove #{'_} (form-vars lit)))]
             (fn [v] (> (get @rule-occ v 0) (get local v 0)))))
+        escapes-ante?
+        (fn [lit]
+          (let [local (frequencies (remove #{'_} (form-vars lit)))]
+            (fn [v] (> (get @rule-occ-ante v 0) (get local v 0)))))
         local-check
-        (fn [lit vars kind]
-          (let [escapes (escapes? lit)]
+        (fn [lit vars kind & [escapes-fn]]
+          (let [escapes (or escapes-fn (escapes? lit))]
             (when-let [leaked (seq (filter escapes vars))]
               (throw (ex-info (str (clojure.core/name kind) " variable " (pr-str (vec leaked))
-                                   " escapes its quantifier — a bound existential"
+                                   " escapes its quantifier — a bound quantifier"
                                    " variable must appear only inside its own "
                                    (clojure.core/name kind))
                               {:type :quantifier-not-local :leaked (vec leaked)
@@ -1393,14 +1636,15 @@
         aggregate-inputs
         (fn [ag] (filter (escapes? ag) (deferred-input-vars ag)))
         census-check
-        ;; ...and the local ones must be bound by the census body itself; the `unknown`
-        ;; half of this rule is `unproducible-inputs`
+        ;; ...and the local ones must be bound by the census body itself (a uniquifier
+        ;; variable included); the `unknown` half of this rule is `unproducible-inputs`
         (fn [ag]
           (let [body    (aggregate-body ag)
                 escapes (escapes? ag)
                 bound   (census-bound-vars body)]
             (when-let [loose (seq (distinct (remove #(or (escapes %) (bound %))
-                                                    (free-vars body))))]
+                                                    (concat (free-vars body)
+                                                            (aggregate-key-vars ag)))))]
               (throw (ex-info (str "aggregate census " (pr-str body) " reads "
                                    (pr-str (vec loose))
                                    ", which no conjunct of it binds and nothing outside"
@@ -1415,11 +1659,30 @@
                                    scope)]
       (run! check-binder (remove aggregate? quantifiers))
       (doseq [te (filter there-exists? quantifiers)]
-        (local-check te (quantified-vars te) :thereExists))
+        (local-check te (quantified-vars te) :thereExists
+                     (when (contains? standalone-exists te) (escapes-ante? te))))
+      (doseq [fo (filter forall? quantifiers)]
+        (local-check fo (quantified-vars fo) :forall))
       (doseq [ag (filter aggregate? quantifiers)]
         (if-let [v (aggregate-value-var ag)]
-          (do (local-check ag #{v} :aggregate)
-              (census-check ag))
+          (do
+            (let [ks (aggregate-key-vars ag)]
+              (when (nil? ks)
+                (throw (ex-info (str "aggregate uniquifiers " (pr-str (vec (drop 4 ag)))
+                                     " are not all named variables (a wildcard _ binds"
+                                     " nothing), or name the output variable — each argument"
+                                     " after the body names one uniquifier variable")
+                                {:type :not-well-formed :aggregate ag
+                                 :antecedents (vec antes)})))
+              (when-let [leaked (seq (filter (escapes? ag) ks))]
+                (throw (ex-info (str "aggregate uniquifier variable " (pr-str (vec leaked))
+                                     " also appears outside the aggregate — a uniquifier"
+                                     " is a census variable bound by the body; a variable"
+                                     " fixed per group adds nothing to the tuple")
+                                {:type :quantifier-not-local :leaked (vec leaked)
+                                 :aggregate ag :antecedents (vec antes)}))))
+            (local-check ag #{v} :aggregate)
+            (census-check ag))
           (throw (ex-info (str "aggregate reduces over " (pr-str (nth ag 2))
                                ", which is not a variable — the second slot names the"
                                " value being reduced, so a constant there reduces over"
@@ -1506,11 +1769,12 @@
       c
       (or (first (remove zero? (map cmp-term a b))) 0))))
 
-(defn- cmp-term
+(defn cmp-term
   "Total order on terms, structural first: rank, then arity/shape, then value.
   Variables compare by their canonical *index* (numeric) and are otherwise
   indistinguishable — never compared by name.  A lexical comparison of constant
-  symbols/strings is the last resort."
+  symbols/strings is the last resort.  Public for `vaelii.impl.rewrite`, whose AC
+  canonical order matches the store's."
   [a b]
   (let [ra (term-rank a) rb (term-rank b)]
     (cond
@@ -2068,7 +2332,7 @@
 (defn reader-arrangements
   "Every spelling of literal `form` with each compound below the literal that applies a
   functor in the set `fs`, ground or open, in every argument order its marks allow
-  (`every-order`), innermost first: the spellings a reader that does not believe those
+  (`every-order`), innermost first: the spellings a view context that does not believe those
   marks may hold a fact in.  The literal's own arguments keep their order, and the walk
   descends where `canonical-args` does.  `form` first, and `[form]` when no compound
   below it applies one."
@@ -2467,13 +2731,13 @@
 
 (defn defn-sentence?
   "Is `sentence` one of the definitional collection relations — `defnNecessary`,
-  `defnSufficient` or `defnIff`?  Read off the functor, so it recognizes the fact a
+  `defnSufficient` or `defnIff`?  Taken from the functor, so it recognizes the fact a
   `defn*` assertion stores rather than any rule it expands into."
   [sentence]
   (and (sequential? sentence) (contains? defn-predicates (first sentence))))
 
 (defn- defn-condition-antecedents
-  "A `defn*` condition read as an antecedent list — a leading `and` flattened, anything
+  "A `defn*` condition taken as an antecedent list — a leading `and` flattened, anything
   else the single antecedent — so a conjunctive sufficient condition becomes a
   conjunctive rule body."
   [cond]
@@ -2530,7 +2794,7 @@
   "The ordinary sentex construction: peel the direction / default / assumption / (surface)
   exceptWhen wrappers, then canonicalize a rule or a fact."
   [sentence context marks]
-  (let [[dir def? _exc assum con inner0] (peel-rule-wrapper sentence)
+  (let [[dir def? exc assum con inner0] (peel-rule-wrapper sentence)
         ctx              (intern-sym context)
         inner            (canon inner0)
         [polarity body]  (peel-not inner)
@@ -2541,9 +2805,9 @@
             conseq-raw (rule-consequent body)
             ;; a head existential `(exists ?y C)` stores as its inner `C` (docs/skolem.md)
             conseq0   (if (head-exists? conseq-raw) (head-exists-body conseq-raw) conseq-raw)]
-        ;; a surface `exceptWhen` (`_exc`) is dropped: the assert layer splits it off first
-        ;; (`rules/split-exceptWhen`).  `check-naf-closed` reads the surface antecedents.
-        (check-naf-closed antes0 conseq0 nil)
+        ;; a surface `exceptWhen` (`exc`) is dropped: the assert layer splits it off first,
+        ;; and `check-naf-closed` reads its query for variable locality.
+        (check-naf-closed antes0 conseq0 exc)
         (let [antes1 (desugar-there-exists antes0)      ; standalone thereExists -> body
               [antes conseq varmap]
               (canonicalize-rule antes1 conseq0 marks)
@@ -2633,9 +2897,9 @@
   "Structural problems with `sentence`'s connective frames, as strings (empty if OK), read by
   `check` and thrown by `assert` under `:not-well-formed` before anything is stored:
 
-  - a structural connective at an arity it does not have;
-  - a rule or exception literal that is not itself a sentence; a bare variable is a term, and
-    a derived sentence whose predicate a firing binds is written `(?pred . ?args)`;
+  - a structural connective at an arity it does not have, or an aggregate with a malformed tail;
+  - a rule or exception literal that is not itself a sentence, or an exception query holding
+    an empty conjunction; a bare variable is a term, and a derived sentence whose predicate a firing binds is written `(?pred . ?args)`;
   - a head existential outside consequent position;
   - an `(ist Ctx S)` in any rule position (`ist-rule-problem`);
   - a nested `implies` anywhere but a rule's consequent, where it is a generator
@@ -2692,16 +2956,18 @@
               (and (= 3 n) (integer? (second form))) (operand role h (nth form 2) true)
               :else [(str (pr-str h) " wraps one rule (optionally after a priority level), got arity "
                           (dec n))])
-            (or (= h default-rule-wrapper) (= h assumption-rule-wrapper) (= h solve-rule-wrapper)
+            (or (= h default-rule-wrapper) (= h assumption-rule-wrapper)
+                (contains? modifier-wrappers h)
                 (contains? rule-direction-wrappers h))
             (if (= 2 n)
               (operand role h (second form) true)
               [(str (pr-str h) " wraps one rule, got arity " (dec n))])
             (= h except-wrapper)
             (if (= 3 n)
-              (into (vec (mapcat #(walk :exception %)
-                                 (exception-conjuncts (second form))))
-                    (operand role h (nth form 2) true))
+              (let [q (second form)
+                    [conjuncts problems] (read-exception-query q)]
+                (into (vec (concat problems (mapcat #(walk :exception %) conjuncts)))
+                      (operand role h (nth form 2) true)))
               [(str "exceptWhen takes a query and a rule, got arity " (dec n))])
             (= h not-functor)
             (cond
@@ -2733,12 +2999,16 @@
             (if (= :sentence role)
               ["a conjunction is not one assertable sentence; assert its conjuncts"]
               (vec (mapcat #(walk role %) (rest form))))
-            (and (= h or-functor) (= :sentence role))
-            [(str "a disjunction is not one assertable sentence: nothing decides which"
-                  " alternative holds, and belief is a label on a sentex rather than on a"
-                  " set of them.  As a rule antecedent an or expands to one rule per"
-                  " alternative; as a conclusion, offer the alternatives to a solve with"
-                  " set/assumptionRule (docs/solving.md)")]
+            (= h or-functor)
+            (if (= :sentence role)
+              [(str "a disjunction is not one assertable sentence: nothing decides which"
+                    " alternative holds, and belief is a label on a sentex rather than on a"
+                    " set of them.  As a rule antecedent an or expands to one rule per"
+                    " alternative; as a conclusion, offer the alternatives to a solve with"
+                    " set/assumptionRule (docs/solving.md)")]
+              (vec (mapcat #(walk role %) (rest form))))
+            (contains? '#{bravely cautiously} h)
+            (vec (mapcat #(walk role %) (rest form)))
             (= h rule-functor)
             (cond
               (not= 3 n)
@@ -2755,9 +3025,13 @@
               (walk role (head-exists-body form))
               [(str "exists marks a rule consequent; it cannot stand in "
                     (clojure.core/name role) " position")])
+            (and (= h exists-functor) (not= 3 n))
+            [(str "exists takes a variable or list of variables and a consequent, got arity "
+                  (dec n))]
             ;; a NAF body is checked in its literal's role, so `(unknown (ist …))` is
             ;; refused as the bare literal is; a top-level `unknown` is not judged here
-            (and (unknown? form) (not= :sentence role)) (walk role (second form))
+            (and (= h unknown-functor) (not= :sentence role))
+            (vec (mapcat #(walk role %) (rest form)))
             (and (stored-sentence? form) (not= :sentence role))
             (let [s (second form)]
               (cond
@@ -2767,6 +3041,8 @@
                     (aggregate? s) (stored-sentence? s) (conjunction? s))
                 ["stored takes one literal"]
                 :else (walk role s)))
+            (and (= h stored-sentence-functor) (not= :sentence role))
+            (vec (mapcat #(walk role %) (rest form)))
             (and (monotonic-read? form) (not= :sentence role))
             (let [s (second form)]
               (cond
@@ -2775,8 +3051,37 @@
                 (not (and (seq? s) (= 'genl (first s)) (= 3 (count s))))
                 ["monotonic takes one genl literal, (monotonic (genl x y))"]
                 :else (walk role s)))
+            (and (= h monotonic-read-functor) (not= :sentence role))
+            (vec (mapcat #(walk role %) (rest form)))
+            (and (= soft-priority-marker h) (= 3 n))
+            (walk role (nth form 2))
             (there-exists? form) (walk role (nth form 2))
-            (aggregate? form)    (walk role (aggregate-body form))
+            (and (= h there-exists-functor) (not= 3 n))
+            [(str "thereExists takes a variable or list of variables and a sentence, got arity "
+                  (dec n))]
+            (and (forall? form) (implies? (nth form 2)))
+            (let [body (nth form 2)]
+              (into (walk role (second body))
+                    (walk role (rule-consequent body))))
+            (forall? form)
+            (if (= :sentence role)
+              (walk role (nth form 2))
+              [(forall-not-implies-message (nth form 2))])
+            (and (= h forall-functor) (not= 3 n))
+            [(str "forall takes a variable or list of variables and an (implies Body Head),"
+                  " got arity " (dec n))]
+            (contains? aggregate-functors h)
+            (cond
+              (dotted? form) [(str h " does not take a dotted rest; write one uniquifier"
+                                   " variable per trailing argument")]
+              (not (aggregate? form))
+              [(str h " takes (?n ?v body) and any number of uniquifier variables after"
+                    " it, got arity " (dec n))]
+              (nil? (aggregate-key-vars form))
+              [(str h " uniquifiers " (pr-str (vec (drop 4 form))) " are not all named"
+                    " variables (a wildcard _ binds nothing), or name the output variable —"
+                    " each argument after the body names one uniquifier variable")]
+              :else (walk role (aggregate-body form)))
             :else []))))]
     (walk :sentence sentence)))
 
@@ -2995,8 +3300,9 @@
 (def ^:dynamic *min-indexed-depth*
   "How deep inside a content literal a ground **compound** must sit to earn its own
   inverted-index key: `0` is the literal itself, `1` a subterm of it, and `2` and up also
-  drop the sentence an `(ist Ctx S)` wraps.  Read at write time: moving it over a populated
-  store leaves the written keys, and `reindex` applies a new setting."
+  drop the sentence an `(ist Ctx S)` wraps.  A `(sentexHandle n)` compound is keyed at
+  every depth, including 0.  Read at write time: moving it over a populated store leaves
+  the written keys, and `reindex` applies a new setting."
   1)
 
 (def ^:const max-indexed-compound
@@ -3022,18 +3328,20 @@
   every depth (`term-children`), and each compound sitting at `floor` or deeper (`d` is
   `form`'s own depth, 0 for the literal).  A compound shallower than the floor is still
   *descended into* — the floor drops its key, never its contents — so the atoms are the
-  same set at every setting."
+  same set at every setting.  A `(sentexHandle n)` compound is keyed at every depth, so a
+  content-literal handle reference is found by the same term-index taken as a nested one."
   [form ^long d ^long floor]
   (if (sequential? form)
     (let [inner (mapcat #(keyed-subterms % (inc d) floor) (term-children form))]
-      (if (>= d floor) (cons form inner) inner))
+      (if (or (>= d floor) (sentex-handle? form)) (cons form inner) inner))
     (list form)))
 
 (defn index-terms
   "The distinct terms that make a sentex findable: the atoms of its connective-free
-  content at every depth, plus each ground compound between `*min-indexed-depth*` and
-  `max-indexed-compound`.  The dot marker of a rest pattern is syntax and names no term.
-  The sentex's context is added separately by the index."
+  content at every depth, each ground compound between `*min-indexed-depth*` and
+  `max-indexed-compound`, and every `(sentexHandle n)` compound at every depth.  The dot
+  marker of a rest pattern is syntax and names no term.  The sentex's context is added
+  separately by the index."
   [sentex]
   (let [floor (long *min-indexed-depth*)]
     (into #{} (comp (mapcat #(keyed-subterms % 0 floor))
@@ -3043,7 +3351,7 @@
           (content-forms sentex))))
 
 (defn probe-atoms
-  "The keys a **compound** probe narrows by: the indexable atoms it contains, read as
+  "The keys a **compound** probe narrows by: the indexable atoms it contains, taken as
   `keyed-subterms` reads them (`term-children`).  Every sentex holding the compound holds
   all of them — atoms are keyed at every depth under every bound — so their intersection
   is a superset of the answer, whatever key the compound itself does or does not earn.  A

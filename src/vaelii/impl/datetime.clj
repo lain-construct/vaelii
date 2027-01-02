@@ -6,7 +6,7 @@
   `InstantFn` moment — to integer field vectors.  Field nesting is calendar containment
   (`subinterval?`, docs/context-nat.md); `extent` is a term's half-open `[start end)` of
   seven-field moments, `bounds` the one the calendar clock names, and `utc-extent` reads a
-  UTC offset or a `ZonedDatetimeFn` zone (docs/time.md).  Every reader is pure and total,
+  UTC offset or a `ZonedDatetimeFn` zone (docs/time.md).  Every view context is pure and total,
   returning nil rather than throwing, because the structural genlCx producer calls it
   inside the settle/relabel loop."
   (:require [clojure.string :as str])
@@ -76,7 +76,7 @@
 
 (defn- fields-in-range?
   "Are numeric `fields` well formed — every one an integer, the year inside `year-range`
-  and every later field inside its own?  Both numeric readers run this test."
+  and every later field inside its own?  Both numeric view contexts run this test."
   [fields]
   (and (every? integer? fields)
        (<= (first year-range) (long (first fields)) (second year-range))
@@ -204,7 +204,7 @@
 
 (defn- start-of-fields
   "The first moment of the interval term fields `fs` name: the coarser fields at their
-  defaults, and the digits of a fractional second read as nanoseconds."
+  defaults, and the digits of a fractional second taken as nanoseconds."
   [fs]
   (let [n (count fs)]
     (if (<= n instant-field-count)
@@ -471,7 +471,7 @@
   (into {} (map (fn [[f n]] [n f])) calendar-functions))
 
 (def ^:private endpoint-functions
-  "The moment functions `calendar-spelling` reads off an extent: which half of it each names."
+  "The moment functions `calendar-spelling` derives from an extent: which half of it each names."
   '{StartFn 0, EndFn 1})
 
 (defn- coarsest-unit
@@ -539,6 +539,12 @@
   (`res/meet-order`)."
   {'subintervalOf subinterval?
    'subtimeOf     instant-within?})
+
+(def open-functions
+  "The functions whose application `(F W)` names a time with one bound, `{F [bounded
+  unbounded]}`: `(IntervalBeforeFn W)` ends at W and has no start, `(IntervalAfterFn W)`
+  starts at W and has no end (time.txt)."
+  '{IntervalBeforeFn [:end :start], IntervalAfterFn [:start :end]})
 
 (defn time-term?
   "True iff `form` is any term this namespace reads — a calendar constructor, a

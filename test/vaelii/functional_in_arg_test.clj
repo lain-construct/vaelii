@@ -78,7 +78,7 @@
   (boolean (seq (v/contradictions kb))))
 
 (defn- reading-contexts
-  "Which of `ctxs` read a `:functional` dilemma — the reader arity of `contradictions`,
+  "Which of `ctxs` read a `:functional` dilemma — the view context arity of `contradictions`,
   which keeps an entry only for a context that sees every side and believes every
   member.
 
@@ -163,7 +163,7 @@
 ;; `functional` — argument 1 determines argument 2 — and position 1 is its mirror,
 ;; argument 2 determining argument 1.  `checks/functional-clashes` convicts both
 ;; (`nm/args` opened at `n`, never assumed binary), and the clash lane decides a
-;; position-1 pair split across two contexts at the reader that sees both halves, as it
+;; position-1 pair split across two contexts at the view context that sees both halves, as it
 ;; decides a position-2 pair.
 (tu/deftest-kb both-positions-of-a-binary-mark-are-enforced-in-one-context
   (doseq [[n facts label]
@@ -232,7 +232,7 @@
 
 ;; The two facts arrive into a topology `contexts!` wires before either one exists, so
 ;; this is the *fact*-arrives-last shape rather than the *edge*-arrives-last one:
-;; `derive-functional-equalities` reaches CxBottom by sweeping every reader below the
+;; `derive-functional-equalities` reaches CxBottom by sweeping every view context below the
 ;; fact's own context (`tax/context-down`), with no `genlCx` edge arriving.
 (tu/deftest-kb two-symbols-under-an-empty-determinant-merge-in-the-context-below
   ;; Row 2: the desired behaviour is
@@ -248,7 +248,7 @@
       ;; derives the equality, CxBottom included, so it cannot be the check for "this
       ;; particular vantage sees nothing" (docs/equality.md: identity is a fact about the
       ;; world once believed anywhere, and it is the *scoped* read — `same-class?` with a
-      ;; context — that answers what a given reader is entitled to rely on).
+      ;; context — that answers what a given view context is entitled to rely on).
       (is (not (v/same-class? kb ThingOne ThingTwo CxLeft))
           "CxLeft cannot see CxRight's filler")
       (is (not (v/same-class? kb ThingOne ThingTwo CxRight))
@@ -304,9 +304,9 @@
             (is (zero? (count (v/conflicts kb)))
                 "as a dilemma, not a conflict")))))))
 
-;; ---- the pair placed, and a reader that merges its fillers ------------------
+;; ---- the pair placed, and a view context that merges its fillers ------------------
 
-(tu/deftest-kb a-functional-pair-is-placed-and-a-reader-merging-its-fillers-reads-no-defeat
+(tu/deftest-kb a-functional-pair-is-placed-and-a-view-context-merging-its-fillers-reads-no-defeat
   ;;   CxUniverse  (functional p)
   ;;     ├─ CxLeft    (p Tom ThingOne) default
   ;;     ├─ CxRight   (p Tom ThingTwo) monotonic
@@ -331,18 +331,18 @@
         (let [[c] (filter #(= CxBottom (:context %)) (v/sentexes-with-functor kb 'contradicts))]
           (is (every? (set (mapcat :antecedents (v/supporting-justifications kb (:id c))))
                       [los win mark]))))
-      (testing "no reader decides the pair"
+      (testing "no view context decides the pair"
         (check (false? (v/believed? kb los CxBottom)) "CxBottom does not believe the default filler"))
-      (testing "a reader below that merges the fillers reads no defeat"
+      (testing "a view context below that merges the fillers reads no defeat"
         (v/assert kb (list 'sameAs ThingOne ThingTwo) CxMerge {:strength :monotonic})
         (check (true? (v/believed? kb los CxMerge)) "CxMerge believes the default filler")
         (check (false? (v/believed? kb los CxBottom)) "and CxBottom still does not")))))
 
 ;; ---- row 4: two bottoms, same verdict ------------------------------------
 
-;; This row asserts that the merge lane favours no reader: `equate-under-context-edge`'s
+;; This row asserts that the merge lane favours no view context: `equate-under-context-edge`'s
 ;; candidate walk and `derive-functional-equalities`' own `context-down` sweep both
-;; reach every reader below a marked predicate's stored facts, not the first one asked.
+;; reach every view context below a marked predicate's stored facts, not the first one asked.
 (tu/deftest-kb both-contexts-below-reach-the-same-verdict
   ;; Row 4.  CxBottomOne and CxBottomTwo see exactly the same two facts and neither sees
   ;; the other.  A verdict that differs between them would mean the answer depends on
@@ -567,9 +567,9 @@
     (check (not (any-functional-violation? kb))
            "and nothing is swept on its behalf")))
 
-(tu/deftest-kb a-middle-position-pair-across-two-contexts-is-decided-at-the-joint-reader
+(tu/deftest-kb a-middle-position-pair-across-two-contexts-is-decided-at-the-joint-view-context
   ;; `(functionalInArg P 2)` on a ternary: the determinant is arguments 1 and 3, a pair
-  ;; split across two contexts, and the reader that sees both takes the default OUT.
+  ;; split across two contexts, and the view context that sees both takes the default OUT.
   (tu/with-terms [scoreOf Team Match CxL CxR CxJ]
     (doseq [[c up] [[CxL U] [CxR U] [CxJ CxL] [CxJ CxR]]]
       (v/assert kb (list 'genlCx c up) U))
@@ -578,4 +578,4 @@
           high (v/assert kb (list scoreOf Team 2 Match) CxR {:strength :monotonic})]
       (check (v/believed? kb low CxL) "each context believes its own tuple")
       (check (and (not (v/believed? kb low CxJ)) (v/believed? kb high CxJ))
-             "and the reader seeing both takes the default OUT"))))
+             "and the view context seeing both takes the default OUT"))))

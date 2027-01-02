@@ -106,7 +106,7 @@
 
 (defn- rows
   "Σ of the partial-solution counts an order passes through — the structural cost,
-  read off the engine by asking each prefix for its solutions."
+  derived from the engine by asking each prefix for its solutions."
   [kb order]
   (reduce + (for [k (range 1 (inc (count order)))] (prefix-rows kb order k))))
 

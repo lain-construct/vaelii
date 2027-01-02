@@ -52,7 +52,7 @@
       (testing "the vantage and below disbelieve the loser"
         (is (v/ask? kb (list dog Rex) CxD))
         (is (not (v/ask? kb (list cat Rex) CxD))))
-      (testing "a consequence stored above the vantage follows the reader"
+      (testing "a consequence stored above the vantage follows the view context"
         (is (not (v/ask? kb (list meows Rex) CxD))))
       (testing "the loser's raw label is IN: the defeat is contextual"
         (is (v/believed? kb (v/handle-of kb (list cat Rex) CxA)))
@@ -64,7 +64,7 @@
         (is (v/ask? kb (list meows Rex) CxD))))))
 
 (deftest a-rule-answer-the-vantage-defeated-is-not-an-answer-below-it
-  ;; the backward rule re-derives the loser at every reader; below the vantage the
+  ;; the backward rule re-derives the loser at every view context; below the vantage the
   ;; derived answer is the stored sentex the scoped defeat withdrew there
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [CxA CxD cat dog kitty Rex]
@@ -80,11 +80,11 @@
       (is (empty? (v/query kb (list cat Rex) CxD {:max-depth 3}))
           "and below it the rule answers nothing"))))
 
-(deftest a-loser-in-the-vantage-itself-is-defeated-for-every-reader
+(deftest a-loser-in-the-vantage-itself-is-defeated-for-every-view-context
   ;;   CxUniverse
   ;;     └─ CxA        (dog Rex) monotonic
   ;;          └─ CxD   (cat Rex) default
-  ;; The vantage is CxD, the loser's own context, so every reader of the loser is at or
+  ;; The vantage is CxD, the loser's own context, so every view context of the loser is at or
   ;; below it and the defeat is the global one.
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [CxA CxD cat dog Rex]
@@ -116,7 +116,7 @@
       (is (not (v/ask? kb (list cat Rex) CxE))))))
 
 (defn- disagreement-world!
-  "The lattice `a-reader-below-two-vantages-that-disagree-believes-every-member` draws, in
+  "The lattice `a-view-context-below-two-vantages-that-disagree-believes-every-member` draws, in
   `kb`: `(cat Rex)` in CxA and `(dog Rex)` in CxB, each with a `:default` assert and a
   `:monotonic` route a rule derives, and one `except` per route, each in its own context.
   A vantage that sees `CxHide1` reads cat as a default, so it defeats cat; one that sees
@@ -145,7 +145,7 @@
       {:cat (v/handle-of kb (list cat Rex) CxA)
        :dog (v/handle-of kb (list dog Rex) CxB)})))
 
-(deftest a-reader-below-two-vantages-that-disagree-believes-every-member
+(deftest a-view-context-below-two-vantages-that-disagree-believes-every-member
   ;;   CxUniverse
   ;;     ├─ CxA       (cat Rex) default, and monotonic through (mono_cat_src Rex)
   ;;     ├─ CxB       (dog Rex) default, and monotonic through (mono_dog_src Rex)
@@ -166,7 +166,7 @@
           (is (v/ask? kb (list dog Rex) CxW1))
           (is (v/ask? kb (list cat Rex) CxW2))
           (is (not (v/ask? kb (list dog Rex) CxW2))))
-        (testing "a reader below both takes neither verdict"
+        (testing "a view context below both takes neither verdict"
           (is (v/ask? kb (list cat Rex) CxZ))
           (is (v/ask? kb (list dog Rex) CxZ))
           (is (= {:withdrawn? false :defeat-vantages [] :believed? true}
@@ -180,13 +180,13 @@
           (let [entry (first (filter #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb)))]
             (is (some? entry))
             (is (= {CxW1 cat-h CxW2 dog-h} (:vantages entry)))))
-        (testing "the reader arity reports it for the reader it is a dilemma for, and no other"
+        (testing "the view context arity reports it for the view context it is a dilemma for, and no other"
           (is (some #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb CxZ)))
           (is (not-any? #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb CxW1)))
           (is (not-any? #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb CxW2)))
           (is (not-any? #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb CxA))))))))
 
-(deftest vantages-that-agree-still-convict-for-a-reader-below-them
+(deftest vantages-that-agree-still-convict-for-a-view-context-below-them
   ;;   CxW1 and CxW3 both see CxHide1, so both defeat (cat Rex); CxW2 sees CxHide2 and
   ;;   defeats (dog Rex).  CxY sees CxW1 and CxW3 — one verdict, twice — and CxZ sees all
   ;;   three, so it sees the disagreement.
@@ -205,16 +205,16 @@
           (is (v/ask? kb (list dog Rex) CxY))
           (is (= [CxW1 CxW3] (sort (tu/defeat-vantages kb cat-h CxY))))
           (is (= [] (tu/defeat-vantages kb cat-h '?ctx))
-              "a variable context names no reader, so it sees neither vantage"))
-        (testing "a reader seeing the third vantage as well sees the disagreement"
+              "a variable context names no view context, so it sees neither vantage"))
+        (testing "a view context seeing the third vantage as well sees the disagreement"
           (is (v/ask? kb (list cat Rex) CxZ))
           (is (v/ask? kb (list dog Rex) CxZ))
           (is (= [] (tu/defeat-vantages kb cat-h CxZ))))
-        (testing "the clash is a dilemma for the reader that sees the disagreement only"
+        (testing "the clash is a dilemma for the view context that sees the disagreement only"
           (is (some #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb CxZ)))
           (is (not-any? #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb CxY))))))))
 
-(deftest a-defeat-outside-the-disagreement-still-withdraws-for-that-reader
+(deftest a-defeat-outside-the-disagreement-still-withdraws-for-that-view-context
   ;;   The CxW1/CxW2 disagreement over (cat Rex) and (dog Rex), plus a second clash:
   ;;   (fish Rex) is known-true in CxF and disjoint from cat, so the vantage that sees
   ;;   CxA and CxF defeats (cat Rex) on its own account.  CxZ sees that vantage too.
@@ -235,7 +235,7 @@
         (v/assert kb (list 'disjoint fish cat) 'CxUniverse)
         (testing "the second clash defeats cat at a vantage outside the disagreement"
           (is (= [CxV4] (tu/defeat-vantages kb cat-h CxV4))))
-        (testing "a reader seeing that vantage reads cat as withdrawn, disagreement or not"
+        (testing "a view context seeing that vantage reads cat as withdrawn, disagreement or not"
           (is (not (v/ask? kb (list cat Rex) CxZ)))
           (is (= [CxV4] (tu/defeat-vantages kb cat-h CxZ)))
           (is (true? (:withdrawn? (v/belief-status kb cat-h CxZ)))))
@@ -243,7 +243,7 @@
           (is (v/ask? kb (list dog Rex) CxZ))
           (is (= [] (tu/defeat-vantages kb dog-h CxZ))))))))
 
-(deftest a-reader-below-a-vantage-decides-the-pair-from-its-own-view
+(deftest a-view-context-below-a-vantage-decides-the-pair-from-its-own-view
   ;;   CxW1 sees CxHide1 only, so it reads cat as a default against a monotonic dog and
   ;;   defeats cat.  CxW3 sees CxHide1 and CxHide2, so it reads both as defaults and ties.
   ;;   CxZ sees CxW1 and CxW3, so it sees both excepts: it reads the tie CxW3 reads, and
@@ -261,7 +261,7 @@
           (is (not (v/ask? kb (list cat Rex) CxW1)))
           (is (v/ask? kb (list dog Rex) CxW1))
           (is (not-any? #(= #{cat-h dog-h} (:nogood %)) (v/contradictions kb CxW1))))
-        (testing "the reader below both reads the tie its own view holds"
+        (testing "the view context below both reads the tie its own view holds"
           (is (v/ask? kb (list cat Rex) CxZ))
           (is (v/ask? kb (list dog Rex) CxZ))
           (is (false? (:withdrawn? (v/belief-status kb cat-h CxZ))))
@@ -398,7 +398,7 @@
     (is (= {:cat-z true :dog-z true :cat-w1 false :dog-w1 true :cat-w2 true :dog-w2 false
             :dilemma-z true :dilemma-w1 false}
            (dissoc (first answers) :vantages))
-        "the reader below both believes both; each vantage keeps its own verdict")
+        "the view context below both believes both; each vantage keeps its own verdict")
     (is (= {:w1 :cat :w2 :dog} (:vantages (first answers)))
         "and the two vantages decided differently, each naming what it defeated")
     (doseq [[order answer] (map vector (rest orders) (rest answers))]
@@ -437,7 +437,7 @@
     (is (= (dissoc forward :vantages) (dissoc reverse :vantages)))
     (is (= 2 (count (:vantages forward)) (count (:vantages reverse))))))
 
-(deftest the-reader-arity-drops-a-dilemma-the-reader-cannot-see
+(deftest the-view-context-arity-drops-a-dilemma-the-view-context-cannot-see
   ;;   CxUniverse ─ CxGen ─ CxSpec, and CxOther beside CxGen.
   ;;   Two defaults rebut each other in CxGen: a dilemma for CxGen and CxSpec, and no
   ;;   business of CxOther, which sees neither member.
@@ -460,10 +460,10 @@
         (testing "a nil context is the KB-wide reading"
           (is (= (v/contradictions kb) (v/contradictions kb nil))))))))
 
-(deftest an-except-over-a-genlcx-edge-takes-the-vantage-out-of-the-readers-ancestor-set
+(deftest an-except-over-a-genlcx-edge-takes-the-vantage-out-of-the-view-context-s-ancestor-set
   ;;   CxUniverse
   ;;     └─ CxA        (cat Rex) default
-  ;;          └─ CxD   (dog Rex) monotonic — the vantage, whose readers take (cat Rex) OUT
+  ;;          └─ CxD   (dog Rex) monotonic — the vantage, whose view contexts take (cat Rex) OUT
   ;;   CxR descends from CxA and from CxD by two edges; the CxR→CxD edge is excepted.
   ;; CxR no longer sees CxD, so the defeat placed there is not in force at CxR, and CxR
   ;; believes the member.  The diagnostic reads the same ancestor set and names no vantage.
@@ -490,7 +490,7 @@
           (testing "and CxD, which still sees its own vantage, withdraws it"
             (is (false? (v/believed? kb h CxD)))))))))
 
-(deftest every-read-with-a-reader-applies-the-scoped-defeat
+(deftest every-read-with-a-view-context-applies-the-scoped-defeat
   ;;   CxUniverse
   ;;     └─ CxA        (cat Rex) default, (pet Rex), backward (pet ?x) ⇒ (cat ?x)
   ;;          └─ CxD   (dog Rex) monotonic, forward (cat ?x) ⇒ (purrs ?x)
@@ -508,7 +508,7 @@
       (v/assert kb (list dog Rex) CxD {:strength :monotonic})
       (v/assert kb (list 'disjoint dog cat) 'CxUniverse)
       (let [h (v/handle-of kb (list cat Rex) CxA)]
-        (testing "a backward rule does not re-derive the member for a reader below the vantage"
+        (testing "a backward rule does not re-derive the member for a view context below the vantage"
           (is (not (v/ask? kb (list cat Rex) CxD)))
           (is (v/ask? kb (list cat Rex) CxA)))
         (testing "belief-status names the withdrawal and its vantage"
@@ -653,7 +653,7 @@
         "CxB keeps the claim it wrote, CxE reads the monotonic winner, and nothing
          is refused")))
 
-(deftest a-reader-that-disbelieves-a-genl-edge-stops-reaching-over-it
+(deftest a-view-context-that-disbelieves-a-genl-edge-stops-reaching-over-it
   ;;   CxUniverse    (genl chi thing) (genl dog thing) (chi Rex)
   ;;                 (transitiveInArgInverse typeLargerThan 1 genl)  (typeLargerThan dog cat)
   ;;     └─ CxA      (genl chi dog)                 :default
@@ -694,7 +694,7 @@
               (is (= [false false false false false] (reads 'CxUniverse)))
               "the edge is in CxA, which CxUniverse does not see")))))))
 
-(deftest lifting-the-denial-returns-every-reader-to-reaching
+(deftest lifting-the-denial-returns-every-view-context-to-reaching
   ;;   The lattice above, with the denial retracted.  The scoped closures are memoized
   ;;   under a key carrying the change clock and the reading, so the retraction that
   ;;   empties the scoped-defeat entries retires every closure memoized while the defeat
@@ -887,7 +887,7 @@
 ;;   CxB sees (:above)
 ;;
 ;; With the denial below, CxB reads the separation, sees the whole pair and decides it.
-;; CxC reads no separation and believes `(chi Kit)`: each reader decides from its own
+;; CxC reads no separation and believes `(chi Kit)`: each view context decides from its own
 ;; view (docs/reference.md, decision 3).  With the denial above, CxB reads no separation
 ;; and nothing is decided.
 
@@ -906,7 +906,7 @@
    :cat    #(v/assert kb (list cat_t Kit) CxB {:strength :monotonic})})
 
 (defn- release-reading
-  "Per reader, `[(chi Kit) (cat Kit) chi-disjoint-from-cat]`."
+  "Per view context, `[(chi Kit) (cat Kit) chi-disjoint-from-cat]`."
   [kb {:keys [CxA CxB CxC CxD chi_t cat_t Kit]}]
   (verdicts-agree! kb [CxA CxB CxC CxD])
   (into {} (for [[r cx] [[:CxB CxB] [:CxC CxC]]]
@@ -925,7 +925,7 @@
   {:below {:CxB [false true true] :CxC [true true false]}
    :above {:CxB [true true false] :CxC [true true false]}})
 
-(deftest a-reader-below-a-vantage-that-reads-the-clash-released-believes-the-loser
+(deftest a-view-context-below-a-vantage-that-reads-the-clash-released-believes-the-loser
   (doseq [[place expected] release-table
           order (tu/orders [:denial :chi :cat])]
     (with-release-kb
@@ -935,8 +935,8 @@
           (doseq [k order] ((steps k)))
           (is (= expected (release-reading kb ts)) (pr-str place order)))))))
 
-(deftest retracting-a-release-below-the-vantage-returns-every-reader
-  ;; Each reader returns to what the KB without the denial reads, and the denial written
+(deftest retracting-a-release-below-the-vantage-returns-every-view-context
+  ;; Each view context returns to what the KB without the denial reads, and the denial written
   ;; again restores the row.
   (doseq [place [:below :above]]
     (with-release-kb
@@ -952,7 +952,7 @@
             ((:denial steps))
             (is (= (release-table place) (release-reading kb ts)) (pr-str place))))))))
 
-(deftest a-reader-below-a-vantage-that-excepts-the-winner-believes-the-loser
+(deftest a-view-context-below-a-vantage-that-excepts-the-winner-believes-the-loser
   ;; The release is an `except` in CxC of the winning membership: CxC sees no clash and
   ;; believes the membership CxB takes OUT.
   (with-release-kb
@@ -1045,7 +1045,7 @@
 (deftest ^:slow a-member-every-conflict-at-a-vantage-decides-against-is-defeated-there-in-every-order
   (conflicts-orders-agree true))
 
-(deftest a-sibling-exception-releases-the-pair-at-the-readers-that-see-it
+(deftest a-sibling-exception-releases-the-pair-at-the-view-contexts-that-see-it
   ;;   CxUniverse  (genl t1 col) (genl t2 col) (sibling_disjoint col)
   ;;     └─ CxB    (t1 Pip) default  (t2 Pip) monotonic
   ;;          └─ CxC
@@ -1084,7 +1084,7 @@
 ;;     ├─ CxB     (t2 Pip) default
 ;;     └─ CxDecl  (disjoint t1 t2)
 ;;   CxW sees CxA and CxB       — the members' maximal common descendant; no separation
-;;     ├─ CxX sees CxW          — a reader below CxW and outside CxV
+;;     ├─ CxX sees CxW          — a view context below CxW and outside CxV
 ;;     └─ CxV sees CxW, CxDecl  — sees the whole clash: the vantage
 ;;          └─ CxY sees CxV
 ;;
@@ -1105,8 +1105,8 @@
    :decl   #(v/assert kb (list 'disjoint t1 t2) CxDecl)})
 
 (defn- deep-reading
-  "What each reader believes of the two memberships, whether it reads a dilemma, and the
-  `:disjoint` entries on the ledger — keyed by the reader's place in the lattice, since
+  "What each view context believes of the two memberships, whether it reads a dilemma, and the
+  `:disjoint` entries on the ledger — keyed by the view context's place in the lattice, since
   the context symbols are fresh per run."
   [kb {:keys [t1 t2 Pip] :as ts}]
   {:beliefs  (into {} (for [r [:CxA :CxB :CxW :CxX :CxV :CxY]
@@ -1148,7 +1148,7 @@
 
 (deftest a-separation-only-a-lower-context-sees-leaves-a-dilemma-there-alone
   ;; Both memberships default: CxV cannot rank them, so the pair is a dilemma for CxV
-  ;; and the reader below it, and no dilemma for CxW or CxX, which read no separation.
+  ;; and the view context below it, and no dilemma for CxW or CxX, which read no separation.
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [CxA CxB CxDecl CxW CxX CxV CxY t1 t2 Pip]
       (let [ts    {:CxA CxA :CxB CxB :CxDecl CxDecl :CxW CxW :CxX CxX :CxV CxV :CxY CxY
@@ -1161,8 +1161,8 @@
           (is (= #{:CxV :CxY} (:dilemmas r)))
           (is (zero? (:reported r))))))))
 
-(deftest retracting-a-separation-only-a-lower-context-sees-returns-every-reader
-  ;; The retraction returns each reader to what the KB that never held the declaration
+(deftest retracting-a-separation-only-a-lower-context-sees-returns-every-view-context
+  ;; The retraction returns each view context to what the KB that never held the declaration
   ;; reads.
   (let [without (deep-run tu/fresh [:types :edges :reveal :a :b])]
     (is (= {:CxA [true false] :CxB [false true] :CxW [true true] :CxX [true true]
@@ -1176,7 +1176,7 @@
           (doseq [k [:types :edges :reveal :a :b :decl]] ((steps k)))
           (is (= deep-decided (deep-reading kb ts)) "decided while the declaration stands")
           (v/retract! kb (v/handle-of kb (list 'disjoint t1 t2) CxDecl))
-          (is (= without (deep-reading kb ts)) "and every reader returns once it goes"))))))
+          (is (= without (deep-reading kb ts)) "and every view context returns once it goes"))))))
 
 (deftest every-kind-of-clash-is-decided-where-its-grounds-come-into-view
   ;; The same lattice for each ground a vantage can be missing: a `disjoint` declaration,
@@ -1217,7 +1217,7 @@
   ;;     │    └─ CxY sees CxX
   ;;     └─ CxZ0 … CxZ3 see CxW
   ;; The ground sits inside the members' common descendants rather than beside them, so
-  ;; the reader that first sees it is the context holding it.
+  ;; the view context that first sees it is the context holding it.
   (doseq [order (tu/orders [:a :b :decl])]
     (tu/with-neutral-kb [kb tu/fresh]
       (tu/with-terms [CxA CxB CxW CxX CxY CxZ0 CxZ1 CxZ2 CxZ3 t1 t2 Pip]
@@ -1245,7 +1245,7 @@
 ;;   CxAB sees CxA and CxB, CxBC sees CxB and CxC, CxAC sees CxA and CxC
 ;;     └─ CxW sees CxAB, CxBC and CxAC
 ;;
-;; Each pair reader sees two steps and reads no chain; CxW sees all three.
+;; Each pair view context sees two steps and reads no chain; CxW sees all three.
 
 (defn- chain-steps
   "The lattice above as named steps.  `:mark` is the `anti_transitive` declaration, apart
@@ -1262,7 +1262,7 @@
    :ac    #(v/assert kb (list nearP Aa Cc) CxC)})
 
 (defn- chain-reading
-  "What each reader of two or three steps believes of the three tuples, and which of them
+  "What each view context of two or three steps believes of the three tuples, and which of them
   reads a dilemma."
   [kb {:keys [nearP Aa Bb Cc] :as ts}]
   {:beliefs  (into {} (for [r [:CxAB :CxBC :CxAC :CxW]]
@@ -1314,7 +1314,7 @@
 
 (deftest a-chain-whose-steps-sit-in-three-contexts-is-a-dilemma-where-all-three-are-seen
   ;; `(nearP Bb Cc)` default too: two defaults share the floor, so CxW reads a dilemma of
-  ;; three and every reader keeps every step it sees.
+  ;; three and every view context keeps every step it sees.
   (let [r (chain-run tu/fresh [:edges :mark :ab :bc :ac]
                      (fn [kb {:keys [CxB nearP Bb Cc]}]
                        {:bc #(v/assert kb (list nearP Bb Cc) CxB)}))]
@@ -1338,13 +1338,13 @@
 ;;   `:default`, `:first` or `:last` of all)
 ;;
 ;; `(bigP mammal insect)` reaches `(bigP dog ant)` and `(bigP dog insect)` wherever both
-;; edges are seen, so a reader seeing the claim, the edges and the stored claim reads the
+;; edges are seen, so a view context seeing the claim, the edges and the stored claim reads the
 ;; clash, and one context holding all of it reads it too.
 
 (defn- inherit-run
   "Build the lattice above with the stored claim `stored` in `stored-in` and the edges in
-  `edges-in` — roles, resolved against the run's terms — and answer, per reader, the
-  stored claim and the tuple it denies, and whether the reader reads a dilemma."
+  `edges-in` — roles, resolved against the run's terms — and answer, per view context, the
+  stored claim and the tuple it denies, and whether the view context reads a dilemma."
   [build {:keys [stored stored-in edges-in claim-first? grounds detour]
           :or {grounds :monotonic}}]
   (tu/with-neutral-kb [kb build]
@@ -1425,7 +1425,7 @@
 
 (deftest an-inherited-converse-over-default-grounds-opposes-nothing-in-every-order
   ;; The declarations and the edges `:default`: the reading is `:default`, so the stored
-  ;; claim undercuts it, and the reader that sees the whole reach believes the stored
+  ;; claim undercuts it, and the view context that sees the whole reach believes the stored
   ;; claim and reads no clash whichever claim arrives first — one context or split across
   ;; two (docs/inherit.md, "A contrary claim against a known-true one").
   (doseq [stored [:converse :denial]

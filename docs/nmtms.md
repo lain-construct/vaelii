@@ -68,13 +68,13 @@ what makes that retraction reversible without writing a frame.
 
 **A forced-monotonic literal goes OUT only by retraction.** The nogood families
 ([The nogood families](#the-nogood-families)) need this of the literals
-they read as grounds, and the forced-monotonic set closes each of the three ways a literal leaves belief:
+they count as grounds, and the forced-monotonic set closes each of the three ways a literal leaves belief:
 
 | way out | what closes it |
 |---|---|
 | losing a nogood | `decide/verdict` never makes a forced-monotonic member the loser: the weakest member is chosen among the members that are not forced-monotonic, and a nogood with no defeasible member outside the set is `:hard` |
 | a denial | a stored denial `(not S)` of a forced-monotonic literal `S` is the loser of their negation nogood at either strength (`decide/verdict`), so `S` stays believed; where no `S` is believed, the denial is believed like any other premise |
-| its support | a firing concluding a forced-monotonic literal from a rule whose antecedents are not all forced-monotonic, or through a matched literal that is not, supports nothing (the `:void` forced set below, and the read walk at a reader that misses a declaration) |
+| its support | a firing concluding a forced-monotonic literal from a rule whose antecedents are not all forced-monotonic, or through a matched literal that is not, supports nothing (the `:void` forced set below, and the read walk at a view context that misses a declaration) |
 
 An `except` does not take a forced-monotonic literal OUT. An `except` in force hides its target from
 the context it is stated in and from every context below that one, a forced-monotonic literal
@@ -97,7 +97,7 @@ literals as grounds that never lose, or taking one of its literals OUT adds beli
 `decide/registry`, and `decide/held-members` names the members no family reads, each with
 its reason. The membership family names none: its grounds, a type `genl` edge and a
 separation, are defeasible (below). A literal adds belief elsewhere by going OUT when it
-hides a sentex or blocks a firing at the readers that believe it, as `except`,
+hides a sentex or blocks a firing at the view contexts that believe it, as `except`,
 `exceptWhen` and the equality relations do. The argument-type holds
 ([argtypes.md](argtypes.md#an-argument-that-fails-its-declared-type-is-held-inert)) read
 an argument declaration other than `arg` and a `type_relation_predicate` membership
@@ -113,9 +113,9 @@ not it loads the upper layer:
 | `functional`, `functionalInArg`, `anti_transitive`, `asymmetric`, `negates` | grounds of the tuple-mark family |
 | `genl` between two predicates of arity 2 or more: arguments spelled as predicates, or minted constants whose length bindings give two or more places ([naming.md](naming.md)) | grounds of the arity, self and converse, and tuple-mark families, which read the stored predicate edges |
 | `genlCx` | every context's ancestor set reads the stored edges |
-| `except` | taking one OUT un-hides its target, so what a reader hides would shrink ([reference.md](reference.md#decisions) 2 and 14) |
-| `exceptWhen` | taking one OUT unblocks the firings of the rule it names, so what a reader holds blocked would shrink ([exceptions.md](exceptions.md)) |
-| `rewriteOf`, `sameAs`, `equals` | taking one OUT un-merges two terms, so what a reader hides would shrink |
+| `except` | taking one OUT un-hides its target, so what a view context hides would shrink ([reference.md](reference.md#decisions) 2 and 14) |
+| `exceptWhen` | taking one OUT unblocks the firings of the rule it names, so what a view context holds blocked would shrink ([exceptions.md](exceptions.md)) |
+| `rewriteOf`, `sameAs`, `equals` | taking one OUT un-merges two terms, so what a view context hides would shrink |
 | `injective_predicate`, `surjective_predicate`, `bijective_predicate` | premises of `core.txt`'s rules concluding `functional`, `functionalInArg`, `injective_predicate` and `surjective_predicate` (decision 17) |
 | `functionCorrespondingPredicate`, `result` | premises of `core.txt`'s rule concluding `(arg P n T)` from a function's `result`, since `arg` is forced-monotonic |
 | `functionCorrespondingBinaryPredicate` | the premise of `core.txt`'s rule concluding `(functionCorrespondingPredicate F P 2)`, which is forced-monotonic |
@@ -127,7 +127,7 @@ not it loads the upper layer:
 | `genlInverse` between two predicates of arity 2 or more, by `forced_monotonic_between_predicates` | `genl` with its arguments swapped, forced as `genl` between predicates is |
 
 CxTra declares its value kinds below `string` (`ip_address`, `ipv4_address`,
-`ipv6_address`) by `forced_monotonic_predicate`, so they are forced-monotonic at the readers
+`ipv6_address`) by `forced_monotonic_predicate`, so they are forced-monotonic at the view contexts
 that see CxTra and not on the baseline.
 
 A `genl` between types stays defeasible, so a type edge admits exceptions: a placed
@@ -157,17 +157,17 @@ ground of the other, would give two readings. A type `genl` edge and a separatio
 grounds that can lose, and each loses only in a nogood with no ground that can lose, which
 rules that shape out ([Why a read runs no rounds](#why-a-read-runs-no-rounds)).
 
-`decide/forced-monotonic?` is the one reader of membership. Every reader reads the
+`decide/forced-monotonic?` is the one function that reads membership. Every view context reads the
 **baseline forced-monotonic set** (`decide/global?`). A declaration stated in any
-context, CxUniverse's included, makes its predicate forced-monotonic at the readers that see it
-and believe it, and at no other. A reader does not believe a
+context, CxUniverse's included, makes its predicate forced-monotonic at the view contexts that see it
+and believe it, and at no other. A view context does not believe a
 declaration that an `except` in force there hides, or that a stored `defeat` names whose
-nogood the reader decides against the declaration over the baseline set alone
-(`exc/forced-state`, through `exc/in-force?`). A placed `(contradicts …)` the reader
+nogood the view context decides against the declaration over the baseline set alone
+(`exc/forced-state`, through `exc/in-force?`). A placed `(contradicts …)` the view context
 decides against a declaration does not hide it there. A declaration of a type a `:monotonic` denial of the
 declaration defeats forces nothing at the contexts below the denial, except at a context
-whose `except` hides the defeat. `forced-monotonic?`'s 4-arity reads one reader's
-forced-monotonic set, its 3-arity the union over every reader, and `decide/forced-literal?` reads a
+whose `except` hides the defeat. `forced-monotonic?`'s 4-arity reads one view context's
+forced-monotonic set, its 3-arity the union over every view context, and `decide/forced-literal?` reads a
 literal through either (`checks/forced-monotonic?` with a KB). `has-prop?` with a context
 answers the two forced-monotonic kinds as that context reads them, and `props` answers the union. The source digest covers the
 baseline, so a reasoning image computed under another baseline is declined and the store
@@ -184,29 +184,29 @@ on the relabel path or the belief read:
 |---|---|---|
 | `:mono` | a premise of a `genlCx` edge (`checks/forced-premise?`) | its premise mark confers `:monotonic` |
 | `:out` | a stored tuple that breaks its functor's length, at either strength (`arity/inert-tuple?`, [taxonomy.md](taxonomy.md#arity)), a stored fact whose argument fails its declared argument type (`checks/argument-conviction`, [argtypes.md](argtypes.md#an-argument-that-fails-its-declared-type-is-held-inert)), and a stored rule one of whose variables no term can fill ([argtypes.md](argtypes.md#a-rule-whose-variable-no-term-can-fill-is-held-inert)) | the fixpoint never adds it, so it is never believed, forms no nogood and fires no rule; a firing of a held rule is never valid |
-| `:void` | a firing convicted with its conclusion read against the baseline forced-monotonic set and its antecedents against the union of every reader's set (`checks/network-void?`), and a mint in a type `arity/mintable-type?` refuses (`special/hold-type-mints!`, [argtypes.md](argtypes.md#where-it-does-not-mint)) | the justification is invalid: it supports nothing and confers no class |
+| `:void` | a firing convicted with its conclusion read against the baseline forced-monotonic set and its antecedents against the union of every view context's set (`checks/network-void?`), and a mint in a type `arity/mintable-type?` refuses (`special/hold-type-mints!`, [argtypes.md](argtypes.md#where-it-does-not-mint)) | the justification is invalid: it supports nothing and confers no class |
 | `:held` | a stored rule holding an open application its own context respells nowhere (`nat/held-application?`, [nat.md](nat.md#a-rule-or-a-goal-that-names-an-open-application)) | nothing: the rule keeps its label, so the spellings resting on it stay valid, and `in?` subtracts the set, so it is never believed and fires no rule; an empty set costs `in?` one emptiness check |
 
 **The network reads the most permissive forced-monotonic set, and the read walk hides.** A
 denial of a literal forced-monotonic only by a declaration stated outside CxUniverse forms
 its negation nogood under the network's verdict, and the placement the declaration adds
-defeats the denial at the readers that see it (`chain/declared-placements`). A
+defeats the denial at the view contexts that see it (`chain/declared-placements`). A
 firing valid in the network because some declaration makes its antecedents forced-monotonic
-is invalid at a reader that sees none of them, and a firing concluding a literal
-forced-monotonic only by a declaration is invalid at a reader that sees the declaration unless its
+is invalid at a view context that sees none of them, and a firing concluding a literal
+forced-monotonic only by a declaration is invalid at a view context that sees the declaration unless its
 rule is a `decide/forced-rule?` there (`:void?`, `exc/forced-void`, which reads the records
 of a handle with a firing and of no premise); `why-not` answers
-`:forced-conclusion` at such a reader, and `core/violations` reads an entry for a firing
-void at some reader. Where either can hide a handle at a reader, the walk takes no `:monotonic`
-handle at its label. The reader decides whether it sees a declaration, which reads the
+`:forced-conclusion` at such a view context, and `core/violations` reads an entry for a firing
+void at some view context. Where either can hide a handle at a view context, the walk takes no `:monotonic`
+handle at its label. The view context decides whether it sees a declaration, which reads the
 defeats naming it, only for a declared predicate that a rule reads or concludes, so a write beside declarations of other predicates does not read their defeats
 (`lein perf`'s `membership-clash-beside-denied-cxuniverse-declarations`). A rule that only
 reads a declared predicate makes no read owe the walk when its own context's ancestor set holds a
 declaration of the predicate that is IN and that no stored `except` or `defeat` names: every
-reader of the rule sees that declaration (`exc/forced-reads?`). `core.txt`'s rules reading
+view context of the rule sees that declaration (`exc/forced-reads?`). `core.txt`'s rules reading
 `(inverse ?p ?q)` are of that kind.
 
-**A verdict is placed at the readers whose forced-monotonic set gives it.** `chain/place-justified!`
+**A verdict is placed at the view contexts whose forced-monotonic set gives it.** `chain/place-justified!`
 places the verdict the baseline forced-monotonic set gives, which rests on no declaration. A declaration,
 CxUniverse's included, whose predicate a member literal holds is an ingredient of a second placement, as an
 except is of a guard defeat: at the maximal contexts that see the placement
@@ -214,9 +214,9 @@ and the declaration, resting on it, with the verdict that declaration gives, so 
 there has a stored `defeat` (`chain/declared-placements`). A declaration leaving takes
 only the placements resting on it. The inherited family's memo asks again the entries a
 moved declaration reaches (`discovery/preserving-entries`), since the declaration moves
-which claims a vantage believes. At a reader, `exc/verdict-at` re-decides with
-that reader's forced-monotonic set, so a `defeat` placed above a declaration is out of force at the
-readers that see the declaration.
+which claims a vantage believes. At a view context, `exc/verdict-at` re-decides with
+that view context's forced-monotonic set, so a `defeat` placed above a declaration is out of force at the
+view contexts that see the declaration.
 
 `checks/force-sentex!` writes a stored sentex's `:mono`, `:out` and `:held` memberships
 before its premise mark lands, the arity family's store hook writes the `:out` membership of a
@@ -244,20 +244,22 @@ that is a forced-monotonic literal is stored in both polarities
 (`exc/yielding-reads?`, which reads the opposed bodies by functor, one or two counts per
 predicate of the forced-monotonic set: [indexing.md](indexing.md#the-bodies-stored-in-both-polarities)),
 the read walk takes no `:monotonic` handle at its label. The
-negation nogood pairs stored sentexes, so a denial stays believed beside a literal that a
-closure or an equation answers without storing it; a denial of an equation instance is
-one of these, and the equation rewrites the denied instance as it rewrites every other
-(`equational_test`).
+negation nogood pairs stored sentexes, and it pairs a monotonic denial of a separation
+with a separation derived from a stated `disjoint` over `:monotonic` `genl` edges
+([The negation family](#the-nogood-families)). A denial stays believed beside a literal
+that another closure or an equation answers without storing it. A denial of an equation
+instance is one of these, and the equation rewrites the denied instance as it rewrites
+every other (`equational_test`).
 
 **A rule concludes a forced-monotonic literal from forced-monotonic antecedents only.** A
 firing is convicted when its conclusion is a denial of a forced-monotonic literal, or a
 forced-monotonic literal and its rule is not a `decide/forced-rule?` at the firing. A
 forced rule has every antecedent a forced-monotonic literal, no `unknown`, no
-`set/defaultRule`, and no believed `exceptWhen`. An antecedent is read as stored and as
+`set/defaultRule`, and no believed `exceptWhen`. An antecedent is taken as stored and as
 the ground instance the firing's bindings make of it (`decide/forced-instance?`), so an
 antecedent `(genl ?p ?g)` is forced at a firing that binds two predicates and not at one
 that binds two types. Each stored literal the firing matched must be forced-monotonic too,
-read as stored (`decide/unforced-matches`). A `(K P)` matched as `(unbounded_arity P)`
+taken as stored (`decide/unforced-matches`). A `(K P)` matched as `(unbounded_arity P)`
 through `(genl K unbounded_arity_predicate)` is read at `K`, so a membership in a type
 outside the set releases no length through `core.txt`'s intersection rule
 (`arity_inert_test`). A `genl` edge, and the permuting mark the matcher read a literal
@@ -273,7 +275,7 @@ stores it (`meta_test`). The entry is
 not filed: `checks/forced-conclusion-entries` reads it at each call off the `:void` forced set
 and off the firings of the rules concluding a declared predicate in a context that a
 context seeing the declaration sees, so it stands while the firing is stored and void at
-some reader, and names the conclusion's stored spelling. A void firing has no entry when its
+some view context, and names the conclusion's stored spelling. A void firing has no entry when its
 rule concludes the same sentex through a valid firing the check does not convict, whose
 handles the conclusion's context believes. The twin may be one of the declared firings, and
 a firing whose antecedent an `except` hides at that context is no twin (`meta_test`). A
@@ -296,14 +298,14 @@ the relabel each moved membership runs is the network's recompute
 leaves the union or the baseline set). A move of the baseline set reaches everything
 that mentions `P`; a declaration elsewhere reaches the rules reading or concluding `P`, their
 firings, and no denial. A `P` leaving the union also reaches the firings citing a literal of
-`P`, read off its literals. A `P` joining the union releases no firing outside the `:void`
+`P`, derived from its literals. A `P` joining the union releases no firing outside the `:void`
 set, so the join reads the `:void` firings citing a literal of `P` and no literal of `P`
 (`checks/released-moves`). The settle then places again the nogoods over the facts of
 `P` stated where a context at or below the declaration sees (`chain/declaration-reach`: the
 contexts stating `P` that one of them sees, so a CxUniverse declaration reaches the stored
 facts of `P` and not the contexts), and
 a retraction takes the placements resting on the declaration OUT, so their nogoods are
-placed again where they stand. The write costs the readers that see the declaration
+placed again where they stand. The write costs the view contexts that see the declaration
 (`lein perf`'s `declaration-at-a-leaf-beside-unseen-memberships`,
 `declaration-at-a-leaf-beside-a-wide-stating-context`,
 `cxuniverse-declaration-beside-bystander-contexts` and
@@ -360,7 +362,7 @@ other declarations is declined.
 ### Strength propagates from the antecedents
 
 A justification confers **`min(its own strength, the weakest of its antecedents'
-classes)`**, where a rule's own strength is read off its defeasibility:
+classes)`**, where a rule's own strength is derived from its defeasibility:
 
 - a **bare rule** confers `:monotonic` — it adds no defeasibility of its own, so the
   conclusion is capped by whatever it rests on;
@@ -377,7 +379,7 @@ classes)`**, where a rule's own strength is read off its defeasibility:
 
 `provers/firing-strength` computes this class, and a firing records it as its
 justification's `:strength`, which the dense network keeps in its `j-mono` bitmap. The
-exceptions are read as stored, belief unread. An `exceptWhen` can arrive after the rule
+exceptions are taken as stored, belief unread. An `exceptWhen` can arrive after the rule
 has fired and can leave again, so `special/restrength-firings!` rewrites the strength of
 the rule's recorded firings when one is stored or removed, as it does when a re-assert
 resolves the rule's defeasibility ([inference.md](inference.md)). It writes an inherited
@@ -395,7 +397,7 @@ its rule, and the read walk that takes a `:monotonic` handle at its label
 (`except/support-read`) misses no defeat that can hide it. The marks of a `respell`
 justification are excluded from the cap as well: a `respell` justification caps its class
 at its first antecedent, the as-written row, alone (`jtms/class-antecedents`,
-[canonicalization.md](canonicalization.md#a-mark-a-reader-does-not-believe)).
+[canonicalization.md](canonicalization.md#a-mark-a-view-context-does-not-believe)).
 
 A rule's own class (`:strength` — `opts :strength` at the entry point, what `defeat-class` answers
 for its handle, what a solver is shown) and a rule's defeasibility (bare versus
@@ -457,7 +459,7 @@ the rule and the facts over ([contexts.md](contexts.md)) — and both retract an
 the ordinary dependency-directed path. Where a reachability outlives the one witness the
 firing named, the conclusion comes back as a re-derivation: after a retraction or a network
 defeat of the witness in the network. After a placed `defeat` or an `except` of it, a
-reader that still reaches the path's ends reads the firing standing ("Where the layer
+view context that still reaches the path's ends reads the firing standing ("Where the layer
 stops" states what each leaves stored).
 
 **The invariant is over the writes offered.** No definitional clash is refused
@@ -534,7 +536,7 @@ listed once, with the test that enforces each, in
 [What a second network owes](#what-a-second-network-owes).
 
 The region is also **the answer to a question callers ask**, which is why `settle`
-publishes it rather than discarding it. Three readers want the same thing — a
+publishes it rather than discarding it. Three consumers want the same thing — a
 consequence preview, a consequence report, and a change feed
 ([preview.md](preview.md), [feed.md](feed.md)) — and each of them would otherwise diff
 the believed set, which is O(KB) per write and flat in nothing. `settle-finish` decides
@@ -544,7 +546,7 @@ handles whose belief flipped, on purpose:
 [why](defenses.md#the-touched-set-is-a-superset-not-the-flip-set).
 
 Measured, on an in-memory graph of N premise→conclusion pairs (no store in the way).
-Each cell is a whole-graph relabel against the region-scoped one, so the pair reads as
+Each cell is a whole-graph relabel against the region-scoped one, so the pair means
 what locality is worth at that size:
 
 | nodes | `add-justification` | `sweep!` (2 nodes) |
@@ -632,7 +634,7 @@ A label is a least fixpoint, recomputed region-locally rather than accumulated:
   accounted for in the current labels, so a call that changes nothing does no work at
   all.
 - the **sweep** (`sweep!`, and `retract!`'s tail) is region-local in the same way: the
-  justifications to tear down are read off the dead nodes' own `:supports` /
+  justifications to tear down are derived from the dead nodes' own `:supports` /
   `:consequences`, never found by scanning the justification map. The sweep keeps a conclusion
   a void firing resting on IN handles still concludes (`jtms/held-void?`). `exceptWhen` makes
   sweeping routine rather than a retraction-only path — a blocked justification leaves
@@ -685,7 +687,7 @@ A stored depth departs from the equation's solution in two cases:
 
 ### Belief filtering is a namespace boundary
 
-Belief starts from `jtms/in?` and subtracts what a `defeat` hides at the reader, and the
+Belief starts from `jtms/in?` and subtracts what a `defeat` hides at the view context, and the
 fourth invariant — a stored sentex is not a believed one — is a claim about who asks. The
 `IndexStore` postings are
 storage: they hold a defeated default, a conclusion whose support was withdrawn and a
@@ -704,7 +706,7 @@ protocol method it names, the same laziness, the same count-aware path, so it ad
 operation. The cardinalities, the term-name set and the watched-rule set carry one
 entry point each, and each says why there is no second.
 
-`lein lint`'s **E16** is what makes it a boundary rather than a habit: a raw index read
+`lein lint`'s **E16** is what makes it a boundary rather than a habit: a raw index fetch
 anywhere under `src/` but the implementers fails, and the allowlist in that check is the one
 place an exception is written down. The implementers are the entry points themselves, the protocol,
 the retrieval a labelled read is built from (`kb`, `resolution`), the storage backends, and
@@ -729,18 +731,18 @@ sits behind a `Tms` protocol with two implementations, chosen by `open-kb`'s `:t
 | `:tms` | the graph is | |
 |---|---|---|
 | `:dense` (default) | bitmaps + primitive-keyed maps, and no justification object at all | 5.5× denser on a fact corpus, 3.3× on a rules-heavy one, ~3.8× at corpus scale |
-| `:reference` | one atom over one persistent map | readers get a consistent snapshot from a single deref |
+| `:reference` | one atom over one persistent map | callers get a consistent snapshot from a single deref |
 
 **The boundary is the representation, not the algorithm.** Both run the same least fixpoint
 over the same affected region, because that is the semantics of belief here and not an
 implementation detail; what differs is where a node's premise flag, depth and adjacency
-live. What a second network owes — the fixpoint, atomicity to a concurrent reader, the
+live. What a second network owes — the fixpoint, atomicity to a concurrent caller, the
 containment `touched` promises, and holding no store — is enumerated with its enforcing
 test per item in [What a second network owes](#what-a-second-network-owes). The dense network also
 requires the reference namespace for two helpers (`jtms/graph-just`, `jtms/dissoc-all`), and the
 reference requires nothing of the dense one. `jtms_dense_oracle_test` compares the two in full after every step of randomized
-operation streams; plain `lein test` runs the whole engine through the default dense one,
-and `VAELII_TEST_TMS=reference lein test` through the persistent-map baseline.
+operation streams; `lein test-parallel` runs the whole engine through the default dense one,
+and `VAELII_TEST_TMS=reference lein test-parallel` through the persistent-map baseline.
 
 **Every method is in one of seven roles, and the protocol says which.** The network is
 one function — `label(graph, attributes, blocked) -> (in, classes)`,
@@ -766,7 +768,7 @@ an `except` are applied per reading context above it, by the read walk over
 to its vantage](#a-defeat-is-scoped-to-its-vantage)*).
 
 The eighth role, `:hold`, is the settle's and not the fixpoint's. A settle moves labels in
-more than one relabel before it publishes, so for a reader on another thread it holds the
+more than one relabel before it publishes, so for a view context on another thread it holds the
 belief it began from: while a hold is open, each relabel records the labels it moves as
 they were before the first move, the region it already walks being the cost, and a thread
 other than the settle's reads those until the settle publishes
@@ -776,7 +778,7 @@ other than the settle's reads those until the settle publishes
 stored durably, and belief reads only part of it — the antecedents, the consequence, the
 strength and the informant. The firing's **variable bindings** are no
 part of that: they are read only to re-evaluate an `exceptWhen` query or a NAF antecedent
-per firing, and both readers hold the KB and take the record from the store. So
+per firing, and both consumers hold the KB and take the record from the store. So
 `jtms/graph-just` projects a justification on the way in, and neither representation
 holds a second copy of one. `core/justification` and its two neighbours read the store
 for the same reason — a justification *is* a record, and a record's home is the store.
@@ -787,7 +789,7 @@ Optional `:reading` evidence is separate from variable bindings. Graph projectio
 durable encoding and proof dedup preserve it: two source interpretations with the same
 handles need not be interchangeable. An ordinary proof has no such annotation, and
 the network's validity calculation does not infer a policy from its presence. A
-semantic reader must explicitly interpret any source roles it records.
+consumer must explicitly interpret any source roles it records.
 
 **No stored antecedent vector is in arrival order**, because belief reads it as a set and
 every *report* reads it as a list. Three of the eleven builders get there by **sorting on
@@ -797,7 +799,7 @@ is the sentence then the context — a **structural** key, walked in place by
 `nm/compare-form` rather than printed, so no ambient `*print-length*` can elide two long
 sentences to one prefix and drop the tie back onto arrival — and the vector never holds
 the informant: the record names a rule once, in its own `:informant` slot, and
-`jtms/rests-on` adds it back for a reader that wants everything a justification stands on.
+`jtms/rests-on` adds it back for a view context that wants everything a justification stands on.
 Nothing reads a position — `valid?` and `has-justification?` read the set.
 
 **A rule informant is an implicit antecedent.** `valid?` needs the rule believed, and
@@ -859,7 +861,7 @@ a query differently without throwing, so each has a test.
    `jtms_dense_oracle_test` compares the whole `-snapshot` after every step of a
    randomized operation stream, because a divergence in a class or a block is invisible
    to `-believed?` until a later operation reads it.
-2. **A mutation is atomic to a concurrent reader.** A reader sees the state wholly before
+2. **A mutation is atomic to a concurrent caller.** A caller sees the state wholly before
    or wholly after a relabel ([storage.md](storage.md#the-single-writer-contract)). The
    reference commits by compare-and-set on its state atom, the dense network by taking its
    `StampedLock` for writing. `jtms_atomicity_test` runs against both. While a hold
@@ -942,7 +944,7 @@ read at a context skips what that context does not believe or see. Raw introspec
 `assert` does not throw on `S` vs `(not S)`. The write path relabels the region a write
 affects, and `settle` runs after every assert / retract / `forward-chain` / `recover`.
 Belief at a context comes out of four steps. The write path and the settle run the first
-three, and a read runs the last at its reader:
+three, and a read runs the last at its view context:
 
 1. **Relabel.** `jtms/relabel-region*` runs two least fixpoints over the affected region:
    `region-fixpoint` computes the members that are IN, then `region-classes` computes the
@@ -950,7 +952,9 @@ three, and a read runs the last at its reader:
    members keep their network labels.
 2. **Find the nogoods.** A **nogood** is a set of believed sentexes that cannot all hold.
    A negation pair comes off the index family of the bodies stored in both polarities
-   ([The nogood families](#the-nogood-families)). A tuple-mark nogood, a membership
+   ([The nogood families](#the-nogood-families)); a monotonic denial of a separation
+   comes off the write-time candidate index with the supports of the derived route. A
+   tuple-mark nogood, a membership
    nogood, an `irreflexive` or `anti_symmetric` nogood, and a declaration over
    related types come off the write-time candidate index. The settle finds the remaining
    family itself:
@@ -1024,7 +1028,7 @@ context. Locality is by **range**, and range cuts across the seven roles:
 | support-graph-local | labels, the class fixpoint, the sweep | the affected region |
 | lattice-ranged | nogood discovery and placement — does some context see every member and ground | the candidates the moved content reaches |
 | query-ranged | the `exceptWhen` re-evaluation that fills `blocked`, and the guard defeats it places | the recheck queue's triggers |
-| read-ranged | a placed `defeat` or an `except` in force at the reader, and the conclusions resting only on one | the asked handle's support, walked once per read |
+| read-ranged | a placed `defeat` or an `except` in force at the view context, and the conclusions resting only on one | the asked handle's support, walked once per read |
 
 A protocol method's locality claim is about applying a set, never about computing one.
 
@@ -1053,10 +1057,10 @@ The members and the reading, per source:
 
 | source | members | read *through* | admissible because |
 |---|---|---|---|
-| negation, placed at the settle | the believed `P` and the believed `(not P)` | joint visibility — the placement sees both contexts ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)) | no member supports the visibility verdict, and defeating either side removes one of the two claims the pair was about |
+| negation, placed at the settle | the believed `P` and the believed `(not P)`; for a separation derived over `:monotonic` `genl` edges, the monotonic denial and the route's `disjoint` declaration and `genl` edges | joint visibility — the placement sees every member's context ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)) | no member supports the visibility verdict; a stored pair's defeat removes a claim the pair was about, and a derived-separation member reads `:monotonic`, so it leaves belief only by retraction or an `except` |
 | a membership nogood, placed at the settle | the clashing memberships and denials alone, keyed on the **handle set**; the separations, covers and disjoint metatypes are read through and never members | the separating declaration or the cover, and the `genl` closure | no defeat this nogood licenses can unmake the reading that convicted |
 | `preserving-nogoods` | the stored claim **and its reasons** — the general claim, the declaration permitting the move, the relation edges the reach travelled, any `(transitive R)` the reading hangs on | the same reasons, which here *are* members, and for a stored membership the separation that makes it a denial | defeating a reason withdraws the reach, which is what the pair was about, and the reason stays defeated |
-| `arity`, placed at the settle | the offending tuple alone; for two related predicates, their bindings | the binding, a ground of the placement, and at the reader the bindings it believes ([The nogood families](#the-nogood-families)) | the binding is forced-monotonic and goes OUT only by retraction, so no defeat unmakes the conviction |
+| `arity`, placed at the settle | the offending tuple alone; for two related predicates, their bindings | the binding, a ground of the placement, and at the view context the bindings it believes ([The nogood families](#the-nogood-families)) | the binding is forced-monotonic and goes OUT only by retraction, so no defeat unmakes the conviction |
 | **not** `arg` / `genlArg` / `interArg`, under the constraint-only reading or over a value | there is no second sentex: no membership is derived | the argument's believed type and the separation from the declared type | nothing derived to weigh and no class to compare. A refusal at the entry point, a drop on the derivation path, re-asked when the separation, the argument's memberships or the `genl` / `genlCx` closures move |
 
 `nogood_admissibility_test` asserts the first three rows: a definitional clash's `:nogood`
@@ -1082,7 +1086,7 @@ touched set recorded since `:mark`, the mark taken before the last call's questi
 the second pass of a settle asks only what the first pass moved, and not the settle's
 whole touched set again; a mark from before the last reset reads that whole touched set. An
 image install drops `:mark` (`reasoning-image/install-from!`): the installed network starts
-its touched sets at generation 0, where the writer's mark would read as a mark of those sets. The
+its touched sets at generation 0, where the writer's mark would be taken as a mark of those sets. The
 inputs:
 
 - **a member.** An entry is asked again when a member other than the stored claim is OUT
@@ -1115,7 +1119,7 @@ inputs:
   (`inherit/claim-reach-extent`), and not the extent, when it can change an answer:
   believed and known-true, since `clashing-claim` reads known-true claims alone, or moved
   in the region and of a predicate holding an entry, since every entry is asked from the
-  vantages of the readings `inherit/denial-readings` reads off claims of every class. A known-true claim leaving is a member of every entry
+  vantages of the readings `inherit/denial-readings` derives from claims of every class. A known-true claim leaving is a member of every entry
   it answers, and no `defeat` hides known-true content.
 - **a flat-cache entry.** `tax/set-cache-ctxs` journals each flat-cache key whose
   supporting contexts it moves (`tax/flat-moves`), and `:flat` holds the live taxonomy's
@@ -1142,6 +1146,24 @@ inputs:
   handle of its readings or a separation moved, since a separation leaving re-opens no
   extent, or when a `genl` edge moved and its type, or a preserved predicate, is at or
   below the edge's lower end (`discovery/separated-under`).
+- **a backward-derived argument-type claim.** `provers/backward-arg-claim-reach` names
+  the stored memberships a moved handle can give a backward-derived claim against. A
+  moved rule or declaration names the memberships of the terms its consequent holds or
+  its antecedent binds at a declared position whose type is separated from a type the
+  declaration names. Any other moved sentence names the memberships the closure from the
+  individuals it names reaches (`provers/x-closure`). That closure reads the stored facts
+  naming a term, the constants chaining rules' consequents hold, and the rules those
+  slots' antecedent keys reach. It reads them off the rule-move cache
+  `provers/rule-cache`, not every rule in the KB.
+  `provers/backward-arg-types` is a cached superset of the declared instance types, read
+  belief unread, empty when no stored rule backward-chains. It counts each `arg` or
+  `argAndRest` declaration as it is stored or removed. A wipe, `reindex` or import drops
+  it; a rule move keeps the counts.
+  `provers/backward-arg-separated-reach` names the memberships of the types separated
+  from a backward rule's declared types at or below a moved separation's ends. For a
+  `genl` edge it narrows to the upper end's separated types; for a `partition`,
+  `separating`, `disjoint` or metatype declaration, to the parts' separated types.
+  `recover`'s settle asks every membership `provers/backward-arg-reach` names.
 - **an except.** An `except` that moved (`special/except-moved`, and an `except` in the
   region) asks again each entry one of whose readings' handles lies in the consequence
   closure of its target, followed down the except cascade (`discovery/except-reach`).
@@ -1152,7 +1174,7 @@ inputs:
   restarted since the index was emptied, asks every entry again.
 - **a deleted record.** `integrate/sentex-removed!` records a departing sentence under its
   handle in the memo's `:left` while an entry stands (`discovery/note-removed!`), so an
-  entry whose stored claim left is read off `:left` and not off the records. A region
+  entry whose stored claim left is derived from `:left` and not off the records. A region
   handle with no record is read from `:left` through the two channels above: as
   vocabulary, and as an OUT claim moved in the region. A retracted `genl` edge between
   predicates is not a member, so its `:left` sentence is the only
@@ -1162,9 +1184,10 @@ inputs:
   sentence re-asks every entry.
 
 `recover` empties the memo before its settle, and that settle's first discovery carries
-nothing. It asks the stored extents of the preserved predicates, read off the index, and
-the stored memberships those claims reach (`discovery/separated-reach`), and reads no
-region handle. The region can miss a stored handle: a stored sentex with neither a
+nothing. It asks the stored extents of the preserved predicates, derived from the index, and
+the stored memberships those claims reach (`discovery/separated-reach`), the stored
+memberships a backward rule can deny (`provers/backward-arg-reach`), and reads no region
+handle. The region can miss a stored handle: a stored sentex with neither a
 premise mark nor a justification is never relabelled, so the touched set does not hold
 it. The memberships
 are read from the claims, one `inherit/claim-reach-separated` per stored claim, and a
@@ -1174,9 +1197,12 @@ preserved predicate no stored claim states asks no membership. Every type below
 types' memberships. The discovery reads no record of any
 other sentex.
 
+A settle whose memo carries nothing and is not `recover`'s whole-store pass asks every
+stored sentex (`p/sentex-ids`), and skips the moved-claim reach the carried path reads.
+
 A stored claim asked and finding no clash is kept as an entry with no nogoods while
-`inherit/denial-readings` names a claim that would deny it in a reader seeing both: the
-`genlCx` edge or the except that makes such a reader asks it again. A stored claim with no entry has no clash in any reader the
+`inherit/denial-readings` names a claim that would deny it in a view context seeing both: the
+`genlCx` edge or the except that makes such a view context asks it again. A stored claim with no entry has no clash in any view context the
 lattice could add, and the region and the re-opened facts are the writes that can give it
 one.
 
@@ -1212,7 +1238,7 @@ trigger where the belief moved: it re-seeds the revived datums onto the chaining
 (`settle/revived-seeds`), and the ordinary fixpoint does the rest.
 
 A relabelled region is mostly datums that did not move, and everything the settle
-*created* reads as newly believed too. The JTMS keeps six touched sets, cleared
+*created* means newly believed too. The JTMS keeps six touched sets, cleared
 together when `settle` finishes with them:
 
 | | |
@@ -1244,12 +1270,12 @@ reads them beside the region. A rule a `disjoint` leaving releases therefore fir
 the facts stored while the rule was held, at the releasing write, as it does when the
 facts arrive after the release. The added read is the handles the two refreshes moved.
 
-A reader that asks the touched set more than once in one settle takes a mark
+A view context that asks the touched set more than once in one settle takes a mark
 (`jtms/touch-mark`) and reads what the touched set recorded after it (`jtms/touched-since`): a
 datum relabelled again after the mark is in that answer although `touched` held it
-already, which a set difference over `touched` would drop. Each mark is the reader's own,
+already, which a set difference over `touched` would drop. Each mark is the view context's own,
 and `reset-touched!` outdates every mark, after which one reads the whole touched set. One
-reader marks: the inherited family's discovery ([The inherited-clash
+view context marks: the inherited family's discovery ([The inherited-clash
 memo](#the-inherited-clash-memo)).
 
 The seeds are **datums**, so re-chaining one costs what asserting it costs: a join per
@@ -1284,7 +1310,7 @@ too: an arm that drew a justification onto a record a nogood family holds queued
 placement after `place-nogoods!` read the family, so the next pass places it.
 A **rebuild** stands
 aside (`settle/*rebuilding?*`): `recover` relabels the whole graph, so most of what it
-believes reads as newly believed, and the stored justifications it replays already carry
+believes means newly believed, and the stored justifications it replays already carry
 every derivation.
 
 #### The other half: a spelling an un-merge gives back
@@ -1308,7 +1334,7 @@ the loop has converged. So the spellings a flip gives back go into
 Each given-back spelling also posts its sentence's re-check (`special/recheck-on-sentence`),
 as its arrival does, so the next round asks the guards that read it. A firing drawn
 earlier in the settle asked its guard while the spelling was still superseded
-(`order_independence_test/a-guard-defeat-lands-at-a-reader-hiding-a-merge-as-with-no-merge`).
+(`order_independence_test/a-guard-defeat-lands-at-a-view-context-hiding-a-merge-as-with-no-merge`).
 Rounds are bounded by `max-unmerge-rounds` (8); two is the structure of every real case,
 and reaching the eighth is logged as a bug rather than looping. Two other designs, moving
 the reconcile into the settle loop and a re-enter signal from `settle-finish`, cost more
@@ -1522,7 +1548,7 @@ CxAB sees CxA and CxB, CxBC sees CxB and CxC, CxAC sees CxA and CxC
 ```
 
 The chain is placed at CxW, and CxAB, CxBC and CxAC each keep both steps they see
-(`reference_test/a-chain-in-three-contexts-is-decided-where-one-reader-sees-it-whole-in-every-order`).
+(`reference_test/a-chain-in-three-contexts-is-decided-where-one-view-context-sees-it-whole-in-every-order`).
 An inherited clash has more than two members as well: a stored claim denied by a known-true
 claim read by argument preservation rests on the general claim, the declarations and every
 `genl` edge the reach travels, each possibly in its own context. `inherit/denial-readings`
@@ -1549,30 +1575,30 @@ believes both memberships, and `contradictions` reports nothing, in every arriva
 whatever number of passes the settle runs
 (`reference_test/a-second-settle-pass-leaves-the-release-lattice-reading-unchanged`).
 
-**A member read through an except-reading copy keeps its class at the reader.** When a
-reader's except hides the equality that respells a fact, the copy of the fact
+**A member read through an except-reading copy keeps its class at the view context.** When a
+view context's except hides the equality that respells a fact, the copy of the fact
 (`special/migrate-sentex`) reads its `label-only` antecedents at their labels
 (`exc/belief-only-antecedent`). The nogood's verdict weighs that class: `classes-in-region`
 takes the `region-in` call's belief-only map and reads every justification by the same
 `region-valid-fn`, so the class it assigns agrees with the belief the settle computed. A
-copy read as `:default` against a member it ties or loses to no longer turns the nogood
+copy taken as `:default` against a member it ties or loses to no longer turns the nogood
 into a dilemma that keeps the member its `defeat` names
-(`placed_nogood_test/an-except-reading-copy-keeps-its-class-at-the-reader-that-hides-the-equality`).
+(`placed_nogood_test/an-except-reading-copy-keeps-its-class-at-the-view-context-that-hides-the-equality`).
 
 **A read applies the placed defeats through `exc/hidden-fn`**, the predicate every
 belief-filtered read with a concrete context asks for the `except`s
-([contexts.md](contexts.md)). The predicate reads a handle as hidden from reader K in
+([contexts.md](contexts.md)). The predicate reads a handle as hidden from view context K in
 three cases: a believed `except` visible from K hides it, a `defeat` in force at K names
 it, or every justification it has rests on a handle hidden for one of those two reasons.
 The read walk computes the third case over the handle's support
 ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)), so a consequence
-follows the reader. A forward rule `(cat ?x) ⇒ (meows ?x)` stated in CxA stores
+follows the view context. A forward rule `(cat ?x) ⇒ (meows ?x)` stated in CxA stores
 `(meows Rex)` in CxA; a read from CxA finds it and a read from CxD does not. `believed?`
 takes a context and applies the defeats and the excepts, and a read with no context reads a
-sentex at its own ([A read with no reader](#a-read-with-no-reader)).
+sentex at its own ([A read with no view context](#a-read-with-no-view-context)).
 
 **The taxonomy's closures apply it too.** A `genl` or `genlCx` edge is held up by stored
-supporters, and a scoped read of a relation asks the KB per supporter whether the reader
+supporters, and a scoped read of a relation asks the KB per supporter whether the view context
 believes it (`res/supporter-unhidden?`, installed by `kb/attach-visibility!`). The presence
 check the taxonomy reads first is `exc/supporter-entries`: the `except` entries and the placed
 defeats, by target. A `defeat` of a supporter hides it from `genl?`, `isa?`, `genls`, a
@@ -1581,14 +1607,14 @@ below the defeat's vantage, the way `believed?` of the edge answers there. Witho
 two halves would disagree about one KB from one context — `believed?` false and `ask?`
 true — which is the disagreement `res/believed-at?` exists to prevent. A defeat of a
 supporter stored, removed or relabelled evicts the scoped `genl` closures that can cross
-the edge it reaches, and no other ([A read with no reader](#a-read-with-no-reader); `lein
+the edge it reaches, and no other ([A read with no view context](#a-read-with-no-view-context); `lein
 perf`'s `genl-defeat-beside-defeats` and `defeat-beside-unreached-readers`). A firing's witness search alone reads the
 network and the stored `except`s and no `defeat` (`tax/*network-belief*`,
 `exc/except-entries`), so a placed defeat moves no firing.
 
 The recursion that shape invites does not close. Every ancestor-set read inside the walk
 goes through `exc/read-up`: `except-hidden-fn`, `visible-exception-index` and the walk's
-reader state each name it, and `read-up` answers `tax/context-up` while `exc/two-stage?`
+view-context state each name it, and `read-up` answers `tax/context-up` while `exc/two-stage?`
 and `tax/context-up-global` outside it. A hidden read dispatches per handle
 (`exc/staged`): a `genlCx` supporter is answered from a build under `tax/*edge-stage*`,
 whose ancestor set is the unscoped one. The diagnostic reads of one handle (`defeats-of`,
@@ -1596,7 +1622,7 @@ whose ancestor set is the unscoped one. The diagnostic reads of one handle (`def
 fixpoint is `jtms/region-in`, which reads justifications and no taxonomy. The one taxonomy
 read inside the walk is the second-route question. A read nested in it answers its own
 second routes into the memo of the read that opened the search (`exc/*routes*`), so a
-route question met again on one path reads as not reaching, and the recursion ends. So a
+route question met again on one path means not reaching, and the recursion ends. So a
 filtered `genlCx` walk asks a question the **unfiltered** genlCx closure answers, for the
 same reason exception evaluation reads that closure ([taxonomy.md](taxonomy.md), "Reads
 are scoped by the asking context").
@@ -1611,9 +1637,9 @@ only `:default` member is the stored denial, which the detector reads by its sen
 not through the reads a placed `defeat` filters. A placed inherited `defeat` therefore
 hides nothing the next ask at its vantage reads.
 
-**A defeat binds no reader below the vantage against its own view.** A reader below the
+**A defeat binds no view context below the vantage against its own view.** A view context below the
 vantage that sees a denial, an edge or an `except` dissolving the clash believes what the
-vantage hides: the denial places its own `defeat` of the ground at the reader, and the
+vantage hides: the denial places its own `defeat` of the ground at the view context, and the
 membership defeat rests on that ground.
 
 | where `(not (disjoint dog cat))` sits, with `(chi Kit)` and `(cat Kit)` in CxB | CxC below CxB believes `(chi Kit)` |
@@ -1625,16 +1651,16 @@ membership defeat rests on that ground.
 of the denial and the `except`.
 
 A `siblingDisjointException` exempts its pair from the separation marks only at the
-readers that believe it ([taxonomy.md](taxonomy.md)): written below a vantage, it takes the
+view contexts that believe it ([taxonomy.md](taxonomy.md)): written below a vantage, it takes the
 vantage's membership defeat out of force there and below (`membership/exempt-at?`). It
 exempts no `diachronicallyDisjoint` declaration, which is not a mark, and a cover is
-exempted only where the exception removes a refutation the reader would otherwise read.
+exempted only where the exception removes a refutation the view context would otherwise read.
 
 #### Vantages that disagree
 
 A nogood can have several vantages, when the contexts that see every member have more than
-one maximal element, and each placement is read with the classes its reader reads. Two
-readers can defeat different members: an `except` in force at a reader that hides one
+one maximal element, and each placement is read with the classes its view context reads. Two
+view contexts can defeat different members: an `except` in force at a view context that hides one
 member's monotonic support lowers that member's class there, and the read re-decides the
 placed nogood with that class (`exc/verdict-at-reader`).
 
@@ -1654,28 +1680,28 @@ Both members are `:monotonic` in the network, so the nogood is a conflict, place
 `(dog Rex)` as monotonic, so it treats `(cat Rex)` as defeated; CxW2 reads the pair the
 other way and treats `(dog Rex)` as defeated. A read from CxW1 finds `(dog Rex)` and a read
 from CxW2 finds `(cat Rex)`. CxZ sees both `except`s, reads both members as defaults, and
-ties: it believes both, and `(contradictions kb CxZ)` reports the pair. No reader takes a
+ties: it believes both, and `(contradictions kb CxZ)` reports the pair. No view context takes a
 verdict from another; each reads the placed nogood with its own classes.
 
 `contradictions` reports a nogood whose placements defeated different members as a
 dilemma with `:vantages`, the `{context handle}` map of what each placement context
 decided (`clashes/read-clashes`), read with the other reports.
-`(contradictions kb context)` reads the placed `contradicts` the reader believes and sees
-(`clashes/contradictions-at`), and keeps a nogood whose verdict at the reader is a tie
+`(contradictions kb context)` reads the placed `contradicts` the view context believes and sees
+(`clashes/contradictions-at`), and keeps a nogood whose verdict at the view context is a tie
 (`exc/verdict-at-reader`) and every member of which it believes and sees, which
-is the reading `believed?` gives that reader for each member. A `contradicts` rests on
-every member, so a reader that does not believe a member does not see it: a dilemma one of
-whose members rests on a loser the reader sees is not that reader's dilemma
+is the reading `believed?` gives that view context for each member. A `contradicts` rests on
+every member, so a view context that does not believe a member does not see it. A dilemma one of
+whose members rests on a loser the view context sees is not that view context's dilemma
 (`constraint_nogood_test/a-dilemma-over-a-member-resting-on-a-loser-is-not-reported-where-the-member-is-not-believed`).
 
 **A defeat blocks no firing.** Derivation blocking reads the stored `except`s alone
 (`exc/except-closure-hidden-fn`). A conclusion resting on a member a `defeat` hides is
-stored, and the read hides it at the readers where the defeat is in force. An `unknown` or
+stored, and the read hides it at the view contexts where the defeat is in force. An `unknown` or
 `exceptWhen` is asked at the conclusion's placement context and reads that context's
 belief, and a defeat that moves posts the re-check of the rules watching the member
 ([naf.md](naf.md)).
 
-#### A read with no reader
+#### A read with no view context
 
 A read that names no context answers belief at the handle's own context: what
 `res/believed-at?` answers for the context the sentex is stored in, with the defeats and
@@ -1691,23 +1717,23 @@ never believes what no context believes.
   (`res/supporter-unhidden?`). A firing's witness search reads an edge or a declaration
   at its network label. A `genl?`, `genls`, `isa?`, `disjoint?`, `has-prop?` or
   `inverse-of` with no context reads each at the context it is stated in
-  (`tax/own-reading`), as `believed?` with no context reads a sentex. An equality no reader believes still decides the merge,
+  (`tax/own-reading`), as `believed?` with no context reads a sentex. An equality no view context believes still decides the merge,
   and the reads at the contexts that do not believe it hide what follows. A permuting or
-  `reifiable_function` mark a reader does not believe spells nothing that reader reads
-  ([canonicalization.md](canonicalization.md#a-mark-a-reader-does-not-believe)). The
+  `reifiable_function` mark a view context does not believe spells nothing that view context reads
+  ([canonicalization.md](canonicalization.md#a-mark-a-view-context-does-not-believe)). The
   scoped filter is on for a relation while some supporter of it rests on a target of the
-  stored `except` and `defeat` entries (`kb/supporter-reaches?`: one count read when an
+  stored `except` and `defeat` entries (`kb/supporter-reaches?`: one count fetch when an
   `except` or `defeat` fact names a supporter itself, the `:tax-named` family of
   [indexing.md](indexing.md#9-the-taxonomys-supporter-families); otherwise the targets'
   forward consequence closure, or a probe of the entries' functors per handle of each
   supporter's support with no target set read, whichever side is smaller), read again
   after either set of entries moves. The `genlCx` filter reads the `except`s alone, because
-  only `except`s hole a reader's edge visibility without moving a label, and because a
+  only `except`s hole a view context's edge visibility without moving a label, and because a
   stated `genlCx` edge is a `decide/held-members` baseline forced-monotonic member no
   defeat targets. The defeat a denial places against a materialized edge's route fact
-  ([context-nat.md](context-nat.md)) reads at the reader's unscoped ancestor set
+  ([context-nat.md](context-nat.md)) reads at the view context's unscoped ancestor set
   (`exc/staged`, `exc/withdrawn-fn`): it takes the edge's justification belief away, not
-  the reader's edge visibility. While no
+  the view context's edge visibility. While no
   more `except`s are stored than `genlCx` supporters, it walks forward from their targets;
   otherwise it probes the `except`s naming a handle of each supporter's support and reads
   no target set (`exc/genlCx-excepted?`). The walk
@@ -1716,13 +1742,13 @@ never believes what no context believes.
   hide it again, with the edge network IN throughout. A scoped read that reads supporter
   belief is therefore held for one stretch of the change clock under its reading, and no
   write evicts one ([taxonomy.md](taxonomy.md#reads-are-scoped-by-the-asking-context)).
-- **A read with no context and no reader to fan over** (`vantage/answers` with nothing to
+- **A read with no context and no view context to fan over** (`vantage/answers` with nothing to
   witness, `ask-within`) binds `exc/*unscoped-own*`, under which `hidden-fn` of a variable
   context is `exc/own-hidden-fn`. The engine's own unscoped joins bind nothing and read the
   network, verdict-free.
 - **A variable context** reads jointly ([contexts.md](contexts.md)): an answer stands when
-  some reader believes every fact it rests on, and post-hoc placement keeps a placement
-  only where each supporter some reader can hide is believed.
+  some view context believes every fact it rests on, and post-hoc placement keeps a placement
+  only where each supporter some view context can hide is believed.
 - **`why-not`** answers `:defeated` for the target of a `defeat` in force at its own
   context, with the stored sentences opposing it under `:contradicted-by`, the defeats
   under `:defeats` and the nogood's grounds under `:grounds`. A sentex IN in the network
@@ -1734,7 +1760,7 @@ force at its context hides the handle, and as `:withdrawn?` whether a defeat in 
 withdraws it (`exc/withdrawn-fn`). Its `:believed?` answers
 `believed?` at that context. A backward chainer drops a rule-derived answer
 that a nogood's defeat in force at its query context removes (`res/defeated-answer?`), so a
-rule cannot re-derive for that reader the sentence the reader's nogood defeats. A guard
+rule cannot re-derive for that view context the sentence the view context's nogood defeats. A guard
 defeat removes one firing and drops no rule-derived answer.
 
 #### The published set
@@ -1743,12 +1769,12 @@ A placed `defeat` moves belief with no relabel, so the touched set alone misses 
 move. `settle-finish` adds what a defeat can move to the published set `preview`, the
 consequence report and the change feed read, as the belief each handle has at its own context: what
 the defeats stored before the write reach, and what the defeats the settle stored or
-removed reach (`settle/defeat-moves`, the removed ones read off the removal record). A
+removed reach (`settle/defeat-moves`, the removed ones derived from the removal record). A
 defeat reaches its target and the target's forward consequence closure, and a defeat in
 that closure reaches its own target in turn (`kb/defeat-reach`).
 
 A placed `contradicts` with no `defeat` moves its members too while an `except` is stored,
-since a reader whose excepts lower one member's class reads that member as defeated
+since a view context whose excepts lower one member's class reads that member as defeated
 (`exc/conflicts-naming`); `kb/placed-targets` names what each placed sentex moves.
 
 **Before and after.** While a write that reports runs, every choke point that moves a
@@ -1795,7 +1821,7 @@ holds a consequence below a vantage in `preview`, the consequence report and the
 
 #### The candidate journal
 
-The candidates by context follow every candidate, read off what moved since their last
+The candidates by context follow every candidate, derived from what moved since their last
 reading and not off every candidate.
 
 - **The journal.** Every update of the candidate index that can move a handle into or
@@ -1816,7 +1842,7 @@ reading and not off every candidate.
 
 A write adding one candidate therefore reads the handles it journals and what rests on
 them, and no other candidate. The discovery's install still reads every inherited clash,
-and journals only the members that entered or left, so a clash found again moves no reader
+and journals only the members that entered or left, so a clash found again moves no view context
 of the journal.
 `order_independence_test/the-candidate-journal-answers-what-a-recompute-answers-over-a-random-stream`
 compares the candidates and the candidates by context with a recompute after every write
@@ -1830,7 +1856,7 @@ does not see them.
 
 Every nogood family keeps its candidates in one write-time index (`vaelii.impl.decide`),
 and every family places its nogoods as conclusions
-([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)); no reader decides
+([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)); no view context decides
 one. The mechanism has three parts, and a family adds one row to each:
 
 1. **A write-time candidate index.** `:nogood-candidates` holds, per family, the stored
@@ -1854,7 +1880,7 @@ one. The mechanism has three parts, and a family adds one row to each:
    which the first settle after it refreshes off the length set (`arity/drain!`), and reads
    the membership entries of the terms the unary predicate set
    lists two predicates of and of the unary bodies stored in both polarities, and reads no
-   other record; the cover pairs are no row, and a reader reads them off the index
+   other record; the cover pairs are no row, and a view context reads them off the index
    (`related/nogoods-holding`). The inherited family's rows are the clashes the settle's
    discovery found (`inherited/install-inherited!`).
 2. **Read by the placement pass.** `chain/place-nogoods!` reads each family's
@@ -1868,8 +1894,8 @@ one. The mechanism has three parts, and a family adds one row to each:
    them ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)).
 
 **The arity family.** The family places no nogood for a tuple. A binding is a forced-monotonic
-sentence read as storage: `(arity P n)`, an exact-arity class membership, an
-unbounded-arity class membership or `(arityMin P m)`, read off the index family
+sentence taken as storage: `(arity P n)`, an exact-arity class membership, an
+unbounded-arity class membership or `(arityMin P m)`, derived from the index family
 `:arity-binding` ([indexing.md](indexing.md#the-arity-bindings)) by predicate, in every
 context. A stored tuple whose length breaks its functor's length
 (`arity/relation-length`, read the same at every context,
@@ -1927,11 +1953,30 @@ separation) is a ground of the membership families, so where the pair's `defeat`
 ground, it hides the membership nogood placed through that ground too
 ([A defeat is scoped to its vantage](#a-defeat-is-scoped-to-its-vantage)).
 
+A stored denial `(not (disjoint a b))` keeps a row under `::ddenials`, keyed by the pair
+`[a b]`, in the negation family's candidate index. The candidate index pairs it with
+each separation route `tax/separation-routes` gives over the unscoped taxonomy. A route
+is a stated `disjoint` of two types the `genl` closure reaches from `a` and `b` through
+`:monotonic` edges. The denial, the `disjoint` declaration and every `genl` edge on the
+route must read `:monotonic` (`chain/separation-support-sets`). The nogood's members are
+the denial and those support handles, so `decide/verdict` weighs them and retraction and
+`why` name them. The candidate index records a denial arriving or leaving and queues the
+pairs a `disjoint` or `genl`-installing declaration arriving or leaving can reach,
+including `covering`, `separating` and `partition`. At a read it
+compares `tax/separation-inputs` and the `genl` relation moves to queue the pairs a
+taxonomy move reaches (`negation/sync-ddenials`). `recover` reads the stored denials off
+the `disjoint` predicate extent. `chain/place-derived-separations!` places each member
+set at the maximal contexts that see every member and drops a placement its routes no
+longer give. It re-places a pair with a denial or support stated in `reach`'s `:below`
+(`chain/pairs-in-contexts`): a context a view context at or below the moved edge's lower end
+sees and the upper end does not. A route over a `:default` `genl` edge or a `:default`
+`disjoint` declaration forms no derived clash.
+
 **The tuple-mark family.** A tuple under a `functional`, `functionalInArg` or
 `anti_transitive` mark on its functor or above it reads, when it is stored, the stored
 tuples its own arguments name (`tuple/found-for`): for each mark the tuples of the
 predicates below the mark that agree with it on the determinant, every position but the
-marked one, one trie read of `(P a ?v)` or one intersection of argument roots; and for
+marked one, one trie fetch of `(P a ?v)` or one intersection of argument roots; and for
 `anti_transitive` the steps sharing an argument with it. `tuple/determinant-fillers` is
 the one answer to the determinant fillers, shared by `tuple/found-for` and
 `checks/functional-clashes`. A determinant holding two fillers is kept with its members
@@ -1941,16 +1986,16 @@ member with another filler sits in a context some context sees together with its
 fillers no context sees together place nothing; `lein perf`'s
 `functional-in-arg-empty-determinant-sweep` holds that case flat. An `asymmetric` or
 `anti_symmetric` converse is a stored converse pair (`:conv`). `tuple/opposing-converses`
-is the one reader of the claims whose converse opposes a tuple, and the index,
+is the one read function of the claims whose converse opposes a tuple, and the index,
 `inherit/converse-claim` and `checks/asymmetry-problems` call it. A preserved claim
 opposes only when its strongest reading is known-true. `checks/collision-merges?` is the
 one merge decision for a functional or converse collision. A tuple under a side of a
-`negates` declaration reads, with one trie read of its argument list under each predicate
+`negates` declaration reads, with one trie fetch of its argument list under each predicate
 below the other side, the tuples it pairs with, and is one nogood alone when its functor
 is below both sides (`::neg`, `tuple/found-for`). A mark arriving, or a predicate `genl`
 or swap edge bringing tuples under one, offers the stored tuples beneath the marked
 predicate to the index again (`special/offer-marked-existing`,
-`special/offer-marked-under-edge`). Which contexts see two members together is read off
+`special/offer-marked-under-edge`). Which contexts see two members together is derived from
 the unscoped `genlCx` closure, and a `genlCx` edge moving reads it again over the index
 (`tuple/sync-tuples`). `lein perf`'s `tuple-mark-determinant-write` holds a tuple's
 arrival flat in the tuples of other determinants. Each tuple nogood is placed
@@ -1963,11 +2008,21 @@ a cover nogood is a membership under a cover's whole with a denier of each part;
 three are keyed by the term. A denier of a part is a denial of the part or of a supertype
 of it, or a membership of another type a declaration separates from the part: the
 separation's denial `provers/DisjointnessNegationProver` answers, so `contradictions`
-lists the cover `argue` reads as refuted. `membership/cover-deniers` is the one denier
+lists the cover `argue` means refuted. `membership/cover-deniers` is the one denier
 rule.  `membership/term-nogoods` reads it unscoped; `checks/cover-problem` reads it at the
 asserting context with the sentence under assertion as an entry.  A membership of the held
 type denies no part.  A member set a `:disjoint` or `:supertype` nogood already holds is
-that nogood, not a cover. The denying membership is a member, and the
+that nogood, not a cover. Each choice of deniers takes one
+per distinct type and polarity. The routes read types and polarities alone, so a second
+denier of the same type and polarity adds no route. The nogood without it is placed at or
+above every context the larger one would be. A held and a denied membership of one type can
+deny different parts, so both stay. Repeated memberships of one type therefore add nogoods
+one by one and not by their pairs (`cover_nogood_growth_test`). A
+`siblingDisjointException` between the held type and the only denying type, or between types
+above them, keeps every choice of that type's memberships. The held membership and one other
+are the `:disjoint` nogood the exception exempts, and a view context reads the refuted cover
+from a nogood holding two others (`membership/exempt-at?`). An exception arriving or leaving moves
+`tax/separation-inputs`, so the index reads these choices again. The denying membership is a member, and the
 separation and the `genl` edges it climbs are grounds. The candidate is read over the
 unscoped taxonomy (`tax/pair-separated?`, held in the closure cache under the `genl`
 generation and the separation inputs), and the placement holds the separation to the
@@ -1981,7 +2036,7 @@ the held type up to that type holds at `:monotonic`, and every edge from the who
 it has a believed supporter in CxUniverse (`membership/membership-routes`). The `disjoint` or
 `supertype` nogood of the held type and that denier is then placed at or above each
 context the cover route would be, through the same separated pair, so a
-`siblingDisjointException` exempts both at the same readers, and its own route climbs what
+`siblingDisjointException` exempts both at the same view contexts, and its own route climbs what
 that denier climbs. A denier of another part that reaches no such type and climbs an edge
 owing an edge reading keeps the route. A member of the cover nogood outside the two-member
 nogood is not defeated or undercut through a left-out route: where the two-member nogood
@@ -1992,10 +2047,10 @@ holds a `:default` membership a cover names beside a hard clash of the other two
 a three-part partition that one `disjoint` above its whole separates from two held types:
 the cover places no route. `lein perf`'s `cover-subsumed-by-a-separation` holds a third
 membership's write flat in the parts of such a cover. The index keeps
-each term holding two memberships, or a membership and a denial, read off the term's unary
+each term holding two memberships, or a membership and a denial, derived from the term's unary
 predicate set once when the second arrives and kept in step after (`membership/note-membership!`),
-under `::mem`, with each kept term's memberships and denials read off it by type. The kept terms under a type are
-read off the index, which lists each term of two unary predicates under each of them and
+under `::mem`, with each kept term's memberships and denials derived from it by type. The kept terms under a type are
+derived from the index, which lists each term of two unary predicates under each of them and
 each term a stored denial names under its type
 ([indexing.md](indexing.md#the-unary-predicate-set-and-why-position-1-was-not-narrow-enough)). A term
 the read finds holding denials and no membership is noted, so a further denial of it reads
@@ -2037,7 +2092,7 @@ the stale member sets are read over the members of the nogoods placed again. A t
 another source names, or a moved `genlCx` edge reaches, places every nogood again.
 A term holding a pair the unscoped taxonomy separates, a membership and a denial, or two
 memberships under a stored cover, keeps its nogoods through that taxonomy (`::ngs`), a superset
-of what any reader reads, and its members are candidates. Each is placed as a nogood with
+of what any view context reads, and its members are candidates. Each is placed as a nogood with
 its separating declarations and the `genl` edges its reading climbs as grounds; a
 `supertype` nogood has the edges alone
 ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)). A `supertype`
@@ -2055,7 +2110,7 @@ each context it is placed in, and a report names the most general contexts that 
 so. A membership report's `:grounds` are the declarations of the keys its placement's
 routes (`membership/membership-routes`) read at its vantages, so a route the placement
 left out names no ground. A nogood whose placements defeat different members is reported once, with
-`:vantages`. A negation pair reports as a rebuttal: no `:kind`, and the rebuttal
+`:vantages`. A negation-family nogood reports as a rebuttal: no `:kind`, and the rebuttal
 priority.
 
 **The published set.** A placed `defeat` moves belief with no relabel, and the published
@@ -2065,7 +2120,7 @@ set reads the move at each handle's own context ([The published set](#the-publis
 its vantages (`chain/place-inherited!`), beside these families'. A nogood one of whose
 members rests on a loser rests on that loser through its placed sentexes, so it is hidden
 where the loser's `defeat` is in force.
-`reference_test/an-irreflexive-loser-leaves-no-disjoint-pair-at-its-reader-in-every-order`
+`reference_test/an-irreflexive-loser-leaves-no-disjoint-pair-at-its-view-context-in-every-order`
 holds a loser whose consequence is a `disjoint` member.
 
 **The network regions.** A conflicted region of a temporal, qualitative or sign network is
@@ -2079,7 +2134,7 @@ It places through `chain/place-nogood!` with no verdict: the `contradicts` alone
 ### Declarations over related types
 
 A `disjoint` over two types one of which reaches the other through `genl` is one nogood
-per declaration and reader context. Its members are the declaration and every active
+per declaration and view context. Its members are the declaration and every active
 `genl` edge and cover supporter on any route between its arguments at that context. When
 a cover is the only supporter between the arguments, the nogood is the
 two-member cover pair of the cover and the `disjoint`. Otherwise the cover is one member
@@ -2097,7 +2152,7 @@ A cover states the edge from each part to its whole, so the `disjoint` of the se
 is over related types too. When the cover's part edge is the only supporter between the
 arguments, the nogood is the cover pair itself; otherwise the one interval nogood holds
 the cover beside the other supporters. Both are
-found from the declarations' own arguments, which the argument trie reads: the
+found from the declarations' own arguments, which the argument trie fetches: the
 `disjoint`s naming a type at argument 1 or 2, and the `covering`, `separating` and
 `partition` facts naming a whole at argument 1. The candidate index keeps the `disjoint`s
 whose arguments are related over the unscoped closure (`:related-dj`), read again for the
@@ -2107,18 +2162,18 @@ part, is the interval's member set whose one supporter is a cover; the store and
 choke points queue its members when either side arrives or leaves (`pairs-of`; `family
 :holds?` reads `pairs-holding`). Each is placed as a nogood
 ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)) with no grounds.
-The interval of a reader context is read over the scoped closure there
+The interval of a view context is read over the scoped closure there
 (`related/interval-supporters`): the supporters of every active `genl` edge on a route
 between the declaration's arguments. `related/interval-nogoods` places one nogood per
-distinct member set at the maximal reader contexts that yield it. `try-assert` refuses
+distinct member set at the maximal view contexts that yield it. `try-assert` refuses
 the second-arriving sentence of the shape (`:violation :disjoint-related`,
 `checks/related-disjoint-conflict`); `assert` stores it.
 
 An `(orthogonal a b)` states that the two types are not disjoint and that neither is a
 `genl` of the other. It exempts nothing ([taxonomy.md](taxonomy.md#disjointness)). The
-same family places a clash of the declaration wherever a reader reads a `genl` edge between
+same family places a clash of the declaration wherever a view context reads a `genl` edge between
 the two, the two are one type, or a separation of the two or of two supertypes. The
-placement reads no `siblingDisjointException`. A reader reads no conviction of a separation
+placement reads no `siblingDisjointException`. A view context reads no conviction of a separation
 that an exception it believes and sees exempts, and a `genl` edge or one type named twice is
 exempt nowhere (`related/exempt-at?`). A stored
 `(siblingDisjointException a b)` states the orthogonal it entails through
@@ -2155,11 +2210,11 @@ grounds at any class, so a `:monotonic` `(disjoint upperw otherw)` defeats a `:d
 `(orthogonal subw subv)` over `:default` climbs. Each choice of the separation's supporters
 and each path between the pair is one conviction, and the convictions with one member set
 are one nogood. A `:monotonic` separation defeats a `:default` declaration whatever dilemma
-the declaration is in beside it, and `contradictions` reports no such dilemma at a reader
-that reads the defeat: it keeps a tie only where the reader believes every member.
+the declaration is in beside it. `contradictions` reports no such dilemma at a view context
+that reads the defeat: it keeps a tie only where the view context believes every member.
 The stored facts whose functor the unscoped `genl` closure
-places under `orthogonal` are read off those functors' extents and argument tries, and
-the candidate index keeps those some reader can read contradicted — over the
+places under `orthogonal` are derived from those functors' extents and argument tries, and
+the candidate index keeps those some view context can read contradicted — over the
 unscoped `genl` closure, or separated by `disjointness-test` with no exemption read
 (`:related-orth`). One is read when it is stored, again with the `disjoint`s when an edge
 moves an argument's ancestor set (`tax/moves-since`) or moves its functor under or out of
@@ -2169,7 +2224,7 @@ settle relabels it or a statement its placements rest on, since a class move mov
 member sets.
 Each nogood is placed once per conviction. A conviction's grounds are the `genl` edges of
 a path relating its pair, or the declarations and climbs of a separation of its pair, with
-the predicate `genl` edge for an exception. A reader that believes
+the predicate `genl` edge for an exception. A view context that believes
 an exception exempting every separation of a nogood's convictions does not
 believe an inherited placement of it (`related/exempt-at?`), as for a membership nogood
 ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)).
@@ -2225,9 +2280,6 @@ so a dropped conclusion mints nothing, and a mint that refuses drops its conclus
 `:mint-refused`, the refusal's own type under `:refusal` ([nat.md](nat.md), "Derivation
 path").
 
-One kind on this path drops nothing, and reports instead: `:non-confluent` is two
-schematic equations disagreeing about a shared term.
-
 `:context-edge-exposure-truncated` and `:genl-edge-revival-truncated` come from the merge
 sweeps in `special` and in the settle, bounded by `tax/*exposure-instance-budget*`, and
 nothing re-examines a merge past either cut ([equality.md](equality.md)).
@@ -2249,13 +2301,13 @@ entry builds.
 ledger entry carries the run id from `(core/chain-stats kb)`, the ledger is capped at the
 newest 1000 entries, and only `(core/clear-violations! kb)` empties it, so a bulk load's
 drops survive the next assert. The `:forced-conclusion` entries follow the ledger's and
-are read off the stored firings, so neither the cap nor `clear-violations!` removes one.
+are derived from the stored firings, so neither the cap nor `clear-violations!` removes one.
 
 The checks run only when the conclusion is **new** to its context. Re-deriving a
 sentence already stored there adds a justification, not content — whatever it says was
 admissible when it was first placed — so a second derivation cannot introduce a
 violation that was not already there. `checks/args-problem` reads the memberships of
-every constrained argument, a posting read, a record fetch and a belief test per type the
+every constrained argument, a posting fetch, a record fetch and a belief test per type the
 term holds, and forward chaining re-derives the same conclusion on every round of every
 defaults pass, so a check per firing would repeat that read every round.
 
@@ -2274,7 +2326,7 @@ Contradictions never fail a settle. A conflict is a nogood whose weakest members
 Every family stores its nogoods as `(contradicts (sentexHandle h) …)` naming the members
 by handle ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)), so
 `(sentexes-matching kb '(contradicts ?a ?b) '?ctx)` holds those
-(`constraint_nogood_test`), and every report is read off one of them.
+(`constraint_nogood_test`), and every report is derived from one of them.
 
 **A verdict lives exactly as long as its grounds do.** What makes two sentexes a pair is
 the separation or the functionality the KB declares, and a known-true denial of it defeats
@@ -2283,7 +2335,7 @@ reads the denial, whether the pair had been decided or stood as a dilemma. A mem
 reported `:defeated` with an empty `:contradicted-by` would be a verdict that outlived its
 grounds. A placed nogood holds this through its justification: its grounds are
 antecedents, so a ground leaving takes the placed sentexes OUT, and a ground hidden at a
-reader hides them there
+view context hides them there
 ([A defeat is scoped to its vantage](#a-defeat-is-scoped-to-its-vantage)).
 
 `conflicts` and `contradictions` report the **same entry shape**, down to `:kind` and
@@ -2342,7 +2394,7 @@ side's justifications follow `core/supporting-justifications`' content order.
 **The ordering is the read's.** `clashes/read-clashes` builds the two vectors in the
 order the `contradicts` extent answers in, and `clashes/ranked` orders a reading when it is
 asked for; `conflicts`, `contradictions` and the preview's standing filter each call it,
-and any further reader of `clashes/conflicts-of` or `clashes/contradictions-of` owes the
+and any further view context of `clashes/conflicts-of` or `clashes/contradictions-of` owes the
 same call ([why the reading is sorted per read](defenses.md#a-clash-reading-is-sorted-at-the-read-not-on-the-settle-path)).
 One `read-clashes` call builds both readings from one pass over the stored `contradicts`. The
 labeling solver re-sorts the dilemmas by priority then content for itself
@@ -2411,7 +2463,7 @@ hides one of them (the placement a firing's conclusion takes, which reads the st
 sentex is justified under the informant `nogood` at `:default` by the members, the grounds
 and the `genlCx` edges the placement sees them over (`visibility-support`, as a firing
 names them), so retracting any of them takes it OUT with no release code, and `why` names
-them. A `defeat` is read off the trie by its target (`reads/as-stored-naming`).
+them. A `defeat` is derived from the trie by its target (`reads/as-stored-naming`).
 
 The placed justifications are a function of the current state. A call drops each
 justification the nogood placed earlier whose context, sentence or edges the state no
@@ -2483,36 +2535,36 @@ handle of the support, and a handle it concludes queues again only those of them
 on it, so a read costs its support and not the dependents of the handles in it. Neither
 the fixpoint nor the second-route read (`exc/rerouted`) reads a premise's own
 justifications, which a premise seeded IN or forced OUT does not need, beyond the asked
-handle's; the reader's own reasons on a handle (`exc/reader-invalid`) are kept in the
-reader state's memo, so the reads of one clock stretch read each handle's justifications
+handle's; the view context's own reasons on a handle (`exc/reader-invalid`) are kept in the
+view-context state's memo, so the reads of one clock stretch read each handle's justifications
 for them once.
-At a reader whose ancestor set states no except and
+At a view context whose ancestor set states no except and
 no defeat reaching a statement of a permuting or `reifiable_function` mark
 (`exc/mark-hazard?`), on a KB that stores no forced-monotonic literal beside its denial
 (`exc/yielding-reads?`), the walk stops at a `:monotonic` handle, in a belief read and a
 visibility read alike. `mark-hazard?` reads the smaller side by index counts: the defeats
-stated in contexts the reader sees, each target walked up its dependents to a mark
+stated in contexts the view context sees, each target walked up its dependents to a mark
 statement, or the mark statements, each walked down its support. The marks are read from
-every context, since a mark the reader does not see still sorts the rows it reads. The answer reads stored content and justifications alone, so it is held per
+every context, since a mark the view context does not see still sorts the rows it reads. The answer reads stored content and justifications alone, so it is held per
 ancestor set for one stretch of the change clock, which every write moves: a check that
 asks the visibility of each supporter it reads walks the defeats once. Apart from such a denial, a defeat hides only a `:default` handle, only an except lowers a
-class, and only a `respell` row takes no class from a handle it rests on. At such a reader,
+class, and only a `respell` row takes no class from a handle it rests on. At such a view context,
 when no placement can be exempt there either, the walk reads the `defeat` extent's
-contexts the reader sees before any support handle, and answers from the network label
-when no defeat is stated in one (`exc/region-at`). A placement can be exempt at a reader
-when a `(contradicts …)` is stated in a context the reader sees, and a
+contexts the view context sees before any support handle, and answers from the network label
+when no defeat is stated in one (`exc/region-at`). A placement can be exempt at a view context
+when a `(contradicts …)` is stated in a context the view context sees, and a
 `siblingDisjointException` or an equality relation is stated in one too
-(`exc/exempting-at?`); each of these is read off its
+(`exc/exempting-at?`); each of these is derived from its
 predicate extent by context ([indexing.md](indexing.md)). Each read
 builds its own memo and keeps nothing past the predicate it returns, so nothing about a
-reader is kept between reads and nothing needs invalidating. A read costs the support of
+view context is kept between reads and nothing needs invalidating. A read costs the support of
 the handle it asks and is flat in the standing defeats and excepts outside that support:
 `lein perf`'s `read-below-vantage`, `read-beside-unseen-defeats`,
 `hidden-check-beside-excepts` and `decided-warm-read` hold it.
 `default-chain-beside-many-unseen-defeats`, `default-chain-beside-unseen-contradicts`, `default-chain-beside-unseen-arity-candidates`
 and `monotonic-chain-beside-seen-defeats` hold a read flat in the depth of the derivation
 it asks, and `monotonic-read-beside-marks` holds one flat in the permuting marks. A
-justification resting on a hidden witness edge stands where the reader reaches the path's
+justification resting on a hidden witness edge stands where the view context reaches the path's
 ends another way (`exc/rerouted`, [Where the layer stops](#where-the-layer-stops)).
 `exc/withdrawn-fn` (read by the levels below level 4 and `belief-status`'s `:withdrawn?`)
 forces the defeats alone, and `exc/belief-hidden-fn` and `exc/hidden-fn` force the excepts
@@ -2526,7 +2578,7 @@ in force at `C` beside them. A defeat is in force at
   except in force at `C` reaches the members' support, the classes that support carries
   with the except targets forced OUT (`jtms/classes-in-region`);
 - `C` believes the defeat through such a justification, its other
-  justifications read as invalid.
+  justifications count as invalid.
 
 The belief walk reads the last two conditions with an except of the defeat's target left
 unapplied (`exc/in-force?` given the target), so an except of a defeated handle stated
@@ -2536,43 +2588,43 @@ placed there and no defeat removes the handle from belief.
 
 Two nogoods with one loser in one context, or a nogood and a guard over one conclusion,
 store one `defeat` with one justification each, and the read takes each justification
-apart: a reader that excepts one nogood's winner or ground still reads the other nogood's
+apart: a view context that excepts one nogood's winner or ground still reads the other nogood's
 conviction, and a `guard` justification never holds a nogood's defeat in force
 (`scoped_defeat_test`, `naf_test`). A placed conflict is read the same way, through its
 `nogood` justifications alone.
 
 **The exemption.** A placed sentex rests on the loser it hides, so the walk would remove
-it at every reader the defeat reaches. For a placed nogood's own justifications the loser
+it at every view context the defeat reaches. For a placed nogood's own justifications the loser
 is read at its label when only a `defeat` hides it (`exc/placed-belief-only`, beside the
-reader's copy that `exc/belief-only-antecedent` reads at its label). An except of the
+view context's copy that `exc/belief-only-antecedent` reads at its label). An except of the
 winner, a ground or the defeat takes the defeat out of force below the except. An except
 of the loser does so in the belief walk alone, where the except hides the loser. The
 withdrawal reading applies no except (`placed_nogood_test`).
 
-**A justification's verdict at a reader.** The walk reads each justification of a handle
-in its support at the reader as `jtms/region-in` reads it, and `exc/verdict-reader`
+**A justification's verdict at a view context.** The walk reads each justification of a handle
+in its support at the view context as `jtms/region-in` reads it, and `exc/verdict-reader`
 returns that reading per justification beside the handle's belief, one of `:supports`,
 `:antecedent-out`, `:blocked` (the network's `exceptWhen` set), `:void` (the network's, or
-the reader's forced-monotonic reading), `:guard` (a guard defeat in force there covers it,
+the view context's forced-monotonic reading), `:guard` (a guard defeat in force there covers it,
 [naf.md](naf.md#evaluated-in-the-placement-context-not-the-join)) and `:exempt` (a placement
-the reader exempts). A handle IN, named by no defeat or conflict in force at the reader,
+the view context exempts). A handle IN, named by no defeat or conflict in force at the view context,
 is believed there exactly when it is a premise or one of its
 justifications reads `:supports`. `core/justification-verdicts` is the public read; `why`
 puts the verdict at each node's own context on its `:support` entries, `why-not` on its
-`:support`, and the browser's proof pages draw it. One reader keeps one reader state per
+`:support`, and the browser's proof pages draw it. One view context keeps one view-context state per
 context, so every verdict of one tree or page breaks a defeat cycle alike. The read
 streams of `order_independence_test`, `scoped_defeat_test`, `inherited_clash_oracle_test`
 and `genlcx_move_oracle_test` check the reading against belief at every step
 (`test-util/verdict-violations`).
 
-**A pass's reader states.** A pass that reads many handles between its own writes binds
+**A pass's view-context states.** A pass that reads many handles between its own writes binds
 `exc/*reader-states*` (`exc/with-reader-states`): a write (`assert`, `edit!`), the settle,
 the withheld-mint release, the argument-hold refresh and the argument-type pass over
 stored facts
 (`special/call-with-pass-caches`, which `record-arg-types` and `record-arg-types!` run;
 an entailment whose mint the fact would leave as it is is passed over before its checks,
 `special/unchanged-mint?`, [argtypes.md](argtypes.md#the-pass-over-a-stored-kb)). It
-keeps each context's reader state while the change clock
+keeps each context's view-context state while the change clock
 stands, and the state's frame (`exc/reader-frame`) across writes that move nothing the
 frame reads. A frame reads the stored facts of the defeat, except, conflict, sibling
 exception, equality and forced-monotonic declaration functors and the stored rules, which
@@ -2586,16 +2638,16 @@ read whole, and one stored makes it ask that fact's functor alone. A frame and
 `yielding-reads?` read counts every KB value open over the store shares, and a fork reads
 its base's too (row X5 of [caches.md](caches.md#the-derived-state-register)). A write to a
 KB over another store retires neither
-(`placed_nogood_test/a-write-to-another-kb-keeps-this-kb-s-reader-frame-and-yield-answer`).
+(`placed_nogood_test/a-write-to-another-kb-keeps-this-kb-s-view-context-frame-and-yield-answer`).
 The writer counts every fact, unfiltered by its own forced-monotonic sets. A fork declares
 functors forced that its base's KB does not, and a value opened before another value stored
 a declaration does not believe it
-(`placed_nogood_test/a-yield-answer-reads-a-write-of-a-functor-only-the-reader-declares-forced`).
+(`placed_nogood_test/a-yield-answer-reads-a-write-of-a-functor-only-the-view-context-declares-forced`).
 A release of n withheld mints that each read
 belief through the walk builds one frame where it built one per check (`perf`'s
 `release-beside-forced-declarations`), and every state a pass reads equals the one a fresh
 build answers
-(`placed_nogood_test/every-reader-state-a-pass-reads-is-the-one-a-fresh-read-builds`).
+(`placed_nogood_test/every-view-context-state-a-pass-reads-is-the-one-a-fresh-read-builds`).
 
 A read outside such a pass takes its frame from the KB's resident cache, where
 `exc/clock-frame` keeps one frame per context for one value of the change clock, so a
@@ -2619,37 +2671,37 @@ are posted too (`kb/defeat-reach`).
 `(defeat (sentexHandle F))` for its conclusion
 under the informant `guard` (`chain/place-guard-defeats!`). It removes the one firing it
 guards and not the sentence: the walk drops each justification of F that a guard defeat in
-force at the reader covers, and F stays believed through any other justification
+force at the view context covers, and F stays believed through any other justification
 ([naf.md](naf.md#evaluated-in-the-placement-context-not-the-join)). A guard defeat reads F
 at its label, as the exemption reads a nogood's loser. A guard defeat is in force at a
-reader where it is IN, no except in force there hides it, and the blockers of one of its
+view context where it is IN, no except in force there hides it, and the blockers of one of its
 `guard` justifications are believed there (`exc/guard-seen-fn`). A justification
-that records separated pairs (`:separated`) holds only where the exceptions the reader
+that records separated pairs (`:separated`) holds only where the exceptions the view context
 believes leave one of them separated (`exc/pair-exempted?`). The force read
 does not read F or the guarded firing's rule and antecedents: where one of them is not
-believed, the firing is void at the reader and dropping it moves nothing. A nogood defeat
+believed, the firing is void at the view context and dropping it moves nothing. A nogood defeat
 of a firing antecedent therefore forms no cycle with the guard defeat
 (`placed_nogood_test/a-nogood-loser-a-guarded-firing-rests-on-is-hidden-in-every-order`).
 The n guard defeats of one firing are each read once per read of F, not once per order of
 the other n − 1 (`lein perf`'s `guard-defeats-at-a-reader`).
 
-**A conflict a reader's excepts lower.** A placed nogood whose members are all
-`:monotonic` in the network stores `(contradicts …)` and no `defeat`. At a reader where an
+**A conflict a view context's excepts lower.** A placed nogood whose members are all
+`:monotonic` in the network stores `(contradicts …)` and no `defeat`. At a view context where an
 except in force lowers a member's class, the read re-reads the members' classes over their
 support, past a premise to the other justifications that decide its class, with the
 except targets forced OUT (`exc/verdict-at-reader`), and treats a unique weakest member as
-defeated there (`exc/conflicts-naming`): two placements of one conflict read by readers that
-except different supports defeat different members, and a reader below both reads the tie
+defeated there (`exc/conflicts-naming`): two placements of one conflict read by view contexts that
+except different supports defeat different members, and a view context below both reads the tie
 its own excepts leave (`scoped_defeat_test`). A conflict's own justifications read the
 member its verdict defeats at the member's label when only conflicts hide that member, so
-two conflicts against one member at one reader each defeat it there
+two conflicts against one member at one view context each defeat it there
 (`scoped_defeat_test/a-member-every-conflict-at-a-vantage-decides-against-is-defeated-there`).
 A defeat's verdict is read the same way, so a defeat whose verdict does not hold at a
-reader is not in force there.
+view context is not in force there.
 
 **The negation family places its pairs** (`chain/place-negations!`, once a settle pass).
 The pass reads one count first, the number of bodies stored in both polarities
-(`reads/stores-opposed?`), and places nothing when it is 0. A pair is placed when both
+(`reads/stores-opposed?`), and places no opposed pair when it is 0. A pair is placed when both
 members are IN in the network, over the bodies with a member the pass relabelled (a stored member is
 among them), the bodies whose placed `contradicts` the pass relabelled or removed
 (`negation/take-moved!`), and the bodies with a member stated in a context a context at
@@ -2664,7 +2716,7 @@ reached through that last set alone compares only its placements in the contexts
 the lower end (the moves' `:under`), the only contexts whose ancestor sets the move
 changed, and reads them by context (`kb/find-sentex-handle` on the `contradicts` and each
 `defeat`), so the edge's cost per pair does not grow with the pair's other placements
-(`perf`'s `context-edge-beside-placements`). A placement a pass creates is not read as
+(`perf`'s `context-edge-beside-placements`). A placement a pass creates is not taken as
 relabelled by the next pass, so a settle places each pair once. A `genlCx` edge removed or gone OUT takes the
 placements it witnessed with it, and the pair is placed at its common descendants as they
 stand, so the edge arriving and leaving holds what the KB without it holds
@@ -2674,6 +2726,17 @@ moves' reach compares its placements in `:under`, and finds its stale placements
 `contradicts` stated in `:under` while those are fewer than its members' term postings
 (`perf`'s `context-edge-beside-membership-placements`, `-related-` and
 `-tuple-placements`).
+
+The separation-denial pairs `negation/take-moved!` queues are placed in the same pass
+(`chain/place-derived-separations!`). Each denial is paired with every stated `disjoint`
+route whose declaration and `genl` edges read `:monotonic` (`chain/separation-support-sets`).
+The nogood over the denial and the route's supports is placed at the maximal contexts
+seeing every member. A pair is re-placed when its denial or a support arrives, leaves or
+is relabelled, and when a taxonomy move reaches its types (`negation/sync-ddenials`). A
+`genlCx` move re-places a pair with a denial or support stated in `reach`'s `:below`
+(`chain/pairs-in-contexts`), within `:under`. `:below` holds the contexts a view context at or
+below the moved edge's lower end sees and the upper end does not. A placement the routes
+no longer give is dropped.
 
 **The membership and related-types families place their nogoods** in the same pass
 (`chain/place-memberships!`, `chain/place-related!`). A nogood's routes are each way the
@@ -2687,10 +2750,10 @@ context, and a `defeat` is not read), justified by the members, the supporters, 
 one path and the `genlCx` edges the placement sees them over. Each route places independently, so retracting one
 separation leaves the placements another gives. The placement reads no
 `siblingDisjointException`, so a nogood is placed whether or not an exception exempts its
-pair. The reader decides: a defeat of two memberships is not in force at a reader that
+pair. The view context decides: a defeat of two memberships is not in force at a view context that
 believes an exception that removes the separation there (`exc/exempting-at?`,
 `membership/exempt-at?`). Neither family's inherited `contradicts` or `defeat` is
-believed at such a reader through that nogood: the read walk reads the nogood's
+believed at such a view context through that nogood: the read walk reads the nogood's
 justifications as invalid there (`exc/exempt-justifications`, `decide/exempt-at?`). A
 family re-places a nogood whose index rows moved
 (`membership/take-moved!`, `related/take-moved!`), whose member or placed `contradicts` the
@@ -2721,9 +2784,9 @@ determinant's own `functional` and `functionalInArg` marks. A pair that merges (
 symbols, both members `:monotonic`; reference.md decision 6) gives no route. Each route
 is placed as a membership route is.
 
-One read at the reader removes a placed tuple nogood there, and it is the read of the walk
-that is not a verdict (`decide/exempt-at?`, read through the reader's own belief of each
-handle): two symbol fillers of a determinant pair that the equality edges the reader sees
+One read at the view context removes a placed tuple nogood there, and it is the read of the walk
+that is not a verdict (`decide/exempt-at?`, read through the view context's own belief of each
+handle): two symbol fillers of a determinant pair that the equality edges the view context sees
 and believes make one class (`tuple/exempt-at?`). The family re-places a nogood whose
 index rows moved (`tuple/take-moved!`; a tuple joining or leaving a determinant queues
 itself and not its partners, whose nogoods with each other do not move, and a tuple
@@ -2759,15 +2822,15 @@ contexts where the ground is hidden. The dependency is in the justification and 
 ordering.
 
 **A defeat lowers a class only through a `respell` row.** A defeat is in force only while
-the verdict at the reader names its target, which is then `:default`. Everything resting
+the verdict at the view context names its target, which is then `:default`. Everything resting
 on a `:default` handle is capped at `:default`
 ([Strength propagates](#strength-propagates-from-the-antecedents)), and a guarded firing
 is `:default`. A `respell` justification is the one exception: it takes the class of the
 as-written row, and the marks it rests on cap nothing. A defeat of a mark therefore hides a
-`:monotonic` `respell` row at the readers it is in force at, with what rests on the row
+`:monotonic` `respell` row at the view contexts it is in force at, with what rests on the row
 alone, and those handles lose that class there. A premise `except` lowers a class too.
 The read re-decides the nogoods whose members either reaches in one pass ("A conflict a
-reader's excepts lower" above): the verdict at a reader forces OUT the targets of the
+view context's excepts lower" above): the verdict at a view context forces OUT the targets of the
 excepts in force there and of the defeats in force there that reach a mark a `respell`
 justification in the members' support rests on (`exc/mark-defeated`), and reads the
 classes the support carries then. The pass reads a mark's defeat, whose own members rest
@@ -2814,7 +2877,7 @@ the first of them closes form the cycle, and `exc/close-cycle` orders them by th
 each removes (`nm/compare-form` on sentence, then context). A read of a member holds the
 members removing another loser at an assignment's values. A cycle of at most eight members
 reads every assignment, each member once, and takes the first in content order, in force
-first, that every member reads as its own value, so a cycle with two consistent readings
+first, that every member means its own value, so a cycle with two consistent readings
 takes the content order. One enumeration reads 2^m assignments of m member reads each. A
 defeat a read opens that no member has read yet and that rests on a member joins the
 members, and the enumeration starts again, so each defeat that joins costs another
@@ -2851,10 +2914,10 @@ Two defeats of one loser do not compete.
 Here `(cat Rex)` sorts first, so D1 is in force: L1 and G2 are hidden at CxA, and L2 and G1
 are believed, in every arrival order and whichever loser a read asks first
 (`placed_nogood_test/a-defeat-dependency-cycle-is-broken-in-content-order`).
-An `(except G1)` at a reader below CxA hides D1's ground there, and that reader reads
-D2 in force (L2 and G1 hidden, L1 and G2 believed), while CxA and a reader beside the
+An `(except G1)` at a view context below CxA hides D1's ground there, and that view context reads
+D2 in force (L2 and G1 hidden, L1 and G2 believed), while CxA and a view context beside the
 first, which see no except, read D1 in force
-(`placed_nogood_test/a-cycle-whose-first-defeat-is-out-of-force-at-a-reader-puts-the-second-in-force-there`).
+(`placed_nogood_test/a-cycle-whose-first-defeat-is-out-of-force-at-a-view-context-puts-the-second-in-force-there`).
 
 A cycle is not a dilemma: each nogood has its verdict, and the tie between the defeats
 takes the content tie-break the engine uses everywhere else. Nothing is stored, and the
@@ -2881,9 +2944,9 @@ without end (`exc/guard-in-force?`).
 The settle publishes no report and no reading is kept. `read-clashes` reads every stored
 `contradicts` at its own context, once per call, and keeps those that context believes and
 sees, so a dilemma is reported KB-wide where a placement context believes every member. `(contradictions kb context)` reads only
-the `contradicts` stated in a context the reader sees, from the smaller of two sides
+the `contradicts` stated in a context the view context sees, from the smaller of two sides
 compared by index counts: those contexts' extents, or the `contradicts` extent. So a
-reader's reading costs the lesser of what it sees and the placed nogoods, and reads no
+view context's reading costs the lesser of what it sees and the placed nogoods, and reads no
 nogood placed outside both (`lein perf`'s `reader-dilemmas-beside-unseen-ones`).
 
 ### Where conviction is one-sided
@@ -2914,10 +2977,10 @@ moved ([The nogood families](#the-nogood-families)).
 
 What reaches a membership nogood with no relabel reaches it through the index:
 
-- **a declaration** moves `tax/separation-inputs`, and the index reads the separations
+- **a declaration** moves `tax/separation-inputs`, and the index fetches the separations
   again over the pairs of the kept terms holding a type at or below a type the declaration
   moves (`tax/separation-moves`), queueing the terms whose nogoods moved; **a `genl` edge**
-  moving is logged at its lower end (`tax/moves-since`), and the index reads again only the
+  moving is logged at its lower end (`tax/moves-since`), and the index fetches again only the
   pairs holding a type at or below it, queueing those terms
   (`membership/sync-memberships`); a cover or an edge moving places again the kept terms
   with a membership at or below the whole it moves a cover nogood under, beside a denial
@@ -2971,7 +3034,7 @@ layer 0   region relabel, genl/genlCx closures, strength classes, recheck queue,
 | strength classes | `jtms/region-classes` | `:monotonic` `:default` (assertion options) | removes `decide/verdict` and the arbitration bundle |
 | recheck queue | `settle/drain-recheck!` | none | removes `exceptWhen` and NAF, its only fillers |
 | equality partition | `tax/add-equality`, `tax/representative`, filled by `special/integrate-equality-sentex` | `rewriteOf` `sameAs` `equals` `different` | removes supersession |
-| touched set | `jtms/touched`, and a reader's mark in it: `jtms/touch-mark`, `jtms/touched-since` | none | removes the published set; `preview`, the change feed and the cache reconcile diff the believed set instead, at O(KB) per write |
+| touched set | `jtms/touched`, and a view context's mark in it: `jtms/touch-mark`, `jtms/touched-since` | none | removes the published set; `preview`, the change feed and the cache reconcile diff the believed set instead, at O(KB) per write |
 | forward chaining | `vaelii.impl.chain` | `implies` `set/forwardRule` `set/defaultRule` `set/backwardRule` `set/assumptionRule` `set/inertRule` | removes generators and the placed nogood; backward proof still answers |
 | generators | `vaelii.impl.chain` | `implies` `set/forwardRule` with a rule consequent | removes nothing |
 | nogood discovery | the candidate index (`vaelii.impl.decide`), `discovery/preserving-nogoods` | `not` `disjoint` `disjoint_metatype` `sibling_disjoint` `orthogonal` `siblingDisjointException` `functional` `functionalInArg` `asymmetric` `anti_transitive` `covering` `partition` `transitiveInArg` `transitiveInArgInverse` | leaves the placed nogood with nothing to place |
@@ -3030,6 +3093,11 @@ region.
 
 `n` is the store, `r` the relabelled region (`jtms/touched`), `q` the rules the recheck
 queue holds, and `k` the nogoods whose placement a move can change.
+
+Each `settle*` binds `tax/*move-ancestors*` (T10) for the
+[`genlCx` moves](contexts.md#one-context-move). It holds up to `move-ancestor-limit`
+terms across the view contexts' ancestor sets. A set that does not fit serves its own move
+alone. A walk over a different forward map drops all the held sets.
 
 ```
 write entry point (assert / retract)                          bound
@@ -3108,7 +3176,7 @@ and its route search read the class of no edge they cannot take
 (`settle_region_cost_test/a-strict-link-walks-no-default-edge`).
 The same cache holds the reads a route repeats that no write between them can move
 (`tax/pass-held`): the maximal common descendants of a context set under the reading, a
-reader's scope, a flat-cache key's believed supporters and whether an except reaches a
+view context's scope, a flat-cache key's believed supporters and whether an except reaches a
 handle. The nogoods of one family name few context sets, so a pass reads each once and not
 once a route, and a route's supporters are read key by key, a strict key's
 `:monotonic` ones before the product (`placed_nogood_test/a-reading-pass-places-each-membership-nogood-as-a-fresh-read-does`,
@@ -3309,12 +3377,12 @@ another. These checks hold invariant 2 end to end:
 | a `genl` edge deep in a chain, one `genl` edge or `inverse` declaration defeated and revived beside n `disjoint` declarations (the relabel and `refresh-beliefs`), and a `symmetric` mark defeated and revived below its facts beside the facts under another mark | `taxonomy-depth`, `taxonomy-belief-flip`, `flat-cache-belief-flip`, `permuting-mark-defeat-flip` |
 | a write on a KB whose marks the fact does not reach | `unrelated-fact-under-marked-kb-fanout`, `constraint-exposure-shared-arg`, `constraint-genl-edge-unmarked` (2.5×) |
 | a membership or a `genl` edge into a `sibling_disjoint` clique, in the clique's size | `disjoint-clique-membership`, `sibling-disjoint-new-spec` |
-| a `genl` or `genlCx` edge, in the graph, the excepted rules, the firings, the readers and the merges it does not reach, the functional facts its `super` already sees, the `genl` edges its `sub` already sees, the stored `genlCx` edges beside an `except` no edge rests on, the functors under an arity conflict it is not above, the rules reading above it when no rule concludes below it, and in the spec closures of the rules its stratification walk reaches | `genl-edge-negation-recheck`, `genl-edge-beside-arity-conflicts`, `edge-stratification-unreached`, `edge-stratification-unconcluded`, `edge-stratification-walk`, `genl-defeat-rejoin` (4.0×), `genl-crossing-many` (3.0×), `genlcx-edge-reader-fan` (3.0×), `genlcx-edge-under-a-seen-taxonomy`, `genlcx-edge-beside-declared-facts`, `genlcx-edge-beside-distant-merges`, `genlcx-edge-beside-seen-functional-facts`, `genlcx-edge-beside-excepted-declarations`, `genlcx-edge-beside-seen-excepts`, `genlcx-edge-revealing-one-except`, `genlcx-edge-beside-stored-context-edges`, `retract-context-cycle-scaling`, `retract-context-cycle-beside-cycle`, `assert-context-edge-beside-cycle` |
+| a `genl` or `genlCx` edge, in the graph, the excepted rules, the firings, the view contexts and the merges it does not reach, the functional facts its `super` already sees, the `genl` edges its `sub` already sees, the stored `genlCx` edges beside an `except` no edge rests on, the functors under an arity conflict it is not above, the rules reading above it when no rule concludes below it, and in the spec closures of the rules its stratification walk reaches | `genl-edge-negation-recheck`, `genl-edge-beside-arity-conflicts`, `edge-stratification-unreached`, `edge-stratification-unconcluded`, `edge-stratification-walk`, `genl-defeat-rejoin` (4.0×), `genl-crossing-many` (3.0×), `genlcx-edge-reader-fan` (3.0×), `genlcx-edge-under-a-seen-taxonomy`, `genlcx-edge-beside-declared-facts`, `genlcx-edge-beside-distant-merges`, `genlcx-edge-beside-seen-functional-facts`, `genlcx-edge-beside-excepted-declarations`, `genlcx-edge-beside-seen-excepts`, `genlcx-edge-revealing-one-except`, `genlcx-edge-beside-stored-context-edges`, `retract-context-cycle-scaling`, `retract-context-cycle-beside-cycle`, `assert-context-edge-beside-cycle` |
 | an un-merge of one class beside standing merges it does not touch, a merging assert in a deferred batch, a merge withdrawing its spelling's firing beside standing merges whose firings were withdrawn, a write beside the subsumed mints the KB withholds, the settle after a `genl` edge beside inert mints on a type bound to another length, and an `arg` declaration over stored facts beside a deeper declared type | `unmerge-over-standing-merges` (3.0×), `deferred-merge-batch` (3.0×), `merge-withdrawing-a-firing` (3.0×), `mint-withdrawal-under-busy-term`, `settle-beside-withheld-mints`, `mint-release-after-genl-move`, `arg-declaration-over-facts` |
 | a recover's rebuilds, per claim, declaration, fact or negation pair each re-reads: the inherited discovery's questions and the placements they give, the closing settle's placements, the membership index's first sync over a kept term's types under a deep ancestor set, the discovery's denial probes over a type with many supertypes and its probes that match nothing beside forced-monotonic declarations; and the first write after a recover | `recover-inherited-discovery`, `recover-discovery-own-out`, `recover-discovery-separated-term`, `recover-membership-cover-sync`, `recover-preserved-negated-fan`, `recover-preserved-empty-probes`, `recover-negation-pairs`, `first-write-after-recover` |
-| an `exceptWhen` rule-membership check, a write beside believed `except`s it does not reach ([contexts.md](contexts.md#except-removing-belief-down-a-context-subtree)), an `except` beside the firings that do not rest on its target, a write beside refused firings ([the refused-firing record](exceptions.md#a-refused-firing-is-remembered-as-bindings)), a retraction releasing a firing beside a guarded rule's firings ([what is re-chained](exceptions.md#re-chaining-what-was-released-not-what-was-touched)), a first read below an `exceptWhen` rule's context ([asked at every reader](naf.md#evaluated-in-the-placement-context-not-the-join)), a scoped read beside what the `except`s hide, an `except` of a guard's blocker beside the guarded rule's other firings, and a second route to an excepted fact beside the `except`s of unrelated facts | `watched-rule-membership`, `assert-over-standing-excepts` (3.0×), `assert-beside-naf-refusals`, `released-refusal-beside-guarded-firings` (4.0×), `guarded-firings-read-below`, `visibility-reading`, `except-beside-unrelated-firings`, `except-of-a-guard-blocker`, `route-gain-beside-unrelated-excepts` |
+| an `exceptWhen` rule-membership check, a write beside believed `except`s it does not reach ([contexts.md](contexts.md#except-removing-belief-down-a-context-subtree)), an `except` beside the firings that do not rest on its target, a write beside refused firings ([the refused-firing record](exceptions.md#a-refused-firing-is-remembered-as-bindings)), a retraction releasing a firing beside a guarded rule's firings ([what is re-chained](exceptions.md#re-chaining-what-was-released-not-what-was-touched)), a first read below an `exceptWhen` rule's context ([asked at every view context](naf.md#evaluated-in-the-placement-context-not-the-join)), a scoped read beside what the `except`s hide, an `except` of a guard's blocker beside the guarded rule's other firings, and a second route to an excepted fact beside the `except`s of unrelated facts | `watched-rule-membership`, `assert-over-standing-excepts` (3.0×), `assert-beside-naf-refusals`, `released-refusal-beside-guarded-firings` (4.0×), `guarded-firings-read-below`, `visibility-reading`, `except-beside-unrelated-firings`, `except-of-a-guard-blocker`, `route-gain-beside-unrelated-excepts` |
 | the placed nogoods ([The nogood families](#the-nogood-families)): a mark, a binding or a declaration arriving over its candidates and the first read after it, a metatype edge arriving over its members, a write beside the placed pairs it does not reach, a write beside contexts each holding a placed nogood, a membership joining one of n standing dilemmas or joining a nogood as its loser, a write adding a candidate beside the candidates standing elsewhere, a write beside the candidates of four families stated where its context does not see them, a warm read of a placed loser, a read beside the candidate tuples a binding holds, a vantage below the members' maximum, the join naming a chain's contexts, a brave or cautious ask between writes, an ask of the candidate index after an image install, and the first write after one | `irreflexive-mark-arrival` (3.0×), `arity-binding-arrival` (3.0×), `metatype-edge-arrival`, `membership-declaration-arrival`, `tuple-mark-determinant-write`, `functional-in-arg-empty-determinant-sweep`, `negation-reader-write`, `verdict-published-set-write`, `reader-scoped-write`, `standing-nogood-write`, `standing-loser-write`, `candidate-write`, `reached-reader-family-read`, `decided-warm-read`, `held-shape-first-withdrawal`, `per-reading-vantages`, `chain-join`, `brave-ask-between-writes` (3.0×), `installed-image-reads`, `first-write-after-install` |
-| placement and the read walk ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)): a write naming no placed nogood, a write making a nogood whole or dissolving one beside its loser's consequences, a `genlCx` edge reaching none of the placed nogoods or changing none of their contexts' views, a membership beside the types its term holds, a separation beside the kept terms, a read below a vantage beside the defeats outside its support, a `belief-status` beside the excepts and defeats on other targets, a read of a tuple whose supers bind two lengths, a `genl` edge's defeat beside the defeats of other edges, a hidden route beside the unclaimed types under its end, a reading of a context's dilemmas beside those it does not see, a `genl` edge beside the contradicted `orthogonal`s (3.0×), a fact naming no nogood member asserted under a listener, a read beside the defeats in contexts its reader does not see, a read in the depth of the derivation it asks beside defeats, placements or arity candidates its reader does not see, a read of a `:monotonic` fact beside the permuting marks, a backward query beside the candidates no context places, a `genlCx` edge giving a nogood one more placement beside the placements it holds, a closure read at the readers a `genl` edge's defeat does not reach, a hidden firing's read beside the memberships under their own hidden edges, an `except` beside the carried inherited-clash entries whose questions do not read its target, and a `genl` edge into a type separated from a preserved predicate beside that type's memberships, with its closure under or past the crossing cap | `vantage-unrelated-write`, `whole-beside-loser-consequences`, `dissolving-beside-loser-consequences`, `whole-beside-unary-loser-consequences`, `dissolving-beside-unary-loser-consequences`, `vantage-dissolving-write`, `vantage-context-edge-unreached`, `context-edge-beside-membership-nogoods`, `membership-beside-held-types`, `separation-beside-kept-terms`, `read-below-vantage`, `hidden-check-beside-excepts`, `arity-exempt-read`, `genl-defeat-beside-defeats`, `hidden-route-beside-unclaimed-types`, `hidden-route-beside-untyped-types`, `reader-dilemmas-beside-unseen-ones`, `edge-beside-contradicted-orthogonals` (3.0×), `listener-write-beside-defeats`, `read-beside-unseen-defeats`, `default-chain-beside-many-unseen-defeats`, `default-chain-beside-unseen-contradicts`, `default-chain-beside-unseen-arity-candidates`, `monotonic-read-beside-marks`, `monotonic-chain-beside-seen-defeats`, `backward-query-beside-candidates`, `context-edge-beside-placements`, `defeat-beside-unreached-readers`, `hidden-route-beside-hidden-claims`, `inherited-entry-except`, `genl-edge-under-separated-type`, `genl-edge-past-the-crossing-cap` |
+| placement and the read walk ([A nogood placed as a conclusion](#a-nogood-placed-as-a-conclusion)): a write naming no placed nogood, a write making a nogood whole or dissolving one beside its loser's consequences, a `genlCx` edge reaching none of the placed nogoods or changing none of their contexts' views, a membership beside the types its term holds, a separation beside the kept terms, a read below a vantage beside the defeats outside its support, a `belief-status` beside the excepts and defeats on other targets, a read of a tuple whose supers bind two lengths, a `genl` edge's defeat beside the defeats of other edges, a hidden route beside the unclaimed types under its end, a reading of a context's dilemmas beside those it does not see, a `genl` edge beside the contradicted `orthogonal`s (3.0×), a fact naming no nogood member asserted under a listener, a read beside the defeats in contexts its view context does not see, a read in the depth of the derivation it asks beside defeats, placements or arity candidates its view context does not see, a read of a `:monotonic` fact beside the permuting marks, a backward query beside the candidates no context places, a `genlCx` edge giving a nogood one more placement beside the placements it holds, a closure read at the view contexts a `genl` edge's defeat does not reach, a hidden firing's read beside the memberships under their own hidden edges, an `except` beside the carried inherited-clash entries whose questions do not read its target, and a `genl` edge into a type separated from a preserved predicate beside that type's memberships, with its closure under or past the crossing cap | `vantage-unrelated-write`, `whole-beside-loser-consequences`, `dissolving-beside-loser-consequences`, `whole-beside-unary-loser-consequences`, `dissolving-beside-unary-loser-consequences`, `vantage-dissolving-write`, `vantage-context-edge-unreached`, `context-edge-beside-membership-nogoods`, `membership-beside-held-types`, `separation-beside-kept-terms`, `read-below-vantage`, `hidden-check-beside-excepts`, `arity-exempt-read`, `genl-defeat-beside-defeats`, `hidden-route-beside-unclaimed-types`, `hidden-route-beside-untyped-types`, `reader-dilemmas-beside-unseen-ones`, `edge-beside-contradicted-orthogonals` (3.0×), `listener-write-beside-defeats`, `read-beside-unseen-defeats`, `default-chain-beside-many-unseen-defeats`, `default-chain-beside-unseen-contradicts`, `default-chain-beside-unseen-arity-candidates`, `monotonic-read-beside-marks`, `monotonic-chain-beside-seen-defeats`, `backward-query-beside-candidates`, `context-edge-beside-placements`, `defeat-beside-unreached-readers`, `hidden-route-beside-hidden-claims`, `inherited-entry-except`, `genl-edge-under-separated-type`, `genl-edge-past-the-crossing-cap` |
 | retrieval: an argument after a variable, a compound, an intersection or an overlay posting, a columnar insert, a closure already asked, an open `disjoint` goal, a membership of a busy term, and a plan | `arg-root-retrieval`, `compound-probe`, `intersect-selectivity`, `overlay-selectivity`, `columnar-fanout`, `closure-membership`, `disjoint-enumeration`, `membership-read-under-busy-term`, `plan-scaling` |
 | solving, the qualitative calculi, a write closing a metric, dated metric or RCC-8 region, a datum on a `SupportingProver` source beside the firings of rules whose computed antecedents no prover reading it answers, and a `time_point` membership beside the standing firings of a point rule | `solve-rule-grounding`, `label-beside-unrelated-facts`, `qcn-network-residency`, `qcn-arrival-over-standing-firings` (3.5×), `qcn-time-point-arrival-over-standing-firings` (3.5×), `qcn-arrival-beside-an-unmoved-network` (2.5×), `metric-region-write` (2.5×), `metric-dated-region-write` (2.5×), `rcc8-region-write` (2.5×), `source-datum-beside-computed-firings` |
 
@@ -3370,7 +3438,7 @@ pair:
 | the postings of the facts a deferred batch stores after its `genlCx` edge, per closing drain | `deferred-facts-after-a-context-edge` | 16× | under 6× |
 | the `natFormula` rows below a `genlCx` edge's lower context, per edge joining one collision | `genlcx-edge-over-formula-rows` | 16× | under 4× |
 | the contexts below a `genlCx` edge's lower context, each holding one `natFormula` row, per edge joining no collision | `genlcx-edge-over-spread-formula-rows` | 8× | under 16× |
-| the guard defeats a reader sees naming one firing, per read of the firing there | `guard-defeats-at-a-reader` | 2× | under 4× |
+| the guard defeats a view context sees naming one firing, per read of the firing there | `guard-defeats-at-a-reader` | 2× | under 4× |
 | the instants of a metric network, per arriving constraint | `metric-closure-warm-start` | 8× | under 35× |
 | the regions of a containment chain, per arriving fact with a forward rule over the calculus | `qcn-chain-load` | 4× | under 40× |
 | the firings of a rule excepted on a relation the calculus composes, per arriving spatial fact | `qcn-arrival-over-composed-exceptions` | 8× | under 12× |
@@ -3512,13 +3580,13 @@ holds the vocabulary and the page that owns each keyword.
   compares it on its edges alone when its antecedents name a `genl` edge. The argument-type entailment
   replaces its route the same way. Four things take a named path away. The first two
   start a re-derivation over a surviving route, and the other two leave the firing standing
-  at a reader that reaches the path's ends another way:
+  at a view context that reaches the path's ends another way:
 
   | what takes the path | where | what re-derives |
   |---|---|---|
   | a retraction of an edge | the network | the re-join of the facts under the edge, from what the sweep collected (`special/resubsumption-seeds`) |
   | a network defeat of an edge | the network | the same re-join, from the edges that went IN ⇒ OUT in the settle (`settle/departed-seeds`) |
-  | a placed `defeat` of an edge | the defeat's placement and below | nothing: the read walk reads the edge at its label for a firing whose goals the reader reaches from a believed claim over edges it does not hide (`exc/rerouted`) |
+  | a placed `defeat` of an edge | the defeat's placement and below | nothing: the read walk reads the edge at its label for a firing whose goals the view context reaches from a believed claim over edges it does not hide (`exc/rerouted`) |
   | an `except` of an edge | the excepting context and below | the same read |
 
   The argument-type entailment and the equality a descended `functional` or
@@ -3529,11 +3597,11 @@ holds the vocabulary and the page that owns each keyword.
 
   A placed `defeat` and an `except` leave the edge IN in the network, so no relabel starts
   and nothing is chained again. The read walk takes each justification that rests on a
-  handle hidden at the reader and asks whether the firing stands another way
+  handle hidden at the view context and asks whether the firing stands another way
   (`exc/rerouted`). For a rule firing it reads the goals the firing matched through a
   reach: each antecedent literal of the rule no antecedent of the justification states,
   instantiated from the conclusion and the stated antecedents. It then searches backward
-  from each goal for a believed claim that reaches it over edges the reader believes and
+  from each goal for a believed claim that reaches it over edges the view context believes and
   sees (`inherit/goal-reached?`): a stated match through the matcher's sub-predicate fan,
   or, at a position a `transitiveInArg` or `transitiveInArgInverse` declaration preserves,
   a claim whose term reaches the goal's term. The search starts from the stored claims
@@ -3541,7 +3609,7 @@ holds the vocabulary and the page that owns each keyword.
   from the reach's terms otherwise, and it stops at the first claim. A claim the
   justification does not name counts, so the answer is the same whichever claim the
   arrival order made the firing name. A justification of no rule, or whose goals the walk
-  cannot instantiate, stands where the reader reaches the two ends of every path its
+  cannot instantiate, stands where the view context reaches the two ends of every path its
   hidden edges lie on: the scoped `genl` closure, the scoped signed closure for a path
   crossing swap edges ([inference.md](inference.md#genlinverse-the-fan-with-the-arguments-swapped)),
   or the fact relation a `transitiveInArgInverse` claim moves along. A hidden `genlCx` edge is on no path, so a
@@ -3551,11 +3619,11 @@ holds the vocabulary and the page that owns each keyword.
 
   The search reads claims and edges as the read that asked it does. A belief read
   (`res/believed-at?`, `ask?`, `believed?`) does not count a claim or an edge an
-  `except` hides at the reader. A withdrawal read (`exc/withdrawn-fn`) counts it
+  `except` hides at the view context. A withdrawal read (`exc/withdrawn-fn`) counts it
   (`tax/*search*` `:withdrawn`). A claim or a derived
   edge inside the search is read with its own second routes, the same way as outside it,
   so a claim that stands only on a second route still reaches the goal. A route question
-  met again on one path reads as not reaching. An answer that read false off a question
+  met again on one path means not reaching. An answer that evaluated false on a question
   still open above it is not kept (`exc/route-answer`). The literal cache and the scoped
   closure caches key on the search's reading, so a read outside a search is never served
   an answer read inside one. An entry computed inside a search (a scoped or signed
@@ -3566,9 +3634,9 @@ holds the vocabulary and the page that owns each keyword.
 
   The preservation witness is the route whose most specific asserting context is the most
   general available ([inherit.md](inherit.md)), so a clash that denies an edge of the
-  specific route costs a reader nothing: the conclusion is placed above that route and does
+  specific route costs a view context nothing: the conclusion is placed above that route and does
   not rest on it. A clash that denies an edge of the **named** route hides the firing at
-  the clash's vantage and below, except at a reader that reaches the path's ends another
+  the clash's vantage and below, except at a view context that reaches the path's ends another
   way. Two shapes show it. The first is a clash in the specific route's own context:
 
   ```
@@ -3610,7 +3678,7 @@ holds the vocabulary and the page that owns each keyword.
   makes a firing of each ([inherit.md](inherit.md), "Placement follows the reasons";
   [contexts.md](contexts.md#the-consumers-and-what-each-of-them-may-reach) for a
   subsumed match). Two contexts neither of which sees the other cannot rank their
-  routes, and each route places the conclusion in a reader the other does not reach:
+  routes, and each route places the conclusion in a view context the other does not reach:
 
   ```
   CxUniverse   (aRel high val)  (transitiveInArgInverse aRel 1 genl)
@@ -3623,13 +3691,13 @@ holds the vocabulary and the page that owns each keyword.
   `(noted low val)` is stored in CxA over the CxA route and in CxB over the CxB route,
   whichever arrived first, and a knock of a CxA edge — at CxA or scoped to CxD — leaves
   CxB's firing and CxD's reading of it standing. The four rows of the table above apply
-  to each route alone: a knock takes the path one firing names, and a reader that still
+  to each route alone: a knock takes the path one firing names, and a view context that still
   reaches over the same route's other supporters reads the firing as described.
   `second_route_test` builds these shapes in every order, with and without each knock, and
   [defenses.md](defenses.md#routes-in-sibling-contexts-each-carry-a-firing) gives why one
   named sibling route would not do.
 
-  A reader that reads a firing over a second route stores nothing, so lifting the defeat
+  A view context that reads a firing over a second route stores nothing, so lifting the defeat
   or the `except` leaves the store as it was. The covering test that decides which routes place a firing leaves a
   surplus of the same kind, a firing placed below another it is read beside, in a lattice
   that splits one route across sibling contexts

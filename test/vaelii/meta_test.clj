@@ -67,7 +67,7 @@
     (is (empty? (v/sentexes-matching kb '(arity dog 1) '?ctx)))
     (is (empty? (v/sentexes-matching kb '(arity parentOf 2) '?ctx)))
     (is (empty? (v/sentexes-matching kb '(arity arg 3) '?ctx))))
-  (testing "every reader of an arity reads the exact-class membership, the same at every context"
+  (testing "every view context of an arity reads the exact-class membership, the same at every context"
     (is (= 2 (:arity (v/describe kb 'parentOf 'CxUniverse))))
     (is (= 2 (:arity (v/describe kb 'siblingOf 'CxUniverse))))        ; symmetric -> binary
     (is (= 3 (:arity (v/describe kb 'arg 'CxUniverse))))
@@ -518,7 +518,7 @@
         (is (= [true false false] (mapv #(v/ask? kb c %) [CxA CxB CxU]))
             "the firing stands where the declaration of its ground antecedent is seen")
         (is (empty? (forced-entries kb c CxU))
-            "an entry reads the antecedents over every reader, as for a rule forced as stored")
+            "an entry reads the antecedents over every view context, as for a rule forced as stored")
         (v/retract! kb d))
       (let [d (v/assert kb (list 'forced_monotonic_between_predicates link) 'CxUniverse)]
         (is (= [[true true true] false]
@@ -603,7 +603,7 @@
       (let [w (v/why-not kb c CxU)]
         (is (= :forced-conclusion (:reason w)))
         (is (= [[r [seed_kind]]] (mapv (juxt :informant :not-forced-monotonic) (:convicted w)))))
-      (is (= 1 (count (forced-entries kb c CxU))) "the firing is void at a reader"))))
+      (is (= 1 (count (forced-entries kb c CxU))) "the firing is void at a view context"))))
 
 (tu/deftest-kb a-late-declaration-defeats-the-rival-of-a-standing-dilemma
   ;; [trigger rival] at one context: the declaration turns the dilemma into a defeat of
@@ -669,7 +669,7 @@
   "CxA, CxB and CxDen under CxU; CxA states the declaration too, in each order `pick`
   keeps.  A :monotonic denial of the CxUniverse declaration at CxDen defeats it there alone,
   so CxDen reads the dilemma and CxA and CxB force the trigger.  The denial at CxUniverse
-  defeats the declaration at every context, CxA's copy included, so no reader forces
+  defeats the declaration at every context, CxA's copy included, so no view context forces
   anything."
   [kb pick]
   (doseq [[deny-cx expected] [[:den  {:a [true false] :b [true false] :d [true true]}]
@@ -820,7 +820,7 @@
                          (mapv (juxt :sentence :context (comp :not-forced-monotonic :detail))
                                (forced-entries kb context))))
 
-(tu/deftest-kb a-reader-reads-a-premise-void-without-reading-its-record
+(tu/deftest-kb a-view-context-reads-a-premise-void-without-reading-its-record
   (tu/with-terms [CxU CxFoo kind_t kind_s SpA SpB]
     (foo-under-u kb CxU CxFoo)
     (v/assert kb (list 'forced_monotonic_predicate kind_t) CxFoo)
@@ -872,7 +872,7 @@
         (is (= 4 (count live)))
         (is (= [live live] [cleared (forced-entries kb CxU)]))))))
 
-(tu/deftest-kb a-firing-void-at-some-reader-reads-one-entry-and-logs-once-while-the-forced-monotonic-set-moves
+(tu/deftest-kb a-firing-void-at-some-view-context-reads-one-entry-and-logs-once-while-the-forced-monotonic-set-moves
   ;; a forced-monotonic rule's exceptWhen arriving and leaving, and the declaration leaving and
   ;; arriving again, read the firing again: `violations` reads one entry for it each
   ;; time, and the firing logs once, as its justification is added
@@ -980,7 +980,7 @@
         (is (= [[false 1] [true 0] [false 1]] [alone direct (read)])
             "the declared conclusion, alone, beside the direct firing, and with the direct antecedent excepted")))))
 
-(tu/deftest-kb a-reader-voids-the-firings-the-network-voids-under-the-same-declarations
+(tu/deftest-kb a-view-context-voids-the-firings-the-network-voids-under-the-same-declarations
   (let [world (fn [row decl-cx]
                 (tu/with-terms [CxFoo seed_kind sub_kind conclRel otherRel Sp Made]
                   (let [seed (list seed_kind '?s)
@@ -1132,7 +1132,7 @@
           (is (= {:u [false true true] :r [true true false]} {:u (read CxU) :r (read CxR)})
               (str "order " (vec order))))))))
 
-(tu/deftest-kb why-not-names-the-conviction-at-a-reader-that-misses-the-declaration
+(tu/deftest-kb why-not-names-the-conviction-at-a-view-context-that-misses-the-declaration
   (tu/with-terms [CxU CxA CxB trigger_kind madeRel speciesRel]
     (doseq [[s c st] (scoped-contexts CxU CxA CxB)] (v/assert kb s c {:strength st}))
     (v/assert kb (list 'forced_monotonic_predicate trigger_kind) CxA)
@@ -1206,7 +1206,7 @@
           (is (some #(= (set ms) (set (:nogood %))) (v/conflicts kb)) why))))))
 
 (defn- own-ground?
-  "Is `literal` among `grounds`, a family's `:grounds` map, read as `decide/forced-literal?`
+  "Is `literal` among `grounds`, a family's `:grounds` map, taken as `decide/forced-literal?`
   reads the forced-monotonic set."
   [grounds literal]
   (let [[f & args] literal]
@@ -1219,7 +1219,7 @@
   ;; members are the arity family's: `:arity-descension`, two bindings and nothing else,
   ;; which `decide/verdict` reads `:hard`, and `:negates-arity`, a lone `negates`
   ;; declaration.  Every family with grounds places its nogoods,
-  ;; so each is read off the placed `contradicts`; the arity family places only its pairs,
+  ;; so each is derived from the placed `contradicts`; the arity family places only its pairs,
   ;; and the ternary shortRel tuple is inert.
   (tu/with-neutral-kb [kb tu/isolated-fresh]
     (tu/with-terms [Ann Bob Cal dog_kind cat_kind Rex]
@@ -1541,9 +1541,9 @@
   ;; context every data context sees, decontextualizing a predicate nothing declared.
   (testing "the marked predicates are the algebraic marks, the inverse declaration and the length bindings, and the forced ones genlCx, not_assertible and the length bindings"
     ;; The three commutativity marks are here for `symmetric`'s reason and one of its
-    ;; own: they are predicate algebra, and `res/kb-sentex` reads them **globally** —
-    ;; a sentex has one key, so whether a predicate sorts its arguments cannot vary by
-    ;; reader.  A context-scoped declaration behind a global read would be a mark
+    ;; own: they are predicate algebra, and `res/kb-sentex` reads them **globally**. A
+    ;; sentex has one key, so whether a predicate sorts its arguments cannot vary by
+    ;; view context.  A context-scoped declaration behind a global read would be a mark
     ;; visible from one context and acted on from every one.
     ;; The term marks (`associative`, `idempotent`, `meetFunctionOf`, `distinctInArgAndRest`)
     ;; are read globally by the same key, below the literal.

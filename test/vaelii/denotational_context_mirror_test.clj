@@ -176,7 +176,7 @@
       :strengths (if (= value-kind :symbols) [:monotonic :monotonic] [:default :default])
       :arrival arrival})))
 
-(deftest independent-joint-readers-see-the-same-label-merge-or-dilemma
+(deftest independent-joint-view-contexts-see-the-same-label-merge-or-dilemma
   (doseq [representation [:predicate :function], value-kind [:strings :symbols]]
     (let [options {:functional? true :value-kind value-kind :topology :named :overlap? true
                    :strengths (if (= value-kind :symbols) [:monotonic :monotonic] [:default :default])
@@ -185,7 +185,7 @@
       (is (= [(expected options) (expected options)] [before peer])
           (str representation " " value-kind)))))
 
-(deftest a-reader-equating-the-symbol-labels-reads-no-default-defeat
+(deftest a-view-context-equating-the-symbol-labels-reads-no-default-defeat
   (doseq [representation [:predicate :function]]
     (let [options {:functional? true :value-kind :symbols :topology :named :overlap? true
                    :strengths [:default :monotonic] :arrival :facts-last :merge-reader? true}

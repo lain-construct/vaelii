@@ -37,7 +37,7 @@
   ;; the lock is already held by the calling JVM, so this branch says nothing at all about
   ;; another process — and the holder tag written in the file is then ours.  Reported as
   ;; "locked by another JVM" it sent an operator looking for a process that does not
-  ;; exist, and the holder read off the file named this JVM's own pid as the intruder.
+  ;; exist, and the holder derived from the file named this JVM's own pid as the intruder.
   (with-tmp
     (fn [dir]
       (let [lockfile (io/file dir ".vaelii.lock")
@@ -69,7 +69,7 @@
   ;; diagnoses did not leave the real cross-process one saying nothing useful.
   (let [msg (#'lock/conflict-message "/some/kb" "4321@host since 2026-01-01T00:00:00Z")]
     (is (re-find #"locked by another JVM" msg))
-    (is (re-find #"4321@host" msg) "with the holder tag read off the lock file")))
+    (is (re-find #"4321@host" msg) "with the holder tag derived from the lock file")))
 
 (defn- canon
   "`f`'s canonical path — the spelling the open keys a directory by, and so the one its
@@ -429,7 +429,7 @@
         (testing "so a subsequent open of the same directory succeeds"
           (let [kb2 (v/open-kb {:backend :disk-log :dir dir :recover? false})]
             (is (some? (v/handle-of kb2 (list dog Muffet) 'CxUniverse))
-                "the durable record reads back in the reopened store")))))))
+                "the durable record fetches back in the reopened store")))))))
 
 (deftest distinct-directories-are-isolated
   (with-tmp
@@ -454,7 +454,7 @@
                       :isa  (v/isa? kb 'Muffet 'animal)
                       :term (count (v/find-sentexes kb 'Muffet))}]
           (v/reindex kb)                          ; wipe the index, rebuild from the records, recover
-          (testing "every index read answers as it did before the rebuild"
+          (testing "every index fetch answers as it did before the rebuild"
             (is (= (:dogs before) (set (map :sentence (v/sentexes-matching kb '(dog ?x) 'CxUniverse)))))
             (is (= (:isa before) (v/isa? kb 'Muffet 'animal)))
             (is (= (:term before) (count (v/find-sentexes kb 'Muffet))))))))))

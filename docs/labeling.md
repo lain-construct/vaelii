@@ -110,8 +110,8 @@ duplicated. A copy at `:default` and a detached `Ctx` each fail
 ### The commitment is scoped to `Ctx`
 
 The strengthened copy and the losing side form a nogood whose vantage is `Ctx`, since
-`Ctx` sees the base and the base does not see `Ctx`. `Ctx` and the readers below it decide
-the nogood, and no reader above it does ([nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage)): a
+`Ctx` sees the base and the base does not see `Ctx`. `Ctx` and the view contexts below it decide
+the nogood, and no view context above it does ([nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage)): a
 read from `Ctx` finds one side, and a read from the base finds both.
 
 This is the one place where "the KB represents dilemmas, it does not solve them"
@@ -243,7 +243,7 @@ the sentexes of `S` stored in the context's `genlCx` ancestor set that the conte
 (`res/believed-at?`) and sees (`exc/hidden-fn`). A sentex a placed defeat hides from the
 context is not read there, though it is IN in the network. Each of those sentexes is
 classified against the dilemmas `contradictions` reports to the same context
-(`clashes/contradictions-at`), so a dilemma placed in a context the reader does not see
+(`clashes/contradictions-at`), so a dilemma placed in a context the view context does not see
 classifies nothing for it. `S` stored in two visible contexts is two sentexes, and `S` holds
 in a labeling when either does, so its class is the strongest of theirs: `:true` over
 `:supportable` over `:false`. A believed sentex that no dilemma of the context moves is

@@ -34,7 +34,7 @@
   The **storage is inherited** and the **switches are forced**, which is the opposite
   split from `assert_cost_test` and the right one here: what is claimed is a *shape* —
   flat against growing — and a shape holds on every backend, so running it on all eight is
-  coverage rather than noise.  What a shape cannot survive is a different reader
+  coverage rather than noise.  What a shape cannot survive is a different view context
   answering, which is what `tu/with-shipped-config` holds still."
   (:require [clojure.test :refer [deftest is testing]]
             [vaelii.core :as v]
@@ -46,13 +46,13 @@
 (defn- reference-matcher
   "`res/match-pattern` behind one wrapper, so it is **not** `identical?` to it.  That one
   bit is what `chain/join-matches` reads to decline the argument lead, so this arm is the
-  reference join answering the same set through the same reader — and nothing else in the
+  reference join answering the same set through the same view context — and nothing else in the
   run moves.  A plain `res/match-pattern` here would be the shipped arm twice over."
   [kb g context]
   (res/match-pattern kb g context))
 
 (defn- firing-reads-at-width
-  "The index reads a single forward firing costs when its bound type antecedent sits
+  "The index fetches a single forward firing costs when its bound type antecedent sits
   over a `jlc_broad` with `width` sub-predicates, joined by `lead?`'s matcher.  At width 0
   nothing sits under it and the trigger fact is stated at `jlc_broad` itself; above 0 it is
   stated at the first sub-predicate, so the fan is real.
@@ -109,7 +109,7 @@
   ;; to live in the default suite: the matrix took twenty-four minutes to report that this
   ;; file was reading the alpha matcher's join, and the reading it reported was a
   ;; plausible number rather than an error.  Installed here is a matcher that cannot be mistaken for one — it throws —
-  ;; so the claim is not "the count came out the same" but "the sweep's reader was never
+  ;; so the claim is not "the count came out the same" but "the sweep's view context was never
   ;; asked".  `binding` rather than `alter-var-root` because a test that moves a root
   ;; hands it to whatever shares its shard.
   (binding [chain/*matcher*

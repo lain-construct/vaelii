@@ -10,7 +10,7 @@ Working rules for adding vocabulary and knowledge to a vaelii KB. Each principle
 *State the context and reason with every principle and design decision*
 Every principle and every design decision states its context and its reason: the problem it solves, the case that prompted it, and what it costs. Someone who later weighs whether to keep, override or remove it needs to know why it is there before taking it down. A rule stated without its reason can be followed but not judged: nobody can tell whether the case it guards against still applies.
 
-**Example:** **room for theory revision** says what weakening a fact in advance costs: "A fact weakened in advance gives up inference now for a refutation that may never come." A reader who finds a real counterexample can weigh that cost against the counterexample.
+**Example:** **room for theory revision** says what weakening a fact in advance costs: "A fact weakened in advance gives up inference now for a refutation that may never come." A person who finds a real counterexample can weigh that cost against the counterexample.
 
 **Audit:** for every new principle or design decision, check that its text says what problem it solves and why. A bare imperative fails.
 
@@ -81,7 +81,7 @@ Choose the closest existing parent, not a broad one that happens to be true. If 
 **genlPrinciple:** DRY · **specPrinciple:** reify a repeated join
 Facts can keep stating `(A P)` plus `(B P)` for the same P, where neither A nor B is a genl of the other. Then mint the intersection of A and B and use the intersection. Stating a combination once beats repeating two facts everywhere.
 
-**Check first:** if one type is a genl of the other, stating both is a case of **strongest form**: drop the weaker fact. Example: `core.txt` has `(genl instance_relation_predicate binary_predicate)`, so `(binary_predicate P)` next to `(instance_relation_predicate P)` is redundant, not a reason to mint an intersection.
+**Check first:** if one type is a genl of the other, stating both is a case of **strongest form**: drop the weaker fact. Example: `core.txt` derives `(genl instance_relation_predicate binary_predicate)` from `(separatedByType binary_predicate relation_kind)`, so `(binary_predicate P)` next to `(instance_relation_predicate P)` is redundant, not a reason to mint an intersection.
 
 ## reify a repeated join
 *Reify a query of several literals that gets asked often*
@@ -150,7 +150,7 @@ T1 and T2 are named separately because Q's two arguments can have different type
 
 ## meaning, not name
 *Comments state the meaning, not the term again*
-**specPrinciple:** references in seeAlso
+**specPrinciple:** references in seeAlso, implementation details out of comment
 A comment that restates the term's name adds nothing. Say what membership or the relation *means*, and give examples, including the hard ones, as the term's example lines (`positiveExample`, `negativeExample`, `borderlineExample` or their `…ExampleComment` siblings).
 
 ## no natural-language reading
@@ -160,6 +160,15 @@ A predicate's name, its argument order, its direction and the split between an a
 **Audit:** for each naming, argument-order or modelling choice in a vocab PR, the stated reason cites KB content, not how the result reads.
 
 **Example:** `(startOf ?interval ?instant)` puts the interval first because `(functionCorrespondingBinaryPredicate StartFn startOf)` reads the function's value from the last argument (time.txt), not because "start of" reads that way in English.
+
+**Example:** English phrases of the form adjective-noun suggest a `genl` edge from the phrase's type to the noun's. Blue paint is paint, a cute kitten is a kitten, and a snarky construct is a construct. The same form gives three other answers:
+- **Never a member:** no fake diamond is a diamond at any time. The pair is `disjoint`.
+- **Never a member at the same time:** a former president of the chess club held that office earlier and does not hold it now. The pair with "president of the chess club" is `diachronicallyDisjoint`. A `disjoint` is false, since one person is the club's president first and its former president later. The club has to be named, because a former president of one club can be president of another at the same time.
+- **Sometimes a member:** some alleged thieves are thieves, some are not, and some thieves were never accused. The pair is `orthogonal`.
+
+One adjective can give different answers for different nouns, and **what ends a member** settles this pair. A dead cat is not a cat, since an organism ends at death. A dead heart is still a heart, since a body part does not end when its organism dies.
+
+So the edge rests on whether every member of the phrase's type is a member of the noun's type (see **walk down**), never on the form of the phrase.
 
 ## classify before you constrain
 *Classify before you constrain*
@@ -415,6 +424,10 @@ A type `genl` edge follows the same rule: state it `:monotonic` unless an existi
 **specPrinciple:** does it have rules?, differentia from near-misses
 The KB exists so an inference engine can conclude useful, true things about the world. When making a modelling choice, weigh what is useful as well as what is true: list what each option lets the engine conclude (new derivations, clash checks, persistence over time) and what it forbids. An option that is true but licenses nothing, or that defines a class almost nothing can belong to, loses to one that is true and does inference work.
 
+**Audit:** What would common sense let someone conclude or rule out about a particular case? Test that consequence, not just the classification that explains it. Hold the other facts fixed so the test turns on the distinction the edit makes.
+
+**Example:** Suppose fictional characters are acausal in CxRealWorld. A test that derives `acausal` for Claudius stops short: it can pass while the KB still lets Claudius poison someone. Can Claudius be the doer of a poisoning? Keep the poisoning and its victim fixed and valid in both contexts. Use the constraint-only reading (`tu/without-entailing`). The default reading derives the argument's type instead of convicting the argument. In CxRealWorld, look for a problem matching `{:type :arg-type :position 2 :expected causal}` in the result of `tu/check-or-conviction` for `(doneBy Poisoning1 Claudius)`. Check two positive controls. In CxRealWorld, replace only Claudius with a real person. In a story context CxHamlet that sees CxWell and not CxRealWorld, keep Claudius as the doer. Assert each control sentence and check with `v/ask?` that the KB believes the sentence.
+
 ## references in seeAlso
 *References go in seeAlso/termsRelated, not comment prose*
 **genlPrinciple:** meaning, not name
@@ -422,8 +435,8 @@ A pointer to another term belongs in `seeAlso` (one-way) or `termsRelated` (a sy
 
 ## OE over code over text
 *Prefer representation over code over prose*
-**specPrinciple:** represent the definition, state the comment, references in seeAlso, state the expected data first
-Knowledge stated in the KB beats knowledge enforced only in code, which beats knowledge written only in prose. A representation is the most precise form, and the engine can check it. Code is checked, but the KB cannot read it. Prose is neither checked nor readable by the KB. In general, the more logical a form is, the better, and the more freeform its text, the worse.
+**specPrinciple:** represent the definition, state the comment, references in seeAlso, state the expected data first, implementation details out of comment
+Knowledge stated in the KB beats knowledge enforced only in code. Knowledge enforced only in code beats knowledge written only in prose. A representation is the most precise form, and the engine can check it. Code is checked, but the KB cannot read it. Prose is neither checked nor readable by the KB. In general, the more logical a form is, the better, and the more freeform its text, the worse.
 
 **Example:** a term's examples climb the same ladder. An example in a `comment` ("such as a process") is the worst form: nothing marks it as an example. A `positiveExampleComment` is better, because it states that the string is an example, of which term, and of which kind. A `positiveExample` is better still, because `curation_test` proves its quoted sentence in the example's own context. A rule that concludes the membership is best.
 
@@ -452,6 +465,19 @@ Ask whether vaelii can state each declarative sentence of a comment as a fact or
 Name the relation the possessive claims (made by, owned by, part of, about), and query the KB for the fact that states it. If the query comes back empty, state the fact, or rewrite the comment so it claims only what the KB states. A possessive leaves its relation unnamed, so the claim goes unexamined until a reviewer names the relation.
 
 **Example:** a context `CxFeedImport` holds the facts an importer reads from a feed. Its comment says "the feed's cutoff", which claims that the feed produces the cutoff. The importer takes the cutoff as a parameter, and the KB states the cutoff in `CxFeedImport`. The comment says "`CxFeedImport`'s cutoff" instead, a possessive the KB states.
+
+## implementation details out of comment
+*Keep implementation details out of `comment`*
+**genlPrinciple:** OE over code over text
+A `comment` states what a term means (see **meaning, not name**). An implementation detail states how the engine or the KB text carries that meaning out: which prover answers a goal, whether a conclusion is stored, whether a rule runs forward, backward or inert, which code realizes a move. A comment that restates the term's own declaration ("declared transitive") is covered by **state it once**: the declaration already says it. A rewrite of the implementation can keep every promise the term makes and still make the detail false. Nothing in the KB checks a comment against the code, so the false detail stays in the comment.
+
+An implementation detail in a comment also breaks factoring. The comment is the one place that states the term's meaning, and the detail ties that meaning to one implementation. A change to the implementation then edits the meaning's text, though the meaning has not changed. A sibling term that reuses the comment for another domain copies a detail its own implementation may not share.
+
+Err on the side of removing an implementation detail: an implementation note goes stale just as the detail would, and nothing checks the note against the code either. A detail goes in `(implementationNote <term> "…")` where a person reading the term needs it and the code does not show it, such as a limit of the implementation. `implementationNote` is a sibling of `comment`, and no inference path reads it. The cost is a second place to look: a person who wants the mechanism reads the term's implementation note or the code.
+
+**Example:** `tangiblePartOf`'s comment says "A part of a part is a part." That sentence stays true however the engine answers a chain of parthood. The term's implementation note says that the transitive prover answers a chain of parthood at query time and stores no conclusion of it (abstract.txt). A forward rule that stored each conclusion would make the note's sentence false and keep the comment's sentence true.
+
+**Audit:** for each sentence a PR adds to or changes in a `comment`, ask: "If the implementation were rewritten tomorrow and kept the term's promises, would this sentence still be true?" A sentence that stays true may stay in the `comment`. A sentence that goes false is deleted, or moved to an `implementationNote` if a view context of the term needs it.
 
 ## bank the decision
 *If you think about something and decide not to do it, bank that decision*

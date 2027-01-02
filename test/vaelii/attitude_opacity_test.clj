@@ -14,7 +14,7 @@
   the question and the stored belief hold still together, and neither can retrieve what
   the other renamed.  The **licence** is `BeliefProjectionProver`, which normalizes the
   projected proposition against the agent's own partition, the ordinary rule that the
-  reader is what elects, applied to the reader a projection actually has.
+  view context is what elects, applied to the view context a projection actually has.
 
   The agent slot is *not* part of the quotation: it is a term the asker refers with, so
   merging two names for one agent is one agent under two names.  Nor is a non-sentence

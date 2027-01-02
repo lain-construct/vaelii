@@ -326,7 +326,7 @@
   computation of each move left out, and `:named` the contexts the moves name
   (`context-move`'s `:raw`, `:moved`, `:readers`, `:under`, `:below` and `:up`, each
   edge's ends, and `named-by`).  `:up` is in the bound because a firing seed joins a fact
-  the edge shows with the other antecedents its reader already sees there."
+  the edge shows with the other antecedents its view context already sees there."
   [world ops]
   (let [drains (volatile! [])
         moves  (volatile! nil)

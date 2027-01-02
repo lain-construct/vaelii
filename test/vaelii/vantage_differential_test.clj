@@ -30,7 +30,7 @@
         types [(symbol "ga_t") (symbol "gb_t")]
         inds  (mapv #(symbol (str "GI" %)) (range 3))]
     ;; every generated context hangs under CxUniverse, then a random extra edge or two
-    ;; between them — enough for readers that see several, and for readers that see none
+    ;; between them — enough for view contexts that see several, and for view contexts that see none
     ;; of each other
     (doseq [c ctxs] (v/assert kb (list 'genlCx c 'CxUniverse) 'CxUniverse))
     (dotimes [_ (rint r 3)]
@@ -54,7 +54,7 @@
     (when (zero? (rint r 2))
       (v/assert kb (list 'arg (preds 0) 1 (types 0)) (ctxs (rint r nctx))))
     ;; a context no edge wires, sometimes, holding a usage and a declaration of its own:
-    ;; it is a reader only of what it holds
+    ;; it is a view context only of what it holds
     (when (zero? (rint r 2))
       (v/assert kb (list (preds 1) (inds 2) (inds 0)) 'CxGLone)
       (v/assert kb (list 'arg (preds 1) 1 (types 1)) 'CxGLone))
@@ -66,7 +66,7 @@
         (v/assert kb (list 'except (list 'sentexHandle h)) (ctxs (rint r nctx)))))
     ;; an equality merge, sometimes, shaped because a uniform draw does not find the
     ;; shape: a fact stated above the merge before it, and a second ingredient that drags
-    ;; the placement to or below the merge, where the reader sees the fact and its twin
+    ;; the placement to or below the merge, where the view context sees the fact and its twin
     (when (zero? (rint r 3))
       (let [up  (ctxs 0)
             low (ctxs (max 1 (rint r nctx)))]
@@ -77,7 +77,7 @@
     (into [(list (types 1) '?x)
            (list (preds 0) '?a '?b)
            (list (preds 1) '?a '?b)
-           ;; a goal naming the merged spelling, which a reader above the merge asks as
+           ;; a goal naming the merged spelling, which a view context above the merge asks as
            ;; written
            (list (preds 1) (inds 1) '?y)
            (list (preds 0) '?a (inds 0))
@@ -91,7 +91,7 @@
            [(list (preds 0) '?a '?b) (list (types 1) '?a)]
            [(list (types 1) '?x) (list (preds 1) '?x '?y)]
            ;; no shared variable on purpose: the join exists to force a placement that
-           ;; sees both ingredients, which is what puts the reader below the merge
+           ;; sees both ingredients, which is what puts the view context below the merge
            [(list (preds 1) '?a '?b) (list (preds 0) '?c '?d)]
            ;; three literals: the bail fires at the second stage at the earliest, so only a
            ;; third literal reduces over what it handed back

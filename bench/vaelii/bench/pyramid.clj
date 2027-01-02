@@ -4,7 +4,7 @@
   "W4 join-pyramid driver at 1k — a faithful in-repo replica of the field
   benchmark cell (`run-w4`): the 4-rule pyramid a←b1,b2 / b1←c1,c2 / b2←c3,c4 /
   c1←d1,d2 over the seeded base relations, forward-chained to fixpoint
-  (semi-naive), then the full `a` extent read off the stored records and checked
+  (semi-naive), then the full `a` extent derived from the stored records and checked
   against the corpus's a_ext.sha1.
 
   Modes:

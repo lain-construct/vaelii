@@ -96,7 +96,7 @@
 
   Frozen deliberately, and it is the only statement of these four facts that the
   declaration cannot make true by construction.  `entries` is now a *join*: the order,
-  the `:prop` and the `:derived?` are read off the declaration, so a reconstruction test
+  the `:prop` and the `:derived?` are derived from the declaration, so a reconstruction test
   that derives them from the declaration and compares them to the table proves the join
   is wired and nothing more.  This says what the values are.
 
@@ -147,7 +147,7 @@
     [modal_predicate                   [:integrate :disintegrate :rebuild :wff]       :modal                     true]
     [reifiable_function                [:integrate :disintegrate :rebuild :wff]       :reifiable                 true]
     [unreifiable_function              [:integrate :disintegrate :rebuild :wff]       :unreifiable               true]
-    [contextArgSubrelation            [:wff]                                         nil                        false]
+    [contextArgSubrelation            [:integrate :disintegrate :rebuild :wff]       nil                        true]
     [contextArgGenlCx                 [:wff]                                         nil                        false]
     [non_eternal_time_slice_context   [:wff]                                         nil                        false]
     [functionCorrespondingPredicate   [:wff]                                         nil                        false]
@@ -197,7 +197,8 @@
     [agg/sum                          [:wff]                                         nil                        false]
     [agg/min                          [:wff]                                         nil                        false]
     [agg/max                          [:wff]                                         nil                        false]
-    [agg/avg                          [:wff]                                         nil                        false]])
+    [agg/avg                          [:wff]                                         nil                        false]
+    [natFormula                       [:integrate :disintegrate :rebuild]            nil                        true]])
 
 (deftest the-table-still-holds-what-it-held-before-the-enumeration-moved
   ;; `entries` joins the arms in `special` to the declarations in
@@ -224,7 +225,7 @@
       (is (= :enumeration (:mismatch data))
           ":mismatch is what says which validator refused it")))
   (testing "an arm keyed on a functor no declaration places in the table is refused —
-            the direction the live join reads off the arms map, since a stray arm never
+            the direction the live join derives from the arms map, since a stray arm never
             reaches the filtered entries the one-argument arity would read"
     ;; The two-argument arity is the one `entries` calls, handing it `(set (keys arms))`.
     ;; A stray functor in that set is armed with no declaration, and must be refused rather

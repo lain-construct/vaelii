@@ -59,11 +59,11 @@
   runs the batch (`batch-entries`), `report` and `report-without-run` add each entry they
   append, and the rollback removes exactly those (`restore!`).
 
-  Bound per thread, so an entry a reader thread appends while the batch runs is not the
+  Bound per thread, so an entry a caller thread appends while the batch runs is not the
   batch's: the qualitative, metric and sign calculi file their inconsistencies from inside
   a read, and a rollback on the writer's thread leaves what a concurrent `query` filed.
-  An identity set, because an entry a reader files can be equal to one the batch filed and
-  is still the reader's."
+  An identity set, because an entry a caller files can be equal to one the batch filed and
+  is still the caller's."
   nil)
 
 (defn batch-entries
@@ -86,8 +86,8 @@
 
   The entries the batch appended are removed and the entries it withdrew or cut off at
   the cap come back, so the ledger holds what it held when the batch began plus what
-  other threads filed while it ran.  The restore is one `swap!`, so an entry a reader
-  appends during the restore is kept too.  A reader's entry the cap evicted while the batch ran does not come back."
+  other threads filed while it ran.  The restore is one `swap!`, so an entry a view context
+  appends during the restore is kept too.  A view context's entry the cap evicted while the batch ran does not come back."
   [kb baseline ^java.util.Set filed]
   (when-let [v (reasoning/violations kb)]
     (let [ours (doto (java.util.Collections/newSetFromMap (java.util.IdentityHashMap.))
@@ -123,7 +123,7 @@
 (defn log-entries
   "Log `entries` at `level` (:warn by default, as `report` logs them), tagged with the
   current chaining run, and file nothing.  The forced-monotonic set's void firings log here
-  at :debug: a `:forced-conclusion` entry is read off the stored firings
+  at :debug: a `:forced-conclusion` entry is derived from the stored firings
   (`vaelii.core/violations`), not filed.  Logs nothing while `*report-sink*` is bound."
   ([kb entries] (log-entries kb :warn entries))
   ([kb level entries]

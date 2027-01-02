@@ -43,7 +43,7 @@
   lock/canonical-dir)
 
 (defn store-backend
-  "The `open-kb` backend the store in `dir` was written by, read off its files, or nil when
+  "The `open-kb` backend the store in `dir` was written by, derived from its files, or nil when
   `dir` holds no store:
 
     * `records.sqlite`, the SQLite adapter's file → `:sqlite`;
@@ -431,7 +431,7 @@
   "The directory a disk KB lives in.  `:dir` names it explicitly; otherwise it derives
   from the space number under a base (`vaelii.disk.dir`, else `<tmpdir>/vaelii-disk`), so
   the space the other backends key on still names a distinct store.  A blank
-  `vaelii.disk.dir` is unset: read as a base it put every derived store at the root of
+  `vaelii.disk.dir` is unset: taken as a base it put every derived store at the root of
   the filesystem."
   [{:keys [dir space] :or {space 0}}]
   (or dir

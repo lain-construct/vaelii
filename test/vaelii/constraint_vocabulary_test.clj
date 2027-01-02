@@ -9,7 +9,7 @@
   happened:
 
   * **`arity` reaches back.**  A tuple of a length its predicate's binding breaks is a
-    one-member nogood each reader decides, whichever of the two arrived first.  The
+    one-member nogood each view context decides, whichever of the two arrived first.  The
     binding is forced-monotonic, so the nogood never takes it OUT.
 
   * **`interArg` exists.**  It was a plausible-looking declaration that stored fine and
@@ -47,7 +47,7 @@
     (is (empty? (v/violations kb)) "and nothing is filed in the ledger")))
 
 (tu/deftest-kb the-membership-spelling-of-an-arity-reaches-back-too
-  ;; `(binary_predicate P)` says the same thing as `(arity P 2)`, and a reader reads both.
+  ;; `(binary_predicate P)` says the same thing as `(arity P 2)`, and a view context reads both.
   (tu/with-terms [relOf A B C]
     (v/assert kb (list relOf A B C) 'CxUniverse)
     (v/assert kb (list 'binary_predicate relOf) 'CxUniverse)
@@ -190,7 +190,7 @@
 
 (tu/deftest-kb try-assert-refuses-a-position-the-predicate-does-not-have
   ;; Both positions, since `interArg` names two and each is the same mistake: a
-  ;; constraint that can never fire reads as enforced while enforcing nothing.
+  ;; constraint that can never fire means enforced while enforcing nothing.
   (tu/with-terms [carnivore_t meat_t biteOf]
     (v/assert kb (list 'genl carnivore_t 'thing) 'CxUniverse)
     (v/assert kb (list 'genl meat_t 'thing) 'CxUniverse)
@@ -213,7 +213,7 @@
           (str bad)))))
 
 (tu/deftest-kb the-conditional-declaration-entails-the-target-type
-  ;; Under `*assertive-arg-types?*` the constraint is read as an entailment as well, exactly
+  ;; Under `*assertive-arg-types?*` the constraint is taken as an entailment as well, exactly
   ;; as strong as `arg`'s and drawn under the same condition it convicts on — so a
   ;; dormant declaration entails nothing.
   (binding [argument/*assertive-arg-types?* true]

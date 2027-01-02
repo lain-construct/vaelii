@@ -3,7 +3,7 @@
 (ns vaelii.impl.existence
   "The existence checks: the existence-bounded classification of a predicate, a value's
   existence factors, the time meet, and the read filter that hides a stored positive
-  membership where the reader's time misses the value's existence.  The read filter stores
+  membership where the view context's time misses the value's existence.  The read filter stores
   nothing, relabels nothing and places no defeat.  See docs/time.md."
   (:require [vaelii.impl.datetime :as dt]
             [vaelii.impl.jtms :as jtms]
@@ -19,7 +19,7 @@
 
 (defn stores-below?
   "Does the store hold a positive fact whose functor is `f` or a predicate below it?  One
-  count read per predicate, up to the first that holds one.  The read is unscoped: a
+  count fetch per predicate, up to the first that holds one.  The read is unscoped: a
   presence check answers for every context, and the derivation behind it reads scoped."
   [kb f]
   (let [idx (:index kb)]
@@ -29,7 +29,7 @@
   "Can a predicate be non-eternal: does the store hold a membership in
   `time_invariant_relation` or a type below it, an `existenceBoundedInArg`, or a
   `time_varying_relation`?  Given `arity`, the first two read the mark a relation of that
-  many arguments uses; `time_varying_relation` applies to any arity.  One count read per
+  many arguments uses; `time_varying_relation` applies to any arity.  One count fetch per
   predicate of the mark and the types below it, stopping at the first that holds one: one
   count on the shipped KB, three on a KB whose taxonomy names only the three marks."
   ([kb] (or (stores-below? kb 'time_invariant_relation)
@@ -212,11 +212,11 @@
 ;; ---- the read check ------------------------------------------------------
 
 (defn existence-visible?
-  "Do the reader's `times` overlap the existence factors of `value` visible from `reader`?
+  "Do the view context's `times` overlap the existence factors of `value` visible from `reader`?
   A read of a positive membership `(T value)` at `reader` is answered only where this
-  holds.  `times` is `provers/cx-time-of`'s answer for the reader, or `res/read-times` for
+  holds.  `times` is `provers/cx-time-of`'s answer for the view context, or `res/read-times` for
   a read copy.  No visible bound is no restriction (`Forever`).  Overlap is a non-empty
-  `meet-pieces` of the reader's times and the factors, the meet the placement reads.  The
+  `meet-pieces` of the view context's times and the factors, the meet the placement reads.  The
   four-argument arity takes the factors `existence-factors` answered.  Each arity binds the
   existence filter off so its own reads do not re-enter it."
   ([kb value reader times]
@@ -232,7 +232,7 @@
 (defn read-filter
   "A filter for `res/matches-visible`'s existence check, attached to a read copy by
   `res/with-existence-filter`.  The returned fn takes `[kb view-context]` and answers a
-  predicate over matches.  The classification, the reader's times, each value's factors
+  predicate over matches.  The classification, the view context's times, each value's factors
   and its visibility are cached per view context for the read.  A match whose predicate
   has no existence-bounded position pays the positive-fact test and one cached positions
   lookup; a bounded value pays one `meet-pieces` per distinct value per read, 70

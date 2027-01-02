@@ -99,7 +99,7 @@
             (p/clear-records! m)))))))
 
 ;; ---- the premise bit ----------------------------------------------------
-;; The premise set is read off the idx slots rather than by decoding every record, so
+;; The premise set is derived from the idx slots rather than by decoding every record, so
 ;; these are about the two ways it can be answered agreeing — and about a store whose
 ;; slots predate the bit staying correct, since that is what makes trusting it safe.
 
@@ -243,7 +243,7 @@
         (drs/close! s))
       (testing "a put, a put carrying :strength, mark and unmark all leave the slot saying"
         (is (= {1 true, 2 false, 3 false} (slot-premises dir [1 2 3]))
-            "nothing reads as unknown, so the reopen decodes no records at all")))))
+            "nothing means unknown, so the reopen decodes no records at all")))))
 
 (deftest a-bulk-sink-leaves-the-store-the-loop-would-have-left
   ;; The sink writes one log frame and one idx range per batch where `put-sentex` writes
@@ -284,7 +284,7 @@
               (testing "and the same thing off the slots, with the stores closed"
                 (is (= (slot-premises b loop-ids) (slot-premises a sink-ids)))
                 (is (every? some? (vals (slot-premises a sink-ids)))
-                    "nothing reads as unknown, so a reopen decodes no records"))
+                    "nothing means unknown, so a reopen decodes no records"))
               (testing "which survives the reopen the slots exist for"
                 (let [s (drs/open-record-store a)]
                   (try (is (= (:premises sink-state) (set (p/premise-ids s))))
@@ -355,7 +355,7 @@
             reopened (fn [] (let [s (drs/open-record-store dir)]
                               (try [(p/premise-ids s) (p/premise-strength s 9)]
                                    (finally (drs/close! s)))))]
-        (testing "read off the slots"
+        (testing "derived from the slots"
           (is (= [expected :monotonic] (reopened))))
         (testing "and identically for a store only half of whose slots say"
           ;; every store that predates the bit passes through this state as it upgrades
@@ -998,8 +998,8 @@
                 (is (nil? (p/get-sentex s c))))))
           (finally (drs/close! s)))))))
 
-;; A reader that pages a record in and a writer that tombstones it race on the cache put.
-;; The kind's cache is replaced with a map whose put parks until released, the reader
+;; A view context that pages a record in and a writer that tombstones it race on the cache put.
+;; The kind's cache is replaced with a map whose put parks until released, the view context
 ;; parks there, and the writer's `kill!` runs while it is parked: the put must not land
 ;; after the writer's drop, or the tombstoned record answers every later read.
 (deftest a-read-cannot-put-a-record-back-after-the-writer-drops-it
@@ -1020,13 +1020,13 @@
                 reader  (future (#'drs/fetch k a))
                 _       (deref parked 10000 nil)
                 writer  (future (#'drs/kill! k a))]
-            ;; the writer has either finished or is waiting on the kind lock the reader holds
+            ;; the writer has either finished or is waiting on the kind lock the view context holds
             (loop [i 0]
               (when (and (< i 10000) (not (realized? writer)) (not (.hasQueuedThreads lock)))
                 (Thread/sleep 1)
                 (recur (inc i))))
             (deliver release true)
-            (is (= '(dog Muffet) (:sentence (deref reader 10000 nil))) "the reader read the live record")
+            (is (= '(dog Muffet) (:sentence (deref reader 10000 nil))) "the view context read the live record")
             (deref writer 10000 nil)
             (is (nil? (.get inner a)) "the cache does not hold the record the writer tombstoned")
             (is (nil? (#'drs/fetch k a)) "and a later read answers nothing for it"))
@@ -1404,7 +1404,7 @@
             z (p/put-sentex s {:sentence '(p 0) :context 'C})
             a (p/put-sentex s {:sentence '(p 1) :context 'C :strength :monotonic})]
         ;; z's provenance takes offset 0 of the provenance log.  A blanked slot at offset 0
-        ;; has length 0 as well, which `read-slot` and `scan-idx!` read as a zero-filled
+        ;; has length 0 as well, which `read-slot` and `scan-idx!` taken as a zero-filled
         ;; gap rather than a slot, so the compaction would never list it.
         (p/put-provenance s z {:creator "test"})
         (p/put-provenance s a {:creator "test"})
@@ -1427,14 +1427,14 @@
   ;; The live-handle set is a `Roaring64Bitmap` mutated in place
   ;; (`vaelii.impl.handle-set`'s `LiveHandleSet`), which is what takes it from 45 bytes a handle
   ;; to about one bit.  What that costs is a monitor, and this is the claim the monitor
-  ;; has to hold: the store supports readers beside its one writer
+  ;; has to hold: the store supports view contexts beside its one writer
   ;; (`docs/storage.md`, the single-writer contract), and a bitmap read beside a
   ;; concurrent `addLong` is the one way this representation can answer garbage or throw
   ;; where the boxed set could not.  Every read is asserted, because they take the lock
   ;; separately: an enumeration, a tally, and a first handle.
   ;;
   ;; The hazard is a measured one rather than a caution.  An unsynchronized
-  ;; `Roaring64Bitmap` under one adder and four readers throws
+  ;; `Roaring64Bitmap` under one adder and four view contexts throws
   ;; `ArrayIndexOutOfBoundsException` out of `getLongIterator` — in roughly one run in
   ;; five, and only once the keys are spread across enough 2^32 buckets that the ART trie
   ;; itself restructures, which is why a contiguous run never shows it and a store whose
@@ -1463,8 +1463,8 @@
                                (p/put-sentex s {:sentence (list 'p i) :context 'C})))]
             (reset! stop true)
             (is (= [:done :done :done] [@ids @tally @least])
-                "three readers ran the whole write through without throwing")
-            (is (empty? @errors) (str "readers saw: " (mapv ex-message @errors)))
+                "three view contexts ran the whole write through without throwing")
+            (is (empty? @errors) (str "view contexts saw: " (mapv ex-message @errors)))
             (testing "and the store is exactly what the writer put in it"
               (is (= (inc n) (cap/count-sentexes s)))
               (is (= (set (cons 1 wrote)) (p/sentex-ids s)))))
@@ -1509,8 +1509,8 @@
                                  h)))]
             (reset! stop true)
             (is (= [:done :done] [@ids @least])
-                "two readers ran the whole write through without throwing")
-            (is (empty? @errors) (str "readers saw: " (mapv ex-message @errors)))
+                "two view contexts ran the whole write through without throwing")
+            (is (empty? @errors) (str "view contexts saw: " (mapv ex-message @errors)))
             (testing "and the premise set is exactly what the writer marked"
               (is (= (set (cons 1 wrote)) (p/premise-ids s)))))
           (testing "a first premise is the least one, and follows an unmark and a delete"

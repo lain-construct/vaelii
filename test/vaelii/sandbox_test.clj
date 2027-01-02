@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.sandbox-test
   "Somewhere safe to be wrong — `vaelii.browser.sandbox`, and the browser wiring that puts a
-  reader in one without asking them to choose a context.
+  view context in one without asking them to choose a context.
 
   The property that matters is asymmetric visibility, and it is not a permission check:
   the sandbox hangs below `CxWell`, so `genlCx` — the same relation that decides
@@ -75,7 +75,7 @@
       (finally (sandbox/reset! kb sbx)))))
 
 (tu/deftest-kb reset-returns-the-kb-to-exactly-what-it-was
-  (testing "the whole point: a reader can be wrong in here and leave no trace.  Compared
+  (testing "the whole point: a view context can be wrong in here and leave no trace.  Compared
             as *sets of handles*, not counts — a teardown that removed one thing and
             derived another would balance and still be wrong"
     (let [sentexes-before (tu/sentex-ids kb)
@@ -99,7 +99,7 @@
 
 (tu/deftest-kb a-conclusion-derived-into-the-sandbox-is-torn-down-with-it
   (testing "the sweep, not the extent list, is what has to reach this: the conclusion is
-            not something the reader wrote, so nothing but dependency-directed retraction
+            not something the view context wrote, so nothing but dependency-directed retraction
             knows it should go"
     (let [justs-before (tu/justification-ids kb)
           sbx          (fresh-sandbox)]
@@ -141,7 +141,7 @@
       (is (some? (sandbox/context-for t))))))
 
 (deftest a-listed-sandbox-name-is-not-a-cookie
-  (testing "every reader sees every context's name (/find, CxWell's page, /op :contexts),
+  (testing "every view context sees every context's name (/find, CxWell's page, /op :contexts),
             so the name must not carry the token the owner's cookie carries"
     (let [t      (sandbox/mint-token)
           cx     (sandbox/context-for t)
@@ -204,7 +204,7 @@
     (testing "and the KB is untouched — looking is not writing"
       (is (= before (tu/sentex-ids kb))))
     (testing "the context field is pre-filled with the sandbox, so the safe thing is the
-              default rather than a choice the reader has to know to make"
+              default rather than a choice the view context has to know to make"
       (is (re-find #"id=\"assert-ctx\"[^>]*value=\"CxSandbox[0-9a-f]+\"" (:body r))))
     (testing "a returning request keeps the same sandbox rather than being handed a new one"
       (let [c  (cookie-of r)
@@ -267,7 +267,7 @@
                          :ctx    (second (re-find #"value=\"(CxSandbox[0-9a-f]+)\"" (:body r)))}))
         a      (open)
         b      (open)]
-    (is (not= (:ctx a) (:ctx b)) "two readers of one process are not in one sandbox")
+    (is (not= (:ctx a) (:ctx b)) "two view contexts of one process are not in one sandbox")
     (try
       (doseq [{:keys [cookie ctx]} [a b]]
         (app {:request-method :post :uri "/assert"

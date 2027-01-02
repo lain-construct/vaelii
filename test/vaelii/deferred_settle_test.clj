@@ -72,7 +72,7 @@
       (testing "mid-batch the edge is active — this batch's unscoped belief is not computed yet"
         (is (v/genl? kb dog_t mammal_t))
         (is (v/isa? kb Muffet mammal_t)))
-      (testing "and no reader decides the pair before the settle places it"
+      (testing "and no view context decides the pair before the settle places it"
         (is (v/genl? kb dog_t mammal_t CxD))))
     (testing "and the closing settle defeats the default supporter and drops the edge"
       (is (not (v/genl? kb dog_t mammal_t CxD)))

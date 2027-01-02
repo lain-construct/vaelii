@@ -112,7 +112,7 @@
 
 (def ^:dynamic *handle-sink*
   "nil, or a fn of one handle, called with each sentex handle a `RecordStore` fetch reads
-  (`record-fetch`'s two-argument arity) and each handle an `IndexStore` posting read
+  (`record-fetch`'s two-argument arity) and each handle an `IndexStore` posting fetch
   answers (`record-posting`).  The handle twin of `reads/*contexts-read*`: a test binds it
   around a write to bound the stored sentexes the write reads (`padding_blindness_test`).
   A count, a child-token or a name-set read answers no handle and calls nothing."

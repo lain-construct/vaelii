@@ -107,7 +107,7 @@
         (v/assert kb '(genl tmp_unload_type thing) 'CxUniverse)
         (cat/register! "mine" "My KB" kb {:where {:backend :memory}})
         ;; `:run-in` is the wrapper the walk runs inside, so holding it here holds the
-        ;; export at exactly the point an in-flight reader sits: the job is running and
+        ;; export at exactly the point an in-flight view context sits: the job is running and
         ;; the KB is spoken for.
         (let [latch  (promise)
               before (v/sentex-count kb)]
@@ -174,7 +174,7 @@
               ;; outcomes are legal — so each arm states the three things ITS winner is
               ;; owed, rather than one arm asserting and the other standing aside.  The
               ;; assertion count is a check, so a loaded box resolving the race the other
-              ;; way would read as a run that skipped something rather than as the other
+              ;; way would be taken as a run that skipped something rather than as the other
               ;; legal outcome.
               (if (= :started x)
                 (testing "and the walk it let through dumped a KB that was still there"
@@ -276,7 +276,7 @@
     (cat/unload! "daemon")))
 
 (deftest the-export-refusals-name-themselves-in-the-type-a-caller-catches
-  ;; Three things an export cannot be correct in the face of, each read off the `:type`
+  ;; Three things an export cannot be correct in the face of, each derived from the `:type`
   ;; rather than off the prose, because the keyword is what a caller discriminates on:
   ;; nowhere for the dump to go, a KB whose records are on another host, and a KB
   ;; something is still writing — a walk of which is a dump of no single state.

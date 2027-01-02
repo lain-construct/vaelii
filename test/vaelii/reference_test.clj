@@ -121,7 +121,7 @@
                  (w (list cat Kit) CxB :monotonic)]]
     [{:contexts #{U CxA CxB CxD} :writes (into wiring content)} wiring content]))
 
-(deftest the-release-lattice-believes-both-memberships-at-its-reader-in-every-order
+(deftest the-release-lattice-believes-both-memberships-at-its-view-context-in-every-order
   (tu/with-terms [chi dog cat Kit CxA CxB CxD]
     (let [[world wiring content] (release-lattice {:chi chi :dog dog :cat cat :Kit Kit
                                                    :CxA CxA :CxB CxB :CxD CxD})
@@ -193,9 +193,9 @@
                :when (not= want (contains? (set (get-in ref [c :believed])) s))]
            [c s want]))))
 
-(deftest an-irreflexive-loser-leaves-no-disjoint-pair-at-its-reader-in-every-order
-  ;; Decisions D7 and D16: the reader decides the irreflexive nogood.  The rule concludes
-  ;; (cat Kit) from the self tuple, so a reader that takes the tuple OUT withdraws (cat Kit)
+(deftest an-irreflexive-loser-leaves-no-disjoint-pair-at-its-view-context-in-every-order
+  ;; Decisions D7 and D16: the view context decides the irreflexive nogood.  The rule concludes
+  ;; (cat Kit) from the self tuple, so a view context that takes the tuple OUT withdraws (cat Kit)
   ;; with it and reads no disjoint pair, and (dog Kit) stays believed there.  CxB sees CxA
   ;; and holds the mark, so the tuple is believed at CxA and OUT at CxB.
   ;;
@@ -331,7 +331,7 @@
       (print-known "blocker's support defeated" known)
       (is (empty? fails) (failure-text "blocker's support defeated" fails (count orders))))))
 
-(deftest a-guarded-rule-a-reader-s-verdict-releases-fires-in-every-order
+(deftest a-guarded-rule-a-view-context-s-verdict-releases-fires-in-every-order
   ;;   CxA  (happy Zed) default          CxD  (not (happy Zed)) monotonic
   ;;   CxB sees CxA and CxD:  (pp ?x) & (unknown (happy ?x)) => (rr ?x),  (pp Zed)
   ;;
@@ -351,14 +351,14 @@
           {fails :failures known :known}
           (expected-failures {:contexts #{U CxA CxB CxD} :writes (into wiring content)} orders
                              {CxB {(list rr Zed) true (list happy Zed) false}})]
-      (print-known "reader's verdict release" known)
-      (is (empty? fails) (failure-text "reader's verdict release" fails (count orders))))))
+      (print-known "view context's verdict release" known)
+      (is (empty? fails) (failure-text "view context's verdict release" fails (count orders))))))
 
 (deftest a-declaration-below-a-pair-stored-in-one-context-decides-it-there-in-every-order
   ;;   CxA  (b Ind) monotonic   (a Ind) default
   ;;   CxB sees CxA:  (disjoint a b)
   ;;
-  ;; The pair's members share a context, and only a reader below it sees the separation.
+  ;; The pair's members share a context, and only a view context below it sees the separation.
   (tu/with-terms [a b Ind CxA CxB]
     (let [ws     [(w (list 'genlCx CxB CxA) U)
                   (w (list b Ind) CxA :monotonic)
@@ -494,7 +494,7 @@
         (print-known label known)
         (is (empty? fails) (failure-text label fails (count orders)))))))
 
-(deftest a-guard-is-asked-at-every-reader-below-the-placement-in-every-order
+(deftest a-guard-is-asked-at-every-view-context-below-the-placement-in-every-order
   ;; D4: CxB sees CxA.  CxA: the rule and (pp Zed); CxB: (qq Zed).  CxA believes
   ;; (rr Zed) and CxB does not, with the rule's guard an `unknown` or an `exceptWhen`.
   (doseq [[label rule-of] [["unknown below the placement"
@@ -593,9 +593,9 @@
                                       #(set (rest (sort-by pr-str %)))))))
           "and a report missing one is a disagreement"))))
 
-(deftest a-chain-in-three-contexts-is-decided-where-one-reader-sees-it-whole-in-every-order
+(deftest a-chain-in-three-contexts-is-decided-where-one-view-context-sees-it-whole-in-every-order
   ;; Decisions D3 and D16: an anti_transitive chain whose three steps sit in three contexts
-  ;; is decided by the reader that sees all three, and a reader that sees two steps reads
+  ;; is decided by the view context that sees all three, and a view context that sees two steps reads
   ;; no clash.
   ;;
   ;;   CxUniverse  (anti_transitive nearP)
@@ -622,7 +622,7 @@
       (is (empty? fails) (failure-text "chain in three contexts" fails (count orders))))))
 
 (deftest a-negates-pair-through-a-sub-predicate-is-decided-where-both-are-seen-in-every-order
-  ;; A `negates` pair is read down the `genl` closure, and is decided by the reader that
+  ;; A `negates` pair is read down the `genl` closure, and is decided by the view context that
   ;; sees both tuples.
   ;;
   ;;   CxUniverse  (negates scornsP admiresP)  (genl sneersAtP scornsP) monotonic
@@ -644,9 +644,9 @@
       (print-known "negates pair through a sub-predicate" known)
       (is (empty? fails) (failure-text "negates pair through a sub-predicate" fails (count orders))))))
 
-(deftest a-pair-across-a-context-edge-is-decided-at-the-joint-reader-in-every-order
+(deftest a-pair-across-a-context-edge-is-decided-at-the-joint-view-context-in-every-order
   ;; Decision D16: a functional collision and an asymmetric converse whose two tuples are
-  ;; stated in two contexts are decided by the reader that sees both, whichever of the
+  ;; stated in two contexts are decided by the view context that sees both, whichever of the
   ;; mark, the tuples and the edge that forms the joint view arrives last.
   ;;
   ;;   CxUniverse  (functional ageOf)          or (asymmetric beats)
@@ -673,7 +673,7 @@
         (is (empty? fails) (failure-text label fails (count orders)))))))
 
 (deftest a-functional-pair-that-is-also-a-chain-is-decided-in-every-order
-  ;; Slow-twin seed 189: `(rel C A)` and `(rel C C)` are a functional pair and, read as
+  ;; Slow-twin seed 189: `(rel C A)` and `(rel C C)` are a functional pair and, taken as
   ;; `(rel C C)` then `(rel C A)` for both the second and the direct step, an
   ;; `anti_transitive` chain of the same two members.  The chain's mark is where CxC does
   ;; not read it, so CxC decides the functional pair alone and takes the default OUT.
@@ -811,9 +811,9 @@
       (is (empty? fails) (failure-text "membership beside a separated inherited one" fails
                                        (count orders))))))
 
-;; The reader withdraws a ground and re-reads each `covering` nogood, once per denial of
+;; The view context withdraws a ground and re-reads each `covering` nogood, once per denial of
 ;; the whole.
-(deftest a-cover-denial-stated-in-two-contexts-convicts-at-a-reader-that-withdraws-a-ground-in-every-order
+(deftest a-cover-denial-stated-in-two-contexts-convicts-at-a-view-context-that-withdraws-a-ground-in-every-order
   ;;   CxA  (covering whole p1 p2) monotonic   (genl p2 other)   (p2 Kit)   (not (whole Kit))
   ;;   CxB sees CxA: (not (whole Kit)) monotonic   (not (genl p2 other)) monotonic
   ;;
@@ -862,8 +862,8 @@
         (print-known label known)
         (is (empty? fails) (failure-text label fails (count orders)))))))
 
-;; A fact stated above a merge stays believed where it lives, and the reader below the merge
-;; retires its spelling through the read filter (docs/equality.md, "The reader is not the
+;; A fact stated above a merge stays believed where it lives, and the view context below the merge
+;; retires its spelling through the read filter (docs/equality.md, "The view context is not the
 ;; fact's own context").
 (deftest a-fact-stored-above-a-merge-is-no-displaced-spelling-below-in-every-order
   ;;   CxA  (dog Cc) monotonic
@@ -991,7 +991,7 @@
   (doseq [[label fails n] (merged-clash-failures {:exhaustive-up-to 6})]
     (is (empty? fails) (failure-text label fails n))))
 
-;; A `siblingDisjointException` exempts its pair at the readers that see it.  CxU sees the
+;; A `siblingDisjointException` exempts its pair at the view contexts that see it.  CxU sees the
 ;; mark and both memberships and not the declaration, so it reads the pair as a nogood; CxE
 ;; sees the declaration too and reads none.
 ;;

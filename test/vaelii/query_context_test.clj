@@ -54,7 +54,7 @@
 
 ;; ---- CxInference: the joint reading -------------------------------------
 
-(tu/deftest-kb cxinference-refuses-a-join-no-single-reader-sees
+(tu/deftest-kb cxinference-refuses-a-join-no-single-view-context-sees
   (tu/with-terms [CxA CxB p1 p2 Ind1 Ind2]
     (siblings! kb CxA CxB)
     (v/assert kb (list p1 'Muffet Ind1) CxA)
@@ -74,7 +74,7 @@
       (testing "so CxInference answers nothing"
         (is (empty? (v/query kb goal 'CxInference)))))))
 
-(tu/deftest-kb cxinference-answers-and-binds-the-witness-when-a-reader-exists
+(tu/deftest-kb cxinference-answers-and-binds-the-witness-when-a-view-context-exists
   (tu/with-terms [CxA CxB CxBoth p1 p2 Ind1 Ind2]
     (siblings! kb CxA CxB)
     (v/assert kb (list 'genlCx CxBoth CxA) 'CxUniverse)
@@ -87,16 +87,16 @@
       (testing "the bindings the goal asked for"
         (is (= Ind1 (get (first sols) '?x)))
         (is (= Ind2 (get (first sols) '?y))))
-      (testing "plus the reader that answered, under witness-key"
+      (testing "plus the view context that answered, under witness-key"
         (is (= CxBoth (get (first sols) vantage/witness-key))))
-      (testing "the witness is the *most general* reader, not every one below it"
+      (testing "the witness is the *most general* view context, not every one below it"
         (tu/with-terms [CxDeeper]
           (v/assert kb (list 'genlCx CxDeeper CxBoth) 'CxUniverse)
           (is (= [CxBoth] (mapv #(get % vantage/witness-key)
                                 (v/query kb goal 'CxInference)))
               "CxDeeper sees everything CxBoth does and adds no claim"))))))
 
-(tu/deftest-kb cxinference-finds-a-reader-with-no-genlCx-edge-of-its-own
+(tu/deftest-kb cxinference-finds-a-view-context-with-no-genlCx-edge-of-its-own
   (tu/with-terms [CxLoner p1]
     (v/assert kb (list p1 'Muffet 'Muffet) CxLoner)
     (is (not (contains? (set (v/contexts kb)) CxLoner))
@@ -109,7 +109,7 @@
 
 (tu/deftest-kb cxinference-witnesses-an-inferred-type-where-its-ingredients-meet
   ;; constraint-only, so `(t1 X)` is inferred at the read from the tuple and the
-  ;; declaration, and no membership is stored for a reader to match
+  ;; declaration, and no membership is stored for a view context to match
   (tu/without-entailing
    (doseq [[label edges tuple-at decl-at want]
            [["both in one edgeless context" [] :a :a [:a]]
@@ -158,14 +158,14 @@
               ["a reflexive pair" [(list 'reflexive prefl)] (list prefl A A) #{'CxUniverse}]
               ["an open membership a declaration types"
                [(list 'arg pm 1 tt1) (list pm B C)] (list tt1 '?x)]
-              ["a denial read off a negates declaration"
+              ["a denial derived from a negates declaration"
                [(list 'negates pa pb) (list pb A B)] (list 'not (list pa A B))]
               ["a claim carried up genl by transitiveInArg"
                [(list 'transitiveInArg pti 2 'genl) (list pti A tt1)] (list pti A tt2)]
               ["a denial carried down genl by transitiveInArgInverse"
                [(list 'transitiveInArgInverse ptd 1 'genl) (list 'not (list ptd tt2 A))]
                (list 'not (list ptd tt1 A))]
-              ;; a number, which `ArgTypeProver` does not type, so its usage names no reader
+              ;; a number, which `ArgTypeProver` does not type, so its usage names no view context
               ["the part a covering leaves"
                [(list 'covering tw tp1 tp2) (list tw 5) (list 'not (list tp1 5))] (list tp2 5)]
               ["a denial under a closed extent"
@@ -242,7 +242,7 @@
             (is (seq (v/query kb (list p2 '?x) 'CxEverything)))
             (is (empty? (v/query kb (list p2 '?x) '?ctx)))))))))
 
-(tu/deftest-kb cxeverything-crosses-contexts-no-reader-spans
+(tu/deftest-kb cxeverything-crosses-contexts-no-view-context-spans
   (tu/with-terms [CxA CxB p1 p2 Ind1 Ind2]
     (siblings! kb CxA CxB)
     (v/assert kb (list p1 'Muffet Ind1) CxA)
@@ -309,7 +309,7 @@
     (v/assert kb (list sub_t Ind1) CxA)
     (v/assert kb (list 'genl sub_t sup_t) CxB)
     (let [goal (list sup_t '?x)]
-      (testing "the answer needs both, and no reader sees both"
+      (testing "the answer needs both, and no view context sees both"
         (is (empty? (v/query kb goal CxA)) "CxA has the fact, not the edge")
         (is (empty? (v/query kb goal CxB)) "CxB has the edge, not the fact")
         (is (seq (v/query kb goal 'CxEverything)) "the wide reading joins them")
@@ -317,7 +317,7 @@
       (testing "so neither strategy may answer"
         (is (empty? (binding [vantage/*strategy* :fan] (v/query kb goal 'CxInference))))
         (is (empty? (binding [vantage/*strategy* :post-hoc] (v/query kb goal 'CxInference))))))
-    (testing "and both answer when one reader does see both"
+    (testing "and both answer when one view context does see both"
       (tu/with-terms [CxBoth]
         (v/assert kb (list 'genlCx CxBoth CxA) 'CxUniverse)
         (v/assert kb (list 'genlCx CxBoth CxB) 'CxUniverse)
@@ -335,7 +335,7 @@
     (v/assert kb (list 'genlInverse childOf parentOf) CxB)
     (let [goal (list parentOf '?x '?y)]
       (is (seq (v/query kb goal 'CxEverything)) "the wide reading joins them")
-      (testing "no reader sees both, so neither strategy may answer"
+      (testing "no view context sees both, so neither strategy may answer"
         (is (empty? (binding [vantage/*strategy* :fan] (v/query kb goal 'CxInference))))
         (is (empty? (binding [vantage/*strategy* :post-hoc] (v/query kb goal 'CxInference))))))))
 
@@ -391,19 +391,19 @@
     (v/assert kb (list p1 Ind1) CxA)
     (is (false? (v/ask? kb (list 'unknown (list p1 Ind1)) CxA)) "CxA sees it")
     (is (true? (v/ask? kb (list 'unknown (list p1 Ind1)) CxB)) "CxB does not")
-    (testing "asked of the KB, it is known — the ignorant reader does not get a vote"
+    (testing "asked of the KB, it is known — the ignorant view context does not get a vote"
       (is (false? (v/ask? kb (list 'unknown (list p1 Ind1)) '?ctx)))
       (is (false? (v/ask? kb (list 'unknown (list p1 Ind1))))))
     (testing "an evaluable is the same shape: computed, so it names no context"
       (is (= [{'?n 5}] (vec (v/query kb '(evaluate ?n (+ 2 3)))))
           "answered, and with no witness — there is nothing that could bear one"))))
 
-(tu/deftest-kb a-mixed-goal-evaluates-naf-at-the-reader-that-answered
+(tu/deftest-kb a-mixed-goal-evaluates-naf-at-the-view-context-that-answered
   (tu/with-terms [CxA CxB p1 p2 Ind1]
     (siblings! kb CxA CxB)
     (v/assert kb (list p1 Ind1) CxA)
     (v/assert kb (list p2 Ind1) CxB)
-    (testing "a reader that sees p1 and does not know p2"
+    (testing "a view context that sees p1 and does not know p2"
       (is (= [CxA] (mapv '?ctx (v/query kb [(list p1 '?x) (list 'unknown (list p2 '?x))]
                                         '?ctx)))))
     (testing "and the converse, from the other side"
@@ -449,8 +449,8 @@
         (is (= :post-hoc strategy)
             "thirty rows in one literal, budget one, and still not abandoned")))))
 
-(tu/deftest-kb a-merge-the-reader-cannot-see-did-not-rewrite-its-goal
-  ;; the reader above the `sameAs` asks the goal as written, the one below asks it rewritten
+(tu/deftest-kb a-merge-the-view-context-cannot-see-did-not-rewrite-its-goal
+  ;; the view context above the `sameAs` asks the goal as written, the one below asks it rewritten
   (tu/with-terms [CxUp CxLow p1 A B Q]
     (v/assert kb (list 'genlCx CxUp 'CxUniverse) 'CxUniverse)
     (v/assert kb (list 'genlCx CxLow CxUp) 'CxUniverse)
@@ -479,7 +479,7 @@
                             (vantage/answers kb goal #(v/query kb goal %) {}))))))))
 
 (tu/deftest-kb post-hoc-places-an-inferred-type-by-every-route-its-genl-edge-is-stated-on
-  ;; one `genl` edge stated in two sibling contexts, and the reader below one of them: a
+  ;; one `genl` edge stated in two sibling contexts, and the view context below one of them: a
   ;; placement by the other route alone finds no context that sees the usage
   (tu/without-entailing
    (tu/with-terms [CxP CxQ CxD ta tb p1 Fido Rex Y]
@@ -517,7 +517,7 @@
          (is (= [M] (map '?a (binding [vantage/*strategy* s] (v/query kb (first goal) 'CxInference))))
              (str s)))))))
 
-(tu/deftest-kb an-open-inferred-type-reads-no-usage-its-reader-retired
+(tu/deftest-kb an-open-inferred-type-reads-no-usage-its-view-context-retired
   ;; constraint-only, so `(t5 ?a)` reaches the argument-type prover's open arm; CxB merges
   ;; M and N, so it retires the usage spelled at the elected-away term and reads its twin
   (tu/without-entailing
@@ -572,11 +572,11 @@
         "and a named one")
     (testing "and it is the fan, not the wildcard"
       ;; a sentex excepted from the only context that sees it is visible to the wildcard
-      ;; and to no reader
+      ;; and to no view context
       (let [h (v/handle-of kb (list p1 'QL0 'QLK) CxA)]
         (v/assert kb (list 'except (list 'sentexHandle h)) CxA)
         (is (not-any? #(= h (:id %)) (v/sentexes-matching kb (list p1 '?a '?b)))
-            "no reader sees it, so the read does not report it")))))
+            "no view context sees it, so the read does not report it")))))
 
 (tu/deftest-kb a-proof-answer-carries-its-witness-among-the-bindings
   ;; `:proof?` with a depth answers `{:bindings … :proof …}`

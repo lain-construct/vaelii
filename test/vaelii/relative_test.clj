@@ -42,7 +42,7 @@
 
 (def ^:private derived-composition
   "The composition table computed from `by-coordinates`: lay out three things every way
-  they can be laid out on the grid, read off the three relations, and record that r1 ∘ r2
+  they can be laid out on the grid, derived from the three relations, and record that r1 ∘ r2
   admits r3."
   (delay
     (reduce (fn [tbl [a b c]]

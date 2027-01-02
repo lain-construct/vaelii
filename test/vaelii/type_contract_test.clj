@@ -194,7 +194,7 @@
           (range 0 (dec (count data)) 2))))
 
 (def ^:private plain-key
-  "A map key a caller can read off an `ex-data` by name: a keyword, one colon, no
+  "A map key a caller can derived from an `ex-data` by name: a keyword, one colon, no
   namespace.  A symbol key is one the throw computes (`{:type :naf-not-closed kind lit}`
   spells its key `:unknown` or `:aggregate` depending on the antecedent), and a caller
   holding the refusal has no fixed name to look it up under."
@@ -382,11 +382,11 @@
     :bad-args :bad-batch :bad-cursor :bad-directive :bad-foreign-manifest :bad-handle :bad-host
     :backed-closed-world :backed-excluded
     :bad-level :bad-pattern :bad-registrant :bad-reply
-    :bad-snapshot :bad-table-entry :bad-token-table :backup-failed :base-is-overlay :belief-built :body-too-large
+    :bad-snapshot :bad-table-entry :bad-token-table :backup-failed :base-is-overlay :belief-built :belief-mismatch :body-too-large
     :budget-exhausted :canonical-mismatch
     :choice-head-not-positive
     :compaction-failed :complement :cover :creator-mismatch :cross-origin :daemon-error :damaged-dictionary
-    :damaged-frame :definitional-clash :derived-only :diachronic :disallowed-class
+    :damaged-frame :dangling-reference :definitional-clash :derived-only :diachronic :disallowed-class
     :disjoint :disjoint-related :disjunction-too-wide :disk-locked :duplicate-handle :duplicate-tokens :error
     :exact-present :exception-not-closed :export-busy :forbidden-context :fork-base-overlap :frozen-base :functional
     :handle-ceiling :incompatible-terms
@@ -394,12 +394,12 @@
     :labeling-inconsistent :labeling-run-blocked :length-against-shape
     :length-against-spelling :lock-unsupported :lost-belief
     :malformed-entry :malformed-manifest :malformed-record :manifest-too-large
-    :mint-rule :missing-adapter :missing-resource :naf-justification
+    :mint-rule :missing-adapter :missing-old-record :missing-resource :naf-justification
     :naf-not-closed
     :naming :nat-map-outside-universe :nippy-version-moved :nippy-version-unreadable
     :no-base :no-depth-bound :no-destination
     :no-dump :no-foreign-reader :no-records-location :not-a-directory :not-assertible
-    :not-checkable :not-edn :not-empty :not-encodable :not-indexable
+    :not-canonicalizable :not-checkable :not-edn :not-empty :not-encodable :not-indexable
     :not-a-report :not-found :not-ground :not-in-process :not-pg-snapshot :not-range-restricted :not-sealed :not-stratified
     :not-watchable :not-well-formed :not-writable :over-ceiling :owed-record-ahead :path-not-served :pattern-too-costly
     :quantifier-not-local :quoted-arg-type
@@ -561,7 +561,7 @@
    :unknown-term            #{:message :term}
    ;; `assert-inert`'s refusal of a sentence NAT and of a context slot with no constant
    :unminted-nat            #{:context :sentence}
-   ;; the browser editor's problem map and the text KB reader's refusal, each placing the
+   ;; the browser editor's problem map and the text KB view context's refusal, each placing the
    ;; form that does not read by the line it opens on
    :unreadable              #{:line}
    :unreadable-store        #{}
@@ -686,7 +686,7 @@
     against what the file said was `:durable`."
 
    :truncated-dump
-   "the framing layer measures bytes — `:length` against `:max` — and the reader counts
+   "the framing layer measures bytes — `:length` against `:max` — and the view context counts
     records, `:read` against `:stated`. Both are the dump running out early, seen from the
     two layers that can see it."
 
@@ -703,7 +703,7 @@
     names the `:handle` as `edit!` does."
 
    :unknown-source
-   "one names the `:kind` of source the catalog has no reader for; the other is refusing a
+   "one names the `:kind` of source the catalog has no view context for; the other is refusing a
     key the catalog does not hold, which the caller passed in and already has."
 
    :unreadable-store
@@ -836,7 +836,7 @@
     (testing "each says why in a sentence, not in a word"
       (doseq [[ty why] (sort-by key carries-nothing)]
         (is (and (string? why) (< 40 (count why)))
-            (str ty " needs a reason a reader can act on"))))))
+            (str ty " needs a reason a person can act on"))))))
 
 (deftest a-koinii-refusal-is-namespaced
   (let [koinii (filter #(str/includes? % "/koinii/") (all-source-files))
@@ -863,7 +863,7 @@
         "the scan collects the discriminants — a near-empty read means the lexer or the
         helper pattern broke, not that the validators stopped saying which way")
     (testing "a `:mismatch` value the table does not name is a new word in a vocabulary
-              a reader of the failure reads — add it here, and check first that it is not
+              a view context of the failure reads — add it here, and check first that it is not
               a second spelling of a condition another validator already names"
       (doseq [[ty vs] (sort-by key found)]
         (is (empty? (sort (set/difference vs (get discriminants ty #{}))))

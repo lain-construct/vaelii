@@ -1,8 +1,9 @@
 # Aggregation: a reduction over a query's solutions
 
 - **Covers:** the five reduction operators
-  (`agg/count`/`agg/sum`/`agg/min`/`agg/max`/`agg/avg`) as query operators, grouping by
-  binding discipline, and how a firing resting on a count is maintained.
+  (`agg/count`/`agg/sum`/`agg/min`/`agg/max`/`agg/avg`) as query operators, the
+  uniquifier tail that makes the reduction distinct by a tuple, grouping by binding
+  discipline, and how a firing resting on a count is maintained.
 - **Not here:** the `unknown`/`thereExists` family this extends → [naf.md](naf.md); the
   rule-level exception whose re-check and stratification machinery this reuses →
   [exceptions.md](exceptions.md).
@@ -15,16 +16,30 @@ the family's.
 ## The five
 
 ```clojure
-(agg/count ?n ?v Body)   ; ?n = how many distinct ?v satisfy Body
-(agg/sum   ?n ?v Body)   ; ?n = the sum of the distinct numeric ?v
+(agg/count ?n ?v Body)       ; ?n = how many distinct ?v satisfy Body
+(agg/sum   ?n ?v Body)       ; ?n = the sum of the distinct numeric ?v
 (agg/min   ?n ?v Body)
 (agg/max   ?n ?v Body)
 (agg/avg   ?n ?v Body)
 ```
 
+The **uniquifiers** are zero or more variables written **after the body**, each a
+separate argument. They join `?v` in the tuple the reduction is distinct by. The body
+stays the third argument; the trailing arguments are a homogeneous list of variables, the
+case unbounded arity is for
+([oe-principles.md](oe-principles.md#unbounded-arity-for-same-type-lists)).
+
+```clojure
+(agg/count ?n ?v Body ?k1 ?k2)   ; ?n = how many distinct (?v ?k1 ?k2) tuples satisfy Body
+(agg/sum   ?n ?v Body ?k1 ?k2)   ; ?n = the sum of ?v over the distinct (?v ?k1 ?k2) tuples
+```
+
 One shape, one prover (`provers/AggregateProver`), one `wff` arm. `?v` is **projected
 out**, as a `thereExists` binder is, so `?n` is the only binding produced and no solution
-mentions `?v` outside the aggregate.
+mentions `?v` outside the aggregate. A uniquifier variable is an input the census body
+binds, and the aggregate produces no binding for it. `core.txt` marks each operator
+`unbounded_arity_predicate` with `arityMin 3`; arguments 4 and up are the uniquifier
+variables, and `connective-problems` refuses fewer than three arguments and a dotted rest.
 
 ```clojure
 ;; (scoreOf Team 3) (scoreOf Team 1) (scoreOf Team 4) (scoreOf Team 1) (scoreOf Team 5)
@@ -37,6 +52,20 @@ mentions `?v` outside the aggregate.
 The reductions run over the four **distinct** values, not the five solutions. An
 aggregate yields exactly one answer or none, never a stream.
 
+With no uniquifier, the element is `?v` alone. With one or more, the element is the
+tuple `(?v ?k1 …)`, distinct on all its components, and the reduction runs on `?v` of
+each distinct tuple. The three cats with the same ear count below are one value and three
+tuples:
+
+```clojure
+;; (inRoom Cat1 Room) (inRoom Cat2 Room) (inRoom Cat3 Room)
+;; (earCount Cat1 2) (earCount Cat2 2) (earCount Cat3 2)
+
+(agg/sum ?n ?e (and (inRoom ?c Room) (earCount ?c ?e)))       ; => 2
+(agg/sum ?n ?e (and (inRoom ?c Room) (earCount ?c ?e)) ?c)    ; => 6
+(agg/count ?n ?e (and (inRoom ?c Room) (earCount ?c ?e)) ?c)  ; => 3
+```
+
 ## Bind or check
 
 A variable `?n` takes the computed value; a **bound** `?n` is compared against it, so
@@ -46,14 +75,17 @@ below). Numbers compare with `==`, so a long and a double naming one value agree
 
 ## Grouping: the binding discipline is GROUP BY
 
-`free-vars` subtracts **both** of the aggregate's own slots: `?v` because it is
-projected out, `?n` because it is the operator's output.
+`free-vars` subtracts the aggregate's own slots: `?v` because it is projected out, `?n`
+because it is the operator's output, and the trailing uniquifier variables because they
+are local to the census.
 
 | form | `free-vars` |
 |------|-------------|
 | `(agg/count ?n ?v (ancestorOf ?v Tom))` | `{}` — closed |
 | `(agg/count ?n ?v (ancestorOf ?v ?x))` | `{?x}` |
 | `(agg/sum 3 ?v (mass ?v Tom))` | `{}` |
+| `(agg/sum ?n ?v (ancestorOf ?v ?x) ?k)` | `{?x}` |
+| `(agg/sum ?n ?v (ancestorOf ?v ?x) ?k1 ?k2)` | `{?x}` |
 
 In a rule, whether the rest of the rule names a remaining variable decides its role:
 
@@ -61,11 +93,25 @@ In a rule, whether the rest of the rule names a remaining variable decides its r
   generator antecedent must bind it before the aggregate runs, the contract `unknown` has
   ([naf.md](naf.md)), refused with the same `:naf-not-closed`.
 - A variable mentioned **only** inside the aggregate is **local to the census**, and the
-  body's join binds it. `?c` in `(agg/sum ?n ?a (and (childOf Bob ?c) (ageOf ?c ?a)))` is
-  the join between the two conjuncts, and the rule sums the ages of Bob's children. A
+  body's join binds it. `?c` in `(agg/sum ?n ?a (and (childOf Bob ?c) (ageOf ?c ?a)) ?c)`
+  is the join between the two conjuncts and the uniquifier, and the rule sums the ages of
+  Bob's children, one contribution per child even when two children share an age. A
   local variable outside `sentex/census-bound-vars` (what a generator conjunct matches
   plus what a computed conjunct writes) is refused `:naf-not-closed`, because the join
   runs generators first and never reaches a conjunct that only reads it.
+
+Each argument after the body is one **uniquifier variable**, local to the census: the
+body must bind it, and naming one outside the aggregate is refused
+`:quantifier-not-local`. A group variable is fixed per group, so a key constant per group
+adds nothing to the tuple. In a rule's `exceptWhen` query, naming a rule aggregate's
+reduction or uniquifier variable is refused `:quantifier-not-local`, and naming a rule
+aggregate's census-local body variable is refused `:naf-not-closed`. A `forall` in the census body desugars recursively
+like one elsewhere ([naf.md](naf.md)), so its binder is local to the nested `thereExists`
+and naming it outside the aggregate is refused `:quantifier-not-local`. In a rule or its
+`exceptWhen` query, a trailing argument that is not a variable (a constant, a list, a
+compound term or the anonymous wildcard `_`),
+or that names the output variable `?n`, is refused `:not-well-formed`. A bare goal with
+such a tail answers empty.
 
 ```clojure
 (implies (and (node ?x)
@@ -168,17 +214,28 @@ not assertible, so nothing else holds a claim about one and nothing is unioned i
 
 ## Distinctness is by the equality closure
 
-Count and sum run over *distinct* `?v`, and distinctness reads the equality closure's
-representative, so two names for one thing are one value:
+Every reduction runs over *distinct* tuples: `?v` alone in the three-argument shape,
+`(?v ?k1 …)` when one or more uniquifier variables follow the body. Distinctness reads
+the equality closure's representative of each component and the visible ground rewrite
+rules' normal form, so two names for one thing are one tuple:
 
 ```clojure
 (knows Ada Alan) (knows Ada Turing)     ; (agg/count ?n ?v (knows Ada ?v)) => 2
 (sameAs Alan Turing)                    ;                                      => 1
 ```
 
-The closure is **read from the asking context**, the scoping `different` puts on the same
-partition ([equality.md](equality.md)). A `(sameAs Alan Turing)` stated in a context
-collapses the two there and nowhere else; the context above it still counts two.
+With uniquifiers, two keys that merge collapse their tuples when the value matches;
+a merged key carrying two different values keeps both tuples. `agg/count` counts distinct
+tuples, and the other four reduce the normalized `?v` over them. A compound `sameAs` or
+`equals` is a ground rewrite rule rather than a partition edge: `(equals (FfFn Aa) 3)`
+makes `(scoreOf Team (FfFn Aa))` reduce as 3. The tuple reading matches the distinct-tuple
+sum `asp/atMostSum` computes over each distinct binding of its weight, counted and group
+variables ([solving.md](solving.md)).
+
+The closure and the rewrite rules are **read from the asking context**, the scoping
+`different` puts on the same partition ([equality.md](equality.md)). A `(sameAs Alan
+Turing)` stated in a context collapses the two there and nowhere else; the context above
+it still counts two.
 
 ## The empty body
 
@@ -225,7 +282,7 @@ Asking an aggregate leaves the sentex and justification sets identical. A count 
 recomputed and never cached, as `unknown` is.
 
 The naming checks read the operator as a **frame**: the body is checked as a goal, not
-read as an argument of a three-place `agg/count` ([naming.md](naming.md)).
+taken as an argument of an `agg/count` application ([naming.md](naming.md)).
 
 ## Maintenance, when the aggregate is a rule antecedent
 
@@ -307,17 +364,19 @@ order would pick the answer. The aggregate bodies' predicates, one per conjunct,
 | `provers/conjunction-solutions` | the joined evaluator the census body runs through |
 | `wff/naf-problems` | the five, through `special/entries` |
 | `sentex/deferred-predicates` | the five, so canonical order and the planner place them after their binders |
-| `sentex/free-vars` | one arm subtracting both slots |
+| `sentex/free-vars` | one arm subtracting the value slot, `?n` and the uniquifier variables |
+| `sentex/aggregate-key-vars` | the trailing uniquifier variables, or nil when a trailing argument is not a named variable (a wildcard `_` included) or names the output variable `?n` |
 | `sentex/deferred-input-vars` / `-output-vars` | what a computed literal reads and what it writes |
 | `sentex/census-bound-vars` | what a census body binds for itself, read by the assert-time check and by the prover's applicability |
-| `sentex/check-naf-closed` | group closure, binder locality, the reduction-slot and census refusals |
+| `sentex/check-naf-closed` | group closure, binder locality, the reduction-slot, uniquifier-tail, exception-query and census refusals |
+| `assert_entry/check-exception-naf-closed` | re-runs the closure check for a handle-based `exceptWhen` against the stored rule, in author variable names |
 | `naming/literals` | one frame arm, so the body is checked as a goal |
 | `rules/recheck-predicates` | the aggregate bodies' predicates, one per conjunct |
 | `rules/post-join-literals` | the antecedents the join withholds for the placement phase |
 | `checks/check-stratified` | the same predicates as negative edges |
 | `chain` | withhold from the join; bind per placement; the withdrawal arm |
 | `settle` | re-join a queued aggregate rule whether or not anything blocked |
-| `kb/upper/core.txt` | five `(comment …)` + `(ternary_predicate …)` declarations |
+| `kb/upper/core.txt` | five `(comment …)` + `(unbounded_arity_predicate …)` + `(arityMin … 3)` declarations, the body at position 3 and one uniquifier variable per trailing argument |
 
 ## Where the census is taken
 
@@ -351,8 +410,9 @@ question. Tests assert the two chainers' agreement on the comparison-on-a-count 
 
 ## Scope
 
-**In:** the five operators as one prover, the `wff` refusal, the `core.txt`
-declarations, the closure and stratification checks, the re-check maintenance.
+**In:** the five operators as one prover, the uniquifier tail and its tuple
+distinctness, the `wff` refusal, the `core.txt` declarations, the closure and
+stratification checks, the re-check maintenance.
 
 **Out:**
 
@@ -365,4 +425,5 @@ declarations, the closure and stratification checks, the re-check maintenance.
 
 An aggregate **inside an `unknown`** works and is tested: `(unknown (agg/count 9 ?v
 Body))` holds exactly while the count is not 9, because `unknown` runs its argument
-through the level-6 list the aggregate is registered in.
+through the level-6 list the aggregate is registered in. A keyed aggregate whose
+uniquifier the body binds is closed there too.

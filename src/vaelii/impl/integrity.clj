@@ -192,7 +192,7 @@
 (defn- term-defining-contexts
   "`term`'s maximal ordinary defining contexts (`defining/defining-contexts`), in print
   order.  A term whose defining-context support is incomplete has none, so only the
-  reader's context is read for it."
+  view context's context is read for it."
   [kb term]
   (try
     (sort-by nm/print-key (budget/checked-call #(defining/defining-contexts kb term)))
@@ -233,7 +233,7 @@
 
 (defn- stated-grounds
   "The believed sentences stating the flat-cache entries `ks` that `context` sees, in
-  content order: what a reader is shown as the declarations a finding rests on."
+  content order: what a view context is shown as the declarations a finding rests on."
   [kb tx ks context]
   (let [tms  (reasoning/tms kb)
         recs (:records kb)]
@@ -408,24 +408,66 @@
                           (not-every? believed? as))))
               (jtms/supports tms h)))))
 
-(defn- stated-membership?
-  "Does `context` see a membership `(T term)` that is `stated?`, neither defeated nor
-  excepted there (`exc/hidden-fn`)?  One work unit per predicate `term` holds a stored
-  unary fact of, and one per handle read."
+(defn- equality-class
+  "The members of `term`'s equality class as `context` sees the merges, `term`
+  included: `tax/scoped-class` over the supporters `context` believes and sees.  A term
+  no merge names is its own singleton class."
   [kb tx term context]
-  (let [recs    (:records kb)
-        hidden? (or (exc/hidden-fn kb context) (constantly false))]
-    (some (fn [pred]
-            (budget/spend!)
-            (some (fn [h]
+  (if (tax/merged? tx term)
+    (if-let [vis (res/visible-supporter-fn kb context)]
+      (first (tax/scoped-class tx term vis))
+      #{term})
+    #{term}))
+
+(defn- believed-at?
+  "Is `handle` believed at `context`, or a superseded spelling whose label is IN and
+  which `context` sees and does not hide there?  A merge restates a stated membership as
+  a twin under the class representative, justified by the superseded original and the
+  equality, so the original counts as believed for the twin's justification."
+  [kb tx context hidden? handle]
+  (or (res/supporter-visible? kb handle context)
+      (let [tms (reasoning/tms kb)]
+        (and (jtms/superseded? tms handle)
+             (jtms/raw-in? tms handle)
+             (not (hidden? handle))
+             (when-let [s (p/get-sentex (:records kb) handle)]
+               (tax/sees? tx context (:context s)))))))
+
+(defn- believed-own-or-superseded?
+  "Is `handle` believed at the context it is stored in (`exc/believed-own?`), or a
+  superseded spelling whose label is IN and which is not hidden there?  The arity twin a
+  merge restates is justified by the superseded original and the equality."
+  [kb handle]
+  (let [tms (reasoning/tms kb)]
+    (or (exc/believed-own? kb handle)
+        (and (jtms/superseded? tms handle)
+             (jtms/raw-in? tms handle)
+             (not (when-let [hid (exc/own-hidden-fn kb)] (hid handle)))))))
+
+(defn- stated-membership?
+  "Does `context` see a stated membership of `term` or of a member of its equality class
+  as `context` sees the merges, neither defeated nor excepted there (`exc/hidden-fn`)?
+  The merge restates a stated membership under the class representative and supersedes
+  the stated spelling, so the class's stated membership declares each member.  One work
+  unit per predicate a class member holds a stored unary fact of, and one per handle
+  read."
+  [kb tx term context]
+  (let [recs     (:records kb)
+        hidden?  (or (exc/hidden-fn kb context) (constantly false))
+        believed? #(believed-at? kb tx context hidden? %)]
+    (some (fn [x]
+            (some (fn [pred]
                     (budget/spend!)
-                    (let [s (p/get-sentex recs h)]
-                      (and s (= (list pred term) (:sentence s))
-                           (tax/sees? tx context (:context s))
-                           (stated? kb #(res/supporter-visible? kb % context) h)
-                           (not (hidden? h)))))
-                  (sort (reads/in-with-args kb pred {1 term}))))
-          (sort-by nm/print-key (reads/as-stored-unary-predicates (:index kb) term)))))
+                    (some (fn [h]
+                            (budget/spend!)
+                            (let [s (p/get-sentex recs h)]
+                              (and s (= (list pred x) (:sentence s))
+                                   (tax/sees? tx context (:context s))
+                                   (stated? kb believed? h)
+                                   (not (hidden? h)))))
+                          (sort (reads/in-with-args kb pred {1 x}))))
+                  (sort-by nm/print-key (reads/as-stored-unary-predicates (:index kb) x))))
+          (sort-by nm/print-key (equality-class kb tx term context)))))
 
 (defn- argument-symbols
   "The symbols `sentence`, stated at `context`, holds in an argument position of one of its
@@ -462,16 +504,30 @@
 (defn- undeclared-term
   "The finding for `term`, or nil: `{:term term}` with the exact `:arity`
   `arity/relation-length` binds when it binds one.  A term that is no context
-  (`nm/context?`) is a finding when `context` sees no `stated-membership?` of it, its
-  arity bindings include no `stated?` one, and a sentex `context` sees uses it in an
-  argument position (`used-in?`).  A context is declared by its spelling: a `Cx…` name
-  or a `cx/` constant is never a finding."
+  (`nm/context?`) is a finding when `context` sees no `stated-membership?` of `term` or
+  of a member of its equality class.  A member's `stated?` arity binding of its own
+  also declares the class.  The finding also needs a sentex `context` sees that uses
+  `term` in an argument position (`used-in?`).  A context is declared by its spelling:
+  a `Cx…` name or a `cx/` constant is never a finding."
   [kb tx term context]
   (when-not (or (nm/context? term) (stated-membership? kb tx term context))
     (let [{n :exact via :via grounds :grounds} (do (budget/spend!)
-                                                   (arity/relation-length kb term true))]
-      (when-not (and (= term via)
-                     (some #(stated? kb (partial exc/believed-own? kb) %) (sort grounds)))
+                                                   (arity/relation-length kb term true))
+          declared? (or (and (= term via)
+                             (some #(stated? kb (partial believed-own-or-superseded? kb) %)
+                                   (sort grounds)))
+                        (when (tax/merged? tx term)
+                          (some (fn [x]
+                                  (when (not= x term)
+                                    (let [{xvia :via xg :grounds}
+                                          (do (budget/spend!)
+                                              (arity/relation-length kb x true))]
+                                      (and (= x xvia)
+                                           (some #(stated? kb (partial believed-own-or-superseded? kb) %)
+                                                 (sort xg))))))
+                                (sort-by nm/print-key
+                                         (equality-class kb tx term context)))))]
+      (when-not declared?
         (when (used-in? kb tx term context)
           (cond-> {:term term} n (assoc :arity n)))))))
 
@@ -661,7 +717,7 @@
 
 (defn- twin-groups
   "`{genl-set #{type …}}` over every type the taxonomy holds whose direct `genl` set, as
-  `context` reads it, names two types or more besides `thing`.  A type is read as
+  `context` reads it, names two types or more besides `thing`.  A type is taken as
   `suggestible-type?` reads one."
   [kb tx context]
   (let [ts (tax/types tx)]
@@ -1264,7 +1320,7 @@
 (defn- converse-rule
   "A believed premise rule visible from `context`, other than `handle`, of the class
   `defeasible` names, stating `(Q ?y ?x)` ⇒ `(P ?x ?y)` with no other condition, or nil:
-  the other half of an `inverse`.  Read off the consequent index under `p`."
+  the other half of an `inverse`.  Taken from the consequent index under `p`."
   [kb rule-ok? handle p q defeasible]
   (some (fn [h]
           (budget/spend!)
@@ -1327,7 +1383,7 @@
                   (every? #(arity-is? kb % n ctx true) (cons P types))))))))
 
 (defn- macro-candidate?
-  "May the stored rule `rsx` at handle `h` be read as a macro's spelling: a believed
+  "May the stored rule `rsx` at handle `h` be taken as a macro's spelling: a believed
   premise, visible from `context`, run by a chainer to derive its head, with no
   `exceptWhen`, `unknown`, aggregate or other re-checked condition?"
   [kb context h rsx]
@@ -1423,7 +1479,7 @@
 
 (defn- rule-macro-findings
   "Audit every stored rule `macro-candidate?` accepts from `context`, in print order of
-  its sentence, one rule at a time (`bounded-findings`).  The rules are read off the rule
+  its sentence, one rule at a time (`bounded-findings`).  The rules are derived from the rule
   extent (`reads/as-stored-rules-in`), the census `chain/rule-firing-report` takes.
   Without `review?` the findings no acknowledgment names, under `:rule-macro`; with it the
   acknowledged ones, under the review-only `:rule-macro-review`."
@@ -1557,7 +1613,7 @@
 ;; ---- taxonomy-island: a type with a genl edge that does not reach the root ----
 
 (defn- taxonomy-reach
-  "The type nodes `context` sees, the root and how many nodes reach it, and the two readers
+  "The type nodes `context` sees, the root and how many nodes reach it, and the two view contexts
   the counting used: `:candidate?`, which excludes a `kb/relation?` name, and `:reaches?`,
   whether a node reaches a given type.  A nil `context` reads every node through the
   unscoped closures, for `taxonomy-coverage`.  The root is the type the most nodes reach,
@@ -1647,7 +1703,7 @@
   once the declarations are known."
   [kb context progress!]
   (let [taxo   (reasoning/taxonomy kb)
-        ;; one membership reader per context met: a reader memoizes for its caller's life
+        ;; one membership view context per context met: a view context memoizes for its caller's life
         reader (let [cache (volatile! {})]
                  (fn [ctx]
                    (or (get @cache ctx)
@@ -1752,7 +1808,7 @@
      :effect     (:effect sx)}))
 
 (defn rule-rows
-  "Every rule of `handles` as a `rule-row`: the one record read per rule a pairing pays.
+  "Every rule of `handles` as a `rule-row`: the one record fetch per rule a pairing pays.
   `progress!` is called with `{:done i :total n}` before the loop and every
   `progress-every` rules.
 
@@ -1840,7 +1896,7 @@
 
 (defn- marks-declared?
   "Does the KB declare any `kind` mark at all?  The `:functional` arm is
-  `tax/functional-family-declared?`, the one reading of both spellings that every reader
+  `tax/functional-family-declared?`, the one reading of both spellings that every view context
   of the family shares (`special`'s three `equate-*` lanes and this pass)."
   [tax kind]
   (if (= :functional kind)
@@ -1921,7 +1977,7 @@
   `(arity ?p n)` claims ?p is of the relation-wide exact class of that length
   (`relation-wide-arity-classes`), so a floor class the KB separates from it — core.txt's
   `(disjoint at_least_binary unary)` — rules out `(at_least_binary ?p)` beside
-  `(arity ?p 1)`.  The separation is the KB's declaration, read as for any two types."
+  `(arity ?p 1)`.  The separation is the KB's declaration, taken as for any two types."
   [kb lits context]
   (let [tax     (reasoning/taxonomy kb)
         by-term (reduce (fn [m l]
@@ -2362,7 +2418,7 @@
   pairs no `exceptWhen` handles and no `acknowledgedFinding` names under `:rule-clash`, and
   under `:rule-clash-review` (when `review?`) the pairs either rule of which is a
   `set/inertRule`, marked `:inert true`, the `:excepted` ones, and the acknowledged ones,
-  marked with the reason as `:acknowledged`.  The rules are read off the rule extent in the
+  marked with the reason as `:acknowledged`.  The rules are derived from the rule extent in the
   union of the `contexts`' ancestor sets (`reads/as-stored-rules-in`) and paired once.  A
   pair is judged in each of `contexts` that sees both its rules, in print order, reported
   with that context as `:context`, and an acknowledgment is read from there.  The findings
@@ -2383,7 +2439,7 @@
                                            (:index kb) :rule
                                            (into #{} (mapcat #(tax/context-up taxo %)) cs)))
                                     (fn [_] nil)))]
-    ;; a pair's judging reads `disjoint?`, which builds an exception reader state per
+    ;; a pair's judging reads `disjoint?`, which builds an exception view context state per
     ;; call unless one is kept
     (exc/with-reader-states
       (bounded-findings
@@ -2534,7 +2590,7 @@
   `:work` spent and the `:elapsed-ms`.  `:categories`, a set of category
   keys, runs those passes alone; without it the sweep runs every pass but the
   `review-categories`.  Reads only: a diagnostic raised by
-  evaluating a condition goes to a sink local to the call, and the exception reader states
+  evaluating a condition goes to a sink local to the call, and the exception view-context states
   are kept for the call (`except/with-reader-states`).  See docs/integrity.md."
   ([kb candidate-terms context]
    (kb-integrity kb candidate-terms context nil))

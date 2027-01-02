@@ -260,7 +260,7 @@
   ;; `:inert` runs in neither engine — it is documentation with a handle — so an index
   ;; key it never reads is nothing it promised.  `CxUniverse` ships one: the
   ;; decontextualized-predicate lift, stated as `(implies (?pred . ?args) (ist
-  ;; CxUniverse (?pred . ?args)))` for a reader and implemented in code.
+  ;; CxUniverse (?pred . ?args)))` for a view context and implemented in code.
   (tu/with-terms [likes]
     (let [h (v/assert kb (list 'set/inertRule
                                (vr/rule-sentence ['(?p ?x ?y) '(transitive ?p)] '(?p ?y ?x)))
@@ -281,7 +281,7 @@
       (v/retract! kb h))))
 
 (deftest a-variable-functor-literal-is-a-value-first
-  ;; The same shape as range restriction: the reader answers with the literals, and the
+  ;; The same shape as range restriction: the view context answers with the literals, and the
   ;; throw is a wrapper over it — so `check` can report what `assert` refuses without a
   ;; second implementation to drift.
   (is (empty? (vr/variable-functor-literals '(implies (and (dog ?x)) (animal ?x)))))

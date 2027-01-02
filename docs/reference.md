@@ -208,7 +208,7 @@ page that holds it.
    the justification is made. Where it holds below the placement, the firing places a
    guard defeat where a firing over the placement, the blockers and the `genl` edges the
    query climbed is placed, and at the context of each `except` that takes a blocker's
-   own defeat out of force; a reader that sees the defeat does not believe the conclusion
+   own defeat out of force; a view context that sees the defeat does not believe the conclusion
    through that firing, which equals asking at `C`
    ([naf.md](naf.md#evaluated-in-the-placement-context-not-the-join)). A blocker the
    placement context sees and a context below does not believe still blocks the firing
@@ -254,7 +254,7 @@ page that holds it.
     strength, a stronger denial defeats it at the denial's vantage, and a membership
     nogood resting on it is hidden where that defeat is in force. An `orthogonal` may be
     `:default`, denied or derived too. Its clash with a `genl` edge or a separation a
-    reader sees is read by strength. A `:default` one against a `:default` separation or
+    view context sees is read by strength. A `:default` one against a `:default` separation or
     edge is a dilemma, a `:monotonic` separation or edge defeats a `:default` one, and a
     `:monotonic` one is a hard clash. Sections:
     [taxonomy.md](taxonomy.md#disjointness) and
@@ -282,11 +282,11 @@ page that holds it.
     engine stores a clash, decides it and reports it (invariant 3), and a caller reads
     `conflicts` for a hard clash
     ([defenses.md](defenses.md#a-definitional-clash-is-stored-not-refused)).
-16. **Is a nogood decided when a settle runs, or when a reader asks?** Placed when a
-    settle runs, applied when a reader asks. The settle places each nogood at its vantages
+16. **Is a nogood decided when a settle runs, or when a view context asks?** Placed when a
+    settle runs, applied when a view context asks. The settle places each nogood at its vantages
     with the verdict the network's classes give: a `contradicts`, and for a unique weakest
     member its `defeat`. A read at `C` applies the defeats in force at `C` by a walk over
-    the asked sentence's support. Two reads stay per reader: whether two fillers are one
+    the asked sentence's support. Two reads stay per view context: whether two fillers are one
     equality class, and which arity bindings bind a functor. The justification network
     keeps support labels (`:in`) alone, and a placed `defeat` moves no label
     ([nmtms.md](nmtms.md#a-nogood-placed-as-a-conclusion)).
@@ -302,7 +302,7 @@ page that holds it.
     `why-not` on its conclusion names the antecedent and matched-literal predicates that
     are not forced-monotonic. A declaration stated in any context puts its predicate on `forced(C)`
     at the contexts `C` that see it and believe it and at no other, so the verdict, the
-    denial's defeat and the forced-monotonic rule all follow the reader; the reader decides
+    denial's defeat and the forced-monotonic rule all follow the view context; the view context decides
     a declaration's own defeat over the baseline set alone (`exc/forced-state`). A
     declaration's retraction gives back the belief a KB that never held it has. In v1,
     `vaelii.ref.believe` reads every declaration in `visible(C)`, since v1 admits no
@@ -374,7 +374,7 @@ members of the forced-monotonic set and the mechanism that holds each are
    arguments are camelCase predicates is never a loser whatever strength it was
    written at, its denial loses to it, and it is derived only from forced-monotonic
    antecedents (decision 17). `vaelii.ref.world/predicate-genl?` reads the spelling. The
-   generator mints no constant, whose role the engine reads off its length bindings
+   generator mints no constant, whose role the engine derives from its length bindings
    instead ([naming.md](naming.md)). The
    engine reads such an edge forced-monotonic under `core.txt`'s
    `(forced_monotonic_between_predicates genl)`, so a merge `special/equate-under-edge`

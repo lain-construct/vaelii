@@ -34,7 +34,7 @@
 # assertion counts an artifact of one implementation — `prove` returns one solution per
 # derivation on the DFS and one per answer on the node engine, so counting its results
 # is an engine-specific number (docs/inference.md) — the test asserts the number for
-# the engine in force, read off `tu/query-engine-override`, rather than standing
+# the engine in force, derived from `tu/query-engine-override`, rather than standing
 # aside.  A count that moves is a run that skipped something.
 #
 # CHECKED at the foot of this script rather than left to be read: `config_expected_delta`

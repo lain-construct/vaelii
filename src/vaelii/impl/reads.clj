@@ -2,9 +2,9 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.reads
   "This namespace holds the named entry points onto the index.  `as-stored-…` and
-  `stored-count-…` take the index store and read as stored; `in-…` takes the KB and filters
+  `stored-count-…` take the index store and be taken as stored; `in-…` takes the KB and filters
   by `jtms/in?`, which drops a superseded spelling and keeps a defeated sentex.  A read passing `p/every-context` ends in
-  `-global`.  Every raw `vaelii.impl.protocols` index read outside the implementers goes
+  `-global`.  Every raw `vaelii.impl.protocols` index fetch outside the implementers goes
   through an entry point here (lint E16), and an entry point over a `family-*` method
   tallies its family's `:reads`.  No entry point reads `res/*belief-blind*`, which only the
   `CxEverything` retrieval entry point grants (docs/contexts.md).  See docs/nmtms.md,
@@ -113,7 +113,7 @@
   "The predicates holding a **stored** fact, either polarity, with `term` at argument `pos`
   — the slot predicate set's entry, no handle read and no belief consulted.
 
-  A name-set read rather than a posting read, so it names predicates where the other
+  A name-set read rather than a posting fetch, so it names predicates where the other
   entry points here name handles.  A predicate enters with its first stored fact at the
   slot and leaves with its last, so a defeated claim keeps it listed: the answer is for a
   caller that must over-approximate which predicates a term could be claimed under."
@@ -134,19 +134,18 @@
 
   Exact for a symbol; for a compound outside the indexed depth bounds it holds only the
   sentexes that nest it deep enough, so `kb/find-sentexes` is the exact read for one.  The
-  postings are a candidate set in both cases: a term appears in a sentence the reader then
+  postings are a candidate set in both cases: a term appears in a sentence the view context then
   has to look at."
   [index term]
   (prof/record-read :term-index)
   (p/family-leaf index :term-index [(sx/canon term)]))
 
 (defn as-stored-naming-handle
-  "Handles of the stored sentexes that nest the handle term `(sentexHandle h)` inside a
-  content literal, every meta naming handle `h` among them, belief unread: the term's own
-  term-index key, one read.  Holds only while the store was indexed with
-  `sx/*min-indexed-depth*` 1 or less, the default, which keys a compound nested at depth 1.
-  A sentex holding the term as a content literal itself is not among them;
-  `kb/find-sentexes` is the exact read for any compound."
+  "Handles of the stored sentexes holding `(sentexHandle h)` anywhere in their content
+  literal — every meta naming `h` and content-literal references such as
+  `(not (sentexHandle h))` or a rule antecedent — belief unread: the term's own term-index
+  key, one read.  The term index keys a `(sentexHandle n)` compound at every depth,
+  including depth 0."
   [index h]
   (as-stored-with-term index (sx/sentex-handle h)))
 
@@ -155,6 +154,13 @@
   unread.  A candidate set, as `as-stored-with-term`'s is."
   [index terms]
   (p/sentexes-with-terms index terms))
+
+(defn as-stored-digest-handles
+  "Handles of the theory records whose base content digest is `digest` — belief unread.
+  One read of the `:content-digest` family; empty when no theory record has that digest."
+  [index digest]
+  (prof/record-read :content-digest)
+  (p/family-leaf index :content-digest [digest]))
 
 (defn as-stored-at-path
   "Handles whose trie path matches `pattern` — one walk, no records fetched, nothing
@@ -171,7 +177,7 @@
   "Handles of fact sentexes with functor `pred` that are **IN** — the extent above,
   filtered by `jtms/in?`, so a defeated one is kept.
 
-  Lazy, as the posting read is: the filter is applied as the seq is walked, so a consumer
+  Lazy, as the posting fetch is: the filter is applied as the seq is walked, so a consumer
   taking a prefix pays a TMS probe per handle it takes and not per handle in the root.  A
   superseded spelling drops out, since that is what `in?` answers."
   [kb pred]
@@ -211,7 +217,7 @@
 
 (defn stored-count-with-arg-global
   "How many fact sentexes **store** `term` at argument position `pos`, in every context —
-  the slot predicate set, then one O(1) count read per predicate at the slot.  The sum is
+  the slot predicate set, then one O(1) count fetch per predicate at the slot.  The sum is
   disjoint: a handle is one sentex with one functor, so it sits under one predicate at a
   fixed `(pos, term)`."
   [index pos term]
@@ -254,7 +260,7 @@
 ;; still forms one: the placement reads each member's belief itself.
 
 (defn stores-opposed?
-  "Is any body **stored** in both polarities?  One count read, belief unread."
+  "Is any body **stored** in both polarities?  One count fetch, belief unread."
   [index]
   (prof/record-read :opposed)
   (pos? (long (p/family-child-count index :opposed-bodies []))))
@@ -272,7 +278,7 @@
   (p/family-leaf index :opposed-bodies []))
 
 (defn stores-opposed-with-functor?
-  "Is a body of functor `f` **stored** in both polarities?  Two count reads, belief
+  "Is a body of functor `f` **stored** in both polarities?  Two count fetches, belief
   unread."
   [index f]
   (prof/record-read :opposed)
@@ -281,7 +287,7 @@
 
 (defn stores-opposed-between?
   "Is a body of functor `f` filed under `[:opposed-between f]` **stored** in both
-  polarities: `nm/between-predicates?` with every minted argument read as a predicate, a
+  polarities: `nm/between-predicates?` with every minted argument taken as a predicate, a
   superset of the bodies `decide/forced-literal?` reads between predicates?  One count
   read, belief unread."
   [index f]
@@ -297,7 +303,7 @@
 
 (defn as-stored-opposed-in
   "The handles of the facts of every body **stored** in both polarities that are stated
-  in a context of `contexts`, belief unread: |contexts| leaf reads."
+  in a context of `contexts`, belief unread: |contexts| leaf fetches."
   [index contexts]
   (read-in! contexts)
   (prof/record-read :opposed)
@@ -379,7 +385,7 @@
 
 (defn stored-count-shape-tuples-global
   "How many **stored** positive facts of functor `f` hold `n` arguments, in every
-  context: one count read."
+  context: one count fetch."
   [index f n]
   (prof/record-read :predicate-extent)
   (long (p/family-count index :shape-tuple [f n] p/every-context)))
@@ -387,7 +393,7 @@
 (defn stored-count-denials-global
   "How many **stored** negative facts `(not (f …))` there are, in every context: the
   predicate extent, which holds both polarities, less the positive facts at each stored
-  length.  One count read per length."
+  length.  One count fetch per length."
   [index f]
   (- (stored-count-with-functor index f)
      (transduce (map #(stored-count-shape-tuples-global index f %)) +
@@ -424,7 +430,7 @@
 
 ;; ---- the arity bindings ----------------------------------------------------
 ;; The stored facts binding a relation's length (`sx/arity-binding`), read by the arity
-;; family, which keeps a reader's by `jtms/in?` and its ancestor set.
+;; family, which keeps a view context's by `jtms/in?` and its ancestor set.
 
 (defn as-stored-arity-binding-kinds
   "The `[kind value]` of every **stored** length binding of `pred`, as a set, belief
@@ -453,7 +459,7 @@
 
 (defn- arity-bindings
   "`[[handle kind value context] ...]` of `pred` in the contexts `ctxs` keeps: per stored
-  `[kind value]`, its node's children in `ctxs` and a leaf read per child kept."
+  `[kind value]`, its node's children in `ctxs` and a leaf fetch per child kept."
   [index pred ctxs]
   (prof/record-read :arity-binding)
   (into [] (mapcat (fn [[kind v]]
@@ -551,21 +557,21 @@
   ([functor h] [functor handle-mark sx/sentex-handle-functor (long h)]))
 
 (defn stores-any?
-  "Is a positive `(functor …)` fact **stored** in any context?  One count read on the
+  "Is a positive `(functor …)` fact **stored** in any context?  One count fetch on the
   trie's `[functor]`, belief unread."
   [index functor]
   (pos? (p/count-at index [functor])))
 
 (defn stores-in?
   "Does a context of `contexts` **store** a fact of functor `pred`, either polarity?  The
-  predicate extent's children intersected with `contexts`, no leaf read, belief unread."
+  predicate extent's children intersected with `contexts`, no leaf fetch, belief unread."
   [index pred contexts]
   (read-in! contexts)
   (prof/record-read :predicate-extent)
   (boolean (seq (p/family-children index :predicate-extent [pred] contexts))))
 
 (defn stored-naming?
-  "Is a positive `(functor (sentexHandle h))` **stored** in any context?  One count read."
+  "Is a positive `(functor (sentexHandle h))` **stored** in any context?  One count fetch."
   [index functor h]
   (pos? (p/count-at index (naming-prefix functor h))))
 
@@ -583,7 +589,7 @@
   "The positive `(functor (sentexHandle h))` facts **stored**, as one `[context handles]`
   pair per context stating one: the children under the prefix and the leaf under each.
   With `contexts`, only contexts of the set are read: a context outside it costs a
-  membership test, not a leaf read."
+  membership test, not a leaf fetch."
   ([index functor h] (as-stored-naming-by-context index functor h nil))
   ([index functor h contexts]
    (let [pre (naming-prefix functor h)]
@@ -639,7 +645,7 @@
 
 (defn as-stored-rule-contexts-by-antecedent-global
   "The contexts that state a **stored** rule with an antecedent on `pred`, as a set, belief
-  unread: the node's children, with no handle and no record read."
+  unread: the node's children, with no handle and no record fetch."
   [index pred]
   (prof/record-read :rule-index)
   (p/family-children index :rule-antecedent [pred] p/every-context))
@@ -736,7 +742,7 @@
   every rule, `:solve` for the rules a solve reads (`rules/solve-sentex?`), `:lazy` and
   `:one-justification` for the rules whose `:engines` take that member.  The rule
   extent ends in the context, so this costs min(|contexts stating one|, |contexts|) probes
-  plus a leaf read per context kept."
+  plus a leaf fetch per context kept."
   [index kind contexts]
   (read-in! contexts)
   (prof/record-read :rule-index)
@@ -758,7 +764,7 @@
 
 (defn stores-rule-in?
   "Does a context of `contexts` **store** a rule?  The rule extent's children intersected
-  with `contexts`, no leaf read."
+  with `contexts`, no leaf fetch."
   [index contexts]
   (read-in! contexts)
   (prof/record-read :rule-index)
@@ -771,7 +777,7 @@
 ;; withdrawal asks each candidate's belief itself (`special/withdrawable-mint`).
 
 (defn stored-mint-count-global
-  "How many records are filed as mints, in every context.  One count read."
+  "How many records are filed as mints, in every context.  One count fetch."
   [index]
   (prof/record-read :mint)
   (long (p/family-count index :mint-in [] p/every-context)))
@@ -783,7 +789,7 @@
   (p/family-leaf index :mint-terms []))
 
 (defn stored-mint-term-count
-  "How many terms some filed mint is about.  One count read."
+  "How many terms some filed mint is about.  One count fetch."
   [index]
   (prof/record-read :mint)
   (long (p/family-child-count index :mint-terms [])))
@@ -807,20 +813,20 @@
   (set (p/family-children index :mint-in [] p/every-context)))
 
 (defn stored-mint-context-count
-  "How many contexts some filed mint is stored in.  One count read."
+  "How many contexts some filed mint is stored in.  One count fetch."
   [index]
   (prof/record-read :mint)
   (long (p/family-child-count index :mint-in [])))
 
 (defn stored-mint-count-in
-  "How many mints are filed in the contexts `cs`.  One count read per context."
+  "How many mints are filed in the contexts `cs`.  One count fetch per context."
   [index cs]
   (read-in! cs)
   (prof/record-read :mint)
   (long (p/family-count index :mint-in [] cs)))
 
 (defn as-stored-mints-in
-  "Handles of the mints filed in context `c`.  One leaf read."
+  "Handles of the mints filed in context `c`.  One leaf fetch."
   [index c]
   (read-at! c)
   (prof/record-read :mint)
@@ -853,7 +859,7 @@
   (p/family-leaf index :exception-index [:rules]))
 
 (defn watched-rule-count
-  "How many rules `watched-rules` holds, read as the set's count without building the
+  "How many rules `watched-rules` holds, taken as the set's count without building the
   set."
   [index]
   (prof/record-read :exception-index)
@@ -879,13 +885,13 @@
   (prof/record-read :exception-keys)
   (p/family-leaf index :exception-keys [handle]))
 
-;; ---- reads scoped to the contexts a reader sees ---------------------------
+;; ---- reads scoped to the contexts a view context sees ---------------------------
 
 (defn as-stored-with-functor-in
   "`as-stored-with-functor` restricted to the facts stated in one of `contexts` — a
-  reader's ancestor set, or nil for every context.  The predicate extent ends in the
+  view context's ancestor set, or nil for every context.  The predicate extent ends in the
   context, so this costs min(|contexts stating one|, |contexts|) membership probes plus
-  one leaf read per context kept (docs/indexing.md, \"By-context reads\")."
+  one leaf fetch per context kept (docs/indexing.md, \"By-context reads\")."
   [index pred contexts]
   (read-in! contexts)
   (p/sentexes-with-args index pred [] contexts))
@@ -973,7 +979,7 @@
 
 (defn stored-census-with-arg-global
   "`[n k]`: how many facts with functor `pred` and `term` at argument `pos` are **stored**,
-  in every context, and in how many contexts.  Two count reads."
+  in every context, and in how many contexts.  Two count fetches."
   [index pred pos term]
   (prof/record-read :argument-root)
   (let [node [pred pos (sx/canon term)]]
@@ -993,7 +999,7 @@
           {} (p/family-children index :tax-support k p/every-context)))
 
 (defn stored-supporter-count-global
-  "How many **stored** handles support taxonomy key `k`, in every context: one count read."
+  "How many **stored** handles support taxonomy key `k`, in every context: one count fetch."
   [index k]
   (prof/record-read :tax-support)
   (p/family-count index :tax-support k p/every-context))
@@ -1008,7 +1014,7 @@
 (defn stored-count-named-supporters-global
   "How many positive `(functor (sentexHandle H))` facts are **stored** in every context,
   `functor` `except` or `defeat`, whose H installs a taxonomy key of relation `rel`
-  (`kv/key-relation`): one count read on the `:tax-named` family, belief unread."
+  (`kv/key-relation`): one count fetch on the `:tax-named` family, belief unread."
   [index rel functor]
   (prof/record-read :tax-named)
   (long (p/family-count index :tax-named [rel functor] p/every-context)))

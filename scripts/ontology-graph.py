@@ -16,7 +16,7 @@ diagram has:
   - node fill tinted by the file the term is *defined* in (its `(comment term …)`),
   - edge colour set by the file whose sentence installs the edge.
 
-The KB loads every upper file into CxUniverse, so the two file colours are read off the
+The KB loads every upper file into CxUniverse, so the two file colours are derived from the
 `resources/kb/*.txt` text. An edge whose colour differs from its child node's fill is a
 genl written in a file other than the one that documents its subject; an edge no file
 sentence installs is grey.

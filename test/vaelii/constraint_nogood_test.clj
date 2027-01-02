@@ -583,7 +583,7 @@
 ;;; ── a verdict lives as long as its grounds ────────────────────────────
 
 (tu/deftest-kb retracting-the-separation-revives-the-loser-decided-or-not
-  ;; a reader decides the pair from current state on every read, so no verdict taken
+  ;; a view context decides the pair from current state on every read, so no verdict taken
   ;; while the declaration was believed outlives it; the retraction drops the flat-cache
   ;; entry before the settle runs
   (doseq [dog-strength [:monotonic :default]]
@@ -600,7 +600,7 @@
               "the loser comes back with the separation that convicted it")
           (is (empty? (v/contradictions kb)))
           (is (:believed? (v/why-not kb (list cat_t Muffet) 'CxUniverse))
-              "and nothing is left defeated by a pair no reader can name"))))))
+              "and nothing is left defeated by a pair no view context can name"))))))
 
 (tu/deftest-kb defeating-the-separation-revives-the-loser-decided-or-not
   ;; a separation is a defeasible ground of the membership nogood: a monotonic denial
@@ -863,7 +863,7 @@
 
 (defn- live-memberships
   "The members of the membership nogoods the candidate index keeps, the settle's and the
-  readers' (`decide`'s `::ngs`)."
+  view contexts' (`decide`'s `::ngs`)."
   [kb]
   (into #{} (comp (mapcat val) (mapcat :members))
         (:vaelii.impl.decide.membership/ngs @(reasoning/nogood-candidates kb))))
@@ -1094,7 +1094,7 @@
           (is (= [true false] (mapv #(v/ask? kb % 'CxUniverse) [reading (list 'not reading)]))
               (pr-str [how order])))))))
 
-(tu/deftest-kb a-denial-undercuts-a-default-edge-s-reading-at-the-readers-that-see-it
+(tu/deftest-kb a-denial-undercuts-a-default-edge-s-reading-at-the-view-contexts-that-see-it
   (tu/with-terms [beast perishing Hydra CxD]
     (let [reading (list perishing Hydra)
           at      (fn [] (mapv #(v/ask? kb reading %) ['CxUniverse CxD]))]
@@ -1956,7 +1956,7 @@
                   s (v/sentexes-with-functor kb f)]
               (tu/handle-free kb [(:sentence s) (:context s)]))))
 
-(tu/deftest-kb a-membership-nogood-is-placed-and-no-reader-decides-it
+(tu/deftest-kb a-membership-nogood-is-placed-and-no-view-context-decides-it
   ;;   CxUniverse  (genl mammal_t thing) (genl dog_t mammal_t) M (disjoint mammal_t reptile_t)
   ;;     ├─ CxL    (reptile_t Rex) default
   ;;     └─ CxR    (dog_t Rex) monotonic
@@ -1977,7 +1977,7 @@
         (let [[c] (v/sentexes-with-functor kb 'contradicts)]
           (is (every? (set (mapcat :antecedents (v/supporting-justifications kb (:id c))))
                       [los win decl edge]))))
-      (testing "no reader decides the pair, and the defeat hides the loser at CxJ alone"
+      (testing "no view context decides the pair, and the defeat hides the loser at CxJ alone"
         (is (false? (v/believed? kb los CxJ)))
         (is (true? (v/believed? kb los CxL))))
       (testing "retracting the edge the reading climbed takes the placed sentexes out"
@@ -2019,7 +2019,7 @@
         (testing shape
           (let [rs (mapv #(merged-membership-reading terms shape %) merge-orders)]
             (is (= 1 (count (into #{} (map :placed) rs))) "the placed sentences")
-            (is (= 1 (count (into #{} (map :at-reader) rs))) "belief at the merging reader")
+            (is (= 1 (count (into #{} (map :at-reader) rs))) "belief at the merging view context")
             (is (every? #(some #{Zz} (tree-seq coll? seq (:placed %))) rs)
                 "the superseded spelling's nogood stays placed")
             (is (= [false false false] (:at-reader (first rs))) "the defeat of (dog_t Zz) hides (barks Aa)")))))))
@@ -2127,7 +2127,7 @@
               (v/retract! kb e)
               (is (empty? (placed-member-sets kb))))))))))
 
-(tu/deftest-kb a-disjoint-over-related-types-refuses-where-a-reader-sees-the-path
+(tu/deftest-kb a-disjoint-over-related-types-refuses-where-a-view-context-sees-the-path
   (tu/with-terms [a_t b_t x_t CxL CxR]
     (doseq [[c up] [[CxL 'CxUniverse] [CxR 'CxUniverse]]]
       (v/assert kb (list 'genlCx c up) 'CxUniverse))
@@ -2137,10 +2137,10 @@
       (testing "a sibling context sees neither"
         (is (some? (v/try-assert kb decl CxL)))
         (is (some? (v/try-assert kb edge CxR))
-            "CxR sees neither the declaration in CxL nor a reader seeing both")
+            "CxR sees neither the declaration in CxL nor a view context seeing both")
         (v/retract! kb (v/handle-of kb decl CxL))
         (v/retract! kb (v/handle-of kb edge CxR)))
-      (testing "an edge below the declaration's context completes the path at that reader"
+      (testing "an edge below the declaration's context completes the path at that view context"
         (v/assert kb (list 'genl a_t x_t) 'CxUniverse {:strength :monotonic})
         (let [e (v/assert kb (list 'genl x_t b_t) CxL {:strength :monotonic})]
           (let [thrown (try (v/try-assert kb decl 'CxUniverse) nil
@@ -2159,7 +2159,7 @@
           (is (= :disjoint-related (:violation data)))
           (is (= #{decl} (into #{} (map :sentence) (:clashes-with data)))))))))
 
-(tu/deftest-kb a-related-disjoint-places-one-nogood-over-the-interval-at-each-reader
+(tu/deftest-kb a-related-disjoint-places-one-nogood-over-the-interval-at-each-view-context
   (tu/with-terms [a_t b_t x_t CxSide CxOther]
     (let [decl  (list 'disjoint a_t b_t)
           e1    (list 'genl a_t x_t)
@@ -2175,7 +2175,7 @@
                  [CxSide #{[decl 'CxUniverse] [e1 'CxUniverse] [e2 'CxUniverse]
                            [e2 CxSide]}]}
                (placed-member-sets kb))
-            "one nogood at each reader context, the edge in CxSide no member at CxUniverse")
+            "one nogood at each view context context, the edge in CxSide no member at CxUniverse")
         (is (= #{#{'CxUniverse} #{CxSide}}
                (into #{} (map clashes/report-vantages (v/conflicts kb))))
             "no placement at CxOther, which yields the CxUniverse member set")
@@ -2197,7 +2197,7 @@
         (is (= 1 (count (distinct seen)))
             "every arrival order yields the same placements and vantages")))))
 
-(tu/deftest-kb a-related-disjoint-places-at-every-maximal-reader-of-one-member-set
+(tu/deftest-kb a-related-disjoint-places-at-every-maximal-view-context-of-one-member-set
   (tu/with-terms [a_t b_t CxD CxL CxR CxZ]
     (let [decl (list 'disjoint a_t b_t)
           edge (list 'genl a_t b_t)
@@ -2209,12 +2209,12 @@
       (let [_ (v/assert kb decl CxD {:strength :monotonic})
             e (v/assert kb edge CxZ {:strength :monotonic})]
         (is (= want (placed-member-sets kb))
-            "one member set is placed at both incomparable maximal readers")
+            "one member set is placed at both incomparable maximal view contexts")
         (v/retract! kb e)
         (is (empty? (placed-member-sets kb)))
         (is (= want (do (v/assert kb edge CxZ {:strength :monotonic})
                         (placed-member-sets kb)))
-            "the edge arriving second places at both readers")))))
+            "the edge arriving second places at both view contexts")))))
 
 (tu/deftest-kb a-separated-pair-among-many-types-gives-one-nogood-in-every-arrival-order
   ;; the pair's two memberships arrive first, last and apart among 200 memberships of
@@ -2244,7 +2244,7 @@
   [reports hs]
   (boolean (some #(= (set hs) (:nogood %)) reports)))
 
-(tu/deftest-kb a-reader-reports-no-dilemma-whose-ground-it-excepts
+(tu/deftest-kb a-view-context-reports-no-dilemma-whose-ground-it-excepts
   ;;   CxUniverse   (disjoint dog cat)
   ;;     ├─ CxA     (cat Rex) default
   ;;     └─ CxB     (dog Rex) default
@@ -2259,12 +2259,12 @@
           j (v/assert kb (list 'disjoint dog cat) 'CxUniverse {:strength :monotonic})]
       (v/assert kb (list 'except (sx/sentex-handle j)) CxR {:strength :monotonic})
       (is (reports-nogood? (v/contradictions kb CxW) [c d]))
-      (testing "the reader excepting the separation believes both members and reads no dilemma"
+      (testing "the view context excepting the separation believes both members and reads no dilemma"
         (is (not (reports-nogood? (v/contradictions kb CxR) [c d])))
         (is (true? (v/believed? kb c CxR)))
         (is (true? (v/believed? kb d CxR)))))))
 
-(tu/deftest-kb a-conflict-a-reader-s-excepts-lower-to-a-tie-is-its-dilemma
+(tu/deftest-kb a-conflict-a-view-context-s-excepts-lower-to-a-tie-is-its-dilemma
   ;;   CxUniverse   (disjoint dog cat)
   ;;     ├─ CxA     (cat Rex) default, and monotonic through (cat_src Rex)
   ;;     ├─ CxB     (dog Rex) default, and monotonic through (dog_src Rex)
@@ -2286,7 +2286,7 @@
       (v/assert kb (list 'disjoint dog cat) 'CxUniverse M)
       (is (reports-nogood? (v/conflicts kb) [c d]) "a conflict where it is placed")
       (is (not (reports-nogood? (v/contradictions kb CxW) [c d])))
-      (testing "the reader below reads two defaults, believes both, and reports the tie"
+      (testing "the view context below reads two defaults, believes both, and reports the tie"
         (is (true? (v/believed? kb c CxZ)))
         (is (true? (v/believed? kb d CxZ)))
         (is (reports-nogood? (v/contradictions kb CxZ) [c d]))))))

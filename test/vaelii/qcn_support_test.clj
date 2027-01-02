@@ -17,7 +17,7 @@
 
 (defn- net
   "A network plus its asserted support, from `[i j rels handle]` entries — the form a
-  reader produces."
+  view context produces."
   [& entries]
   (reduce (fn [[n s] [i j rels h]]
             [(assoc n [i j] rels [j i] (converse-set rels))

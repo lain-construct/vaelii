@@ -168,7 +168,10 @@
     (is (= [[:antecedent '(pacifist ?x)] [:consequent '(calm ?x)]]
            (nm/literals '(implies (cautiously (pacifist ?x)) (calm ?x))))))
   (testing "an aggregate's body is a goal, not an argument"
-    (is (= [[:sentence '(likes ?y Tom)]] (nm/literals '(agg/count ?n ?y (likes ?y Tom))))))
+    (is (= [[:sentence '(likes ?y Tom)]] (nm/literals '(agg/count ?n ?y (likes ?y Tom)))))
+    (is (= [[:sentence '(likes ?y Tom)]]
+           (nm/literals '(agg/count ?n ?y (likes ?y Tom) ?k)))
+        "and it stays at position 3 when a uniquifier follows it"))
   (testing "a generated rule's literals are tagged as generated, at every depth"
     (is (= [[:antecedent '(p ?x)] [:generated-antecedent '(q ?y)]
             [:generated-antecedent '(s ?z)] [:generated-consequent '(r ?z)]]
@@ -509,7 +512,7 @@
     (is (empty? (nm/problems* '(genl abrasive-grit lex/abrasive_tool)
                               'CxUniverse)))))
 
-(deftest a-name-the-reader-would-not-read-back-is-refused
+(deftest a-name-the-clojure-reader-would-not-read-back-is-refused
   (testing "a leading digit is parsed as a malformed number, not a symbol"
     (is (thrown? Exception (read-string "134a-gas")))
     (is (nil? (v/term-role (symbol "134a-gas")))))

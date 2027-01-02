@@ -51,7 +51,7 @@
 (defn- left-ns
   "The estimated time left after `elapsed` ns at `done` items of `total`, or nil while
   the loop has done less than 0.1% of its total, has no total, or has reached it.  A
-  rate read off fewer items names hours or days for a loop that ends in minutes."
+  rate derived from fewer items names hours or days for a loop that ends in minutes."
   [done total elapsed]
   (let [done (long done)]
     (when (and total (pos? (long total)) (pos? (long elapsed)) (pos? done)

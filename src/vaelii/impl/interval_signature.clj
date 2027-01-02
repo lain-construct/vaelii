@@ -38,7 +38,7 @@
                    [:end :start]   :after  [:end :end]   :after}})
 
 (def allen-relations
-  "The thirteen Allen base relations, read off `endpoint-signature`."
+  "The thirteen Allen base relations, derived from `endpoint-signature`."
   (set (keys endpoint-signature)))
 
 (def interval-denotation

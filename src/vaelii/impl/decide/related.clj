@@ -17,7 +17,7 @@
 
 ;; ---- declarations over related types -------------------------------------------
 ;;
-;; A `disjoint` over related types forms one nogood per declaration and reader context:
+;; A `disjoint` over related types forms one nogood per declaration and view context:
 ;; the declaration and every active `genl` edge and cover supporter on a route relating
 ;; its arguments at that context, read over the scoped closure there
 ;; (`interval-supporters`).  The maximal contexts for each member set are placed
@@ -35,9 +35,9 @@
 ;; separation or the edges (`convictions`).  A fact whose functor the unscoped `genl`
 ;; closure places under `orthogonal` states one too (`(genl siblingDisjointException
 ;; orthogonal)`), and its own exemption from the separation marks (`tax/exemption`) is the
-;; one a reader reads.  The stored ones are read off the extents and the argument trie of
+;; one a view context reads.  The stored ones are derived from the extents and the argument trie of
 ;; those functors (`orthogonal-functors`), and `:related-orth` keeps those whose pair some
-;; reader can read contradicted — related over the unscoped `genl` closure, or separated by
+;; view context can read contradicted — related over the unscoped `genl` closure, or separated by
 ;; `disjointness-test` with no exemption read.  One is read when it is stored, again with
 ;; the `disjoint`s when an edge moves its argument's ancestor set or its functor's place
 ;; under `orthogonal`, and again when the settle relabels a separation declaration over a
@@ -100,7 +100,7 @@
       (let [[_ a b] s]
         (when (and (sx/plain-symbol? a) (sx/plain-symbol? b)) [a b])))))
 
-;; ---- the stored declarations, read off the index ---------------------------------
+;; ---- the stored declarations, derived from the index ---------------------------------
 
 (defn- read-args
   "`{h args}` for the stored records of the handles `hs` that `args-of` reads."
@@ -151,7 +151,7 @@
 
 (defn- pairs-of
   "The cover pairs, each `#{cover disjoint}`, the stored fact `sx` is a side of, the other
-  side read off the index: a `disjoint`'s covers have one of its arguments as their
+  side derived from the index: a `disjoint`'s covers have one of its arguments as their
   whole, and a cover's `disjoint`s name its whole.  Empty for any other fact."
   [kb sx]
   (let [h (:id sx)]
@@ -164,7 +164,7 @@
         #{}))))
 
 (defn- pairs-possible?
-  "Does the store hold a `disjoint` and a cover, which a cover pair needs?  Count reads."
+  "Does the store hold a `disjoint` and a cover, which a cover pair needs?  count fetches."
   [kb]
   (let [idx (:index kb)]
     (and (pos? (reads/stored-count-with-functor idx 'disjoint))
@@ -195,10 +195,10 @@
   (-> (journal/note c hs) (update ::moved (fnil into #{}) hs)))
 
 (defn- contradicted-somewhere?
-  "Can some reader read the `orthogonal` over `[a b]` contradicted?  One type twice, a
+  "Can some view context read the `orthogonal` over `[a b]` contradicted?  One type twice, a
   `genl` edge between the two over the unscoped closure, or a separation
   `disjointness-test` reads with no exception exempting it — the superset
-  over every reader that the placements scope."
+  over every view context that the placements scope."
   [w [a b]]
   (or (= a b)
       (related? w [a b])
@@ -264,7 +264,7 @@
       (first os))))
 
 (defn kind-of
-  "The kind of the related-types nogood over the member handles `ms`, read off their
+  "The kind of the related-types nogood over the member handles `ms`, derived from their
   sentences through the unscoped closures `w`: `:orthogonal` for an `orthogonal`'s clash
   (`orthogonal-member`), else `sxs-kind`'s, else nil."
   [w recs ms]
@@ -296,11 +296,11 @@
 
 (defn- interval-nogoods
   "The related-types nogoods of the `disjoint` `h` over `[a b]`: one per distinct member
-  set, placed at the maximal reader contexts that yield it.  A reader context is a context
+  set, placed at the maximal view contexts that yield it.  A view context is a context
   `tax/context-down` gives for the declaration's context.  Its members are the declaration
   and every edge supporter on a route between `a` and `b` at that context
   (`interval-supporters`, both directions).  A member set is kept when `visible?` holds of
-  every member there, and carries every maximal reader context that yields it (`:ats`).
+  every member there, and carries every maximal view context that yields it (`:ats`).
   A member set that is one cover is the cover pair.  The scoped closure is read in the
   network reading (`tax/*network-belief*`), as the placement pass reads it."
   [kb w h [a b] visible?]
@@ -351,7 +351,7 @@
   A `disjoint` enters `:related-dj` when `::genl-seen` holds a generation it is read under
   (`sync-related` reads every one otherwise) and its arguments are related, and leaves it
   with its record; a `disjoint` or a cover arriving or leaving queues the members of the
-  cover pairs it is a side of, read off the stored other side it names (`pairs-of`), and a
+  cover pairs it is a side of, derived from the stored other side it names (`pairs-of`), and a
   `genl` edge or a cover arriving or leaving queues the `disjoint`s of `:related-dj` its
   edges can relate (`spanned`).  A fact stating an
   `orthogonal` enters `:related-orth` likewise when it is contradicted somewhere.  A
@@ -480,7 +480,7 @@
 (defn orthogonals?
   "Does the store hold a fact of `orthogonal` or of a predicate under it, which a
   separation declaration the settle relabels can contradict (`reread-separated!`)?
-  Count reads."
+  count fetches."
   [kb w]
   (let [stored? #(pos? (reads/stored-count-with-functor (:index kb) %))]
     (boolean (or (stored? 'orthogonal)
@@ -520,7 +520,7 @@
 (defn- supporter-choices
   "Each choice of one supporter `cls` reads IN per flat-cache key of `ks`, as a vector of
   `[handle context]`, in handle order key by key: the choices `chain/route-placements`
-  reads off a route with no `:choices`."
+  derives from a route with no `:choices`."
   [tax recs cls ks]
   (reduce (fn [acc k]
             (let [ws (into [] (comp (filter cls) (map (fn [h] [h (:context (p/get-sentex recs h))])))
@@ -561,7 +561,7 @@
 (defn nogoods-holding
   "The related-types nogoods with the declaration `h` among their members, each
   `{:members ms :kind k}`.  For a `disjoint` of `:related-dj` in candidate index `c` it
-  returns one per distinct member set at the maximal reader contexts yielding it
+  returns one per distinct member set at the maximal view contexts yielding it
   (`interval-nogoods`), kind `sxs-kind`'s; a sole cover supporter yields the cover pair.
   For an `orthogonal` of `:related-orth` it returns one per member set of its convictions
   (`convictions`, `cls` a handle's class), kind `:orthogonal`, routes under `:routes`.
@@ -595,11 +595,11 @@
     nil))
 
 (defn exempt-at?
-  "Does a reader with ancestor set `up` read no conviction of the `orthogonal` nogood
+  "Does a view context with ancestor set `up` read no conviction of the `orthogonal` nogood
   `members` (`convictions`, `cls` a handle's class)?  It reads none when each conviction
-  is a separation that a `siblingDisjointException` the reader believes and sees exempts
+  is a separation that a `siblingDisjointException` the view context believes and sees exempts
   (`tax/believed-exemption`, `hidden?` as `membership/exempt-at?` reads it), or whose
-  supporters or climbs the reader does not see.  A `genl` edge between the pair, or one
+  supporters or climbs the view context does not see.  A `genl` edge between the pair, or one
   type named twice, is exempt nowhere.  False for any other nogood, and while no exception
   is stored."
   [kb w cls members up hidden?]
@@ -618,7 +618,7 @@
 
 (def family
   "The related-types family's entry in `decide/registry`.  It keeps no stored declaration
-  and no cover pair: a cover pair is read off the index (`pairs-holding`, `every-pair`),
+  and no cover pair: a cover pair is derived from the index (`pairs-holding`, `every-pair`),
   and recover leaves `::genl-seen` unread, so the first read reads every declaration
   (`sync-related`).  Each nogood of it is placed as a conclusion
   (`chain/place-related!`)."
@@ -641,4 +641,4 @@
   :at [[:nogood-candidates :related-dj] [:nogood-candidates :related-orth]
        [:nogood-candidates ::genl-seen] [:nogood-candidates ::moved]]
   :bound "one handle per stored `disjoint` and per stored fact stating an `orthogonal`"
-  :note "the `disjoint`s over related types and the contradicted `orthogonal`s, read off the argument trie and the extents; synced at a read by the relation moves (J5), and an orthogonal read again by the separation declarations a settle relabels"})
+  :note "the `disjoint`s over related types and the contradicted `orthogonal`s, derived from the argument trie and the extents; synced at a read by the relation moves (J5), and an orthogonal read again by the separation declarations a settle relabels"})

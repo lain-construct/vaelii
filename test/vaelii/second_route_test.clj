@@ -1,33 +1,33 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.second-route-test
-  "A reader that still reaches over a second route holds a forward firing, whatever took
+  "A view context that still reaches over a second route holds a forward firing, whatever took
   the route the firing named, and in every arrival order.
 
   A firing names one path per reachability it rests on — the `genl` path a subsumed match
   climbed, the `genlCx` path its placement is seen over, the path a `transitiveInArg` claim
   moved along — and a second route is paid for with a re-derivation when the named one
-  goes from the network, and read at the reader when a defeat or an `except` hides it
+  goes from the network, and read at the view context when a defeat or an `except` hides it
   there (docs/nmtms.md, \"Where the layer stops\").  Each case below builds two routes
-  between the same ends, knocks out an edge of the named one, and compares every reader's
+  between the same ends, knocks out an edge of the named one, and compares every view context's
   answer with a KB that never held that edge.
 
   Five lattices — a subsumed match, a claim preserved along `genl` and along a fact
   relation, the `genlCx` path a placement is seen over (with the fact at the knocked
-  edge's lower end, and in another ancestor of the reader), and two routes that tie on
+  edge's lower end, and in another ancestor of the view context), and two routes that tie on
   generality — and four ways to knock an edge out:
 
     retract    the record goes; the sweep's re-join brings the firing back
     network    a monotonic negation in the edge's own context places a defeat of it
-               there; the network keeps the edge IN, and a reader that reaches the path's
+               there; the network keeps the edge IN, and a view context that reaches the path's
                ends over edges it does not hide reads the firing (`exc/rerouted`)
     scoped     a monotonic negation in a context below the edge places the defeat at that
                vantage, read the same way below it
     except     an `(except (sentexHandle H))` hides the edge from its context and below,
                read the same way
 
-  A network knock is compared with a KB that never held the edge at every reader; a scoped
-  or excepting one only at the readers at and below its context, and with the whole KB
+  A network knock is compared with a KB that never held the edge at every view context; a scoped
+  or excepting one only at the view contexts at and below its context, and with the whole KB
   above it.
 
   The orders are every permutation of the named route, the other route, the knock and the
@@ -229,8 +229,8 @@
 
 (defn- run-order
   "Build `kind`'s lattice with its four parts arriving in `order`, knocking the named
-  edge out `how`, and return `[answers reference]`.  The reference reads, at each reader
-  the knock reaches, the same lattice built without the knocked edge, and at each reader
+  edge out `how`, and return `[answers reference]`.  The reference reads, at each view context
+  the knock reaches, the same lattice built without the knocked edge, and at each view context
   it does not, the lattice built whole.  Each build gets its own cleared KB, as an order
   sweep does (`except_recheck_test`), so none reads another's content."
   [kind how order]
@@ -408,7 +408,7 @@
    :subsumed-match :subsumed-over-one-edge-twice :transitive-twice])
 
 (defn- sibling-answers
-  "`shape`'s answers at its readers with its parts arriving in `order`, in a cleared KB."
+  "`shape`'s answers at its view contexts with its parts arriving in `order`, in a cleared KB."
   [shape order]
   (tu/with-cleared-kb [kb tu/isolated-fresh]
     (let [{:keys [base parts goal readers]} (sibling-shape shape)
@@ -473,7 +473,7 @@
      :readers ['CxUniverse CxA CxB CxD]}))
 
 (defn- mark-answers
-  "The answers to each goal at `mark-of`'s readers with its parts arriving in `order`,
+  "The answers to each goal at `mark-of`'s view contexts with its parts arriving in `order`,
   then after each statement in `withdrawn` is retracted in turn, in a cleared KB."
   [mark-of order withdrawn]
   (tu/with-cleared-kb [kb tu/isolated-fresh]
@@ -509,7 +509,7 @@
 ;; Two claims of one property below `c2`, at `c0` and at `c1`, and two routes up: `c0 ⊂ c1 ⊂
 ;; c2` and `c0 ⊂ c1b ⊂ c2`.  A monotonic denial of `c1 ⊂ c2` hides the only route from the
 ;; `c1` claim, and a firing that named it stands on the `c0` claim's route over `c1b`.
-;; Which claim a firing names depends on the arrival order, so the reader's answer comes
+;; Which claim a firing names depends on the arrival order, so the view context's answer comes
 ;; from the claims and the edges it sees, not from the justification stored
 ;; (`inherit/goal-reached?`).  A preserved claim and a subsumed membership each carry the
 ;; property.
@@ -561,11 +561,11 @@
 (deftest ^:slow a-claim-on-an-unhidden-route-holds-the-firing-in-every-order
   (claim-orders-agree (tu/orders [:claim0 :claim1 :named :other :denial :rule])))
 
-;; ---- belief does not read a route the reader does not see ------------------------
+;; ---- belief does not read a route the view context does not see ------------------------
 ;;
 ;; The two-claim lattice with every firing on the denied `c1 ⊂ c2`, and an except at
 ;; CxUniverse of the `c0` claim or of the `c1b ⊂ c2` edge.  A belief read does not count a
-;; claim or an edge an except hides at the reader, so the denial's defeat of the goal is in
+;; claim or an edge an except hides at the view context, so the denial's defeat of the goal is in
 ;; force at CxUniverse (docs/nmtms.md, "Where the layer stops").  `in?` reads belief at the
 ;; goal's own context, CxUniverse.
 

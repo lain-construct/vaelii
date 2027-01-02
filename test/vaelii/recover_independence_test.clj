@@ -228,7 +228,7 @@
   ;; a justification can carry and the re-check index is the only instrument that can
   ;; withdraw the firing it guards (docs/equality.md).  The posting is written when the
   ;; rule is **indexed** and nothing about blocking is durable, so a restart that rebuilds
-  ;; the rule without rebuilding the posting reads exactly as the live KB does — right up
+  ;; the rule without rebuilding the posting fetches exactly as the live KB does — right up
   ;; until a merge arrives, and then keeps a conclusion the live KB would withdraw.
   ;;
   ;; The withdrawing fact therefore lands on the **restarted** KB and not before it, which

@@ -49,7 +49,7 @@
   for the one thing that cannot go over the wire: handing the KB itself to a component
   written against `vaelii.core` rather than against this facade — a browser extension
   that reads a term's neighbourhood, its vocabulary and its checks through dozens of
-  calls, which a round-trip at a time is not a thing to offer a reader.  A nil answer
+  calls, which a round-trip at a time is not a thing to offer a user.  A nil answer
   lets the caller say so, rather than degrade silently."
   [target]
   (case (:mode target)
@@ -96,7 +96,7 @@
   relation? relation-arity stored-lengths
   supporting-justifications dependent-justifications
   ;; the verdict a context reads on each justification of a handle — what cannot be read
-  ;; off belief, and so what a remote reader would otherwise have to render wrong
+  ;; off belief, and so what a remote user would otherwise have to render wrong
   justification-verdicts
   lookup escalate count-in-context
   sentexes-in-context sentexes-with-arg sentexes-with-functor count-with-arg
@@ -130,7 +130,7 @@
   provers
   ;; the run that plan predicts: the search tree as data, and the same goal under several
   ;; tacticians side by side — the reads behind the inference debugger.  Both bound their
-  ;; own work, so a remote reader cannot turn one call into an unbounded search
+  ;; own work, so a remote user cannot turn one call into an unbounded search
   search-tree compare-tacticians
   ;; the *standing* disjointness question, as against the arising one `settle` files
   ;; into `violations`.  Computed on demand, so a caller asks for it rather than
@@ -211,7 +211,7 @@
   Filed here rather than with the reads because it mutates, and *not* with the writes
   above because what it mutates is not knowledge: no belief moves, every entry it drops
   the next read recomputes, and it holds no writer. So it is the one control on this
-  facade that is safe to use while a load runs — which is when a reader most wants it,
+  facade that is safe to use while a load runs — which is when a user most wants it,
   since a hit rate means nothing until you can watch a miss."
   [target] (dispatch :clear-caches target []))
 

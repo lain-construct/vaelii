@@ -50,7 +50,7 @@
 
 (defn- exercise!
   "Assert a premise the rule fires on, read the conclusion back through `query` and
-  `why`, retract the premise, and check the KB's earlier content reads as it did."
+  `why`, retract the premise, and check the KB's earlier content means it did."
   [kb]
   (let [before (belief kb)]
     (is (= '#{Tweety} (fliers kb)) "the defeated default stays defeated")

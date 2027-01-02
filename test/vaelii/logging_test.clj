@@ -143,11 +143,11 @@
       "two lists for one dial is one of them wrong")
   (is (= ["debug" "error" "info" "trace" "warn"] (sort (keys config/log-level-spellings)))
       "and the spellings are the level names themselves")
-  (testing "each spelling reads as its level, case-insensitively"
+  (testing "each spelling means its level, case-insensitively"
     (doseq [[spelling level] config/log-level-spellings]
       (is (= level (read-probe spelling)) spelling)
       (is (= level (read-probe (.toUpperCase ^String spelling))) spelling)))
-  (testing "a value outside them is refused rather than read as the nearest legal one"
+  (testing "a value outside them is refused rather than be taken as the nearest legal one"
     (doseq [bad ["verbose" "quiet" "all" "0"]]
       (let [e (is (thrown? clojure.lang.ExceptionInfo (read-probe bad)) bad)]
         (is (= :unknown-option (:type (ex-data e))))

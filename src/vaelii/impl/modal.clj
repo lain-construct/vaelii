@@ -54,7 +54,7 @@
 
 (defn agent-context?
   "True iff `ctx` names an agent context — a `CxAgent…` context this convention
-  minted.  A real context spelled `CxAgent…` would be read as one too: the `CxAgent`
+  minted.  A real context spelled `CxAgent…` would be taken as one too: the `CxAgent`
   span is reserved for agents, the mint keeping no separator so the agent reads back."
   [ctx]
   (and (symbol? ctx)

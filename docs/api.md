@@ -44,7 +44,7 @@ should. The file map is [namespaces.md](namespaces.md). Entry points are `lein r
                                               ; :background installs a stored image and
                                               ; rebuilds belief behind it (docs/storage.md);
                                               ; anything else is refused (:unknown-option),
-                                              ; since a value read as :warn hands back an
+                                              ; since a value taken as :warn hands back an
                                               ; empty TMS over a store that is not empty
                                               ; (docs/storage.md)
 (fork kb opts?)                                ; a private writable KB over this one's stores,
@@ -146,12 +146,12 @@ default-chain-opts                              ; the bounds a chain run takes w
                                                ;  naming the claim nobody stored, docs/inherit.md)
                                                ; both lists are ordered by CONTENT, entries and sides
                                                ; alike, so (first (contradictions kb)) is stable
-(contradictions kb context [opts])             ; the pairs standing for ONE reader: it sees a
+(contradictions kb context [opts])             ; the pairs standing for ONE view context: it sees a
                                                ; placed (contradicts …), believes every member,
                                                ; and reads their classes as a tie; a pair its
                                                ; placements decided differently
                                                ; (:vantages {context handle}) is a dilemma only
-                                               ; for a reader seeing two of those placements
+                                               ; for a view context seeing two of those placements
                                                ; (docs/nmtms.md, "Vantages that disagree");
                                                ; a nil context is the KB-wide reading, and
                                                ; {:grounds? false} leaves :grounds off as for conflicts
@@ -162,10 +162,10 @@ default-chain-opts                              ; the bounds a chain run takes w
                                                ; :refusals :status} — :fires / :blocked (with the
                                                ; reason) / :silent.  O(rules), off the ledger
 (violations kb) / (clear-violations! kb)         ; accumulating ledger of dropped derived conclusions (tagged with the run, capped),
-                                                ; then the :forced-conclusion entries read off the stored void firings
-                                                ; and the :inert-argument / :inert-rule entries read off the held sentexes,
-                                                ; and the :not-stratified drops read off the refusal record
-(filed-violations kb)                           ; the ledger alone, a deref: none of the entries read off stored state
+                                                ; then the :forced-conclusion entries derived from the stored void firings
+                                                ; and the :inert-argument / :inert-rule entries derived from the held sentexes,
+                                                ; and the :not-stratified drops derived from the refusal record
+(filed-violations kb)                           ; the ledger alone, a deref: none of the entries derived from stored state
 (kb-quality kb opts)                            ; the seven readings about the *knowledge* —
                                                 ; {:rules :extents :chains :taxonomy :declarations
                                                 ;  :subsumption :clashes}, opts :limit /
@@ -288,17 +288,17 @@ default-chain-opts                              ; the bounds a chain run takes w
 ;; of the three QUERY CONTEXTS — names for a way of reading rather than a place
 ;; (docs/contexts.md).  Nothing is asserted into one and no genlCx edge may name one.
 ;;   CxEverything  every stored sentex, belief IGNORED — a syntactic read of the store
-;;   CxInference   only what one reader's genlCx ancestor set sees over the WHOLE derivation,
-;;                 that reader bound to ?ctx in the answer.  A variable context reads
+;;   CxInference   only what one view context's genlCx ancestor set sees over the WHOLE derivation,
+;;                 that view context bound to ?ctx in the answer.  A variable context reads
 ;;                 the same way, so neither joins two facts no one context sees
 ;;   CxNothing     no fact at all: whatever the provers alone can compute
 ;; A VARIABLE context (?ctx, the default of every short arity, or any name) is the same
 ;; joint reading as CxInference — the witness is unified into that variable instead of
-;; arriving as :context.  So the default read requires one reader to see the whole
+;; arriving as :context.  So the default read requires one view context to see the whole
 ;; derivation; the union is CxEverything.
 ;; Exception: a goal whose every literal is computed (different / evaluate / unknown)
 ;; names no context, so it is read whole-KB with no witness — a fanned (unknown X) would
-;; be satisfied by the most ignorant reader in the KB.  A mixed goal needs no exception.
+;; be satisfied by the most ignorant view context in the KB.  A mixed goal needs no exception.
 ;; An entry point that does not resolve one refuses it (:unsupported-context) rather than
 ;; answering empty.
 (sentexes-matching kb sentence context)        ; believed literal match (context defaults to ?ctx)
@@ -407,7 +407,7 @@ default-chain-opts                              ; the bounds a chain run takes w
 (levels)                                       ; the level table as data
 ;; qualitative constraint reasoning (docs/qcn.md).  A network is a property of the stored
 ;; facts, so these answer whether or not the calculus's prover is registered.  A variable
-;; context is not a reader at these four: it reads every context's facts into ONE
+;; context is not a view context at these four: it reads every context's facts into ONE
 ;; diagnostic network, off which no goal is answered.
 (calculi)                                      ; the shipped calculi: base relations + vocabulary, Allen's endpoint orders
 (qualitative-network kb calculus context)      ; the tightened network + :consistent? (+ :unsatisfiable, :unsatisfiable-sources)
@@ -463,7 +463,7 @@ default-chain-opts                              ; the bounds a chain run takes w
                                                ; :provenance? bool :belief? bool :on-progress f} —
                                                ; 10000 records a frame, provenance and the belief
                                                ; image written by default
-(import! kb dir opts?)                         ; read a dump back into the (empty) kb — export!'s
+(import! kb dir opts?)                         ; load a dump back into the (empty) kb — export!'s
                                                ; inverse.  opts {:belief? true|:stored|false
                                                ; :report-every n :on-progress f
                                                ; :drop-principal? bool :rebase? bool
@@ -479,7 +479,7 @@ default-chain-opts                              ; the bounds a chain run takes w
                                                ; :sqlite, or :pg-disk-log (which needs :pg) —
                                                ; or nil when dir holds no store; an open under
                                                ; the wrong one returns an empty KB
-(load-foreign! kb kind path opts)              ; load a directory through the foreign reader
+(load-foreign! kb kind path opts)              ; load a directory through the foreign format plugin
                                                ; plugin for kind (:cyc-corpus); no plugin, or one
                                                ; that loads no directory, is :no-foreign-reader
 (isa? kb individual type [context])            ; transitive type membership (context-scoped)
@@ -521,7 +521,7 @@ default-chain-opts                              ; the bounds a chain run takes w
 ;; edges and metadata are maintained by assert / retract! from the sentexes stating them)
 ;; with no context, genls / specs / direct-* / min-genls / max-specs / common-* / genl? /
 ;; isa? / disjoint? / has-prop? / inverse-of read each edge and declaration at the context
-;; it is stated in, as believed? reads a handle; a reader's answer takes its context
+;; it is stated in, as believed? reads a handle; a view context's answer takes its context
 (genls kb t [context]) / (specs kb t [context])         ; genl up/down closure (scoped with a context)
 (direct-genls kb t [context]) / (direct-specs kb t [context]) ; one genl step up/down, not reflexive;
                                                         ; a cover declaration's installed edges count
@@ -544,7 +544,7 @@ default-chain-opts                              ; the bounds a chain run takes w
                                                         ; genl, or nil; the same at every context
 (context-up kb c) / (context-down kb c) / (sees? kb k y); genlCx closures + visibility test
 (min-context-parents kb c) / (max-context-children kb c) ; the one-step genlCx parents / children no
-                                                        ; other one stands between, read as
+                                                        ; other one stands between, taken as
                                                         ; context-up / context-down read an except
 (context-of-agent agent) / (agent-of-context ctx)       ; the Alice <-> CxAgentAlice agent
                                                         ; context bijection (docs/belief.md)
@@ -563,7 +563,7 @@ default-chain-opts                              ; the bounds a chain run takes w
                                                         ; :declares-arg-and-rest-isa
                                                         ; :declares-arg-and-rest-genl);
                                                         ; `vaelii.impl.predicates/prop-kinds` is
-                                                        ; the key set read off the declarations
+                                                        ; the key set derived from the declarations
 (inverse-of kb pred [context])                                    ; the declared inverse, or nil
 ;; what the engine does with its own grammar — declared *and enforced* against declared
 ;; and ignored, which no naming or wff check can tell apart
@@ -626,7 +626,7 @@ assertable-strengths                            ; #{:monotonic :default}, the se
 ;; every level addressable)
 (reified-term? term)                            ; is this an opaque nat/ constant?
 (term-expression kb term)                       ; the (F a…) it was minted from, or nil
-;; the vocabulary — the terms themselves, read off the index's term-name set, so the cost
+;; the vocabulary — the terms themselves, derived from the index's term-name set, so the cost
 ;; is the number of distinct terms and never the number of sentexes.
 (terms kb)                                      ; every indexed term, sorted by name
 (term-count kb)                                 ; how many — one O(1) set-size read
@@ -645,10 +645,10 @@ assertable-strengths                            ; #{:monotonic :default}, the se
 (sentexes-with-functor kb pred [opts]) / (count-with-functor kb pred)    ; predicate extent
 (sentexes-with-arg kb pos term [opts]) / (count-with-arg kb pos term)    ; argument-position root
 (stored-first-args kb pred)                     ; the terms stored at argument 1 under pred, as a set:
-                                                ; a type's members in one index read, nothing fetched,
+                                                ; a type's members in one index fetch, nothing fetched,
                                                 ; belief unread
 (stored-lengths kb preds)                       ; each of preds -> the argument counts its positive
-                                                ; facts are stored at: one index read each, belief unread
+                                                ; facts are stored at: one index fetch each, belief unread
                                                 ; each extent is a LAZY seq over live state:
                                                 ; records fetched as it is walked, so (take n …)
                                                 ; costs n; a seq held across a write yields what
@@ -673,12 +673,57 @@ assertable-strengths                            ; #{:monotonic :default}, the se
 (digests kb handles opts?)                      ; the same over many handles; {:provenance? true}
                                                 ; digests :creator and :created too
 (digest? x)                                     ; is x a digest string?
+(theory-digests kb)                             ; the theory's records as a lazy sequence in
+                                                ; content order: [{:digest "sha256:…" :kind
+                                                ; :premise|:rule|:inert :handle h}] (docs/sync.md)
+(theory-root kb opts?)                          ; {:root "sha256:…" :counts {:premises :rules :inert
+                                                ;  :total} :engine {:revision :source-digest :flags}}
+                                                ; the Merkle root over the theory's record digests;
+                                                ; opts {:cache? bool}, default true, cached by the
+                                                ; store's change clock (docs/sync.md)
+(digest-handles kb content-digest)              ; the handles of the theory records with that
+                                                ; base content digest, from the content-digest
+                                                ; index family (docs/sync.md)
+(semantic-key kb sentence context opts?)        ; the semantic key: a canonical value; a
+                                                ; reifiable ground application resolves to
+                                                ; its stored constant, terms resolve next to
+                                                ; their sense identity and combined-partition
+                                                ; equality representative except where the
+                                                ; constructor holds the position as written
+                                                ; (mentions, natFormula/rewriteOf payloads
+                                                ; and reifiable applications), then the
+                                                ; sentence is canonicalized on the resolved
+                                                ; terms (rule antecedent and NAF order,
+                                                ; symmetric and commuting order, term
+                                                ; marks); the key folds comparisons below a
+                                                ; literal head, numbers a fact's variables,
+                                                ; and resolves the context; opts {:with
+                                                ; {:equality [{:kind :rewriteOf|:sameAs|:equals
+                                                ; :from a :to b} …] :symmetric [p …]}};
+                                                ; :status :ok|:ambiguous|:unresolved with
+                                                ; :unresolved and :ambiguous descriptors
+                                                ; (docs/sync.md, "Semantic keys")
+(semantic-key-digest kb sentence context opts?) ; "sha256:<64 hex>" of the key's canonical
+                                                ; encoding
+(semantic-key-facts kb sentence context opts?)  ; {:equality [{:kind :from :to} …] :symmetric
+                                                ; [p …]}: the equality and symmetric facts the
+                                                ; key used, in the :with shape
+(find-by-semantic-key kb key opts?)             ; indexed lookup by a key value: {:status :found
+                                                ; :matches [{:handle :digest} …]} | {:status
+                                                ; :none} | {:status :ambiguous :matches […]}
+                                                ; | {:status :unresolved :terms […]}; :digest is
+                                                ; the record digest; opts carries the same
+                                                ; :with facts (docs/sync.md)
+(resolve-equality-requirement kb requirement opts?) ; resolve an :equality requirement by exact
+                                                ; record digest first, then by functor and term
+                                                ; keys without the requirement; opts carries the
+                                                ; already-resolved :with facts
 ;; the meta-sentex handle term: `(sentexHandle H)` names a stored sentex so a meta can
 ;; predicate about it — `except` / `exceptWhen` and a `target_following_predicate` reply
 (sentex-handle n)                               ; the (sentexHandle n) term naming handle n
 (sentex-handle? form) / (handle-id form)        ; is it one? / the id it names, or nil
-(sentexes-naming kb handle [opts])              ; every stored sentex nesting (sentexHandle handle):
-                                                ; the metas naming it; {:believed? true} filters
+(sentexes-naming kb handle [opts])              ; every stored sentex holding (sentexHandle handle):
+                                                ; metas and content-literal references; {:believed? true} filters
 (provenance kb handle)                          ; the per-handle bookkeeping map, or nil
 (add-provenance kb handle m)                     ; merge application fields into it
 (retract! kb handle opts?)                      ; teardown -> {:removed-sentexes n :removed-justifications n}
@@ -761,7 +806,7 @@ assertable-strengths                            ; #{:monotonic :default}, the se
 ;; turnable on a process that is already running (docs/operations.md)
 (set-log-level :debug)                          ; :error :warn :info :debug :trace, quietest
                                                 ; first -> the level.  Anything else is refused
-                                                ; (:unknown-option) rather than read as the
+                                                ; (:unknown-option) rather than be taken as the
                                                 ; nearest legal one
 (log-level)                                     ; what it reads now — nil when the engine has
                                                 ; installed no backend, which is what
@@ -858,7 +903,7 @@ A **sentex map** has the stable keys `:id` (the handle) and `:context`; a litera
 literal's `:sentence` is `(not S)`.  Key into it; the concrete record class is an `impl`
 detail — never `instance?`-test it.
 
-**The sentex-map readers are lazy, over live state.**  `vec` one to fix the answer; a seq
+**The sentex-map read functions are lazy, over live state.**  `vec` one to fix the answer; a seq
 held across a write yields what is stored when it is walked.  Over the daemon wire every
 answer is realized before it is sent (`wire-safe`).  Beside a writer thread the answer is
 not one state's ([storage.md](storage.md#the-single-writer-contract)).
@@ -933,10 +978,10 @@ the edit, and the other keys are each added fact's `assert` opts. A held fact is
 re-asserted when its opts or a `set/monotonic` wrapper request a stronger strength than the
 stored one, as a re-assert raises it, and otherwise keeps the stored strength. `:added`
 counts the rows the adds name, so both spellings of a symmetric literal add one. Equal sets
-write nothing and return `:edit nil`. A rule, a fact holding a variable (inside a `Quote`,
-or a schematic `equals`), which the read of ground premises never retracts, a fact
-`assert` stores in another context (a `forced_decontextualized_predicate` fact, an `(ist Ctx S)`
-naming another context) and a fact naming a sentex are refused (`:shape`)
+write nothing and return `:edit nil`. A rule, a fact holding a variable (inside a `Quote`),
+which the read of ground premises never retracts, a fact `assert` stores in another
+context (a `forced_decontextualized_predicate` fact, an `(ist Ctx S)` naming another
+context) and a fact naming a sentex are refused (`:shape`)
 ([storage.md](storage.md#writing-the-difference-between-two-snapshots)).
 
 **A batch is all-or-nothing.**  `check-edit` refuses a malformed entry or an unknown
@@ -972,7 +1017,7 @@ author who edits an ontology wants, and what a dump deliberately is not. The shi
 ontology (`resources/kb/`) *is* a text KB, so `export-text!` is the writer for a format
 the engine already reads.
 
-`import!` reads a dump into an **empty** KB and refuses a KB that holds a sentex, except a
+`import!` loads a dump into an **empty** KB and refuses a KB that holds a sentex, except a
 fork under `:rebase? true`, where the dump replaces the fork's base and the fork's own writes
 are asserted again over it ([overlay.md](overlay.md#replacing-the-base)). A dump
 refused for its own content leaves the KB empty, so the retry needs no `clear!`; the
@@ -987,7 +1032,7 @@ load's order are [kbs.md](kbs.md#text-you-exported-yourself); the delta a fork w
 
 ## Reading a dump back
 
-`import!` reads a dump written by `export!`, a round trip whose halves are both public.
+`import!` loads a dump written by `export!`, a round trip whose halves are both public.
 With `:belief? true` the dump lands in the state a restart produces: records,
 justifications and premise marks stored, index rebuilt, belief recovered. With `:belief?
 false` every sentex is stored and indexed but no justification stream is read and nothing
@@ -1113,7 +1158,7 @@ rather than at the batch.  An `:add` is judged against the KB **as it stands**, 
 
 Three things `assert` does that `check` deliberately does not.  It does not mint a
 constant for a ground reifiable NAT, which is a write: an application that already has a
-term is checked as that term, and one that has none is read as the constant `assert` would
+term is checked as that term, and one that has none is taken as the constant `assert` would
 mint, holding its function's result types ([nat.md](nat.md#typing-an-application-that-is-never-minted)).
 The checks do not read what a rule would conclude of the new constant.  It does not evaluate an
 imperative.  And it does not chain, so a refusal raised while the sentence's rules fire —
@@ -1161,11 +1206,11 @@ record's `defeat` out of force ([nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-va
   each ([nmtms.md](nmtms.md#the-nogood-families));
 - a `(disjoint a b)` whose two types a `genl` path relates at the write's context or a
   context below it. The same holds for a `genl` edge or cover that completes a path
-  relating a stored, believed `disjoint`'s arguments at a reader seeing both. It is
+  relating a stored, believed `disjoint`'s arguments at a view context seeing both. It is
   `:violation :disjoint-related`, `:clashes-with` names the route's edges or the stored
   declaration, and `:detail` holds `:types` and `:count`. `assert` stores the write, and
   the settle places one nogood per declaration over the interval of believed edges at
-  each reader ([nmtms.md](nmtms.md#declarations-over-related-types));
+  each view context ([nmtms.md](nmtms.md#declarations-over-related-types));
 - a length binding (`arity`, `arityMin`, an exact-arity class, `unbounded_arity`), a `genl`
   edge, or a `:monotonic` metatype route ([taxonomy.md](taxonomy.md#arity)) that moves a
   functor's length onto believed tuples stored at it, or an `except` of a stored binding:
@@ -1283,10 +1328,10 @@ entries `goal` answers and carrying the `:bindings` that answered.  Both return 
 Which settles deliver one event, which goals are refused (`:not-watchable`), and when a
 listener runs are [feed.md](feed.md).
 
-## Three reads for a reader rather than a program
+## Three reads for a person rather than a program
 
 Everything above answers a question somebody already knows how to ask.  These three are
-for the reader who does not yet: what is here, why is it not, and what changed.
+for the person who does not yet: what is here, why is it not, and what changed.
 
 **`describe` — what can I ask about `X`?**  A term's arity, the types that bind its
 arguments, its relation properties, its inverse, its place in the hierarchy, its extent
@@ -1300,11 +1345,11 @@ Two properties matter on their own.  **It is scoped**, and that is not a
 detail: an `arg` declaration, an `abducible_predicate` grant and a `comment` are each a
 policy of the context that states them, so `describe` reads them from the asking context's
 `genlCx` ancestor set and two vantages give two different, both-correct answers.  A read that
-answered from the whole KB would report a declaration to a reader for whom it does not
+answered from the whole KB would report a declaration to a view context for whom it does not
 bind, and nothing in the answer would say so.  And **every list is truncated, with its size
 beside it** — `{:terms :total :exact? :sorted?}` for terms, `{:rows …}` for maps — because
 on an imported ontology one type has nearly all of its ~114k types as subtypes
-([kbs.md](kbs.md#opencyc-40-which-you-supply)), and a reader who is handed a truncated
+([kbs.md](kbs.md#opencyc-40-which-you-supply)), and a person who is handed a truncated
 list without its total has been told something false. The sort itself stops at a budget
 and the answer says so
 ([defenses.md](defenses.md#a-bounded-list-sorts-up-to-a-budget-and-says-when-it-did-not)).
@@ -1398,12 +1443,12 @@ real key?" does not have to find out from a wrong answer.
 
 **Every entry point holds a key set, not just these two.**  An option map is a request, and a key
 an entry point does not read is a request it cannot honour — so it is refused rather than
-dropped, at `forward-chain`, the extent readers (`sentexes-in-context` /
+dropped, at `forward-chain`, the extent read functions (`sentexes-in-context` /
 `-with-functor` / `-with-arg`), `query`, `search-tree`, `compare-tacticians`, `argue`,
 `preview`, `edit-with-consequences!`, `export!`,
 `import!`, `find-terms`, `abduce`, the anytime budget maps, and `open-kb`.  The failure a
 key set exists to stop is not a crash but a *different answer*: `{:max-derivation n}` at
-`forward-chain` ran unbounded, `{:believed true}` at an extent reader answered the stored
+`forward-chain` ran unbounded, `{:believed true}` at an extent view context answered the stored
 extent with defeated defaults in it, and an `open-kb` mount or durability key naming no
 axis opened a KB other than the one asked for.  Each of those is a plausible answer to a
 question nobody asked, which is the structure of failure hardest to notice from the outside.
@@ -1469,7 +1514,7 @@ and `premise?` false, `sentex` / `justification` / `defeat-class` / `provenance`
 Anything else that is not an integer handle is **refused** (`:bad-handle`), a vector
 of handles included — `assert` returns a vector for a rule that polycanonicalized (a
 conjunctive consequent, a disjunctive antecedent, or both), so
-`(retract! kb (assert kb rule ctx))` would otherwise be a silent no-op that reads as
+`(retract! kb (assert kb rule ctx))` would otherwise be a silent no-op that means
 "there was nothing to do".  The contract covers `retract!`,
 `premise?`, `believed?`, `belief-status`, `why`, `why-not`, `provenance`,
 `add-provenance`, `sentex`,
@@ -1496,7 +1541,7 @@ take back. Usually that means destroying or removing stored knowledge, and on
 | `replace-facts!` | an `edit!` whose `:remove` half retracts each premise of the context the new facts do not name |
 | `rename-terms!`, `merge-terms!`, `remove-terms!` | an `edit!` that retracts every premise using the term; `copy-terms` retracts nothing |
 | `clear!` | wipes every record and index entry |
-| `clear-violations!` | empties the dropped-conclusion ledger (the drops are final either way); the `:forced-conclusion` entries `violations` reads off the stored firings stay |
+| `clear-violations!` | empties the dropped-conclusion ledger (the drops are final either way); the `:forced-conclusion` entries `violations` derives from the stored firings stay |
 | `abduce-discard!` | drops an abduction's scratch context and everything it licensed |
 | `reset-settle-stats!` | clears the settle instrumentation and its histogram |
 | `bulk-assert-facts!` | only adds — but on a fast path whose two preconditions the *caller* owns, so a violated one is a store the checks would have refused |
@@ -1510,7 +1555,7 @@ take back. Usually that means destroying or removing stored knowledge, and on
 | `settle-record-edits!` | rebuilds belief over the edited records and deletes the stored justifications resting on a record the store no longer holds |
 | `remove-unsupported!` | deletes the unsupported records it names, each through `retract!` |
 | `mark-inert!` | writes `:inert true` into the provenance of the unsupported records it names |
-| `load-foreign!` | loads a whole directory through a foreign reader plugin; the undo is `retract!` per handle, as for `load-text!` |
+| `load-foreign!` | loads a whole directory through a foreign format plugin; the undo is `retract!` per handle, as for `load-text!` |
 | `record-arg-types!` | a resumable pass that writes argument-type records into the store; what it owes is kept there until the next call resumes it |
 | `request-stop!` | asks a running `record-arg-types!` pass to stop; the pass's partial progress stays in the store |
 | `install-memory-guard!` | attaches a listener to the JVM's garbage collectors for the life of the process; nothing detaches it |
@@ -1533,7 +1578,10 @@ Assert known-true facts with `{:strength :monotonic}`; the default is `:default`
 `opts` on assert: `{:chain? false}` skips forward chaining, and computes none of the
 seeds it would chain from, `{:max-depth n}` bounds it. A `with-deferred-settle` batch's
 closing settle seeds chaining from the `genlCx` moves it settles only when a write of
-the batch chained. `vaelii.host.core-context/load-into` asserts the upper layer into CxUniverse: every
+the batch chained. Moves in the same settle can share a view context's ancestor walk over
+the same context graph ([contexts.md](contexts.md#one-context-move)).
+
+`vaelii.host.core-context/load-into` asserts the upper layer into CxUniverse: every
 file under `resources/kb/upper/`, with `core.txt` the vocabulary — every special
 predicate the engine interprets (types/contexts, arg/genlArg/interArg,
 disjoint/disjoint_metatype,
@@ -1643,8 +1691,8 @@ last forward-chaining run, and what a bounded pass did not reach.  Each entry is
 sentence: all the bounded-work notices below carry neither key, and the three network
 reports, `:post-join-ambiguous` and `:membership-fluent` carry a `:context` with
 `:sentence` nil.  So a consumer reads both with `when-let` rather
-than unconditionally. `:message` is under `:detail` on every kind but `:non-confluent`
-and `:aggregate`, which carry it at the top level.
+than unconditionally. `:message` is under `:detail` on every kind but `:aggregate`,
+which carries it at the top level.
 
 ### The kinds
 
@@ -1665,7 +1713,8 @@ not be admitted: no sentex, no justification, and `why-not` reduced to `:not-sto
 | `:arg-type` / `:arg-genl` | an argument fails a declared constraint — `arg`'s type, or `genlArg`'s subtype floor.  A rule's conclusion convicted at its own argument is stored and held instead, as `:inert-argument`; one convicted at a function application's input is dropped here | `:arg` `:expected` `:position` `:message` |
 | `:inter-arg-type` | an `interArg` conditional constraint, or an `interArgs` / `interArgAndRest` homogeneity constraint, whose trigger argument holds and whose target argument does not | `:arg` `:expected` `:position` `:trigger` `:trigger-type` `:trigger-position` `:message` |
 | `:disjoint` | an application whose result type is disjoint from a type its argument position demands, before its constant is minted, so no second sentex stands for the pair | the check's problem map |
-| `:not-stratified` | a derived `genl` edge or closed-extent grant would put a cycle through negation in the rule set, or a minted generator would close a generator cycle.  An edge's or a grant's entry is read off the refusal record while the cycle holds | `:cycle` `:message` |
+| `:not-stratified` | a derived `genl` edge or closed-extent grant would put a cycle through negation in the rule set, or a minted generator would close a generator cycle.  An edge's or a grant's entry is derived from the refusal record while the cycle holds | `:cycle` `:message` |
+| `:not-ground` | a derived fact conclusion that still holds a free variable — a rule matched a non-ground stored `defn*` definition and kept its member variable `?x` ([defns.md](defns.md)) | `:variables` `:message` |
 | `:not-well-formed` | a minted sentence a special predicate's own structure check refuses | `:problems` `:message` |
 | `:naming` | a minted sentence breaking a naming invariant — the spellings in docs/naming.md | `:message` |
 | `:no-placement` | the join completed and no context sees the rule, every antecedent fact, and the `genl` edges the match climbed | `:rule-context` `:fact-contexts` `:subsumed` `:would-place` `:message` |
@@ -1681,10 +1730,9 @@ settle places the clash, which is what gives the loser a `why-not`.
 
 | entry | means | detail |
 |---|---|---|
-| `:non-confluent` | two schematic equations disagree about a shared term; the normal form stays deterministic, so nothing is dropped | `:with` `:message` |
-| `:inert-argument` | a stored fact, asserted or concluded by a rule, whose argument fails a declared argument type as `assert` reads it — a value under `arg`, a symbol under the constraint-only reading, a `quotedArg` kind — held in the `:out` forced set, so it is never believed (docs/argtypes.md).  Read off the held facts at each call, not filed: the entry stands while the fact is stored and convicted, and carries no `:run` | the check's problem map |
-| `:inert-rule` | a stored rule, asserted or minted, that is a premise or has a justification other than a generator's firing, one of whose variables two argument constraints hold to separated types, so no term fills it: `:detail` is the `:arg-variable` conviction.  The rule is held in the `:out` forced set, so it is never believed and fires nothing (docs/argtypes.md).  Read off the held rules at each call, as `:inert-argument` is | `:variable` `:expected` `:message` |
-| `:forced-conclusion` | a stored firing concluding a forced-monotonic literal, or its denial, from a rule whose antecedents are not all forced-monotonic or that has an `unknown`, `exceptWhen` or `set/defaultRule`, or through a matched stored literal that is not forced-monotonic.  The firing is held void at some reader, so it supports nothing there.  `:not-forced-monotonic` names the rule's antecedent predicates and the matched literals' predicates that are not forced-monotonic (docs/nmtms.md).  A void firing has no entry when its rule concludes the same sentex through a firing that is not void and whose handles are all IN.  Read off the stored firings at each call, not filed: the entry stands while the firing is stored and convicted, `:sentence` is the conclusion's stored spelling, and the entry carries no `:run` | `:not-forced-monotonic` `:message` |
+| `:inert-argument` | a stored fact, asserted or concluded by a rule, whose argument fails a declared argument type as `assert` reads it — a value under `arg`, a symbol under the constraint-only reading, a `quotedArg` kind — held in the `:out` forced set, so it is never believed (docs/argtypes.md).  Taken from the held facts at each call, not filed: the entry stands while the fact is stored and convicted, and carries no `:run` | the check's problem map |
+| `:inert-rule` | a stored rule, asserted or minted, that is a premise or has a justification other than a generator's firing, one of whose variables two argument constraints hold to separated types, so no term fills it: `:detail` is the `:arg-variable` conviction.  The rule is held in the `:out` forced set, so it is never believed and fires nothing (docs/argtypes.md).  Taken from the held rules at each call, as `:inert-argument` is | `:variable` `:expected` `:message` |
+| `:forced-conclusion` | a stored firing concluding a forced-monotonic literal, or its denial, from a rule whose antecedents are not all forced-monotonic or that has an `unknown`, `exceptWhen` or `set/defaultRule`, or through a matched stored literal that is not forced-monotonic.  The firing is held void at some view context, so it supports nothing there.  `:not-forced-monotonic` names the rule's antecedent predicates and the matched literals' predicates that are not forced-monotonic (docs/nmtms.md).  A void firing has no entry when its rule concludes the same sentex through a firing that is not void and whose handles are all IN.  Taken from the stored firings at each call, not filed: the entry stands while the firing is stored and convicted, `:sentence` is the conclusion's stored spelling, and the entry carries no `:run` | `:not-forced-monotonic` `:message` |
 | `:aggregate` | an aggregate prover cannot reduce an extent — values that are not numbers of one dimension, or bounds only partially ordered.  Filed once per distinct error, since a count is recomputed rather than cached | `:message` `:values` |
 | `:qualitative-inconsistency` | the qualitative network visible from a context is unsatisfiable, so no goal naming a node of an unsatisfiable component is answered there | `:calculus` `:message` `:nodes` `:pairs` `:sources` |
 | `:metric-temporal-inconsistency` | the metric temporal constraints visible from a context include a conflicted region — a negative cycle, or a pair of facts whose dimension keys differ and which share an instant | `:message` `:unit` `:dimensions` `:nodes` `:pairs` `:cycle` |
@@ -1699,7 +1747,7 @@ membership-fluent audit at the moment the audit runs, not by a settle.
 
 #### Bounded — the pass did not cover everything
 
-So a cap never reads as full coverage. Two kinds, separate because a reader acts on
+So a cap never means full coverage. Two kinds, separate because a view context acts on
 them differently, and each one entry per edge rather than one per trigger.
 
 | entry | means | detail |
@@ -1722,10 +1770,10 @@ the ingredient of an entry does not withdraw it.  `clear-violations!` empties it
 The `:forced-conclusion` entries follow the ledger's, in content order, and are read
 off the stored firings (`checks/forced-conclusion-entries`): neither the cap nor
 `clear-violations!` removes one.  The `:inert-argument` and `:inert-rule` entries follow
-those, in content order, read off the held facts and rules
+those, in content order, derived from the held facts and rules
 (`checks/held-argument-entries`), and neither the cap nor `clear-violations!` removes
 one either. The `:not-stratified` entries of a grant or `genl` edge dropped for a cycle
-through negation come last, in content order, read off the refusal record
+through negation come last, in content order, derived from the refusal record
 (`chain/stratification-entries`). Each stays while its cycle holds and leaves when the
 grant or edge is stored ([naf.md](naf.md#stratification-from-both-arrival-orders)).
 
@@ -1754,7 +1802,7 @@ under `:unsupported` means it never had a justification at all.  A nil handle is
 `:not-stored` — the answer for a sentence the KB does not hold — while a non-handle
 (a vector of handles included) is refused (`:bad-handle`), as `why` refuses it.
 
-**`:contradicted-by` is read off the placed nogoods.**  It names the other members of
+**`:contradicted-by` is derived from the placed nogoods.**  It names the other members of
 every placed `contradicts` holding a `nogood` justification on the same antecedents as
 a defeat of the handle (`exc/defeat-member-sets`), including a nogood that does not
 convict at that context.
@@ -1786,7 +1834,7 @@ of `ask-within` / `prove-within` carry it too
 ([troubleshooting.md](troubleshooting.md#a-query-answers-nothing)).
 
 **`{:nearest n}` answers the emptiest case.**  `:not-stored` says nothing is there, which
-is exactly the answer a reader whose rule was supposed to conclude the goal cannot use.
+is exactly the answer a view context whose rule was supposed to conclude the goal cannot use.
 The fourth arity `(why-not kb sentence context {:nearest n})` runs a **bounded backward
 search** and reports, under `:nearest`, the n rules that came closest — each as
 `{:rule :rule-sentence :satisfied :missing :bindings}`, ranked by how many antecedents
@@ -1812,7 +1860,7 @@ other reason already names the thing that stopped it.
 
 ### Contract notes: `edit!`
 
-All-or-nothing is against a refusal, not against a reader: a reader on another thread
+All-or-nothing is against a refusal, not against a view context: a view context on another thread
 sees each add and each removal as it lands.  The batch's effect as one change is the
 one `watch` event it produces, or `edit-with-consequences`.
 
@@ -1919,7 +1967,7 @@ the plan's `:batch` names the belief the operation would take.
 
 A plan reads the KB as it stood when it was built.  An `edit!` of its `:batch` applies no
 `:lost-belief` check, and leaves unrestated a premise a write between the plan and the
-edit stored.  A reader beside a running operation reads belief as each settle publishes it
+edit stored.  A view context beside a running operation reads belief as each settle publishes it
 ([storage.md](storage.md#the-single-writer-contract)), and reads storage live, so it can
 find an original and its restatement both stored until the deletions.
 
@@ -1977,7 +2025,7 @@ vocabulary.  `terms` returns a sorted vector because a sorted set loses its orde
 (`smallest-n`) in O(m log n) over m hits, with the same ties as the full sort.  The heap's
 capacity starts at a small floor, since `n` can be a URL offset a caller controls.  A cap
 that is not a positive integer would otherwise raise a bare cast error (a 500 over the
-daemon) or read as no cap with `:bounded?` false, so `check-limit!` refuses it for every
+daemon) or be taken as no cap with `:bounded?` false. `check-limit!` therefore refuses it for every
 entry point taking a cap.  A regex runs over a `CharSequence` that counts the characters
 the matcher reads (`:pattern-too-costly`), because `find-terms` runs under the daemon's
 single-writer monitor and an unbounded match would stall every write behind it; the

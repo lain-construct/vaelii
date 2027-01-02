@@ -33,13 +33,13 @@
 (deftest a-priority-tags-a-soft-constraint-onto-its-marker
   (testing "set/softConstraint P → the priority rides a softPriority marker"
     (is (= '(set/softConstraint
-             (implies (unmatched A1) (softPriority 2 (idleArmy A1))))
+             (implies (unmatched A1) (softPriority 2 (idle_army A1))))
            (rules/normalize-soft-priority
-            '(set/softConstraint 2 (implies (unmatched A1) (idleArmy A1)))))))
+            '(set/softConstraint 2 (implies (unmatched A1) (idle_army A1)))))))
   (testing "a bare (unprioritized) soft is left alone"
-    (is (= '(set/softConstraint (implies (unmatched A1) (idleArmy A1)))
+    (is (= '(set/softConstraint (implies (unmatched A1) (idle_army A1)))
            (rules/normalize-soft-priority
-            '(set/softConstraint (implies (unmatched A1) (idleArmy A1))))))))
+            '(set/softConstraint (implies (unmatched A1) (idle_army A1))))))))
 
 (deftest malformed-objectives-are-refused-before-storage
   (testing "a minimize priority must be a positive integer"
@@ -56,19 +56,19 @@
   (testing "a priority is meaningless on a hard integrity constraint"
     (is (thrown? clojure.lang.ExceptionInfo
                  (rules/normalize-soft-priority
-                  '(set/hardConstraint 2 (implies (unmatched A1) (idleArmy A1)))))))
+                  '(set/hardConstraint 2 (implies (unmatched A1) (idle_army A1)))))))
   (testing "a priority must be a positive integer"
     (is (thrown? clojure.lang.ExceptionInfo
                  (rules/normalize-soft-priority
-                  '(set/softConstraint -1 (implies (unmatched A1) (idleArmy A1))))))))
+                  '(set/softConstraint -1 (implies (unmatched A1) (idle_army A1))))))))
 
 (deftest soft-cost-of-reads-level-and-weight-off-a-ground-marker
   (is (= {:priority 1 :weight 5 :marker '(minimizeCost 1 5)}
          (rules/soft-cost-of '(minimizeCost 1 5))))
-  (is (= {:priority 2 :marker '(idleArmy A1)}
-         (rules/soft-cost-of '(softPriority 2 (idleArmy A1)))))
-  (is (= {:priority 1 :marker '(idleArmy A1)}
-         (rules/soft-cost-of '(idleArmy A1)))
+  (is (= {:priority 2 :marker '(idle_army A1)}
+         (rules/soft-cost-of '(softPriority 2 (idle_army A1)))))
+  (is (= {:priority 1 :marker '(idle_army A1)}
+         (rules/soft-cost-of '(idle_army A1)))
       "an ordinary soft marker reads back level 1, no weight"))
 
 ;; ---- 2. the surface round-trips through the record (rewrap) --------------
@@ -77,7 +77,7 @@
   (tu/with-neutral-kb [kb tu/fresh]
     (let [mini (v/assert kb '(asp/minimize 1 ?w (and (pickCity A1 ?c) (stepDist A1 ?c ?w)))
                          'CxObj)
-          soft (v/assert kb '(set/softConstraint 2 (implies (unmatched A1) (idleArmy A1)))
+          soft (v/assert kb '(set/softConstraint 2 (implies (unmatched A1) (idle_army A1)))
                          'CxObj)]
       (testing "both store as soft constraint rules (never chaining)"
         (is (= :soft (rules/constraint-of (sentex-of kb mini))))
@@ -106,7 +106,7 @@
     (v/assert kb (list 'set/softConstraint 2
                        (list 'implies
                              (cons 'and (for [[_ c] cs] (list 'not (list 'pickCity a c))))
-                             (list 'idleArmy a)))
+                             (list 'idle_army a)))
               ctx {:strength :monotonic})))
 
 (defn- picks-of [labeling]
@@ -173,8 +173,8 @@
     (doseq [s '[(asp/minimize 0 ?w (stepDist A1 ?c ?w))
                 (asp/minimize 1 ?w (stepDist A1 ?c ?d))
                 (asp/minimize 1 7 (stepDist A1 ?c 7))
-                (set/softConstraint -1 (implies (unmatched A1) (idleArmy A1)))
-                (set/hardConstraint 2 (implies (unmatched A1) (idleArmy A1)))]]
+                (set/softConstraint -1 (implies (unmatched A1) (idle_army A1)))
+                (set/hardConstraint 2 (implies (unmatched A1) (idle_army A1)))]]
       (testing (pr-str s)
         (is (some #(= :not-well-formed (:type %)) (v/check kb s 'CxObj))
             "check returns the problem instead of throwing")
@@ -190,7 +190,7 @@
   (tu/with-neutral-kb [kb tu/fresh]
     (doseq [[s marker] '[[(set/softConstraint (implies (pickCity A1 ?c) (minimizeCost ?c 3)))
                           minimizeCost]
-                         [(set/softConstraint (implies (unmatched A1) (softPriority 2 (idleArmy A1))))
+                         [(set/softConstraint (implies (unmatched A1) (softPriority 2 (idle_army A1))))
                           softPriority]
                          [(set/hardConstraint (implies (pickCity ?a ?c) (cardAtMost ?a ?c)))
                           cardAtMost]
@@ -200,7 +200,7 @@
                           sumAtMost]
                          [(set/softConstraint (implies (pickCity ?a ?c) (sumAtLeast 1 ?c ?a)))
                           sumAtLeast]
-                         [(set/softConstraint (implies (unmatched A1) (and (idleArmy A1) (minimizeCost 1 3))))
+                         [(set/softConstraint (implies (unmatched A1) (and (idle_army A1) (minimizeCost 1 3))))
                           minimizeCost]
                          [(set/softConstraint 2 (implies (unmatched A1) (cardAtMost 1 A1)))
                           cardAtMost]]]
@@ -214,6 +214,61 @@
     (testing "the surface forms that normalize into the markers still assert"
       (is (int? (v/assert kb '(asp/atMost 1 ?c (pickCity ?a ?c)) 'CxObj)))
       (is (int? (v/assert kb '(asp/minimize 1 ?w (stepDist A1 ?c ?w)) 'CxObj))))))
+
+(deftest a-priority-soft-constraint-keeps-its-priority-through-expansion
+  (tu/with-neutral-kb [kb tu/fresh]
+    (doseq [[conseq expected]
+            [['(hates ?x Bob) 2]
+             ['(and (hates ?x Bob) (likes ?x Bob)) 4]]]
+      (testing (pr-str conseq)
+        (let [hs (v/assert kb (list 'set/softConstraint 2
+                                    (list 'implies
+                                          (list 'or (list 'likes '?x 'Ann)
+                                                (list 'likes '?x 'Bob))
+                                          conseq))
+                           'CxObj)]
+          (is (= expected (count hs)))
+          (doseq [h hs]
+            (let [marker (:consequent (sentex-of kb h))]
+              (is (= 'softPriority (first marker)))
+              (is (= 2 (second marker)))
+              (is (not= 'and (first (nth marker 2))))
+              (is (= 2 (:priority (rules/soft-cost-of marker)))))))))))
+
+(deftest a-priority-soft-constraint-normalizes-under-wrappers
+  (tu/with-neutral-kb [kb tu/fresh]
+    (let [rule    '(set/softConstraint 2 (implies (likes ?x Ann) (hates ?x Bob)))
+          wrapped (list 'exceptWhen '(sick ?x) rule)
+          h       (v/assert kb wrapped 'CxObj)
+          rules   (filter :antecedent (v/sentexes-in-context kb 'CxObj))]
+      (is (= 1 (count rules)) "the inline form stores the normalized rule")
+      (is (= 'softPriority (first (:consequent (first rules)))))
+      (is (= 2 (second (:consequent (first rules)))))
+      (is (= h (v/assert kb wrapped 'CxObj)) "re-asserting the inline form amends the same rule")
+      (doseq [bad [(list 'exceptWhen '(sick ?x)
+                         '(set/softConstraint 0 (implies (likes ?x Ann) (hates ?x Bob))))
+                   (list 'exceptWhen '(sick ?x)
+                         '(set/hardConstraint 2 (implies (likes ?x Ann) (hates ?x Bob))))]]
+        (is (= :not-well-formed
+               (try (v/assert kb bad 'CxObj) nil
+                    (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))
+        (is (= [:not-well-formed] (mapv :type (v/check kb bad 'CxObj)))))
+      (let [hr2 (v/assert kb '(set/softConstraint
+                               (set/softConstraint 2
+                                                   (implies (likes Ann Bob) (hates Ann Bob))))
+                          'CxObj)]
+        (is (= 'softPriority (first (:consequent (sentex-of kb hr2)))))
+        (is (= 2 (second (:consequent (sentex-of kb hr2)))))))))
+
+(deftest a-priority-soft-constraint-checks-its-consequent-naming
+  (tu/with-neutral-kb [kb tu/fresh]
+    (let [bad   '(set/softConstraint 2 (implies (likes Ann Bob) (some_thing Ann Bob)))
+          plain '(set/softConstraint (implies (likes Ann Bob) (some_thing Ann Bob)))
+          type-of (fn [s] (try (v/assert kb s 'CxObj) nil
+                               (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))]
+      (is (= :naming (type-of bad)))
+      (is (= :naming (type-of plain)))
+      (is (= [:naming] (mapv :type (v/check kb bad 'CxObj)))))))
 
 (deftest a-weight-that-is-not-a-32-bit-integer-is-refused-at-the-solve
   ;; A minimize's weight is ordinary data, so its type is known only when a solve grounds
@@ -258,7 +313,7 @@
                    (v/assert kb '(genlCx CxObjExport CxUniverse) 'CxUniverse)
                    (v/assert kb '(asp/minimize 1 ?w (and (pickCity A1 ?c) (stepDist A1 ?c ?w)))
                              'CxObjExport)
-                   (v/assert kb '(set/softConstraint 2 (implies (unmatched A1) (idleArmy A1)))
+                   (v/assert kb '(set/softConstraint 2 (implies (unmatched A1) (idle_army A1)))
                              'CxObjExport)
                    (v/export-text! kb (.getPath ^java.io.File a))
                    (slurp (io/file a file)))]

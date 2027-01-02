@@ -75,7 +75,7 @@
 (def ^:private min-limit
   "The fewest entries a scaled bound is taken to, whatever the scale.  Below this a cache
   forces the recompute of almost every read it is asked, so a scale that would compute a
-  smaller bound is read as this instead."
+  smaller bound is taken as this instead."
   16)
 
 (defonce ^:private the-profile
@@ -449,7 +449,7 @@
 
 (defn lru-peek
   "The value `lru` holds at `k`, or nil, marking it the most recently used and leaving
-  the tally unchanged: for a reader that never computes the value on a miss."
+  the tally unchanged: for a caller that never computes the value on a miss."
   [{:keys [^java.util.LinkedHashMap map]} k]
   (locking map (.get map k)))
 
@@ -940,7 +940,7 @@
     :retired-by    `{event code}`: each event in `events` that retires entries, and how
     :computed      :write, :settle, :read or :pass
     :imaged?       which section of a reasoning image carries it, or false
-    :at            its locations, each `[reasoning-field & keys]`; a reader symbol in a key
+    :at            its locations, each `[reasoning-field & keys]`; a view context symbol in a key
                    is written `::caches/reader`
     :var :cache    the var holding it; the `register-cache` id it is also registered under
     :bound         its bound as a phrase, where `:cache` gives none
@@ -982,7 +982,7 @@
      (or (some-> n parse-long) 0) (name row-name)]))
 
 (defn- scope-of
-  "A row's `:scope`, read off its location: `:pass`, `:process` for a row a static var
+  "A row's `:scope`, derived from its location: `:pass`, `:process` for a row a static var
   holds, else `:kb`."
   [{:keys [kind] held-by :var}]
   (cond (= :pass kind) :pass

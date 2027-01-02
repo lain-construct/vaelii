@@ -160,7 +160,7 @@ Source: [`docs/contexts.md` § The consumers, and what each of them may reach](.
 ## A finding contains
 
 Every finding carries the README's fields: lens, principle row, term, sentence with file and line, evidence, fix and kind.
-In this lens, the evidence is the context the sentence is in, the context it belongs in, and a reader context that sees it wrongly or misses it.
+In this lens, the evidence is the context the sentence is in, the context it belongs in, and a view context that sees it wrongly or misses it.
 
 ## Regression cases
 

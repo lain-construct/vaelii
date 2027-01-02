@@ -104,7 +104,7 @@
 
 (deftest a-rebuild-reads-the-marks-above-each-functor-off-the-props-set-cut
   ;; a chain of predicates, the top `functional` and `anti_transitive`, and a tuple of
-  ;; each: the marks above every functor are read off one memo per kind, where a
+  ;; each: the marks above every functor are derived from one memo per kind, where a
   ;; closure per functor costs the sum of the closures
   (tu/with-neutral-kb [kb tu/isolated-fresh]
     (let [ps (vec (repeatedly 12 #(tu/fresh-term :predicate 'rel)))]

@@ -40,7 +40,7 @@
 (def ^:private inherited
   "The attributes htmx resolves by walking up the DOM, so an ancestor's value reaches
   every request below it.  Everything else — the verbs, `hx-trigger`, `hx-swap-oob`,
-  `hx-vals` — is read off the element itself."
+  `hx-vals` — is derived from the element itself."
   #{"hx-boost" "hx-confirm" "hx-encoding" "hx-params" "hx-prompt" "hx-push-url"
     "hx-replace-url" "hx-select" "hx-select-oob" "hx-swap" "hx-sync" "hx-target"
     "hx-indicator" "hx-disabled-elt" "hx-include"})
@@ -92,7 +92,7 @@
 
 (defn- sites
   "Every request-issuing element in `html`, as `{:tag :own :eff :trigger}` — `eff` the
-  attributes htmx would resolve for it, `unset` read as absent.  `seed` is what the
+  attributes htmx would resolve for it, `unset` taken as absent.  `seed` is what the
   markup hangs under (empty for a whole document, the ancestors of the target for a
   fragment).  A tolerant scan with a tag stack, which is enough for markup we generated."
   [html & [seed]]
@@ -142,7 +142,7 @@
       (conj (str "selects #main out of a response targeted at " (eff "hx-target")))
 
       ;; the body points every request at the page indicator.  A poll is not a request
-      ;; the reader made, and sweeping the bar every second says the page is loading.
+      ;; the view context made, and sweeping the bar every second says the page is loading.
       (and (str/includes? trigger "every ") (inherits? "hx-indicator"))
       (conj (str "polls (" trigger ") on the inherited indicator " (eff "hx-indicator")))
 
@@ -230,7 +230,7 @@
         (is (empty? found) (str/join "\n" found))))))
 
 ;; The panels that watch a running job only render their poll *while* one runs, so the
-;; page a reader sees during a load is not the page a GET returns.  That is exactly where
+;; page a view context sees during a load is not the page a GET returns.  That is exactly where
 ;; the indicator was wrong, so the lint has to reach it.
 
 (deftest a-page-watching-a-running-load-is-clean

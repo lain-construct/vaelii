@@ -184,7 +184,7 @@
       (is (v/ask? kb (list 'partOfRegion A B) C)))))
 
 (tu/deftest-kb two-negatives-that-exhaust-the-universe-are-inconsistent
-  ;; nothing composed here: the reader alone intersects two complements to nothing, which
+  ;; nothing composed here: the view context alone intersects two complements to nothing, which
   ;; is the shape `unsatisfiable-as-given?` exists to catch
   (tu/with-terms [A B]
     (v/clear-violations! kb)

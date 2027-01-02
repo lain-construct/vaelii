@@ -156,7 +156,7 @@ returned hypotheses license.
 rule depth past which a dead end is left alone.  A hypothesis minted twelve rules deep
 explains the goal only in the sense that anything explains anything.
 
-Neither narrows silently.  A check that did would read as *there was nothing to find* when
+Neither narrows silently.  A check that did would be taken as *there was nothing to find* when
 a predicate was never granted:
 
 * `:status :capped` says the hypothesis cap left candidates unminted, in any round, even
@@ -194,7 +194,7 @@ An ordinary premise:
 |---|---|
 | strength | `:default`.  A `:monotonic` fact that contradicts it defeats it, and what it licensed goes OUT with it — through the ordinary path, with no abduction-specific rule anywhere.  Retract the fact and the assumption revives |
 | context | the scratch context, so nothing that existed before the call can see it |
-| provenance | `{:abduced true :abduced-for <goal>}`, asserted with `:creator :vaelii.impl.abduce/hypothesis`, so a reader of the record can tell an assumption from something a person asserted, and what it was assumed *for* |
+| provenance | `{:abduced true :abduced-for <goal>}`, asserted with `:creator :vaelii.impl.abduce/hypothesis`, so a caller reading the record can tell an assumption from something a person asserted, and what it was assumed *for* |
 | justification | none.  It is assumed, not derived; `premise?` is true and `why` reports it as one |
 
 The `genlCx` edge that makes the scratch context is `:monotonic`: which context sees which

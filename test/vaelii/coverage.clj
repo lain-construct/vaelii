@@ -39,7 +39,7 @@
 (defn first-hit-cover
   "Cloverage's probe `cover` reduced to its first call per form: the returned probe calls
   `cover` when the form's slot in `seen` is unset and sets it, and does nothing after.
-  A covered form's hit count reads 1, or more when threads race on its first hit. A form
+  A covered form's hit count fetches 1, or more when threads race on its first hit. A form
   index past the end of `seen` calls `cover` every time."
   [cover ^booleans seen]
   (fn [idx]

@@ -707,6 +707,20 @@
         (v/retract! kb @decl)
         (is (= 1 (count (stored kb (list noteOf '?x "n")))) (str order ": one row after"))))))
 
+(tu/deftest-kb re-adding-a-quoted-arg-declaration-restores-the-written-mention
+  (tu/with-terms [noteOf PairFn A B]
+    (v/assert kb (list 'binary_function PairFn) U)
+    (v/assert kb (list 'commutative PairFn) U)
+    (let [decl (v/assert kb (list 'quotedArg noteOf 1 'expression) U)]
+      (v/assert kb (list noteOf (list PairFn B A) "n") U)
+      (let [written (stored kb (list noteOf '?x "n"))]
+        (is (= #{(list noteOf (list PairFn B A) "n")} written))
+        (v/retract! kb decl)
+        (is (= #{(list noteOf (list PairFn A B) "n")} (stored kb (list noteOf '?x "n"))))
+        (v/assert kb (list 'quotedArg noteOf 1 'expression) U)
+        (is (= written (stored kb (list noteOf '?x "n")))
+            "re-adding the declaration restores the written mention")))))
+
 (defn- mention-reads
   "What `context` answers, in order, to the sorted and the written spelling of
   `(noteOf (PairFn B A) n)` and to `(noteOf (PairFn A ?x) n)`."
@@ -715,7 +729,7 @@
    (v/ask? kb (list noteOf (list PairFn B A) n) context)
    (vec (v/ask kb (list noteOf (list PairFn A '?x) n) context))])
 
-(tu/deftest-kb a-reader-the-mention-does-not-reach-reads-the-compound-under-its-marks
+(tu/deftest-kb a-view-context-the-mention-does-not-reach-reads-the-compound-under-its-marks
   (tu/with-terms [noteOf PairFn A B CxA CxB]
     (v/assert kb (list 'binary_function PairFn) U)
     (v/assert kb (list 'commutative PairFn) U)
@@ -779,7 +793,7 @@
 (tu/deftest-kb ^:slow a-forward-rule-reads-a-compound-at-a-mention-as-its-placement-reads-it-in-every-order
   (tu/with-neutral-kb [kb tu/isolated-fresh] (mention-firings-agree kb true)))
 
-(tu/deftest-kb a-sub-predicate-row-answers-a-mention-the-reader-does-not-reach
+(tu/deftest-kb a-sub-predicate-row-answers-a-mention-the-view-context-does-not-reach
   (doseq [edge ['genl 'genlInverse] declaration-first? [true false]]
     (tu/with-terms [noteOf subNoteOf PairFn A B CxA CxB]
       (let [declare #(v/assert kb (list 'quotedArg noteOf 1 'expression) CxA)
@@ -814,7 +828,7 @@
             (str edge ", declared in " declared-in ", row in " row-in ": " noteOf
                  " declares no mention, so it reads the row's compound under its marks"))))))
 
-(tu/deftest-kb a-reader-that-does-not-believe-the-mention-reads-the-compound-under-its-marks
+(tu/deftest-kb a-view-context-that-does-not-believe-the-mention-reads-the-compound-under-its-marks
   (doseq [deny-first? [false true]]
     (tu/with-terms [noteOf PairFn A B note_flag]
       (let [deny #(v/assert kb (list 'not (list note_flag noteOf)) U {:strength :monotonic})]

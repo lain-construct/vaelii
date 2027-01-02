@@ -33,20 +33,20 @@
   "Version 1: field-map frames, chunked framing, handles preserved."
   1)
 
-;; The stream names live in `vaelii.impl.io.frames`, shared with the import reader —
+;; The stream names live in `vaelii.impl.io.frames`, shared with the import view context —
 ;; the two halves of the round trip must agree on the layout, so it is stated once.
 
 (def variants
   "What a dump can hold.  `:records` is the whole KB — everything else is derived from
   the records and rebuilt on the way in.  `:records+index` adds the index as a cache the
-  reader may or may not use; it never adds knowledge, only speed."
+  view context may or may not use; it never adds knowledge, only speed."
   #{:records :records+index})
 
 ;;; ── compression ───────────────────────────────────────────────────────
 
 (def ^:private compressions
   "What a writer emits: `:gzip` (the default), `:xz` and `:none`. The encoder is per chunk, so
-  the peak is one encoder whatever the corpus. The reader also reads `:zstd` from a dump
+  the peak is one encoder whatever the corpus. The view context also reads `:zstd` from a dump
   another tool wrote, and the writer does not emit it. Measurements: docs/storage.md,
   \"Exporting and importing a dump\"."
   #{:gzip :xz :none})
@@ -145,18 +145,24 @@
                           (as-> r (subs r 0 (min 12 (count r)))))]
                  (remove str/blank?) seq (str/join " "))))))
 
+(defn build-label
+  "How this build names itself: the engine jar's version and revision, else the git HEAD
+  of the working directory, else `dev`.  Diagnostic; the source digest is the engine's
+  identity."
+  []
+  (or (jar-build) (git-head) "dev"))
+
 (defn- writer-id
   "How the writing build names itself in `meta.edn`: the `vaelii.build` system
   property or `VAELII_BUILD` when a build sets a build label (a blank one sets none), else
-  the engine jar's version and revision, else the git HEAD of the working directory, else
-  `dev`.
+  `build-label`.
   Diagnostic only — a dump that will not read is first a question about which build
   wrote it."
   []
   (str "vaelii "
        (or (some-> (System/getProperty "vaelii.build") str/trim not-empty)
            (some-> (System/getenv "VAELII_BUILD") str/trim not-empty)
-           (jar-build) (git-head) "dev")))
+           (build-label))))
 
 (defn- write-meta!
   "Write `meta.edn` — an array map, so the file reads in the order the schema is
@@ -201,9 +207,9 @@
 
   `index.edn` is what makes the entries usable rather than merely present — the layout
   version they are keyed in, and the fingerprint of the records they were derived from.
-  A reader with either answer different discards them.  It is written **after** the
+  A view context with either answer different discards them.  It is written **after** the
   entries, for the same reason `meta.edn` is written last: a half-written entry stream
-  with no `index.edn` beside it is read as a dump that simply has no index."
+  with no `index.edn` beside it is taken as a dump that simply has no index."
   [^File d index fingerprint frame-opts]
   (let [idx-d (io/file d frames/index-dir)]
     (.mkdirs idx-d)

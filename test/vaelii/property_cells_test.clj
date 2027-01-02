@@ -2,13 +2,13 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.property-cells-test
   "One witness per property a subsystem claims and its own tests leave unasserted: context
-  scoping, belief filtering and order independence, across the anytime readers, the lookup
-  levels, exceptions, schematic rewriting, modal belief, generators and abduction — and
+  scoping, belief filtering and order independence, across the anytime view contexts, the lookup
+  levels, exceptions, ground rewriting, modal belief, generators and abduction — and
   locality through a whole KB on each index and network representation, where
   `jtms_locality_test` reads the touched set off a bare network.
 
   Each test states one subsystem against one property: a sibling context that must not see, a
-  stored-but-defeated sentex that must not be read as believed, or two arrival orders that
+  stored-but-defeated sentex that must not be taken as believed, or two arrival orders that
   must agree.  Each opens with the control that makes its absence mean something — the
   owning context answers, the undefeated fact is read — so an empty read cannot pass by
   reading nothing."
@@ -160,25 +160,25 @@
 ;; ---- equational / scoping ----------------------------------------------
 
 (tu/deftest-kb an-equation-does-not-rewrite-a-sibling-fact
-  (tu/with-terms [fatherOf grandfather_of parent_chain Tom Ann CxA CxB]
+  (tu/with-terms [FatherOfFn GrandfatherFn parent_chain Aa CxA CxB]
     (siblings! kb CxA CxB)
-    (let [orig #(list parent_chain (list fatherOf (list fatherOf %)))
-          norm #(list parent_chain (list grandfather_of %))]
-      (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
+    (let [orig #(list parent_chain (list FatherOfFn (list FatherOfFn %)))
+          norm #(list parent_chain (list GrandfatherFn %))]
+      (v/assert kb (list 'equals (list FatherOfFn (list FatherOfFn Aa)) (list GrandfatherFn Aa))
                 CxA)
-      (v/assert kb (orig Ann) CxA)
-      (v/assert kb (orig Tom) CxB)
+      (v/assert kb (orig Aa) CxA)
+      (v/assert kb (orig Aa) CxB)
       (testing "control: the equation rewrites a fact in its own context"
-        (is (seq (v/sentexes-matching kb (norm Ann) CxA))))
+        (is (seq (v/sentexes-matching kb (norm Aa) CxA))))
       (testing "the sibling's fact is not rewritten"
-        (is (seq (v/sentexes-matching kb (orig Tom) CxB))
+        (is (seq (v/sentexes-matching kb (orig Aa) CxB))
             "the original no longer matches in the sibling")
-        (is (empty? (v/sentexes-matching kb (norm Tom) CxB))
+        (is (empty? (v/sentexes-matching kb (norm Aa) CxB))
             "the rewritten form matches in the sibling")
-        (is (nil? (v/handle-of kb (norm Tom) CxB))
+        (is (nil? (v/handle-of kb (norm Aa) CxB))
             "a rewritten twin was stored in the sibling")
-        (is (= [{'?y Tom}] (v/ask kb (list parent_chain (list fatherOf (list fatherOf '?y))) CxB)))
-        (is (empty? (v/ask kb (list parent_chain (list grandfather_of '?y)) CxB)))))))
+        (is (= [{'?y Aa}] (v/ask kb (list parent_chain (list FatherOfFn (list FatherOfFn '?y))) CxB)))
+        (is (empty? (v/ask kb (list parent_chain (list GrandfatherFn '?y)) CxB)))))))
 
 ;; ---- belief (modal) / belief -------------------------------------------
 

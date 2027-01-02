@@ -378,7 +378,7 @@
   application (`timepoint/open-side`)?"
   [side x]
   (and (= :unbounded (first (tp/open-side x)))
-       (= side (second (tp/open-functions (first (tp/thing-of x)))))))
+       (= side (second (dt/open-functions (first (tp/thing-of x)))))))
 
 (defn- by-terms
   "`[]` when the terms alone place `p` before `q` (`strict?`) or at or before it.  They
@@ -449,7 +449,7 @@
 ;; ---- the tightest known lower bound -----------------------------------------
 
 (defn readings
-  "The `[start end]` pairs of nodes the time `x` can be read as: `[x x]` for an
+  "The `[start end]` pairs of nodes the time `x` can be taken as: `[x x]` for an
   `InstantFn` moment, the term's own start and end points for any other ground compound,
   and both for a symbol, which can name a moment or a thing with extent."
   [x]

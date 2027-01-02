@@ -60,7 +60,7 @@
   `^:unsynchronized-mutable`, so a write publishes through no barrier: a second thread
   reading this index may see an array reference, a capacity or the CSR-mode flag from
   before a growth or a compaction, and there is no happens-before edge that would stop
-  it.  The atom- and lock-based backends give an incidental reader beside the writer a
+  it.  The atom- and lock-based backends give an incidental view context beside the writer a
   consistent snapshot; this one does not, and it is the caller's job to keep its reads on
   the writer's thread or behind a synchronizer of its own.  The fields are unsynchronized
   because the walk reads them at every frontier node, which is the index's hottest loop
@@ -358,7 +358,7 @@
 ;; ---- the snapshot's two participants -------------------------------------
 ;; `vaelii.impl.disk.index-snapshot` writes the trie in `:trie` and the root columns in
 ;; `:roots`, and asks each of them the same three questions through
-;; `vaelii.impl.types.snapshot`'s `SnapshotSections`.  Both fields are read off the store
+;; `vaelii.impl.types.snapshot`'s `SnapshotSections`.  Both fields are derived from the store
 ;; directly, so this namespace carries no second vocabulary for them.
 
 (defn columnar? [store] (instance? ColumnarIndexStore store))

@@ -6,7 +6,7 @@
 
   Reached from outside through `vaelii.core/specified-violations`,
   `vaelii.core/exists-violations` and `vaelii.core/all-specified-violations`, which are
-  thin delegations to the readers here.
+  thin delegations to the view contexts here.
   The audit reads through `vaelii.core/ask`'s per-context step (`quasiquote/ask-prepared`),
   so this namespace sits **below** `vaelii.core` and `vaelii.core` requires it — no layering
   inversion.  The audit still answers what a user's `ask` answers: it passes only concrete
@@ -17,7 +17,7 @@
   records beside a sanctioned placeholder functor, audited for existence alone
   (`exists-violations`), `predAllSpecified` / `predSpecifiedAll` are an **integrity
   audit**: given a declaration that every instance of a collection ought to have a
-  *determinate*, contract-satisfying filler, the reader here reports the instances
+  *determinate*, contract-satisfying filler, the view context here reports the instances
   with no admissible one — `{:status :audited :violations #{…}}` — or an explicit
   `{:status :gap …}` declaration-contract diagnostic.  It is not a
   stored rule and concludes nothing — it reads the declaration and the beliefs and hands
@@ -52,15 +52,15 @@
 (defn indeterminate-term?
   "Is `term` an **indeterminate** filler in `ctx` — a member of the extensible
   `indeterminate_term` category (core.txt)?  A skolem constant is the built-in first
-  member, read off its `SkolemFn` minting expression because a skolem's membership is
+  member, derived from its `SkolemFn` minting expression because a skolem's membership is
   never a stored fact; a further kind added with `(genl NewKind indeterminate_term)` is
   picked up through ordinary collection membership.
 
   `vaelii.impl.provers/indeterminate-term?` **is** the implementation, so the audit and
   the `different` prover's UNA identity exemption cannot disagree about a term.  This
   namespace sits above the prover registry, which is what makes the call possible; two
-  copies agreeing by inspection did diverge, on a membership one reader derived and the
-  other read as stored.
+  copies agreeing by inspection did diverge, on a membership one view context derived and the
+  other taken as stored.
 
   A non-skolem NAT that is not declared an `indeterminate_term`, a bare individual and a
   literal are all determinate; the blanket non-skolem-NAT determinacy question is not
@@ -405,8 +405,8 @@
     :else (update previous :violations into (:violations result))))
 
 (defn- declaration-context-audits
-  "Emit cumulative results after each eligible reader. `audit` reads one declaration's
-  two arguments, a reader and the member-eligibility predicate in that reader."
+  "Emit cumulative results after each eligible view context. `audit` reads one declaration's
+  two arguments, a view context and the member-eligibility predicate in that view context."
   [kb functor audit declarations]
   (let [declarations (budget/checked-seq declarations)
         [pred indep] (first declarations)
@@ -460,7 +460,7 @@
 
 (defn specified-declaration-audits
   "Every declaration audit as a lazy stream of `[declaration result]` entries.
-  A stored Specified declaration audits every known reader seeing that requirement and
+  A stored Specified declaration audits every known view context seeing that requirement and
   an ordinary defining home of an instance, each with its own population, contracts and
   fillers, and the results combine under one canonical key. Native-only registry answers
   retain the supplied context, since their binding maps carry no defining context.
@@ -538,7 +538,7 @@
   Return `{:status :audited :violations #{…}}`, or `:gap` for an empty classifier or an
   unclassified instance's incomplete defining support. Ordinary defining-home eligibility
   exempts only proved skeletal-only instances; no-home instances remain audited in the
-  actual reader. The five-argument arm accepts a stored declaration's reader eligibility.
+  actual view context. The five-argument arm accepts a stored declaration's view context eligibility.
   Membership derived by genl or argument preservation counts. See docs/integrity.md.
   Eligibility is read first; an eligible instance no member's open `(K ?x)` returns
   (`member-coverage`) asks `(K x)` of each member in order."
@@ -582,8 +582,8 @@
   "Every `typeAllSpecified` declaration visible in `ctx`, audited, as a lazy stream of
   `[[typeAllSpecified classifier indep] result]` entries in content order.
 
-  As for `specified-declaration-audits`, each stored declaration audits every known reader
-  seeing it and an instance's ordinary defining home. Each reader supplies its own
+  As for `specified-declaration-audits`, each stored declaration audits every known view context
+  seeing it and an instance's ordinary defining home. Each view context supplies its own
   population and classifier memberships; cumulative findings share one declaration key.
   Native-only declaration answers retain `ctx`."
   [kb ctx]
@@ -601,9 +601,9 @@
   Binary keys are `[functor pred indep]`; Exists and legacy-ternary keys keep all
   arguments. Results are `{:status :audited :violations #{…}}` or explicit `:gap`
   diagnostics. Omit satisfied declarations, never gaps; an empty map is clean.
-  Specified audits every eligible defining reader, exempts only proved skeletal-only
+  Specified audits every eligible defining view context, exempts only proved skeletal-only
   instances, and reports incomplete support. No-home/native answers retain the actual
-  reader. Uses the same declaration stream as `kb-integrity`; see docs/integrity.md."
+  view context. Uses the same declaration stream as `kb-integrity`; see docs/integrity.md."
   [kb ctx]
   (call-cap/counted
    sweep kb

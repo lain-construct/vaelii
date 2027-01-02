@@ -223,7 +223,7 @@ if (( LIVE )); then
 else
   echo "running $n namespaces at $selector across $jobs shard(s) — $(revision_line) — logs in $OUT"
 fi
-# The same facts into the run directory, for a reader watching this run go.  The
+# The same facts into the run directory, for a view context watching this run go.  The
 # shard logs carry the revision header but not the selector or the shard count,
 # and a bare `lein test-parallel` writes no other file here — `gate.sh` captures
 # this stdout into `test.log`, and a run outside `lein gate` captures nothing.  So

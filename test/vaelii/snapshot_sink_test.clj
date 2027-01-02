@@ -75,7 +75,7 @@
     (acc)))
 
 (defn- answers
-  "What the KB retrieves — the belief that reaches a reader *through* the index.  Equal
+  "What the KB retrieves — the belief that reaches a view context *through* the index.  Equal
   before and after a rebuild iff the index is complete either way."
   [kb {:keys [bird flies grandparentOf Tweety Opus Ann Cid ctx]}]
   {:flies-tweety (count (v/sentexes-matching kb (list flies Tweety) ctx))
@@ -187,11 +187,11 @@
           (p/clear-index! (:index kb))
           (is (= {:index :rebuild :reason :absent}
                  (snap/load-index! (snap/file-source (.getPath dir)) (:index kb) fingerprint))
-              "sections with no manifest read as no image")))
+              "sections with no manifest taken as no image")))
       (finally (tu/rm-rf! dir)))))
 
 (deftest a-layout-this-build-does-not-key-in-is-discarded
-  ;; The sharpest class: an index in another layout would read as *empty* rather than as
+  ;; The sharpest class: an index in another layout would be taken as *empty* rather than as
   ;; wrong, so nothing downstream would notice.  Both halves of the layout version — the
   ;; snapshot format and `kv/index-layout-version` — are checked.
   (tu/with-cleared-kb [kb tu/fresh]
@@ -316,8 +316,8 @@
             "and the file round-trips to the whole corpus"))
       (finally (tu/rm-rf! dir)))))
 
-(deftest a-reader-dropped-early-releases-its-file
-  ;; The chunked reader is a lazy seq over an open file, and a consumer that stops
+(deftest a-read-function-dropped-early-releases-its-file
+  ;; The chunked parser is a lazy seq over an open file, and a consumer that stops
   ;; before the end — an install refusing a frame, a `take` — cannot be seen by the seq.
   ;; `close-frames!` closes the stream on request; a failure inside the seq closes it
   ;; before the throw travels; and the file is released when the seq is dropped.
@@ -342,7 +342,7 @@
           (let [^File torn (File. dir "torn.nippy.stream")]
             (io/copy f torn)
             ;; overwrite the second chunk's payload with bytes no thaw accepts, keeping
-            ;; its length prefix intact so the reader asks the stream for it
+            ;; its length prefix intact so the parser asks the stream for it
             (with-open [raf (java.io.RandomAccessFile. torn "rw")]
               (let [len (.readInt raf)]
                 (.seek raf (+ 4 len 4))
@@ -354,8 +354,8 @@
       (finally (tu/rm-rf! dir)))))
 
 (defn- closer-over-a-walked-seq
-  "A `frames/closer` over a chunked reader of `f` whose first two chunks have been read, and
-  a weak reference to that reader's head, which nothing else holds."
+  "A `frames/closer` over a chunked parser of `f` whose first two chunks have been read, and
+  a weak reference to that view context's head, which nothing else holds."
   [f]
   (let [s (frames/read-chunked-seq f :none)]
     (dorun (take 8 s))
@@ -382,7 +382,7 @@
 
 ;;; ── the record hash across builds ─────────────────────────────────────
 
-;; An index dump carries the fingerprint of the records it was derived from, and the reader
+;; An index dump carries the fingerprint of the records it was derived from, and the view context
 ;; recomputes that fingerprint with the running build.  The two digests are literals, so a
 ;; change to what `record-hash` reads of a rule or of a negative literal fails here instead
 ;; of discarding the index of every dump already written.

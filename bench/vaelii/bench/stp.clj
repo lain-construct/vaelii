@@ -148,7 +148,7 @@
 (defn- grow-loop
   "The chain **growing**: each step states a gap to an instant the network has never held,
   which is what loading a timeline one fact at a time does.  The instant count rises with
-  the loop, so the node set is read off the network each step.  `warm?` picks the route."
+  the loop, so the node set is derived from the network each step.  `warm?` picks the route."
   [net n adds warm?]
   (loop [net'  net
          state (stp/close-state net (stp/nodes net))

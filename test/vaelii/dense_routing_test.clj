@@ -42,7 +42,7 @@
                       :calendar :nat-argument :rule-consequent-head :application-argument)
       [(nth k 0) (nth k 1)]
       :exception-index (if (= :rules (nth k 1)) [:exception-index :rules] [:exception-index :predicate])
-      (:context-root :argument-slot :unary-slot :term-index :term-names :rule-antecedent-keys
+      (:context-root :argument-slot :unary-slot :term-index :term-names :content-digest :rule-antecedent-keys
                      :opposed-in :opposed-bodies :opposed-functor :opposed-between
                      :tax-installs :exception-keys :mint-terms :mint-rules :unary-multi
                      :unary-kept :unary-kept-types :unary-denied :unary-denied-types
@@ -62,6 +62,7 @@
     [:rule-consequent-head :handles] [:application-argument :handles] [:tax-support :handles]
     [:tax-named :handles]
     [:mint :handles] [:mint-in :handles]
+    [:content-digest]
     [:exception-index :predicate] [:exception-index :rules]})
 
 (def ^:private count-families
@@ -101,7 +102,7 @@
   "The families the columnar roots keep in their fallback: the counters keyed by a
   predicate, functor, rule key or kind, and the one `:mint-in` node's children.  Every
   other family packs — a handle set as handles, a node's children and a name set as ids in
-  the shared token dictionary — and a node count the roots read off the node's leaves is
+  the shared token dictionary — and a node count the roots derived from the node's leaves is
   stored nowhere (`counted-families`)."
   #{[:predicate-extent :count] [:rule-antecedent :count] [:rule-consequent :count]
     [:rule-extent :count] [:self-tuple :count] [:mint-in :count] [:mint-in :children]})
@@ -242,7 +243,7 @@
           (counted-families fam)
           (do (is (pos? (long (p/kv-get roots k))) (str fam " answers the node's count"))
               (is (not-any? #(= k (first %)) (dense-roots/fallback-entries roots))
-                  (str fam " is read off the leaves, so the fallback holds no entry for it")))
+                  (str fam " is derived from the leaves, so the fallback holds no entry for it")))
 
           (count-families fam)
           (is (pos? (long (p/kv-get roots k))) (str fam " answers the node's count"))

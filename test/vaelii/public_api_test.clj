@@ -250,8 +250,8 @@
 
 (tu/deftest-kb the-shipped-reasoners-are-nameable-and-registrable-from-core
   (testing "the list covers the six algebras, the three quantitative reasoners, the
-            calendar clock, the instant-inclusion and start-bound readers and the
-            brave/cautious dilemma reader"
+            calendar clock, the instant-inclusion and start-bound view contexts and the
+            brave/cautious dilemma view context"
     (is (= [:allen :brave-cautious :calendar :cardinal :distance :duration :includes-instant
             :metric-time :point :rcc8 :relative :sign :tightest-start-bound]
            (v/reasoners)))
@@ -260,7 +260,7 @@
                                :tightest-start-bound :brave-cautious})
                  (v/reasoners)))
         "every calculus is registrable, and the list adds the quantitative three, the
-         calendar and the inclusion and start-bound readers, which are not relation algebras"))
+         calendar and the inclusion and start-bound view contexts, which are not relation algebras"))
   (testing "each name resolves to a prover value"
     (doseq [nm (v/reasoners)]
       (is (some? (v/reasoner nm)) (str nm))))
@@ -318,7 +318,7 @@
 ;; ---- the boundary itself ------------------------------------------------
 ;;
 ;; The claim `vaelii.core` makes about itself is checkable, so check it. Six public
-;; namespaces: the engine, and the five entry points a reader is told to run or
+;; namespaces: the engine, and the five entry points a person is told to run or
 ;; require. Everything under `vaelii.impl.*` is free to change without notice, which
 ;; is only true if nothing public is spelled that way.
 
@@ -380,12 +380,12 @@
   `vaelii.core` has already loaded the namespace.  Reading the file and walking the forms
   catches all six as the symbols they are, and a string stays a string.
 
-  `read-string` per top-level form with `*read-eval*` off; reader metadata and `#\"…\"`
+  `read-string` per top-level form with `*read-eval*` off; view context metadata and `#\"…\"`
   patterns survive it, and a `::alias/k` keyword would not, so anything unreadable is
   reported rather than skipped.  The read runs in a namespace of its own: a bare `::k`
   resolves against `*ns*`, and read under whatever namespace the runner left current — a
   coverage run leaves the last one it instrumented, `vaelii.impl.relative` — every `::k`
-  in the file would read as an impl keyword."
+  in the file would be taken as an impl keyword."
   [^java.io.File file]
   (let [src (str "[" (slurp file) "]")
         forms (binding [*read-eval* false
@@ -531,7 +531,7 @@
 
 (tu/deftest-kb an-extent-option-nothing-reads-is-refused
   ;; The one option the extent fns take is the belief filter, so the silent-default
-  ;; failure is the filter silently off: `{:believed true}` (missing the `?`) reads as
+  ;; failure is the filter silently off: `{:believed true}` (missing the `?`) means
   ;; no key at all and the stored extent comes back whole, defeated defaults included —
   ;; indistinguishable from a believed extent with nothing defeated in it.
   (tu/with-terms [flies Tweety CxExtent]
@@ -545,7 +545,7 @@
           (is (= [:believed] (:unknown (ex-data e))))
           (is (re-find #":believed\?" (ex-message e))
               "the right spelling is in the message"))))
-    (testing "a non-map opts is refused rather than read as no filter"
+    (testing "a non-map opts is refused rather than be taken as no filter"
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"must be a map"
                             (v/sentexes-in-context kb CxExtent :believed?))))
     (testing "the accepted spelling still filters"

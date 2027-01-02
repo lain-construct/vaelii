@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.web-vantage-test
-  "The /vantage page: what a sentence pattern or a term reads as from a context, from the
+  "The /vantage page: what a sentence pattern or a term means from a context, from the
   contexts it sees that store a match, and from the contexts that see it.  Each test builds
   one of the five cases docs/web.md names and reads the rows the drawing holds."
   (:require [clojure.string :as str]

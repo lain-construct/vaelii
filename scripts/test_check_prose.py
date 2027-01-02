@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of check-prose.py: P7's prose-unit reader, sentence splitter and word counter,
+"""Tests of check-prose.py: P7's prose-unit parser, sentence splitter and word counter,
 and the per-file budget. Run: python3 scripts/test_check_prose.py"""
 
 import contextlib
@@ -21,7 +21,7 @@ def words(n):
 
 
 def counts(rel, text):
-    """Returns the word count of every sentence `rel`'s P7 reader finds in `text`."""
+    """Returns the word count of every sentence `rel`'s P7 parser finds in `text`."""
     return [n for unit in cp.prose_units(rel, text.split("\n"))
             for _, n, _ in cp.sentences(unit)]
 

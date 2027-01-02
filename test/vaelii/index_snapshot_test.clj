@@ -47,7 +47,7 @@
   (tu/rm-rf! to)
   (.mkdirs (File. to))
   ;; hoisted and hinted: the options array is the same on every file, and unhinted it
-  ;; reads as Object at the call, which is a reflective `Files/copy` per file
+  ;; means Object at the call, which is a reflective `Files/copy` per file
   (let [^"[Ljava.nio.file.CopyOption;" opts
         (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING])]
     (doseq [^File src (.listFiles (File. from)) :when (.isFile src)]
@@ -99,7 +99,7 @@
   kb)
 
 (defn- answers
-  "Everything the index is asked for, through the public surface plus the index reads no
+  "Everything the index is asked for, through the public surface plus the index fetches no
   query would notice going wrong: `term-count`, the root count, and **both** argument
   paths.
 
@@ -217,7 +217,7 @@
               trie  (:trie (:index kb2))
               roots (:roots (:index kb2))]
           (is (zero? rebuilds))
-          (is (snapshot-types/snapshot-mapped? trie) "the trie reads its mapped image")
+          (is (snapshot-types/snapshot-mapped? trie) "the trie fetches its mapped image")
           (is (snapshot-types/snapshot-mapped? roots) "the roots read their mapped image")
           (v/close! kb2)
           (is (not (snapshot-types/snapshot-mapped? trie))
@@ -275,7 +275,7 @@
 ;; ---- the symbol pool is sized to the image's dictionary -------------------
 
 (defn- record-symbols
-  "Every symbol occurrence in `kb`'s stored records, read off each record's fields as
+  "Every symbol occurrence in `kb`'s stored records, derived from each record's fields as
   thawed, so a symbol is the instance the record holds."
   [kb]
   (let [rs (:records kb)]
@@ -823,7 +823,7 @@
     ;; one is the pattern `forward-chain` is built on.  The mid-life refresh puts a
     ;; `columnar/compact!` on that write path, so the supported pattern now freezes the trie
     ;; under an unconsumed tail, and once mapped it thaws the leaf columns out from under one
-    ;; too.  Both are safe, and the reason is in `save!`: an index read is eager per read, so
+    ;; too.  Both are safe, and the reason is in `save!`: an index fetch is eager per read, so
     ;; a freeze lands between reads and never inside one.  Here to stay safe.
     (with-properties {"vaelii.disk.compact-min-interval-ms" "0"
                       "vaelii.index.snapshot-drift" "0.2"}
@@ -852,7 +852,7 @@
                     (is (pos? @saves))
                     (is (not (snapshot-types/snapshot-mapped? (:trie (:index kb2))))
                         "and the walk's own writes thawed it, so the freeze ran over heap arrays")
-                    (testing "and at a variable context, where the fan reads the index per reader"
+                    (testing "and at a variable context, where the fan reads the index per view context"
                       (reset! saves 0)
                       (let [want (walked kb2 '(parentOf ?x ?y) '?ctx)]
                         (is (= want (walk-writing! kb2 '(parentOf ?x ?y) '?ctx "SnapFanned"))))
@@ -936,11 +936,11 @@
               (is (zero? rebuilds))
               (is (= want (answers kb2))))))))))
 
-;; ---- the refusals the section readers raise ------------------------------
+;; ---- the refusals the section view contexts raise ------------------------------
 ;;
 ;; `load!` answers every one of these with `{:index :rebuild}`, which is the whole design:
 ;; an image in doubt is discarded and the records are always enough.  The refusals
-;; themselves are raised one layer down, at the readers, which is where a caller reading
+;; themselves are raised one layer down, at the view contexts, which is where a caller reading
 ;; a `:type` out of an `ex-data` meets them — so they are provoked there.
 
 (defn- zero-magic!
@@ -1058,7 +1058,7 @@
               d     (ex-data e)]
           (is (= :torn-snapshot (:type d)))
           (is (= (dec (long (:durable d))) (:loaded d))
-              "the refusal carries both counts, so a reader sees the size of the shift")
+              "the refusal carries both counts, so a view context sees the size of the shift")
           (is (pos? (long (:durable d))) "and the log it was read against is a real one"))))))
 
 ;; ---- a dictionary an older build wrote twice ----------------------------

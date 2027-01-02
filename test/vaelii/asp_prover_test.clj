@@ -119,7 +119,7 @@
                   'CxUniverse)
         (is (not (v/ask? kb (list 'suspected_pacifist nixon) 'CxUniverse)))))))
 
-(deftest the-reader-is-opt-in
+(deftest the-brave-cautious-prover-is-opt-in
   (when asp?
     (tu/with-neutral-kb [kb tu/fresh]
       (let [{:keys [pacifist nixon]} (nixon-diamond kb)]
@@ -155,7 +155,7 @@
         (is (modal? kb m (list glad Pat) CxChild) (str m " in the child"))
         (is (not (modal? kb m (list glad Pat) CxSibling)) (str m " in the sibling"))))))
 
-(deftest a-datum-a-placed-defeat-hides-from-the-reader-is-neither-brave-nor-cautious
+(deftest a-datum-a-placed-defeat-hides-from-the-view-context-is-neither-brave-nor-cautious
   ;; A monotonic denial in the child defeats the parent's default there and below, and the
   ;; default stays IN in the network for the parent.  No dilemma moves it, so its answer
   ;; is its belief as the asking context reads it (`res/believed-at?`), not `jtms/in?`.
@@ -195,7 +195,7 @@
         (is (not (contains? (:supportable cls) quaker)))
         (is (not (contains? (:true cls) quaker)))))))
 
-(deftest classify-local-classifies-only-a-datum-the-reader-believes
+(deftest classify-local-classifies-only-a-datum-the-view-context-believes
   ;; A monotonic denial defeats the one-sided conclusion, which stays IN in the network.
   (tu/with-neutral-kb [kb tu/fresh]
     (let [{:keys [opposes opposes-form ethical]} (extended-nixon kb)
@@ -239,7 +239,7 @@
 
 (deftest backend-brave-cautious-on-derived-conclusions
   ;; With a backend the members come from `classify-program`, which holds members only; a
-  ;; derived conclusion is read off `classify-local`, so the two paths answer alike.
+  ;; derived conclusion is derived from `classify-local`, so the two paths answer alike.
   (when asp?
     (extended-nixon-reads)))
 

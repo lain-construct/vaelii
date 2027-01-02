@@ -1,10 +1,14 @@
 # Arriving from another system
 
+This is the Engine docs entry point: the orientation pages for Cyc, ASP, Prolog, defeasible logic and production rules, and the facts that hold whatever you arrived from.
+
+**See also:** [Overview](https://vaelii.com/) · [Textbook](https://github.com/vaelii/vaelii-edu/releases) · **Engine docs** · [Run the engine](https://github.com/vaelii/vaelii) · [All source](https://github.com/vaelii)
+
 - **Covers:** which orientation page to read if you already think in Cyc, answer set
   programming, defeasible logic, Prolog or Datalog, or a production rule engine — and the handful of facts
   that hold whatever you arrived from.
 - **Not here:** the engine. Every line below routes to the page that owns it, and the map
-  for a reader with no prior is [README.md](README.md).
+  for a person with no prior is [README.md](README.md).
 - **Assumes:** nothing. The vocabulary is [glossary.md](glossary.md) and the model is the
   [README](../README.md).
 
@@ -17,13 +21,14 @@
 | defeasible logic (SPINdle, Deimos) | [from-defeasible-logic.md](from-defeasible-logic.md) | a tie between two defaults is believed on both sides, and superiority is written as an `exceptWhen` |
 | Prolog or Datalog | [from-prolog.md](from-prolog.md) | `Foo` is an individual and `?x` is the variable — capitalization means nearly the opposite |
 | CLIPS, Jess or Drools | [from-production-rules.md](from-production-rules.md) | a rule concludes a sentence; there is no right-hand side to act in |
+| none of the above | [README.md](README.md) | a sentence is not knowledge until it has a context: the unit is a sentex, one sentence plus the one context it holds in |
 
 ## What holds whatever you arrived from
 
 - **A sentence is not knowledge until it has a context.** The unit is a *sentex* —
   sentence plus context — every sentex is in exactly one, and a read sees up the `genlCx`
   ancestor set from wherever it asks → [contexts.md](contexts.md)
-- **A symbol's role is read off its spelling**, and `assert` refuses a sentence that
+- **A symbol's role is derived from its spelling**, and `assert` refuses a sentence that
   breaks the convention: `parentOf` a predicate, `Fido` an individual, `physical_object` a
   type, `CxUniverse` a context → [naming.md](naming.md)
 - **A rule is a sentex too** — same structure, same handle, same truth maintenance,
@@ -36,7 +41,7 @@
 - **Content is asserted defeasible unless you say otherwise.** `:default` is the default
   and is what most common-sense knowledge wants; `:monotonic` is known-true and never
   defeasible. Two classes, and there is no third → [nmtms.md](nmtms.md)
-- **Reading is a stack, not a function.** Eight named levels sit between a raw index read
+- **Reading is a stack, not a function.** Eight named levels sit between a raw index fetch
   and full backchaining, and `query`, `prove`, `ask` and `sentexes-matching` enter it at
   different heights → [levels.md](levels.md), [api.md](api.md)
 
@@ -52,7 +57,7 @@ a different semantics, and each page's third column is where that is said. Nothi
 promises a program from the other system will run, or that a translation preserves what it
 meant.
 
-They are also not an import route. **No reader for a foreign format ships in this
+They are also not an import route. **No parser for a foreign format ships in this
 repository** — a bridge is a plugin that declares itself in one edn resource on the
 classpath, and reading a corpus in is a separate task from writing for this engine →
 [foreign.md](foreign.md), [kbs.md](kbs.md).

@@ -48,7 +48,7 @@
 (tu/deftest-kb the-page-counts-the-registry-by-cost-and-completeness
   (let [r (:body (GET kb "/provers"))]
     (is (str/includes? r "By cost:"))
-    (is (str/includes? r "0 search"))
+    (is (str/includes? r "1 search"))
     (is (str/includes? r "By completeness:"))))
 
 (tu/deftest-kb the-page-plans-a-goal

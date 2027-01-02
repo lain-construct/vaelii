@@ -404,7 +404,7 @@
 (tu/deftest-kb a-goal-the-prover-cannot-read-is-not-claimed
   (load-time-units kb)
   (tu/with-terms [A]
-    ;; one length in the KB, so an open component read as a pattern would match it
+    ;; one length in the KB, so an open component taken as a pattern would match it
     (v/assert kb (list 'length A '(QuantityFn 2 Hour)) C)
     (testing "the components must be a (list …), not a bare interval"
       (is (empty? (v/ask kb (list 'totalDuration A '?d) C))))

@@ -20,7 +20,7 @@
 
     **sandboxed** — premises naming individuals.  The starter ships no cast (the
     fables and their casts live in the test-world), so an example about defaults,
-    joins or refusals has to bring its own, and it writes them into the reader's own
+    joins or refusals has to bring its own, and it writes them into the user's own
     sandbox context.  Nothing shipped can see in, and the sandbox reset takes the
     whole thing away.
 
@@ -90,7 +90,7 @@
    {:id "arity-by-class" :group "Predicates about predicates"
     :title "The exact class is the arity"
     :shows "typeLargerThan is declared a binary_predicate, which is a binary through
-            (genl binary_predicate binary), and every reader of an arity reads that
+            (genl binary_predicate binary), and every view context of an arity reads that
             class: the position query answers that a second argument exists. No rule
             concludes (arity typeLargerThan 2), since arity is forced-monotonic; an asserted (arity R 2) concludes (binary R) the other way."
     :rests-on [['(binary_predicate typeLargerThan) 'CxUniverse]
@@ -140,7 +140,7 @@
             not alive rather than merely failing to conclude that he is. Those are
             different claims, and only the first supports an argument."
     :rests-on [['(implies (and (dead ?x)) (not (alive ?x))) 'CxBiology]]
-    ;; a different dog from the card above, deliberately: the reader's sandbox holds
+    ;; a different dog from the card above, deliberately: the user's sandbox holds
     ;; every example at once, so killing that one would turn the card above into a
     ;; verdict the example above does not expect
     :premises '[(dog MaxEx) (dead MaxEx)]
@@ -159,7 +159,7 @@
     :goal '(breathes_air NemoEx) :expect :no}
 
    {:id "cold-blooded" :group "Defaults and exceptions"
-    :title "A property read off the class"
+    :title "A property derived from the class"
     :shows "Nothing is stored about Shelly's blood. Warm-bloodedness follows from the
             vertebrate class, the five classes are pairwise disjoint, so exactly one of
             the five rules fires and the KB cannot hold both halves."
@@ -324,7 +324,7 @@
 
 (defn run
   "Run one example against `kb` and answer what it did.  `context` is where the
-  question is asked: the reader's sandbox for an example with premises, and any context
+  question is asked: the user's sandbox for an example with premises, and any context
   seeing the whole ontology for one without.
 
   Writes nothing.  Establishing an example's premises is `establish!`, which the page

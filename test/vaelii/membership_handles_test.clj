@@ -7,7 +7,7 @@
   `checks/membership-handles-led` leads from the term's postings and tests each type it
   holds with `genl?`, but `handle-namings` names the postings saying `(t x)` itself
   whenever one survives the filters, so the walks decided nothing then.
-  `disjoint-problems` asks it of a term's asserted types, and a reader's re-read of its
+  `disjoint-problems` asks it of a term's asserted types, and a view context's re-read of its
   nogoods on a large KB spent most of its time in those walks.  Every answer must be the
   one the `matches-visible` reference (`res/*lead-side*` `:scoped`) gives, including
   when every exact posting is filtered out and the entailing ones are named."

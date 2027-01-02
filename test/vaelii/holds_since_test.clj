@@ -25,7 +25,7 @@
 (def ^:private opts {:max-depth 8})
 
 (defn- lamp-kb!
-  "The reasoners the day count reads, the fixture record, a lamp being lit as the fluent,
+  "The reasoners the day count fetches, the fixture record, a lamp being lit as the fluent,
   and the moment the lamp's narrative is observed through."
   [kb]
   (v/add-reasoner kb :calendar :point :metric-time :tightest-start-bound)

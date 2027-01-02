@@ -351,7 +351,7 @@
 
 (deftest the-browser-refuses-the-write-as-a-page-not-an-exception
   ;; The refusal is an `ex-info` at the entry point, and a route that let one out would answer
-  ;; an error status — which leaves htmx not swapping at all, so the write reads as
+  ;; an error status — which leaves htmx not swapping at all, so the write means
   ;; having silently vanished.  `write-refusal` already renders two conditions as pages
   ;; for exactly that reason; this is the third, and it says which repair applies.
   (with-tmp-dir

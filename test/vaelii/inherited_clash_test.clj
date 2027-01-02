@@ -9,7 +9,7 @@
   denies a claim that has no handle (docs/inherit.md).
 
   This namespace asserts that the report exists, that it names the claim nobody wrote,
-  the sentex it was read off, the declaration and the edge, and that it is a function of
+  the sentex it was derived from, the declaration and the edge, and that it is a function of
   the knowledge rather than of arrival order.  The belief consequence is asserted beside
   it: the nogood's members are the stored claim and every reason, and the weakest member
   decides.
@@ -182,7 +182,7 @@
   ;; The pair is judged at every context that sees the stored claim, the general claim and
   ;; the reading: the stored claim's own context when it sees them, and otherwise the most
   ;; general context below it that does.  The stored denial is `:default`, so it loses
-  ;; the pair at the readers at and below that context and nothing is reported.  A
+  ;; the pair at the view contexts at and below that context and nothing is reported.  A
   ;; general claim stated *below* the stored one is paired there, and two contexts
   ;; neither of which sees the other, with nothing seeing both, pair nothing.
   ;;
@@ -395,7 +395,7 @@
           "the recover reads the declarations from the index"))))
 
 (tu/deftest-kb a-recover-asks-the-preserved-claims-and-not-every-stored-sentex
-  ;; recover's settle asks the stored extent of the preserved predicate, read off the
+  ;; recover's settle asks the stored extent of the preserved predicate, derived from the
   ;; index, and reads no record of the facts beside it.  The `::asked` log line counts
   ;; the questions.  One stored fact loses its premise mark in the store, and one record
   ;; is inert, so the recover relabels neither and the region holds two handles fewer
@@ -430,7 +430,7 @@
 
 (tu/deftest-kb a-write-beside-a-standing-inherited-clash-journals-none-of-its-members
   ;; Each settle pass empties the inherited clashes and installs what its discovery finds
-  ;; again.  A member of a clash that stands did not move, so no reader of the candidate
+  ;; again.  A member of a clash that stands did not move, so no view context of the candidate
   ;; journal (`decide/moves`) reads it again.
   (tu/with-terms [carriesLoad hauler_kind cart_kind]
     (vocabulary! kb {:pred carriesLoad :hauler hauler_kind :cart cart_kind})
@@ -460,7 +460,7 @@
     (is (empty? (v/contradictions kb)))
     (is (empty? (v/conflicts kb)))))
 
-(tu/deftest-kb a-reader-below-a-one-context-inherited-clash-that-reads-it-released-believes-the-loser
+(tu/deftest-kb a-view-context-below-a-one-context-inherited-clash-that-reads-it-released-believes-the-loser
   ;;   CxUniverse  (transitiveInArgInverse carriesLoad 1 genl) (genl cart hauler)
   ;;               (carriesLoad hauler Bone), each :monotonic
   ;;    └─ CxA     (not (carriesLoad cart Bone)) :default — loses at CxA
@@ -517,7 +517,7 @@
   (is (= #{[true true false]}
          (into #{} (map default-reason-reading) (tu/orders [:edge :decl :claim :denial])))))
 
-(tu/deftest-kb an-inherited-clash-is-placed-at-its-vantage-and-no-reader-decides-it
+(tu/deftest-kb an-inherited-clash-is-placed-at-its-vantage-and-no-view-context-decides-it
   ;;   CxUniverse  the vocabulary, every reason :monotonic
   ;;     ├─ CxHigh  (carriesLoad hauler_kind Bone1) :monotonic, the general claim
   ;;     └─ CxLow   (not (carriesLoad cart_kind Bone1)) :default, the stored denial

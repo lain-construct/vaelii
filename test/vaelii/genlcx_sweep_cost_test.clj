@@ -7,22 +7,22 @@
 
   `equate-under-context-edge-via` hands `context-down(sub)` — the contexts whose ancestor
   set this edge changed — to both twins' `derive`, which sweep that set instead of the
-  whole reader fan of each candidate's own storage context.  The candidates are the facts
-  stored where a reader under `sub` sees and `super` does not (`below-sweep-contexts`).
+  whole view context fan of each candidate's own storage context.  The candidates are the facts
+  stored where a view context under `sub` sees and `super` does not (`below-sweep-contexts`).
 
   ## The two claims
 
-  **Flat in readers the edge does not reach.**  Contexts wired under the *candidates'*
+  **Flat in view contexts the edge does not reach.**  Contexts wired under the *candidates'*
   branch and not under `sub` see exactly what they saw before the edge, so the count is
-  asserted equal across 0, 4, 8 and 16 of them.  Before the reader set was narrowed this
+  asserted equal across 0, 4, 8 and 16 of them.  Before the view context set was narrowed this
   count was 25, 49, 73, 121 — one extra derivation per candidate per bystander.  That
   growth is why a `genlCx` edge cost more as a KB gained contexts at all, and why
   `starter/load-into` went from 0.87 s to 2.50 s while the shipped files grew 1,668 ->
   4,900+ sentexes.
 
-  **Linear, at one derivation per candidate, in readers it does reach.**  The same
+  **Linear, at one derivation per candidate, in view contexts it does reach.**  The same
   contexts wired under `sub` instead do gain visibility, and each one must be swept.  The
-  count rises by exactly the candidate count per reader — which is the claim that says the
+  count rises by exactly the candidate count per view context — which is the claim that says the
   narrowing reaches the right set rather than simply doing less: a sweep narrowed to
   nothing would pass the first claim and fail this one.
 
@@ -34,13 +34,13 @@
   measurable — the same fixture at the same size answers 13 in one namespace's KB and 25
   in another's, because a sweep's absolute total also carries what the settle beneath it
   probes, which is a function of the KB the fixture happened to build.  A slope is not:
-  one derivation per candidate per swept reader is what the code does, and it reads the
+  one derivation per candidate per swept view context is what the code does, and it reads the
   same whatever the fixture holds.  So the assertions here are `=` across bystanders and an
-  exact slope across widened readers, and neither can be satisfied by a fixture drifting
+  exact slope across widened view contexts, and neither can be satisfied by a fixture drifting
   under them.
 
   `genlcx_sweep_test` holds the other half — the merges the narrowing must still derive,
-  and the readers it must not visit."
+  and the view contexts it must not visit."
   (:require [clojure.test :refer [deftest is testing]]
             [vaelii.core :as v]
             [vaelii.impl.special :as special]
@@ -54,13 +54,13 @@
 (def ^:private candidates
   "Facts the sweep enumerates: the half of every pair stored in `CxLeft`, which `CxSub`
   sees and the edge's `super`, `CxRight`, does not.  The slope the second claim asserts,
-  since each candidate is re-derived once per reader swept."
+  since each candidate is re-derived once per view context swept."
   pairs)
 
 (defn- sweep-derivations
   "`derive-functional-equalities-in` calls made while `f` runs — one per candidate per
-  reader swept, so the call is the measurement of the reader fan.  Redefined rather than
-  read off a counter, for `settle_region_cost_test`'s reason: the engine carries none."
+  view context swept, so the call is the measurement of the view context fan.  Redefined rather than
+  derived from a counter, for `settle_region_cost_test`'s reason: the engine carries none."
   [f]
   (let [calls (atom 0)
         orig  @#'special/derive-functional-equalities-in]
@@ -70,7 +70,7 @@
     @calls))
 
 (defn- joining-edge-derivations
-  "Two mutually blind branches holding `pairs` clashing pairs, plus `extra` reader
+  "Two mutually blind branches holding `pairs` clashing pairs, plus `extra` view context
   contexts wired either under `sub` (`under-sub?`, so the joining edge widens them) or
   under the candidates' own branch (so it does not).  Answers what the joining edge
   costs."
@@ -91,21 +91,21 @@
 
 (def ^:private sizes [0 4 8 16])
 
-(deftest a-joining-edge-costs-nothing-for-readers-it-does-not-reach
+(deftest a-joining-edge-costs-nothing-for-view-contexts-it-does-not-reach
   (let [counts (into {} (for [n sizes]
                           [n (tu/with-neutral-kb [kb tu/fresh]
                                (joining-edge-derivations kb n false))]))]
     (is (apply = (vals counts))
         (str "derivations by bystander count: " (sort-by key counts)
-             " — a count that rises with contexts the edge left alone is the whole reader"
+             " — a count that rises with contexts the edge left alone is the whole view context"
              " fan being swept again"))))
 
-(deftest a-joining-edge-costs-one-derivation-per-candidate-per-reader-it-does-reach
+(deftest a-joining-edge-costs-one-derivation-per-candidate-per-view-context-it-does-reach
   (let [counts (into {} (for [n sizes]
                           [n (tu/with-neutral-kb [kb tu/fresh]
                                (joining-edge-derivations kb n true))]))
         base   (counts 0)]
-    (testing "every widened reader is swept, at one derivation per candidate"
+    (testing "every widened view context is swept, at one derivation per candidate"
       (is (= (into {} (for [n sizes] [n (+ base (* n candidates))])) counts)
           (str "derivations by widened-reader count: " (sort-by key counts)
                " — the slope is the candidate count, " candidates)))))

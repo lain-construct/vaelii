@@ -149,7 +149,7 @@
 
 (defn- class-of
   "The class `cls` gives sentence `s` in `ctx` of `kb` — :true/:supportable/:false, :none
-  when `s` is in no bracket (read off ordinary belief), :absent when it is not stored."
+  when `s` is in no bracket (derived from ordinary belief), :absent when it is not stored."
   [kb cls s ctx]
   (let [h (v/handle-of kb s ctx)]
     (cond (nil? h)                          :absent

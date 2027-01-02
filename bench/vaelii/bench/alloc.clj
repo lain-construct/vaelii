@@ -272,7 +272,7 @@
       (/ (tail-mean (vec out)) reps))))
 
 ;; ---- the derivation -----------------------------------------------------
-;; What each walk allocates per ground-token probe, read off the source rather than
+;; What each walk allocates per ground-token probe, derived from the source rather than
 ;; measured.  Exact for the objects the code names; a lower bound on the total, since the
 ;; seq cells `mapcat` builds, the transient vector `into` builds per level, and the answer
 ;; set at the terminus are none of them named here.  `sizes` carries jol's shallow sizes,

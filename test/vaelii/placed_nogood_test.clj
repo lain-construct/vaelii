@@ -469,7 +469,7 @@
           (is (empty? (placed kb)))
           (is (v/ask? kb (list purrs Rex) CxD)))))))
 
-(tu/deftest-kb an-except-reaching-a-member-re-reads-the-class-at-that-reader
+(tu/deftest-kb an-except-reaching-a-member-re-reads-the-class-at-that-view-context
   ;; The context shape:
   ;;   CxD   W = (dog Rex) :monotonic through X, :default through Y; L = (cat Rex) :default
   ;;    └─ CxR  (except X)
@@ -497,7 +497,7 @@
           (is (= before (purring)))
           (is (seq before)))))))
 
-(tu/deftest-kb an-except-reading-copy-keeps-its-class-at-the-reader-that-hides-the-equality
+(tu/deftest-kb an-except-reading-copy-keeps-its-class-at-the-view-context-that-hides-the-equality
   (tu/with-terms [gq mono_t other_t Alpha Beta CxUp CxLow]
     (let [M {:strength :monotonic}]
       (doseq [t [gq mono_t other_t]] (v/assert kb (list 'genl t 'thing) 'CxUniverse M))
@@ -950,7 +950,7 @@
                    {:alone [false true true false] :l1-l2 [true false] :l2-l1 [true false]})]
     (is (= #{(assoc expected :first first :r excepted :s expected)} readings))))
 
-(tu/deftest-kb ^:slow a-cycle-whose-first-defeat-is-out-of-force-at-a-reader-puts-the-second-in-force-there
+(tu/deftest-kb ^:slow a-cycle-whose-first-defeat-is-out-of-force-at-a-view-context-puts-the-second-in-force-there
   (excepted-cycle-readings (tu/orders [:l1 :l2 :r1 :r2 :ex])))
 
 (tu/deftest-kb sampled-orders-put-the-second-defeat-of-a-cycle-in-force-where-the-first-is-excepted
@@ -1260,7 +1260,7 @@
                                 (when-not (and over (= fresh (all s))) n))))
                       (range 1 40)))))))
 
-(tu/deftest-kb an-empty-answer-builds-no-reader-state
+(tu/deftest-kb an-empty-answer-builds-no-view-context-state
   ;; a probe matching nothing has no handle to hide, so the visibility filter reads no
   ;; walk state for it; a non-empty answer reads it
   (let [asked (atom 0), orig @#'exc/hidden-fn]
@@ -1276,7 +1276,7 @@
     (with-redefs-fn {#'exc/reader-frame (fn [& args] (swap! built inc) (apply orig args))}
       #(mapv (fn [f] (let [n @built] (f) (- @built n))) fs))))
 
-(tu/deftest-kb a-pass-keeps-a-context-s-reader-frame-across-a-write-that-moves-nothing-it-reads
+(tu/deftest-kb a-pass-keeps-a-context-s-view-context-frame-across-a-write-that-moves-nothing-it-reads
   ;; a declaration CxA does not see and a rule stated in CxA reading its predicate, so a
   ;; read at CxA owes the walk (`exc/walk-reads?`)
   (tu/with-terms [pf qf Ann Bob Cy CxA CxB]
@@ -1301,7 +1301,7 @@
       (is (= was (read))))))
 
 (defn- state-reading
-  "What a reader state answers, comparable across two builds: nil, or its fields with the
+  "What a view context state answers, comparable across two builds: nil, or its fields with the
   forced-monotonic reading applied to each declared predicate and to `preds`."
   [kb st preds]
   (when st
@@ -1314,7 +1314,7 @@
                                       (conj k (boolean (on? (first k) (second k))))))))))
 
 (defn- fresh-state-misses
-  "Run `f` with every reader state a read takes, off a `*reader-states*` memo or the change
+  "Run `f` with every view context state a read takes, off a `*reader-states*` memo or the change
   clock's frame, compared with a fresh build (`state-reading`): `[answer [[ctx held fresh] …]]`."
   [preds f]
   (let [bad   (atom [])
@@ -1332,10 +1332,10 @@
                          st))}
       #(let [r (f)] [r @bad]))))
 
-(tu/deftest-kb every-reader-state-a-pass-reads-is-the-one-a-fresh-read-builds
+(tu/deftest-kb every-view-context-state-a-pass-reads-is-the-one-a-fresh-read-builds
   ;; CxA and CxB under CxUniverse, CxC under CxA, then CxB.  One pass writes each kind of
-  ;; change a reader frame or `yielding-reads?` reads, and a plain fact, with a read of
-  ;; every reader after each
+  ;; change a view context frame or `yielding-reads?` reads, and a plain fact, with a read of
+  ;; every view context after each
   (tu/with-terms [pkind pkindOut pmark p_penguin p_bird p_flies PA PB PC PD PE PF PO CxA CxB CxC]
     (let [readers ['CxUniverse CxA CxB CxC]
           base    (tu/sentex-ids kb)
@@ -1436,7 +1436,7 @@
              (for [[step write] steps]
                (do (write) [step (held) (whole)])))))))
 
-(tu/deftest-kb a-write-to-another-kb-keeps-this-kb-s-reader-frame-and-yield-answer
+(tu/deftest-kb a-write-to-another-kb-keeps-this-kb-s-view-context-frame-and-yield-answer
   (tu/with-terms [pf qf Ann Bob CxA CxB]
     (v/assert kb (list 'forced_monotonic_predicate pf) CxB)
     (v/assert-rule kb [(list pf '?x '?y)] (list qf '?x '?y) CxA)
@@ -1460,7 +1460,7 @@
                  (v/retract! kb2 (v/assert kb2 (list rf Cy Dee))))
                (exc/excepted? kb h CxA)
                (held)))))
-      (testing (str "the reader of `a-pass-keeps-a-context-s-reader-frame-…`, beside a KB that"
+      (testing (str "the view context of `a-pass-keeps-a-context-s-reader-frame-…`, beside a KB that"
                     " stores a rule and stores and retracts a forced-monotonic fact under a pass"
                     " memo of its own")
         (is (= 1 @built) "kb's frame at CxA, built once")
@@ -1486,7 +1486,7 @@
             (when (= :fork shape) (v/close! a)))
           (finally (v/clear! b) (v/close! b)))))))
 
-(deftest a-yield-answer-reads-a-write-of-a-functor-only-the-reader-declares-forced
+(deftest a-yield-answer-reads-a-write-of-a-functor-only-the-view-context-declares-forced
   (doseq [shape [:fork :another-value]]
     (tu/with-terms [probe_kind Pa CxA CxB]
       (let [space [::reader-forced (gensym)]
@@ -1528,7 +1528,7 @@
               "this KB's `Reasoning` value holds the memo")))
       (finally (v/close! k2)))))
 
-(tu/deftest-kb an-edit-builds-each-reader-frame-once
+(tu/deftest-kb an-edit-builds-each-view-context-frame-once
   (tu/with-terms [q_dog q_cat q_animal q_fed PO CxA CxB]
     (doseq [c [CxA CxB]] (v/assert kb (list 'genlCx c 'CxUniverse) 'CxUniverse))
     (v/assert kb (list 'disjoint q_dog q_cat) 'CxUniverse)
@@ -1546,12 +1546,12 @@
       (is (every? #(v/ask? kb (list q_fed %) CxA) xs))
       (is (not (v/ask? kb (list q_fed (first xs)) CxB))))))
 
-(deftest a-release-settles-to-the-same-belief-with-its-reader-frames-kept
+(deftest a-release-settles-to-the-same-belief-with-its-view-context-frames-kept
   ;; CxC under CxA and CxB.  QM, QE and QO each hold a membership that withholds a mint
   ;; about them; removing the three releases the mints, and rules reading the mints
   ;; conclude a forced-monotonic declaration, an except and a guard defeat, which leave
   ;; with the memberships and come back with the mints in the same settle.  The settle
-  ;; with each reader frame kept (`exc/*reader-states*`) and the one building every reader
+  ;; with each view context frame kept (`exc/*reader-states*`) and the one building every view context
   ;; state afresh store and believe the same
   (tu/with-terms [q_animal q_dog q_poodle q_penguin q_emperor q_pet q_bird q_flies qOwns qSwims
                   qkind qkindOut QM QE QO QT QSea QFa QFb CxA CxB CxC]
@@ -1615,9 +1615,9 @@
       (is (= [] misses))
       (is (= (dissoc fresh :moving) (dissoc kept :moving))))))
 
-(tu/deftest-kb a-declaration-every-reader-of-its-rule-sees-owes-no-walk
+(tu/deftest-kb a-declaration-every-view-context-of-its-rule-sees-owes-no-walk
   ;; the declaration and the rule reading its predicate are stated in one context, so a
-  ;; reader seeing the rule sees the declaration, until an except naming it is stored
+  ;; view context seeing the rule sees the declaration, until an except naming it is stored
   (tu/with-terms [pf qf CxA CxB]
     (let [d (v/assert kb (list 'forced_monotonic_predicate pf) CxA)]
       (v/assert-rule kb [(list pf '?x '?y)] (list qf '?x '?y) CxA)
@@ -1626,7 +1626,7 @@
       (is (true? (exc/walk-reads? kb))))))
 
 (defn- fresh-route-placements
-  "The placements of the nogood over `members` that `routes` give, read as
+  "The placements of the nogood over `members` that `routes` give, taken as
   `chain/route-placements` reads them with nothing held across reads: no reading pass is
   bound, each route reads its keys' supporters itself, and every choice of one supporter
   per key is taken before the `:strict-keys` test."

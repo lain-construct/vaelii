@@ -95,7 +95,7 @@ An attitude is **opaque**. From *Oedipus believes he married Jocasta* and *Jocas
 mother* it does not follow that *Oedipus believes he married his mother* — that is the
 whole of the tragedy, and it is what makes a belief different from an ordinary two-place
 fact. So `P` in `(believes Agent P)` is a **mention**: a sentence named as syntax, not a
-sentence the reader may normalize.
+sentence the view context may normalize.
 
 ```clojure
 (v/assert kb '(marriedTo Oedipus Jocasta) 'CxAgentOedipus)   ; what he believes
@@ -112,7 +112,7 @@ believes are not the ones the agent does.
 
 **The agent's own merges do license the substitution**, and license it for that agent
 alone. The projection runs the proposition in the agent's context, so it is normalized
-there — the ordinary rule that the reader is what elects, applied to the reader a
+there — the ordinary rule that the view context is what elects, applied to the view context a
 projection actually has:
 
 ```clojure
@@ -137,7 +137,7 @@ Congruence opacity lives in the one walk both migration and query go through
 merge migrates a stored `(believes A P)` no more than it rewrites the question, so the
 belief stays retrievable under the spelling it was asserted in rather than under one only
 the merge produces. `res/without-retired` reads the same walk, so a quoted spelling is not
-retired for a reader who never renamed it.
+retired for a view context that never renamed it.
 
 Three positions stay **transparent**, and each for a reason:
 
@@ -150,9 +150,9 @@ Three positions stay **transparent**, and each for a reason:
 **The other sentence-holding forms are transparent, and none of them is a quotation.**
 `(ist Ctx S)` routes an assertion into `Ctx` — `S` is asserted, so it is used rather than
 named ([contexts.md](contexts.md)). An `exceptWhen` conjunct and an `unknown` are queries
-the engine runs on the reader's behalf, and they are normalized at the context that runs
+the engine runs on the view context's behalf, and they are normalized at the context that runs
 them ([exceptions.md](exceptions.md), [naf.md](naf.md)). In each the engine is the one
-doing the believing, so the reader's merges are the right ones and congruence applies.
+doing the believing, so the view context's merges are the right ones and congruence applies.
 An attitude is the case where somebody else is.
 
 A **`rewriteOf` spelling rename does** reach into the quotation, exactly as it reaches into
@@ -164,12 +164,12 @@ is about spelling.
 The marker is read **globally** here, where the projection reads it scoped. The two
 questions differ: whether a belief *projects* is a policy of the context that granted the
 marker, while whether an argument is a quotation is a fact about the sentence — and a
-reader-scoped answer to the second would migrate a stored belief for one context while
+view-context-scoped answer to the second would migrate a stored belief for one context while
 holding it for another, after which neither could retrieve what the other had renamed.
 
-Opacity here is **congruence** opacity. The oriented equational rewriting that runs after
-it (the schematic `equals` of [equational.md](equational.md)) walks argument terms without
-reading the marker, so a schematic equation normalizes inside a quoted position as it does
+Opacity here is **congruence** opacity. The oriented ground rewriting that runs after it
+(the ground rewrite rules of [equational.md](equational.md)) walks argument terms without
+reading the marker, so a ground rewrite normalizes inside a quoted position as it does
 outside one.
 
 NAT reification holds the proposition opaque as well, and reads the marker globally for
@@ -177,7 +177,7 @@ the same reason. A ground reifiable NAT inside the proposition stays as written 
 the write path and the read entry points, so a stored `(believes A P)` keeps the
 application, and a merge the asker sees folds neither the stored belief nor the question.
 The projection reifies the proposition in the agent's context, under the merges that
-context sees ([nat.md](nat.md#a-nat-resolves-under-the-readers-merges)). With
+context sees ([nat.md](nat.md#a-nat-resolves-under-the-view-contexts-merges)). With
 `(sameAs Apple Pomme)` in `CxWell` and `(likes Tom (FruitFn Apple))` in `CxAgentAnn`,
 `(believes Ann (likes Tom (FruitFn Pomme)))` is false, and with the merge in `CxAgentAnn`
 it is true.

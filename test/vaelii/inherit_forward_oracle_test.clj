@@ -6,7 +6,7 @@
   Preservation lets a rule fire on a claim nobody stored, so the fixpoint reaches
   conclusions no stored fact unifies with — and every failure on that path is a
   **missing** answer rather than a wrong one.  A KB that is merely less informative
-  than it should be reads as correct against anything except a second KB that was told
+  than it should be means correct against anything except a second KB that was told
   the same thing another way, so this file is two of those.
 
     * **materialization** — a KB handed one general claim and a taxonomy must derive
@@ -58,7 +58,7 @@
 
 (defn- sx-content
   "`[sentence context]` of the sentex at `id`, each `(sentexHandle h)` in the sentence
-  read as `h`'s own content, since a handle number is the arrival order."
+  taken as `h`'s own content, since a handle number is the arrival order."
   [kb id]
   (when-let [s (p/get-sentex (:records kb) id)]
     [(walk/postwalk #(if-let [h (sx/handle-id %)] (sx-content kb h) %) (v/sentence-of s))

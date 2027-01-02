@@ -292,7 +292,7 @@
 
 (tu/deftest-kb a-bijective-predicate-declared-after-an-unmergeable-pair-convicts-that-pair
   ;; The arrival order the mark family gets wrong when a spelling reaches the sweep
-  ;; through only some of its readers (#45): the pair is stored first and the
+  ;; through only some of its view contexts (#45): the pair is stored first and the
   ;; declaration second, so nothing refuses at the entry point and what has to convict
   ;; is the retroactive pass, which decides the pair under either constraint policy as a
   ;; recover would. Every mark here is derived rather than written, so the pass runs
@@ -398,11 +398,11 @@
                (list 'functional pRel) (list 'functionalInArg pRel 1)]]
       (is (v/ask? kb s U) (str s " reaches CxUniverse")))))
 
-;;; ── a mark read only where the reader believes it ─────────────────────
+;;; ── a mark read only where the view context believes it ─────────────────────
 
-(tu/deftest-kb a-reader-convicts-no-tuple-through-a-mark-its-except-withdraws
+(tu/deftest-kb a-view-context-convicts-no-tuple-through-a-mark-its-except-withdraws
   ;; The mark a rule concludes from a forced-monotonic literal is not itself hidden where the
-  ;; literal is excepted; it leaves that reader through the except's closure alone.  One
+  ;; literal is excepted; it leaves that view context through the except's closure alone.  One
   ;; row per family that reads marks: CxUniverse's `injective_predicate` rule concludes
   ;; `(functionalInArg P 1)` (the tuple-mark family), and a stated rule concludes
   ;; `(irreflexive P)` from `(anti_transitive P)` (the self and converse family).
@@ -424,7 +424,7 @@
               ex  (v/assert kb (list 'except (list 'sentexHandle lit)) CxHid M)]
           (testing label
             (is (= [0 1] [(out CxHid) (out CxSib)])
-                "the reader that excepts the premise convicts nothing, its sibling one tuple")
+                "the view context that excepts the premise convicts nothing, its sibling one tuple")
             (v/retract! kb ex)
             (is (= [1 1] [(out CxHid) (out CxSib)])
                 "and convicts again once the except is retracted")))))))

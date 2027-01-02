@@ -29,7 +29,7 @@
   properties absent.  The environment variables it also reads are not here: a JVM cannot
   clear its own environment, and `prop-bool` is where they are covered.
 
-  **Read off `config/switch-names`, not written out.**  A hand-kept copy of a list
+  **Taken from `config/switch-names`, not written out.**  A hand-kept copy of a list
   drifts, and this one drifted: it stood one short of the build's, missing
   `vaelii.index.snapshot-drift`, so `with-nothing-set` left that property set and the
   defaults it claims to show were whatever the run carried.  That is `config/switches`'
@@ -193,13 +193,13 @@
     ;; not a default: unset is the only state `vaelii.index.snapshot` has, since the
     ;; mapped index image is selected by name (`{:backend :disk-snapshot}`) rather than
     ;; by a property.  Checked here anyway, because `check!` calls it on every open and a
-    ;; reader that threw on the unset case would fail every KB in the process.
+    ;; view context that threw on the unset case would fail every KB in the process.
     (is (nil?   (config/index-snapshot?)))))
 
 (def ^:private switched-elsewhere
   "The properties cleared before the defaults below are read, so a `-D` on this box
   cannot answer for one.  The disk directory, the browser's port and KB discovery hold
-  their default at their own call site rather than going through a `prop-*` reader; the
+  their default at their own call site rather than going through a `prop-*` view context; the
   solver names a **registry member**, so unset is the absence of a choice rather than a
   default to check — `vaelii.asp.solver` still reads through `config/asp-solver`, and
   refuses a name outside the accepted list like every other switch here."
@@ -207,15 +207,15 @@
    "vaelii.asp.solver"])
 
 (def ^:private env-spelled-defaults
-  "The variable-spelled switches whose default this test can only read as the
-  environment leaves it, with the reader and what `docs/operations.md` promises."
+  "The variable-spelled switches whose default this test can only be taken as the
+  environment leaves it, with the view context and what `docs/operations.md` promises."
   [["VAELII_API_TOKEN"              #(guard/api-token)                   nil]
    ["VAELII_KB_PATH"                #(count (catalog/search-path))       2]])
 
 (deftest nothing-set-is-the-documented-default-outside-this-namespace
   ;; `config_surface_test` freezes every switch's *name* and its citation; this is the
   ;; **Default** column of the same table, for the two-thirds of the surface whose
-  ;; reader lives somewhere other than `vaelii.impl.config`.  Without it that column is
+  ;; view context lives somewhere other than `vaelii.impl.config`.  Without it that column is
   ;; prose: a changed default is a doc nobody updated and a test nobody failed.
   (with-properties* (mapv (fn [nm] [nm nil]) switched-elsewhere)
     (fn []
@@ -230,9 +230,9 @@
         (is (= [(str (System/getProperty "user.dir") "/kbs")
                 (str (System/getProperty "user.home") "/.vaelii/kbs")]
                (vec (catalog/search-path)))))
-      (testing "the log level, whose reader is here but whose row is not with the disk"
+      (testing "the log level, whose view context is here but whose row is not with the disk"
         (is (nil? (config/log-level))))
-      ;; A JVM cannot clear its own environment, so these are read as this machine
+      ;; A JVM cannot clear its own environment, so these are taken as this machine
       ;; leaves them — the same reading when unset, and skipped rather than wrongly
       ;; failed on a developer box that exports one.
       (testing "the variable-spelled switches this environment leaves unset"
@@ -244,14 +244,14 @@
 
 (deftest the-environment-switches-read-the-one-vocabulary
   ;; `prop-bool` is the whole body of `arbitrate-constraints?`, `assertive-arg-types?`
-  ;; and `web-dev?`; a JVM cannot set its own environment, so the reader is exercised
+  ;; and `web-dev?`; a JVM cannot set its own environment, so the view context is exercised
   ;; under a property name and the accessors are one line over it.
   (with-property "vaelii.test.bool" "1"
     (is (true? (config/prop-bool "vaelii.test.bool" false))
-        "=1 is on — read as `(= \"1\" …)` it was off for VAELII_DEV's neighbours"))
+        "=1 is on — taken as `(= \"1\" …)` it was off for VAELII_DEV's neighbours"))
   (with-property "vaelii.test.bool" "0"
     (is (false? (config/prop-bool "vaelii.test.bool" true))
-        "=0 is off — read as mere presence it was on"))
+        "=0 is off — taken as mere presence it was on"))
   (with-property "vaelii.test.bool" "maybe"
     (is (thrown? clojure.lang.ExceptionInfo (config/prop-bool "vaelii.test.bool" false))))
   (with-property "vaelii.test.bool" nil
@@ -260,7 +260,7 @@
 
 ;; ---- the write path the fsync switch decides ----------------------------
 
-(deftest the-dsync-reader-still-drives-the-write-path
+(deftest the-dsync-read-function-still-drives-the-write-path
   (testing "the log mode is decided by the same three spellings as before"
     (doseq [s ["dsync" "DSYNC" "Dsync"]]
       (with-property "vaelii.disk.fsync" s

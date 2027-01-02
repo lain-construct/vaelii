@@ -89,7 +89,7 @@
       (prof/stop))))
 
 (deftest stop-is-final-against-a-tally-still-being-filed
-  ;; The instrument is process-wide and its call sites sit on every index read, so `stop` can
+  ;; The instrument is process-wide and its call sites sit on every index fetch, so `stop` can
   ;; land while another thread is inside one — the browser reading beside a REPL, a
   ;; portfolio racer, a job.  A tally applied to the cleared instrument must be dropped:
   ;; recreated instead, it is a fragment with no `:t0`, which leaves `profiling?` true
@@ -194,7 +194,7 @@
 ;; ---- the adornment alphabet ---------------------------------------------
 
 (deftest the-adornment-says-what-the-index-can-key
-  (testing "one character per argument, and the classes are the index's rather than a reader's"
+  (testing "one character per argument, and the classes are the index's rather than a view context's"
     (is (= ['pred :true "bf" :trie] (prof/shape-of '(pred Tom ?y) :true :trie)))
     (is (= ['pred :true "fb" :trie] (prof/shape-of '(pred ?x Tom) :true :trie)))
     (is (= ['pred :true "bn" :trie] (prof/shape-of '(pred Tom 1970) :true :trie))

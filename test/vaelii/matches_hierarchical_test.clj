@@ -223,14 +223,14 @@
                        (res/matches-visible kb (list broadRel A '?y) 'CxSocialWorld)))]
         (is (= #{B1 B2} ys) (str "the agnostic lead's answer set is wrong: " (pr-str ys)))))))
 
-(tu/deftest-kb a-match-stored-where-the-reader-cannot-see-is-no-candidate
+(tu/deftest-kb a-match-stored-where-the-view-context-cannot-see-is-no-candidate
   ;; The argument roots and the predicate extent end in the context, so a scoped read
-  ;; keeps the contexts at the node that the reader's ancestor set holds and reads only
-  ;; their leaves.  A matching fact in a context the reader does not see is then no
+  ;; keeps the contexts at the node that the view context's ancestor set holds and reads only
+  ;; their leaves.  A matching fact in a context the view context does not see is then no
   ;; candidate, and the answer set is the reference fan-out's on every lead path: one
   ;; scoped column, two intersected columns, a variable functor's slot-set union, the
   ;; predicate extent of a literal with no bound argument, and the trie walk under a
-  ;; ground prefix, whose context level keeps the contexts the reader sees.
+  ;; ground prefix, whose context level keeps the contexts the view context sees.
   (tu/with-terms [rel rel3 A B C Chid Bhid CxHidden]
     (let [seen  (v/assert kb (list rel A B) 'CxSocialWorld {:strength :monotonic})
           hid   (v/assert kb (list rel A Bhid) CxHidden {:strength :monotonic})
@@ -238,7 +238,7 @@
           hid3  (v/assert kb (list rel3 A B Chid) CxHidden {:strength :monotonic})
           up    '#{CxSocialWorld CxUniverse}]
       (v/assert kb (list rel3 A Bhid C) CxHidden {:strength :monotonic})
-      (probed "a-match-stored-where-the-reader-cannot-see-is-no-candidate"
+      (probed "a-match-stored-where-the-view-context-cannot-see-is-no-candidate"
               (for [pat (list (list rel A '?y) (list rel '?x Bhid) (list rel3 A '?y C)
                               (list '?fn A '?y) (list rel '?x '?y) (list rel3 A B '?z))
                     ctx '[CxSocialWorld ?ctx]]
@@ -246,7 +246,7 @@
                   (is (= ref scoped auto agnostic) (str "diverged on " (pr-str pat) " @ " ctx))
                   (when (= 'CxSocialWorld ctx)
                     (is (not-any? #(or (= Bhid (get (second %) '?y)) (= Chid (get (second %) '?z))) ref)
-                        (str (pr-str pat) " answered from a context the reader does not see")))
+                        (str (pr-str pat) " answered from a context the view context does not see")))
                   [ref auto])))
       (let [ix (:index kb)]
         (is (= #{seen} (set (p/sentexes-with-args ix rel {1 A} '#{CxSocialWorld CxUniverse})))
@@ -260,7 +260,7 @@
         (is (= #{seen hid} (set (p/sentexes-with-functor ix rel))))
         (is (#'res/trie-prefix? [A B '?z]) "the literal takes the trie-prefix lead")
         (is (= #{seen3} (set (#'res/lead-candidates kb #{rel3} [A B '?z] nil up)))
-            "the trie walk's context level keeps the contexts the reader sees")
+            "the trie walk's context level keeps the contexts the view context sees")
         (is (= #{seen3} (p/lookup ix [rel3 A B '?z '?ctx] up)))
         (is (= #{seen3 hid3} (p/lookup ix [rel3 A B '?z '?ctx])) "and nil keeps every context"))
       (testing "an open literal in a ground context reads the predicate extent's leaf there"
@@ -271,8 +271,8 @@
 
 (tu/deftest-kb a-ground-prefix-leads-from-the-argument-roots-when-they-hold-fewer-facts-than-the-walk-visits
   ;; `arg-lead` compares the trie count under `[rel3 A B]` with each bound argument's
-  ;; facts in the reader's ancestor set.  Four of the five tuples under the prefix sit in
-  ;; a context the reader does not see, so the argument roots lead.  A reader that sees
+  ;; facts in the view context's ancestor set.  Four of the five tuples under the prefix sit in
+  ;; a context the view context does not see, so the argument roots lead.  A view context that sees
   ;; every tuple, beside `arg-lead-ratio` times as many facts on each argument, keeps the
   ;; walk.  A variable context counts every fact and compares with the argument's own
   ;; contexts, and `B`, stated in fewer contexts than `A`, leads the intersection.  The
@@ -301,7 +301,7 @@
         (v/assert kb (list rel3 (symbol (str A "W" i)) B C) CxHidden {:strength :monotonic}))
       (is (nil? (#'res/arg-lead ix rel3 path g (conj up CxHidden))))
       (is (nil? (#'res/arg-lead ix rel3 path g nil)))
-      (is (= g (#'res/arg-lead ix rel3 path g up)) "the facts the reader cannot see count for nothing")
+      (is (= g (#'res/arg-lead ix rel3 path g up)) "the facts the view context cannot see count for nothing")
       (is (same? 'CxSocialWorld))
       (is (same? '?ctx)))))
 

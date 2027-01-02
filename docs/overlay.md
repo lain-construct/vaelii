@@ -254,7 +254,7 @@ deliberately, because that is what the caller asked for.
   `:space` and lives as long as the process, so a fork cleared and then reopened on the
   same `:space` still hides its base, as a cleared durable fork does after a remount.
   `fork` with no `:space` takes a space nothing else names.
-- **A read beside the fork's writer.** Every write is ordered so that a record read on
+- **A read beside the fork's writer.** Every write is ordered so that a record fetch on
   another thread answers the record the fork held before the write or the one it holds
   after it, and never the base's record behind an override. A deletion writes the
   tombstone before it deletes the overlay's copy, a write or a revival stores the
@@ -303,9 +303,11 @@ fork.
    goes over that layer, and a second scratch layer indexes the new sentexes over the result
    through `reindex/index-one!`, the mint family and a copy of their taxonomy supporter
    postings. At each key a scratch layer wrote, the fork's index half takes the difference
-   between that result and its own merged contents (`okv/align-ops`). The ops are recorded
-   in the bookkeeping before they are applied, and the summary after, so a reopen that
-   finds ops recorded applies them again before it reads the index.
+   between that result and its own merged contents (`okv/align-ops`). That difference
+   omits the `:content-digest` family; `follow-base!` syncs that family separately for the
+   changed handles and their transitive namers. The ops are recorded in the bookkeeping
+   before they are applied, and the summary after, so a reopen that finds ops recorded
+   applies them again before it reads the index.
 3. **The firings** (`rebase/fire-arrivals!`). `recover` builds belief from the stored
    justifications and fires no rule. After it, the reopen runs what an assert of each new
    record runs past its store and index: a rule's and an `exceptWhen`'s re-check postings,
@@ -316,7 +318,8 @@ fork.
 
 The acceptance pass reads the stored summary and no base record; a record it reads is one
 a named handle or an arrival names. The catch-up costs the new records times the
-index keys each one writes. The firings cost what asserting the new records costs.
+index keys each one writes, plus the digest sync for the changed handles and their
+transitive namers. The firings cost what asserting the new records costs.
 `overlay_test` checks each accepted case against a `reindex` of the same fork.
 
 - **A base changed below the end** is followed by content instead (next section).
@@ -336,7 +339,9 @@ handle. It owes one too when the base's stored summary differs from the recorded
 mount compares the two at every mount of a fork that has written anything, and the
 comparison reads no base record. Three steps run before anything reads the fork, each
 recorded in the bookkeeping before it applies, so a reopen after a crash finishes the same
-remap (`rebase/remap!`).
+remap (`rebase/remap!`). When the fork's bookkeeping holds only the content of a named
+handle, with no old record to tell its strength or inert kind, the remap refuses
+`:missing-old-record`.
 
 1. **Resolution.** Each moved named sentex is looked up by its sentence and context at
    its trie leaf in the base's index. A moved named justification is matched on its
@@ -357,7 +362,9 @@ remap (`rebase/remap!`).
    It takes in each record the fork minted, as `reindex` posts them, and the re-check
    postings the fork's index half holds, under the resolution. At each key the fork's index
    half or the scratch layer wrote, the fork's index half takes the difference
-   (`okv/align-ops`), recorded and applied as the catch-up's ops are. A fork whose index
+   (`okv/align-ops`), except the `:content-digest` family, which `follow-base!` syncs for
+   the changed handles and their transitive namers. It also retires a departed named
+   handle's old digest. The ops are recorded and applied as the catch-up's ops are. A fork whose index
    half a `reindex` rebuilt holds a copy of every posting at the handle it had then. Its
    catch-up posts every merged record over that copy instead, as `reindex` does, and
    records `:rebuild?` before it runs. Below the end, the
@@ -367,7 +374,8 @@ remap (`rebase/remap!`).
    over the fork's facts.
 
 The remap costs the fork's named handles to resolve, a pass over the fork's own records
-and index half, and the chaining run over the fork's records. `lein perf`'s
+and index half, the digest sync for the changed handles and their transitive namers, and
+the chaining run over the fork's records. `lein perf`'s
 `fork-remap-base-size` checks that the reopen costs the same
 per fork record over bases of 1,000 and 16,000 records. `overlay_test` checks five cases,
 each in two load orders. The cases are a base grown in the middle of its load order, one
@@ -428,7 +436,7 @@ for a handle and drops only its tokens. The fork uses it for teardown seeds and 
 a cleared overlay; `close!` and remount clear retained entries under the overlay lock.
 
 The fork applies its queue before its next public read or write. It holds the write side
-of its rebase lock (`ostore/excluding-readers`), so its readers wait for the application.
+of its rebase lock (`ostore/excluding-readers`), so its view contexts wait for the application.
 For each touched handle the fork reconciles its state with the base's current records. It
 adds a premise or a node, adopts a duplicate sentence, and integrates a new record through
 the special-predicate table: a premise through `special/integrate-sentex` and a derived
@@ -478,7 +486,7 @@ counts it once.
   releases the thread's read holds, applies the queue under the write side, and reacquires
   the read holds before the write. During that interval a queued rebase can take the write
   side before the read holds return, and the outer read then continues against the rebased
-  state. A reader on another thread waits for the write side to be released and then reads
+  state. A view context on another thread waits for the write side to be released and then reads
   the applied state.
 
 ## Merge
@@ -490,11 +498,50 @@ stores each fork sentex at the handle it holds, indexes it in the base, moves ea
 justification, applies the fork's premise-strength overrides and released premise marks,
 and retracts the base records and justifications the fork tombstoned. A fork premise the
 base's content contradicts is stored and settled by belief, as `load-text!` does; the
-merge is not refused whole. The base derives again from the merged records. The fork's
-own half is then emptied while its forwarding entries stay, so the fork keeps following
-its base and holds what it did not merge. Another fork mounted over the base receives the
-merge as a sequence of base writes through its queue. The result is
-`{:sentexes n :justifications n :overrides n :retracted n}`.
+merge is not refused whole. `merge!` does not call `assert` on the moved records. The
+merge stores the union and belief decides
+(`overlay_test/contradicting-premises-merged-from-two-forks-match-a-base-holding-both`).
+The base derives again from the merged records. The fork's own half is then emptied while
+its forwarding entries stay, so the fork keeps following its base and holds what it did
+not merge (`overlay_test/a-fork-reused-after-merge-follows-the-base-and-merges-again`).
+Another fork mounted over the base receives the merge as a sequence of base writes
+through its queue. The result is `{:sentexes n :justifications n :overrides n :retracted
+n}`.
+
+**A merge writes the base, so merges are sequential.** `merge!` takes the fork's rebase
+write lock (`ostore/excluding-readers`) and no lock on the base. The caller runs one
+merge at a time, and the base's own direct writes run on the same thread or under the
+same lock as the merges. Two threads calling `merge!` on two forks at once are two
+writers on the base, which [the single-writer
+contract](storage.md#the-single-writer-contract) forbids. A fork is a KB with its own
+writer, and the merger is the base's single writer.
+
+**Merge order is arrival order.** A sentence both forks hold keeps the first-merged
+fork's handle. The second merge adopts it as an override and stores no second sentex
+(`overlay_test/a-sentence-asserted-in-both-forks-keeps-the-first-merged-handle`). A
+handle both forks override holds the last-merged fork's record, sentence and strength
+alike (`overlay_test/the-last-merge-s-record-is-the-base-s-at-a-handle-both-forks-override`).
+A retraction and an override at one base handle resolve by which merge lands first. A
+retraction merged first is followed by the override, which stores the record again. An
+override merged first is followed by the retraction, which removes it
+(`overlay_test/a-retraction-and-an-override-at-one-handle-keep-their-merge-order-outcome`).
+
+**Belief over the merged stored set is independent of merge order. The stored set is
+not.** Belief is a function of the stored knowledge in any arrival order
+([order independence](../README.md#the-model)). The merged base believes what a KB
+holding the same records believes, and its premise marks agree
+(`overlay_test/two-forks-written-on-two-threads-merge-sequentially-to-both-writes`,
+`overlay_test/contradicting-premises-merged-from-two-forks-match-a-base-holding-both`).
+The stored set follows the merge order, because the merge is a write and arrival order
+decides what is stored.
+
+**Operations in different forks are independent unless a merge orders them.** A fork
+reads the base as of its last queue drain (Following the base). Another fork's unmerged
+writes stay in that fork's own half, invisible to it
+(`overlay_test/two-forks-written-on-two-threads-merge-sequentially-to-both-writes`). A
+sibling fork that writes while a merge runs keeps its write and contributes nothing to
+that merge. It applies the base writes the merge made before its next read or write
+(`overlay_test/a-sibling-fork-writing-during-a-merge-keeps-its-write-and-applies-the-merge`).
 
 ## Replacing the base
 
@@ -571,21 +618,21 @@ reads and writes do not wait. A lazy seq a read returned is realized against the
 they stand when it is realized, as it is beside any write
 ([storage.md](storage.md#the-single-writer-contract)), so a seq realized during a rebase
 reads the fork partway through it; `vec` the seq before the rebase to fix the answer. A
-read does not realize its seq before it returns, because an extent reader's `(take n …)`
+read does not realize its seq before it returns, because an extent view context's `(take n …)`
 fetches n records ([api.md](api.md)). The lock covers reads of this fork only: another fork
 mounted over the same base store reads the new base from step 3 on and applies its queued
 base deltas before its next read (Following the base, below). A public write entry point
 called inside a read the thread holds releases the thread's read holds and takes the write
 side to apply queued base deltas. It reacquires the read holds before the write; during
 that interval a concurrent rebase can take the write side before the outer read resumes.
-`overlay_test` starts a reader at the end of step 2,
+`overlay_test` starts a view context at the end of step 2,
 at the end of step 3 and before a marker's writes are replayed, and asserts it answers as
 the fork did before the rebase or after it.
 
 **A read that starts a rebase, or waits on another thread's read, deadlocks.** The read
 side does not upgrade to the write side, so a read whose callback rebases the same fork
 waits for its own read to end. The lock is a non-fair `ReentrantReadWriteLock`, which parks
-a new reader behind a queued writer. A read that waits on a second thread's public read of
+a new view context behind a queued writer. A read that waits on a second thread's public read of
 the fork therefore deadlocks against a rebase queued between the two. A `prove` with
 `:portfolio?` holds the read side while its racers run on other threads, so a prover
 registered with `add-prover` that calls `vaelii.core` from a racer parks behind the queued
@@ -641,7 +688,7 @@ other seat or the digest check refuses it (`:canonical-mismatch`).
 reply. Each sentex is named `(ist Cx S)`, `S` its stored sentence with each `(sentexHandle
 n)` inside it named the same way, and a map that named a sentex by `:handle` carries its
 `:digest` beside its stored `:sentence`. `why`'s `:nodes` are keyed by that name, a
-justification id is dropped, and a rule reads as stored, in its canonical variables: the
+justification id is dropped, and a rule appears as stored, in its canonical variables: the
 author's variable names are the first writer's and differ between seats that wrote one
 rule twice. Every list is in content order: a node's justifications, a justification's
 antecedents, a leaf's `:supports`, the defeats, and `argue`'s answers by their bindings.

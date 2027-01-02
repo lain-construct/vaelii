@@ -108,7 +108,7 @@
   "The `answers` response act: `agent` answers the query at `target-handle` with
   `content`.  A meta-sentex `(answers agent content (sentexHandle target-handle))` in
   `agent`'s own context, creator `agent`.  target_following_predicate.  The answerer's
-  identity is read off THIS sentex (its context + provenance), not off the query.
+  identity is derived from THIS sentex (its context + provenance), not off the query.
   Returns the answer's handle."
   [kb agent content target-handle]
   (act-on-handle! kb agent 'answers target-handle content))
@@ -198,6 +198,6 @@
 
 (defn responder-of
   "The agent credited (via provenance `:creator`) with the response sentex `handle`, or
-  nil — 'who made this move', read off the move itself."
+  nil — 'who made this move', derived from the move itself."
   [kb handle]
   (:creator (v/provenance kb handle)))

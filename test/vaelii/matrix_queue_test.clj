@@ -24,9 +24,10 @@
   "This JVM's environment less the variables the scripts read, so a caller's session
   id, cooldown or git directory cannot reach the scratch repository."
   (apply dissoc (into {} (System/getenv))
-         "EDIT_SESSION" "MATRIX_RED_COOLDOWN" "MATRIX_REQUESTED_BY" "MATRIX_OWED_MAX"
-         "MATRIX_YIELD" "MATRIX_JOBS" "TEST_MATRIX_OUT" "GIT_DIR" "GIT_WORK_TREE"
-         "GIT_INDEX_FILE" "GATE_MAX_CONCURRENT" "GATE_NO_WAIT" "PERF_NO_WAIT"))
+         ["EDIT_SESSION" "MATRIX_RED_COOLDOWN" "MATRIX_REQUESTED_BY" "MATRIX_OWED_MAX"
+          "MATRIX_YIELD" "MATRIX_JOBS" "TEST_MATRIX_OUT" "GIT_DIR" "GIT_WORK_TREE"
+          "GIT_INDEX_FILE" "GATE_MAX_CONCURRENT" "GATE_NO_WAIT" "PERF_NO_WAIT"
+          "GATE_SLOT" "GATE_SECOND_SLOT" "GATE_SLOTS_HELD"]))
 
 (defn- box-state
   "The scratch repository's `VAELII_BOX_STATE_DIR`, in place of the box's."
@@ -292,6 +293,45 @@
         (is (= "" (slots dir {"GATE_MAX_CONCURRENT" "0" "GATE_NO_WAIT" "1"}
                          "gate_slot_take lein gate && printf %s \"$GATE_SLOT\""))
             "a cap of 0 takes no slot")))))
+
+(deftest a-release-gate-takes-a-second-gate-slot-when-one-is-free
+  (with-repo
+    (fn [dir]
+      (let [script (fn [name body]
+                     (let [f (io/file dir name)]
+                       (spit f (str ". " (tu/posix-path checkout) "/scripts/lib/slots.sh\n" body))
+                       f))]
+        (let [f (script "release-gate.sh"
+                        (str "gate_slot_take lein release-gate && gate_slot_more lein release-gate && "
+                             "printf '%s %s\\n' \"$(basename \"$GATE_SLOT\")\" \"$(basename \"$GATE_SECOND_SLOT\")\" && "
+                             "gate_slot_release && ls \"$(box_state_dir)\" | grep -c gate-lock || true"))
+              {:keys [exit out err]} (run dir {"GATE_NO_WAIT" "1"} tu/bash (str f))]
+          (is (= 0 exit) err)
+          (is (str/starts-with? (str/trim out) "gate-lock.1 gate-lock.2")
+              "the release-gate run takes the free second slot")
+          (is (str/ends-with? (str/trim out) "0") "the release releases both slots"))
+        (let [f (script "release-gate.sh"
+                        (str "{ " (live-holder dir "gate.sh") " && "
+                             "printf '%s\\n' \"$h abc 0 user:a lein gate\" >|\"$(box_state_dir)/gate-lock.1\" && "
+                             "gate_slot_take lein release-gate && "
+                             "if gate_slot_more lein release-gate; then printf yes; else printf no; fi; }"))
+              {:keys [exit out err]} (run dir {"GATE_NO_WAIT" "1"} tu/bash (str f))]
+          (is (= 0 exit) err)
+          (is (= "no" (str/trim out))
+              "no second slot is taken while the other holder keeps it"))))))
+
+(deftest suite-shards-caps-a-release-gate-holding-both-gate-slots-at-six
+  (with-repo
+    (fn [dir]
+      (let [shards (fn [extra line]
+                     (slots dir extra
+                            (str "slots_beside_waited() { printf '%s\\n' \"" line "\"; } && suite_shards")))]
+        (is (= "3" (shards {} "3 7 27 0"))
+            "a suite with one slot keeps the memory floor")
+        (is (= "6" (shards {"GATE_SLOTS_HELD" "2"} "3 7 27 0"))
+            "a release-gate run holding both gate slots raises the floor to six")
+        (is (= "6" (shards {"GATE_SLOTS_HELD" "2"} "20 7 27 15"))
+            "and caps the count at six when the box has more slots")))))
 
 (deftest a-gate-slot-taken-in-one-clone-is-held-in-every-clone
   (with-repo

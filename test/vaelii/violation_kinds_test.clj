@@ -257,7 +257,7 @@
          (for [k [:functional :asymmetric :anti-transitive]]
            [k (str "only `checks/constraint-violation` relabels it, and that value decides "
                    "abduction and a computed `genlCx` edge without reaching the ledger; "
-                   "every stored path admits the clash and each reader decides it")]))
+                   "every stored path admits the clash and each view context decides it")]))
    (into {}
          (for [k [:arg-position :arg-constraint-kind]]
            [k (str "only `checks/constraint-violation` relabels it, and that value decides "
@@ -266,7 +266,7 @@
                    "stranded one")]))))
 
 (def ^:private detail-not-scannable
-  "Kinds whose `:detail` keys no reader of the written-out entry can see, each with why.  The
+  "Kinds whose `:detail` keys no view context of the written-out entry can see, each with why.  The
   name checks as usual; only the key-for-key comparison stands aside."
   {:aggregate      (str "the entry is `(merge {…} detail)` and `detail` is the caller's map, "
                         "so the keys belong to the numeric error rather than to the site")
@@ -279,7 +279,7 @@
 
 (defn- docstring-lines
   "The lines of docs/api.md's \"The `violations` ledger\" section, up to the next `## `
-  heading.  Scoped that tightly so a table elsewhere is not read as a claim about the ledger."
+  heading.  Scoped that tightly so a table elsewhere is not taken as a claim about the ledger."
   []
   (->> (str/split-lines (slurp "docs/api.md"))
        (drop-while #(not (= "## The `violations` ledger" %)))
@@ -363,7 +363,7 @@
              " with them."))))
 
 (deftest every-hand-listed-kind-is-a-type-the-tree-still-mints
-  ;; The trusted half of `computed-sites` cannot be read off its own site — the kind is a
+  ;; The trusted half of `computed-sites` cannot be derived from its own site — the kind is a
   ;; `:type` relabelled at run time — but it is not therefore uncheckable. Every one of
   ;; those keywords reaches the ledger *because something threw it*, so each has to be on
   ;; the refusal surface `type_contract_test` asserts. That catches the two ways the hand
@@ -422,7 +422,7 @@
                  " and the entry builds " (if built (sort built) "nothing a scan can read")
                  " (" (str/join ", " (sort sites)) "). A key a consumer can read and the"
                  " table does not name is a shape nobody documented; a key the table names"
-                 " and the entry does not build is one a consumer reads as nil."))))))
+                 " and the entry does not build is one a consumer means nil."))))))
 
 (deftest the-scan-reads-the-code-and-not-the-prose-beside-it
   ;; Both halves matter, and the second is the one that decays quietly: were a docstring

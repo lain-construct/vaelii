@@ -251,7 +251,7 @@
 
 (tu/deftest-kb a-find-terms-key-nothing-reads-is-refused
   ;; a misspelt `:mtch` silently ran the default prefix search, and a prefix answer
-  ;; where substring was asked for reads as "no such term" — in the browser's own
+  ;; where substring was asked for means "no such term" — in the browser's own
   ;; search box, over the wire.
   (doseq [opts [{:mtch :substring} {:case-sensitve? true} {:limit 3 :mach :regex}]]
     (let [e (try (v/find-terms kb "x" opts) nil

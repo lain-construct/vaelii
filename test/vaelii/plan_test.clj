@@ -195,7 +195,7 @@
       (testing what
         (let [r (plan/est-rows kb goal)]
           (is (pos? (:rows r)) "bounded by something, never floored to zero")
-          (is (= {} (:distinct r)) "and no column counted, which reads as ask-the-other-side")
+          (is (= {} (:distinct r)) "and no column counted, which means ask-the-other-side")
           (is (= (:rows r) (plan/est-matches kb goal #{}))
               "the rows are the bound, these being the shapes with no second model"))))))
 
@@ -371,7 +371,7 @@
     (let [goals [(list linkOne '?a '?b) (list linkTwo '?b '?c) (list linkThree '?c '?d)]]
       (testing "every prefix of the plan is estimated exactly"
         (is (= [1.0 1.0 1.0] (q-errors kb goals CxPlan))))
-      (testing "and the estimates are the numbers a reader would check them against"
+      (testing "and the estimates are the numbers a person would check them against"
         (let [steps (plan/explain kb goals CxPlan)]
           (is (= [24 72 144] (map :est-prefix steps))))))))
 
@@ -569,7 +569,7 @@
 
 (defn- isolated-literals
   "The conjuncts that carry a variable and share none with any other conjunct, computed
-  here rather than read off the planner.  A ground conjunct satisfies the sharing test
+  here rather than derived from the planner.  A ground conjunct satisfies the sharing test
   vacuously, hence the first clause."
   [conjuncts]
   (let [vars  (fn [l] (set (filter #(and (symbol? %) (.startsWith (name %) "?"))
@@ -1063,7 +1063,7 @@
       (doseq [goals conjs]
         (let [planned   (plan/order kb goals CxPlan)
               explained (plan/explain kb goals CxPlan)
-              ;; the wrapper replaced by the raw read: same numbers, asked every time
+              ;; the wrapper replaced by the raw fetch: same numbers, asked every time
               [raw-plan raw-explain] (with-redefs [plan/memoizing identity]
                                        [(plan/order kb goals CxPlan)
                                         (plan/explain kb goals CxPlan)])]

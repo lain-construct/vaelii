@@ -104,7 +104,7 @@
 
 (deftest no-source-reads-a-belief-field-off-the-kb-by-keyword
   ;; The KB record has no `Reasoning` field, so a keyword read of one off a KB answers nil and
-  ;; fails nowhere at compile time.  The readers in `vaelii.impl.types.reasoning` are the way
+  ;; fails nowhere at compile time.  The view contexts in `vaelii.impl.types.reasoning` are the way
   ;; in, and this scans the tree for the keyword read.
   (let [re   (re-pattern (str "\\(:(" (str/join "|" (map name (Reasoning/getBasis)))
                               ") (kb|kb#|kb1|kb2|ref-kb)\\)"))
@@ -246,7 +246,7 @@
 
 (deftest a-rebuild-that-throws-is-reported-until-recover-replaces-it
   (tu/with-snapshot-platform
-    ;; A failure read as "no rebuild runs" would leave a caller polling progress with a KB
+    ;; A failure taken as "no rebuild runs" would leave a caller polling progress with a KB
     ;; that refuses writes for no reason it can see.
     (let [dir    (store!)
           logged (atom [])

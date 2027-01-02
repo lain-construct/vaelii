@@ -18,7 +18,7 @@
 (use-fixtures :each (tu/neutral))
 
 (defn- scratch
-  "A context below CxWell to stand in for the reader's sandbox: it sees the whole
+  "A context below CxWell to stand in for the user's sandbox: it sees the whole
   shipped ontology, and the fixture takes everything written into it away again."
   [kb]
   (let [c (tu/fresh-term :context :ExampleRun)]
@@ -63,7 +63,7 @@
               (str id " — " (pr-str (dissoc r :why)))))))))
 
 (tu/deftest-kb the-examples-do-not-interfere-with-each-other
-  ;; the page's real situation: one sandbox holds every example the reader has run, so
+  ;; the page's real situation: one sandbox holds every example the view context has run, so
   ;; each card's verdict has to survive all the others being established.  Two cards
   ;; sharing an individual is the way this goes wrong — establish one that kills the
   ;; animal another card says is alive and the second card silently starts contradicting

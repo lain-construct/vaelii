@@ -223,7 +223,7 @@ Preservation moves an **argument** along a relation; the predicate, and the leve
 relates at, are left alone. Crossing the line is a different claim: it links two
 predicates and has a quantifier reading to settle (every member? some member?). The
 vocabulary for it is `(typeToInstancePred TypePred InstancePred)` — declared in
-`core.txt` and **deliberately inert**: it records the pairing for a reader and the
+`core.txt` and **deliberately inert**: it records the pairing for a view context and the
 engine infers nothing from it, because nothing here fixes the quantifier reading.
 
 **It cannot state a pair whose instance half is mixed**, and the shipped ontology holds
@@ -335,7 +335,7 @@ Defeating a reason dissolves the detection, which
 family alone ([defenses.md](defenses.md#a-nogood-must-survive-being-acted-on)).
 These are the sentexes `supports-for` hands a justification, since they are what the
 claim is. The report carries `:kind :inherited` and an `:inherited` map naming the claim
-nobody wrote, the handle it was read off and the handles it travelled, so `why` explains
+nobody wrote, the handle it was derived from and the handles it travelled, so `why` explains
 a report about a sentence the KB does not store ([nmtms.md](nmtms.md) has the entry
 shape).
 
@@ -343,7 +343,7 @@ shape).
 super-predicate of `P` (`tax/props-over`), a known-true claim that reaches `(P b a)` by
 preservation denies a stored `(P a b)`. `inherit/converse-claim` names that claim and its
 reading, and `preserving-nogoods` forms the pair with the members listed above.
-`tuple/opposing-converses` is the one reader of the opposing claims: the index,
+`tuple/opposing-converses` is the one view context of the opposing claims: the index,
 `inherit/converse-claim` and `checks/asymmetry-problems` call it, and it keeps a
 preserved claim only when its strongest reading is known-true. A claim stated at `(P b a)`
 itself is a stored converse, which the `asymmetric` family pairs
@@ -375,6 +375,7 @@ not this one.
 ;; every sentence {:strength :monotonic}
 (genl merge_after_review merge_to_main)
 (transitiveInArg may 2 genl)
+(binary_predicate prohibitsAction)             ; an example term, not in the shipped KB
 (negates prohibitsAction may)
 (may Agent merge_after_review)                 ; reaches (may Agent merge_to_main)
 (prohibitsAction Agent merge_to_main)          ; stored, and cannot hold beside it
@@ -386,7 +387,7 @@ directions; `a-stored-prohibition-beside-an-inherited-may-clashes-in-contradicti
 holds it on the shipped `may`.
 
 **A membership of a separated type.** A stored `(S x)` denies `(P x)` when a separation
-the reader sees holds `S` and `P` apart, since no term is a member of two separated types
+the view context sees holds `S` and `P` apart, since no term is a member of two separated types
 ([taxonomy.md](taxonomy.md#disjointness)). `inherit/separated-claims` names the known-true
 claim that reaches `(P x)` by preservation, for each preserved `P` separated from `S`, and
 `preserving-nogoods` forms the pair with the members listed above. The separation is read
@@ -416,7 +417,7 @@ stated `nonempty`, is a clash of this family on each side
 nogood, as a reached claim and a reached denial form none.
 
 `claims` reads a believed `(S x)` as a claim against `(P x)` at `x`'s own tuple, from each
-reader that sees a separation of `S` and `P` (`inherit/separated-denials`). A `:default`
+view context that sees a separation of `S` and `P` (`inherit/separated-denials`). A `:default`
 claim reaching `(P x)` is undercut by it, and any other claim survives beside it, so `ask`
 answers `(P x)` only where no such membership is believed. A reading known-true throughout
 defeats a `:default` membership by the nogood above, and beside a `:monotonic` one the pair
@@ -427,6 +428,37 @@ stores the firing with a guard defeat resting on it
 (`inherit_forward_test/a-separated-membership-denies-an-inherited-antecedent-in-every-order`).
 A membership is read at its own tuple alone: `(S w)` stated of a term `w` that `(P x)` is
 reached from denies `(P w)`, and says nothing of `x`.
+
+**A backward-derived argument-type claim.** A rule visible in a context can conclude a
+fact with an individual `x` at a position an `arg` or `argAndRest` declaration types `T`
+([argtypes.md](argtypes.md#a-backward-derived-fact)). `provers/backward-arg-claims` reads
+`(T x)` as a claim beside the preservation reaches of a stored membership `(S x)` that the
+taxonomy separates from `T` at that context. `inherit/separated-claims` takes the view context
+as its `backward-claims` argument and `discovery/preserving-nogoods` passes it. The
+readings (`provers/backward-arg-readings`) join the entry's denial readings, so each
+asker reads the backward claims at its own context. The claim
+has no handle: the report's `:inherited` map names the rule's handle as `:claim` and the
+handles the proof taken as `:via`. Those handles are the declaration, the rules, every
+stored fact matching a leaf goal, and the stored supporters a leaf prover read. Several
+matching facts at one goal are all named. The
+sides and the nogood members are those stored sentexes and the stored membership `(S x)`. The claim view context reads the rules a fact about `x` reaches
+(`provers/x-closure`) off the rule-move cache `provers/rule-cache`. The cache
+`provers/backward-arg-types` is a superset of the declared instance types, read belief
+unread, that decides which memberships are asked. It counts each declaration as it is
+stored or removed. The discovery runs on the moved supports:
+`provers/backward-arg-claim-reach` names the memberships a moved rule, declaration or
+fact can reach, and `provers/backward-arg-separated-reach` those a moved separation
+reaches. For a `genl` edge that is the types separated from its upper end; for a
+`partition`, `separating`, `disjoint` or metatype declaration it is those its parts
+separate. A whole-store pass asks every membership `provers/backward-arg-reach` names.
+The claim check proves the rule's antecedent with the `:lookup` prover tier alone. It
+expands the rules `x-closure` reached that a chain of them reaches from the antecedent and
+any other rule matching the antecedent or one rule's antecedent. A type leaf it asks is
+answered from stored derivations alone. A `:compute` prover builds a network or a fixpoint
+that a settle does not read.
+`backward_answer_arg_test/a-backward-derived-clash-is-reported-as-an-inherited-claim`
+holds the report and `retracting-any-premise-withdraws-the-backward-derived-clash` holds
+its withdrawal.
 
 **A claim read over several routes opposes at its strongest reading.** A reading's class
 is its weakest member's, and `claim-reading` and `clashing-claim` take the reading whose
@@ -456,8 +488,8 @@ answers `ask?` at the subkind. Specificity decides only who may undercut whom.
 
 **The pair is judged at every context that reads it whole**: the stored claim's own
 context, and the most general contexts that see the stored claim, the general claim and
-everything the reading rests on. An inherited claim exists only where a reader sees the
-claim and each edge the reach travels, so the vantages are found before any reader is
+everything the reading rests on. An inherited claim exists only where a view context sees the
+claim and each edge the reach travels, so the vantages are found before any view context is
 asked: `inherit/denial-readings` reads, from the whole KB, the claims that would deny the
 stored one and the handles each reading rests on, and `discovery/preserving-entry` takes the
 most general common descendants of their contexts and the stored claim's where no except
@@ -604,7 +636,7 @@ as a relation a constraint network entails is ([qcn.md](qcn.md)):
 - the **relation edges** the reach travelled — `(genl chihuahua dog)`, `(genl maine_coon
   cat)`, one path per position, the one that places the conclusion highest, or one per
   sibling context where routes stated in contexts that do not see each other place it in
-  different readers;
+  different view contexts;
 - and, for a fact-relation, the `(transitive R)` that `usable-relation?` reads at use,
   since withdrawing it withdraws the reach with no fact having moved.
 
@@ -658,7 +690,7 @@ claim in the positive polarity, a fact on the relation, the declaration and
 denials alone. The join reads no denial, so each of those three is re-checked and
 re-joins no rule
 (`inherit_forward_test/each-re-join-channel-fires-what-its-arrival-licenses`). A permuting mark — `(symmetric P)` or one of the three
-commutativity marks — takes the same route for a different reader: it moves what the
+commutativity marks — takes the same route for a different view context: it moves what the
 *matcher* answers rather than what a prover does, and the facts it now permutes have
 already arrived (`chain/permuting-rejoin-rules`). The
 sentences that move a preserved predicate's verdicts, which the re-check reads
@@ -683,12 +715,12 @@ the edge passes a claim argument the narrowing reads (`lein perf`'s
 every position that shares a commuting component with a preserved one under the claim's
 own predicate's marks, and a `:rest` component reaches every position of any arity, so a
 predicate with such a component at a preserved position is moved by every edge. The
-reads start from the closure's terms and not from the declarations, so the index reads an
+reads start from the closure's terms and not from the declarations, so the index fetches an
 edge makes do not grow with the declarations on `genl`. An edge whose closure holds more than
 `inherit/crossing-closure-cap` terms is not narrowed and moves every predicate preserved
 along `genl`. Every declaration in a KB may preserve along `genl`, so without the
 narrowing each edge re-joins all of their rules, and K denials of K chains' edges cost
-K² full re-joins. An edge is narrowed only where the answer can change what its reader
+K² full re-joins. An edge is narrowed only where the answer can change what its view context
 does: the re-join narrows only when a predicate the edge would move carries a forward
 rule, and the settle only when one has a stored claim and is not already moved by
 another member of its region. A settle whose region is the whole store, recover's
@@ -699,7 +731,7 @@ the region.
 removed or relabelled moves its target's belief at the contexts that see it, and nothing
 queues the re-join an arrival would: the settle posts the re-check of the target and of
 each handle resting on it (`settle/post-defeat-moves!`). A scoped closure read applies the
-defeats its reader sees through `res/supporter-unhidden?`, and a closure read with no
+defeats its view context sees through `res/supporter-unhidden?`, and a closure read with no
 context, like a firing's witness search, reads the network
 ([nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage)).
 
@@ -711,7 +743,7 @@ symmetry withdraws what only the mirror licensed. The matcher mirrors each fanne
 on *its own* declaration, so the one named is the stored sentence's functor's, which is
 the goal predicate's only where the two coincide; a symmetry declared on a sub-predicate
 therefore moves every preserved super it feeds. The declaration named is the one no other
-covers from the reader, which is the CxUniverse copy the engine lifts every `(symmetric …)`
+covers from the view context, which is the CxUniverse copy the engine lifts every `(symmetric …)`
 into ([contexts.md](contexts.md#where-a-relation-property-is-read-from)), so the firing
 goes with the last statement of a mark stated in either of two siblings. The declaration
 joins the justification and not the placement, which the claim and the rule decide
@@ -730,9 +762,9 @@ A guard `defeat` of its conclusion is placed at each maximal context at or below
 firing that sees a reading of a contrary which denies the goal there
 (`inherit/contraries`, `chain/inheritance-defeat-placements`). The defeat rests on the
 contrary, the reach it denies the goal along and, for a converse, the `asymmetric`
-statement. A reader that does not believe or see one of those believes the conclusion, as
+statement. A view context that does not believe or see one of those believes the conclusion, as
 `ask?` there answers the inherited claim it joins on
-(`inherit_forward_test/an-inherited-firing-is-believed-by-the-readers-no-contrary-reaches`).
+(`inherit_forward_test/an-inherited-firing-is-believed-by-the-view-contexts-no-contrary-reaches`).
 Where a claim for the goal displaces a contrary, a defeat is placed also at each context
 that excepts the displacing claim and where the contrary then denies the goal.
 
@@ -748,13 +780,13 @@ The guard covers each goal the firing joined on through a claim at another tuple
 (`chain/inherited-goals`). A goal is left out only where a handle among the firing's
 antecedents states it, so a claim stated at the goal's own tuple and defeated there leaves
 the guard in place. An `except` hides a guard justification only through its blockers
-(`exc/guard-blockers`): the contrary and the reach it denies the goal along. A reader that
+(`exc/guard-blockers`): the contrary and the reach it denies the goal along. A view context that
 hides the claim the firing joined on can reach the goal by a second claim
 (`except/rerouted`), and there the firing stands with the guard in force over it.
 
-The reader decides a separation's exemption, since a `siblingDisjointException` stated
+The view context decides a separation's exemption, since a `siblingDisjointException` stated
 below the firing can end the denial there. The guard justification records the separated
-pair under `:separated`, and the defeat is out of force at a reader whose believed
+pair under `:separated`, and the defeat is out of force at a view context whose believed
 exceptions leave no such pair separated (`exc/pair-exempted?`). The defeat is stored also
 where its own placement sees the exception, and is out of force there.
 
@@ -765,7 +797,7 @@ the existing revival machinery brings it back with the claim. A firing whose goa
 stated at its own tuple, IN in the network at the placement, is blocked too: a stated goal
 licenses nothing by preservation (`inherit/supports-for`), so a join after the statement
 does not make the firing. A statement that an `except` hides from some context blocks
-nothing (`exc/closure-excepted-anywhere?`): a reader that hides it reads the goal through
+nothing (`exc/closure-excepted-anywhere?`): a view context that hides it reads the goal through
 the claim, and believes the conclusion through the firing. A settle re-decides only the
 firings whose goal the moved sentence can bear on
 ([exceptions.md](exceptions.md#two-withdrawals-a-firing-carries)). The check is asked only
@@ -800,7 +832,7 @@ installs a reasoning image runs no `recover` and keeps the image's firings and d
 ([storage.md](storage.md#the-reasoning-image)).
 
 A rule whose conclusion denies its own inherited antecedent has no fixed point. The
-defeat rests on the conclusion it hides, so a reader answers the antecedent and does not
+defeat rests on the conclusion it hides, so a view context answers the antecedent and does not
 believe the conclusion.
 
 **Placement follows the reasons.** The claim, the declarations and the edges are
@@ -834,7 +866,7 @@ The CxA route places `(noted low val)` in CxA, where the claim is; the one-edge 
 places it in CxD, the only context that sees the claim and the CxB edge. The witness
 search returns both routes, since neither covers the other, and the join makes a firing
 of each, so CxA reads the conclusion over its own route and CxD reads it over either. Naming
-one of them alone would leave the other reader's answer to arrival order: CxA would read
+one of them alone would leave the other view context's answer to arrival order: CxA would read
 the conclusion only when the CxB edge arrived after the rule had fired over the CxA route.
 The same holds for one edge stated in two siblings, for one declaration stated in two, for
 a `(transitive R)` a fact-relation reach rests on stated in two, for a claim stated in two, and for a subsumed match whose placement descends
@@ -846,9 +878,9 @@ recorded as `:no-placement`, like any other completed firing that lands nowhere
 ([contexts.md](contexts.md)).
 
 Two things are left, and both are shared with the qualitative side. Support
-names **a** witness per reader the others do not reach rather than every witness — one
+names **a** witness per view context the others do not reach rather than every witness — one
 path, and one of however many declarations license the same move, wherever one of them
-is seen from every reader that sees another — so a claim reachable two ways through
+is seen from every view context that sees another — so a claim reachable two ways through
 comparable contexts carries one justification and the second route is re-derived after a
 retraction rather than recorded in advance. Which path it is decides where the conclusion
 lives, so the route kept is one that no other route **covers**: a route covers another
@@ -857,7 +889,7 @@ when each of its asserting contexts is seen from one of the other's
 for a fact-relation), with the specificity of the most specific context and then length
 breaking a tie between two routes with one label. A route through general contexts
 therefore covers a shorter route through a specific one, places the conclusion above it,
-and every reader of either route holds it. And a firing's **strength** is
+and every view context of either route holds it. And a firing's **strength** is
 capped by its weakest antecedent as always, the declaration included: a `:monotonic` claim declared
 preserved by a `:default` declaration draws a `:default` conclusion, where the backward
 prover answers `ask` without weighing either.
@@ -924,13 +956,13 @@ each other on randomized taxonomies (`inherit/*retrieval*` forces one or the oth
 
 The extent is read once per memo, not once per question. The memo holds the open probe's
 rows grouped by the term at each preserved position (`extent-index`), one index per probe
-and reader. A question reads the rows under the reach of one preserved position, a reach
+and view context. A question reads the rows under the reach of one preserved position, a reach
 held whole within 65,536 terms, from whichever of the reach and the index's terms is
 smaller, and tests the rest of each tuple for membership. A discovery pass asks every
 stored claim of a predicate under one memo, so each question costs its reach and the rows
 the reach names, and not the predicate's whole extent (`lein perf`'s
-`recover-inherited-discovery`). A reader under a deadline reads the extent row by row,
-since the index reads it whole before its first row.
+`recover-inherited-discovery`). A view context under a deadline reads the extent row by row,
+since the index fetches it whole before its first row.
 
 `clashing-claim` and `converse-claim` read the known-true claims alone (`claims` with
 `strong?`): `undercut?` drops no known-true claim, so the survivors they keep are the
@@ -943,7 +975,7 @@ Only enumerating the product reads a reach whole. Reading the extent tests each 
 tuple's terms for membership, and the extent is counted first, with the product counted
 only up to it. A `genl` reach — the settle's discovery pass reads every one, at `'?ctx`
 and from the contexts it re-reads a claim at — is walked only up to a bound, through the
-edges the reader sees, and held in the question's memo as a set; past the bound, each
+edges the view context sees, and held in the question's memo as a set; past the bound, each
 membership is a reachability walk (`genl?`) and the size a count that stops at its limit,
 so the pass builds no closure through the closure cache (`inherit_membership_test`). A
 walk from a context asks of each edge whether a supporter is believed there, so the
@@ -979,7 +1011,7 @@ end ([anytime.md](anytime.md#the-budget)). `inherit/*deadline*` carries it, and 
 `clashing-claim` / `denial-readings` and forward chaining read the same claims with no
 deadline, since a refusal there would make what is admitted, believed or derived depend
 on the clock
-(`inherit_test/a-claims-reader-other-than-the-ask-prover-walks-past-the-deadline`).
+(`inherit_test/a-claims-consumer-other-than-the-ask-prover-walks-past-the-deadline`).
 
 That turns the cost from *how deep is the taxonomy* into *how many claims were
 written*, which is the quantity the answer depends on. Measured by `lein
@@ -1002,7 +1034,9 @@ two `matches-visible` calls; `witness-terms` is asked once per preserved positio
 then again per *pair* of claims inside `undercut?`, and for a fact-relation each walk is
 a `matches-visible` per node. Neither answer can change while one question is being
 answered — a query never mutates belief — so the memo lives for the question and needs
-no invalidation protocol. A KB that declares no preservation stops at the presence check
+no invalidation protocol. `provers/x-closure` and `provers/backward-conclusions` keep
+their answers in the same memo, keyed by the individual and the rule positions they
+read. A KB that declares no preservation stops at the presence check
 ([above](#reading-it-back)).
 
 The multiplier the memo removes is the one `undercut?` introduces: it compares every claim
@@ -1069,7 +1103,7 @@ after it correctly drop, and which you get depends on when the edge arrived.
 predicate declared `(transitiveInArg P n R)` is queued for re-evaluation at the next
 `settle`. Queued as `:all` rather than with the moved sentence as a narrowing trigger,
 because that sentence is about `R` and the exception is about `P`, so it could not narrow
-the right firings anyway. The declarations are read off the predicate extents rather than
+the right firings anyway. The declarations are derived from the predicate extents rather than
 through `matches-visible` — a trigger has to be conservative in the direction the answer
 is, and a declaration this edge cannot see still qualifies a rule in a context that can.
 Over-queueing costs a level-6 query at the next settle; under-queueing is a wrong belief.

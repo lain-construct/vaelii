@@ -448,7 +448,7 @@
   "`path-consistent` for `net`, warm-started from `prior`, the answer for an earlier
   network `net` narrows (`narrowing-of?`): it closes `prior ∩ net`, revisiting only the
   triples reading a pair where `net` is stricter.  `nodes` need name only the nodes
-  neither network mentions; the rest are read off the merged network.  A `prior` that
+  neither network mentions; the rest are derived from the merged network.  A `prior` that
   fails the precondition, or comes from another algebra, yields a network tighter than
   `net` licenses."
   [net prior nodes algebra]

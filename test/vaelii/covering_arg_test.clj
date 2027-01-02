@@ -308,7 +308,7 @@
     (v/assert kb (list 'argAndRest super 1 other) 'CxUniverse)
     (v/assert kb (list 'argAndRestGenl rel 4 animal) 'CxUniverse)
     (let [entries (set (res/arg-constraints kb rel 'CxUniverse))]
-      (testing "each spelling, read as the instance or type form it amounts to"
+      (testing "each spelling, taken as the instance or type form it amounts to"
         (is (= #{{:from 1 :to 1 :type dog :kind :instance :via rel}
                  {:from 3 :to nil :type animal :kind :instance :via rel}
                  {:from 1 :to nil :type other :kind :instance :via super}

@@ -67,12 +67,12 @@
   **Two monitors, and which resident field sits under which.**  Three threads touch this
   store — the writer, the durability daemon (`fsync`, every few seconds) and the
   compaction executor — so the resident state is not the writer's alone and a field
-  mutated outside a monitor is one a reader can catch mid-pair.
+  mutated outside a monitor is one a view context can catch mid-pair.
 
   - The **kind lock** covers that kind's log, its idx, and the resident state derived
     from them: `live-ids`, `live-bytes`, the hot-record cache, `compacting` and
     `failed`.  A store, a kill, a batch and the compactor's reconcile each take it once
-    and do both halves inside it, so an id is never live to a reader while its slot says
+    and do both halves inside it, so an id is never live to a view context while its slot says
     tombstone, and the compaction delta set is never cleared under a writer folding an id
     into it.
 
@@ -129,7 +129,7 @@
 
 (defn- lru
   "A bounded access-ordered LRU map, synchronized: an access-ordered `LinkedHashMap`
-  reorders itself on `get`, so a read is a structural modification and readers must
+  reorders itself on `get`, so a read is a structural modification and view contexts must
   synchronize with each other as well as with writers."
   ^java.util.Map [^long cap]
   (java.util.Collections/synchronizedMap
@@ -142,7 +142,7 @@
 ;; each other, so `fetch` takes the **read** lock and a bulk sweep (`export!`, `reindex`,
 ;; `recover`) fans its per-record fetch+decode across cores instead of funnelling every
 ;; one through a single monitor.  Every mutating site takes the **write** lock, which
-;; excludes readers and writers alike — identical exclusion to the old monitor.  Read
+;; excludes view contexts and writers alike — identical exclusion to the old monitor.  Read
 ;; while holding write is fine (a writer may fetch); write while holding read is an
 ;; upgrade and deadlocks, so `fetch`'s body never takes the write lock.  Its one write, the
 ;; hot-cache put, goes to a synchronized map under that map's own monitor.
@@ -276,7 +276,7 @@
   `id`.  Holds the kind lock.  `premise?` is written into the slot's flags so the next open
   reads the premise set off the idx walk (`f/premise-flags`); only the sentexes kind has
   premises.  The resident half (live set, record cache) is updated inside the same lock
-  acquisition as the file half, so a reader on another thread never sees them disagree."
+  acquisition as the file half, so a view context on another thread never sees them disagree."
   ([k id rec] (store! k id rec false))
   ([k id rec premise?]
    (with-write (:lock k)
@@ -339,7 +339,7 @@
 (defn- fetch
   "The record at handle `id` in kind `k`, or nil — from the hot cache, else paged from
   disk (one positional slot read, one positional frame read).  Anything that is not a
-  handle this store could have issued reads as nil: a non-integer (callers pass an
+  handle this store could have issued means nil: a non-integer (callers pass an
   informant keyword/symbol to `get-sentex`) and a negative one (which would otherwise
   reach `read-slot` as a negative file position and throw).  Both are the nil the memory
   store returns for a key it does not hold — a lookup must not depend on the backend.
@@ -394,7 +394,7 @@
 (defn- kill!
   "Tombstone handle `id` in kind `k` and drop it from the live set (a no-op when it
   was never live).  The tombstone and the two resident drops are one acquisition, for
-  `store!`'s reason: an id that is live to a reader and tombstoned on disk is a handle
+  `store!`'s reason: an id that is live to a view context and tombstoned on disk is a handle
   `sentex-ids` names and `get-sentex` answers nothing for.
 
   The liveness test is **inside** the lock with the drop it guards, because the live set it
@@ -505,7 +505,7 @@
       id))
   ;; Tallied by kind (`vaelii.impl.profile`), the same call sites the RAM store carries, and
   ;; this is the store the number is *about*: a miss here is a positional slot read, a
-  ;; positional frame read and a nippy thaw, where an index read is a map lookup.  On the
+  ;; positional frame read and a nippy thaw, where an index fetch is a map lookup.  On the
   ;; protocol method rather than inside `fetch`, so the two stores count the same events —
   ;; `mark-premise` below re-fetches where the RAM store reaches into its state map.
   (get-sentex [_ id] (prof/record-fetch :sentex id) (fetch (:sentexes kinds) id))
@@ -582,7 +582,7 @@
     (with-write (:lock (:sentexes kinds))
       (hs/live-snapshot premises)))
   (premise-strength [_ id]
-    ;; The rank is read off the slot (bits 2..3): one positional 24-byte read, no frame and
+    ;; The rank is derived from the slot (bits 2..3): one positional 24-byte read, no frame and
     ;; no thaw.  A rank-0 slot (a non-premise, or older than the strength bits) falls back to
     ;; the record, as the premise bit does, and any write upgrades the slot.  The rank is a
     ;; cache over the record with the premise bit's flags-word residual (`rebuild-premises!`).
@@ -693,7 +693,7 @@
   p/BulkAnnotating
   (mark-premise-batch [_ id->strength]
     ;; Each handle is decided from its slot, in handle order, so the slot reads walk the
-    ;; idx forward and the record reads that remain walk the log forward.  A slot that
+    ;; idx forward and the record fetches that remain walk the log forward.  A slot that
     ;; already records a premise at the wanted rank is a mark already on disk: the handle
     ;; joins the premise set and no record is paged.  That is every mark on an import, whose sink
     ;; wrote each record carrying its strength.  Otherwise the record is paged
@@ -972,7 +972,7 @@
                codecs (codec/by-kind dict tokenize?)
                ;; a premise is a sentex whose :strength is non-nil, and its slot says so —
                ;; so the set rides the idx walk `open-kind` is already making, and only a
-               ;; slot that does not say costs a record read (`rebuild-premises!`)
+               ;; slot that does not say costs a record fetch (`rebuild-premises!`)
                marked (hs/live-handle-set)
                unsaid (java.util.ArrayList.)
                ;; runs inside `open-kind`'s idx walk, on the opening thread before the
@@ -1242,7 +1242,7 @@
                            nil
                            (catch Throwable t2 (.addSuppressed t2 t) t2))]
             (if again
-              ;; the flag under the lock every reader of it takes (`usable!`), so a read
+              ;; the flag under the lock every view context of it takes (`usable!`), so a read
               ;; already inside the monitor cannot be answered off half-copied files by
               ;; a flag this thread was in the middle of setting
               (do (with-write (:lock k) (reset! (:failed k) again))

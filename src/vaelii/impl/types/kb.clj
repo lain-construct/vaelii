@@ -10,7 +10,7 @@
 ;; `reasoning` is a volatile holding one `Reasoning` value
 ;; (`vaelii.impl.types.reasoning`): the network, the taxonomy and every atom a recover or a
 ;; settle fills.  It is not a store — `records` and `index` are the two stores, and a
-;; `Reasoning` value lives in this process alone.  The readers in that namespace
+;; `Reasoning` value lives in this process alone.  The view contexts in that namespace
 ;; dereference it.  A background rebuild's install replaces the value with one `vreset!`,
 ;; and no other code resets it.
 ;;
@@ -47,4 +47,5 @@
 ;; `reasoners` is `{:names <atom of a set> :at <locus or nil>}`: the shipped reasoners the
 ;; KB registered by name, and where its store records them (`vaelii.impl.kb/reasoners-of`).
 (defrecord KB [records index reasoning provers reasoners solver naming feed dir
-               snapshot-dir index-space unrecovered oplog engine-space clock])
+               snapshot-dir index-space unrecovered oplog engine-space clock theory-cache
+               semantic-key-cache])

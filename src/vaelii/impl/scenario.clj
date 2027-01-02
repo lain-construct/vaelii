@@ -126,7 +126,7 @@
   (first (scenarios calc kb context {:limit 1})))
 
 (defn relations
-  "A scenario read as `{[i j] → relation}`, the singletons unwrapped.  The network form is
+  "A scenario taken as `{[i j] → relation}`, the singletons unwrapped.  The network form is
   what composes with `qcn`; this is what reads."
   [scen]
   (into {} (map (fn [[pair rels]] [pair (first rels)])) scen))

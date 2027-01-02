@@ -443,7 +443,7 @@
           rep  (v/representative kb Rex CxSub)]
       (testing "the merge really did place a twin below, so there are two to confuse"
         (is (= 2 (count (v/sentexes-matching kb goal '?ctx)))))
-      (testing "level 3 reports the fact once, under the spelling this reader elected"
+      (testing "level 3 reports the fact once, under the spelling this view context elected"
         (let [rs (v/lookup kb 3 goal CxSub)]
           (is (= 1 (count rs)))
           (is (= rep (get (:bindings (first rs)) '?x)))))
@@ -633,7 +633,7 @@
 
 (tu/deftest-kb an-out-of-range-floor-is-refused-not-answered-empty
   ;; `lookup` refuses a level outside 0-7, and `escalate` refuses a floor outside it
-  ;; rather than answering {:level nil}, which would read as "nothing answered".
+  ;; rather than answering {:level nil}, which would be taken as "nothing answered".
   (tu/with-terms [pp Aa CxLv]
     (v/assert kb (list pp Aa) CxLv)
     (doseq [floor [8 99 -1 :two]]

@@ -187,6 +187,27 @@
       (is (re-find #"<rect class=\"g-frame\"" s))
       (is (re-find #"<tspan[^>]*>covers, disjoint</tspan>" s)))))
 
+(deftest a-group-frame-encloses-every-line-its-members-wrap-onto
+  (let [members '[class family form genus kingdom order phylum species subfamily]
+        ns      (mapv (fn [n] (if (= 1 (:layer n)) (assoc n :group 0) n))
+                      (at-layer '[taxon 0] '[class 1] '[family 1] '[form 1] '[genus 1]
+                                '[kingdom 1] '[order 1] '[phylum 1] '[species 1] '[subfamily 1]))
+        placed  (svg/layered ns (apply edges (map (fn [t] [t 'taxon]) members))
+                             {:level 76 :gap 20 :group-gap 32 :width 520 :line-gap 14
+                              :groups {0 {:rank 0 :lines ["partition:" "covers, disjoint"
+                                                          "9 of 9 parts drawn"]}}})
+        [f]     (:frames placed)
+        at      (by-term placed)
+        inside? (fn [fr n] (let [[l r] [(- (:x n) (/ (:w n) 2)) (+ (:x n) (/ (:w n) 2))]
+                                 [t b] [(- (:y n) (/ (:h n) 2)) (+ (:y n) (/ (:h n) 2))]]
+                             (and (<= (:x fr) l) (<= r (+ (:x fr) (:w fr)))
+                                  (<= (:y fr) t) (<= b (+ (:y fr) (:h fr))))))]
+    (is (< 1 (count (distinct (map #(:y (at %)) members))))
+        "the members wrap onto more than one line")
+    (doseq [m members]
+      (is (inside? f (at m)) (str m " sits inside the frame")))
+    (is (= [] (svg/faults placed)))))
+
 (deftest a-flank-label-sits-in-a-lane-clear-of-both-columns
   (let [centre (assoc (svg/measure {:term 'parentOf}) :x 0 :y 0)
         items  (for [[t label side] '[[childOf "inverse" -1] [fatherOf "genlInverse" -1]

@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.nat-read
   "The read-mode reify of a ground NAT: the reserved namespaces, the `reifiable_function`
-  mark, the `natFormula` and correspondence lookups a reader or writer in a context
+  mark, the `natFormula` and correspondence lookups a view context or writer in a context
   resolves an application through, and the walk both reify modes share.  Below `provers`,
   so the belief projection reifies a proposition in the agent's context.  See docs/nat.md."
   (:require [vaelii.impl.decide.tuple :as tuple]
@@ -75,8 +75,8 @@
 
 (def ^:dynamic *withheld*
   "The `reifiable_function` functions whose ground applications stay as written while
-  bound: the ones a reader does not believe the mark of (`withheld-at`), so the reconcile
-  stores, and a read looks up, the spelling that reader reads (`chain/reconcile-reified!`)."
+  bound: the ones a view context does not believe the mark of (`withheld-at`), so the reconcile
+  stores, and a read looks up, the spelling that view context reads (`chain/reconcile-reified!`)."
   #{})
 
 (def ^:dynamic *application-read*
@@ -88,7 +88,7 @@
 (defn reifiable-function?
   "True iff `head` reifies its ground applications in argument position: a believed
   `(reifiable_function head)`, and `head` not in `*withheld*`.  The mark is read
-  unscoped; a reader that does not believe it binds `*withheld*`."
+  unscoped; a view context that does not believe it binds `*withheld*`."
   [kb head]
   (and (symbol? head)
        (not (reified-nat-symbol? head))
@@ -103,14 +103,14 @@
     {k (tax/supporters (reasoning/taxonomy kb) k)}))
 
 (defn split-reifiable?
-  "Does some reader not believe `f`'s stored `reifiable_function` mark
+  "Does some view context not believe `f`'s stored `reifiable_function` mark
   (`res/uniform-marks?`)?"
   [kb f]
   (let [e (reifiable-entries kb f)]
     (boolean (and (seq (val (first e))) (not (res/uniform-marks? kb e))))))
 
 (defn withheld-at
-  "The reifiable functions `reader` does not believe the mark of while another reader
+  "The reifiable functions `reader` does not believe the mark of while another view context
   does, as a set: what `*withheld*` holds to spell a sentence as `reader` reads it.
   Empty for a variable or nil `reader`."
   [kb reader]
@@ -123,13 +123,13 @@
 (def ^:dynamic *sorted-by*
   "`{f entries}`: while bound, `sorted-expression` sorts an application of each key `f` by
   the `symmetric` and commuting marks of `f` its `entries` list (`res/mark-entries`' keys)
-  and no others, the marks one reader believes (`sorted-by-at`), so the reconcile stores,
-  and a read looks up, the constant that reader names the application by."
+  and no others, the marks one view context believes (`sorted-by-at`), so the reconcile stores,
+  and a read looks up, the constant that view context names the application by."
   {})
 
 (defn sorted-by-at
   "The `*sorted-by*` binding that names an application as `reader` names it: each
-  reifiable function some reader does not believe a permuting mark of
+  reifiable function some view context does not believe a permuting mark of
   (`res/split-mark-entries`), with the marks `reader` believes.  Empty for a variable or
   nil `reader`.  The `reifiable_function` mark is read unscoped, a superset of the
   functions `reader` names an application of, and a function it does not believe
@@ -247,7 +247,7 @@
   "The `symmetric` and commuting marks of taxonomy `tax`, in the shape `sx/permute-args`
   and `sx/every-order` take: those of a key of `*sorted-by*` the entries it lists, and
   every other function's read unscoped, since a constant's name is a stored key every
-  reader shares."
+  view context shares."
   [tax]
   (let [by *sorted-by*]
     {:symmetric? #(if-let [e (get by %)]
@@ -293,13 +293,13 @@
        (filter #(= S (nth (:sentence %) 2 nil)))))
 
 (defn- map-rows
-  "The `pred` rows (`natFormula` or a compound `rewriteOf`) a reader in `context` reads
+  "The `pred` rows (`natFormula` or a compound `rewriteOf`) a view context in `context` reads
   as naming the ground NAT expression `E` at argument 2: a row whose expression,
   normalized under `context`'s merges, is `E`'s normal form, stated (a premise,
   superseded or not) or visible from `context` (`res/visible-supporter-fn`).  A stated `natFormula` row
-  answers in every context, a stated `rewriteOf` row where `context` sees its context or
+  answers in every context.  A stated `rewriteOf` row answers where `context` sees its context or
   `context` is a `?var`, and a migration twin where its merge is visible (docs/nat.md, A
-  NAT resolves under the reader's merges).  Stated rows are probed for each
+  NAT resolves under the view context's merges).  Stated rows are probed for each
   `class-spellings` spelling, a `rewriteOf` row in each `sx/every-order`, compared sorted."
   [kb pred E context]
   (let [ctx      (reader-of context)
@@ -334,12 +334,12 @@
 
 (defn dedup-constant
   "The existing reified constant for the ground NAT expression `E` in reify namespace `ns`
-  (default `nat/`) for a reader in `context` (CxUniverse when nil), or nil: the
+  (default `nat/`) for a view context in `context` (CxUniverse when nil), or nil: the
   `natFormula` rows `map-rows` reads.  Where several constants map `E` in one namespace
-  (an import restores what the dump held, or a merge the reader sees joins two
+  (an import restores what the dump held, or a merge the view context sees joins two
   expressions), the lexicographically smallest, the survivor `group-collisions` elects.
   With `write?`, only a stated map of `E` as written names the constant, never a merge's
-  twin of another spelling's map (docs/nat.md, A NAT resolves under the reader's merges)."
+  twin of another spelling's map (docs/nat.md, A NAT resolves under the view context's merges)."
   ([kb E] (dedup-constant kb E nat-namespace nil))
   ([kb E ns context] (dedup-constant kb E ns context false))
   ([kb E ns context write?]
@@ -354,7 +354,7 @@
           first))))
 
 (defn rewrite-target
-  "The real term `T` a `(rewriteOf T E)` a reader in `context` (CxUniverse when nil)
+  "The real term `T` a `(rewriteOf T E)` a view context in `context` (CxUniverse when nil)
   reads (`map-rows`) reifies NAT expression `E` to, spelled under `context`'s merges, or
   nil.  Nil when the declarations name more than one target (docs/nat.md, The
   corresponding predicate), and when the one `T` lies outside reify namespace `ns`
@@ -410,7 +410,7 @@
   when the visible facts name that one value and no other, or nil.  Where the
   corresponding predicate is `not_assertible`, a mark read KB-wide as `assert`'s refusal
   reads it, the value is the prover registry's (`computed-value`).  With `write?`, only
-  that prover value, read off stated maps: a write names the application's own constant,
+  that prover value, derived from stated maps: a write names the application's own constant,
   which a stored value reaches through `chain/sync-values!`'s merge (docs/nat.md, The
   corresponding predicate)."
   ([kb E context] (correspondence-value kb E context false))
@@ -458,9 +458,9 @@
 
 (defn- lookup-existing-term
   "The term ground NAT expression `E` already resolves to in reify namespace `ns` for a
-  reader in `context`, or nil: a `rewriteOf` target, the value its
-  corresponding predicate names where `context` reads it (`correspondence-value`), else
-  the constant `dedup-constant` finds. With `write?`, a write names the application's
+  view context in `context`, or nil: a `rewriteOf` target or the value its
+  corresponding predicate names where `context` reads it (`correspondence-value`).
+  Failing both, the term is the constant `dedup-constant` finds. With `write?`, a write names the application's
   own constant rather than its corresponding value. A context slot (`cx/`) takes no correspondence
   value, which names an object."
   [kb E ns context write? unminted?]
@@ -537,7 +537,7 @@
 
 (defn reify-nat-for-read
   "Read-mode leaf: reify nested NAT arguments, then resolve the expression, in its
-  `sorted-expression` order, to its existing term in reify namespace `ns` for a reader in
+  `sorted-expression` order, to its existing term in reify namespace `ns` for a view context in
   `context` (`existing-term`, with `write?` as a write in `context` stores it), or to
   `no-match`.  Never mints.  A quoting function's argument stays opaque, as
   `reify-or-mint-nat` holds it."
@@ -576,7 +576,7 @@
 
 (defn reify-existing
   "Reify every reifiable ground NAT subterm of `sentence` that has an existing term for a
-  reader in `context` (CxUniverse when nil) to that term, and leave every other one as
+  view context in `context` (CxUniverse when nil) to that term, and leave every other one as
   written.  With `write?`, the existing term a write in `context` stores
   (`existing-term`).  Never mints.  `vaelii.core/check` and a firing's conclusion read a
   sentence through this with `write?` (docs/nat.md, Typing an application that is never
@@ -591,12 +591,12 @@
 
 (defn maybe-reify-for-read
   "Reify every reifiable ground NAT subterm of a query `sentence` to its existing term for
-  a reader in `context` (CxUniverse when nil), never minting; a never-minted NAT resolves
+  a view context in `context` (CxUniverse when nil), never minting; a never-minted NAT resolves
   to `no-match`, except a quoting application, which stays as written.  With `write?`,
   each resolves to the term a write in `context` stores (`read-leaf`), the reading a
   lookup of a stored sentex takes.  An application of a function `context` does not
   believe reifiable stays as written (`withheld-at`), and an application of a function
-  whose permuting marks some reader does not believe is sorted by the ones `context`
+  whose permuting marks some view context does not believe is sorted by the ones `context`
   believes (`sorted-by-at`)."
   ([kb sentence context] (maybe-reify-for-read kb sentence context false))
   ([kb sentence context write?]
@@ -613,7 +613,7 @@
            (boolean (some has-no-match? form)))))
 
 (defn resolve-for-read
-  "The read-mode reify of `sentence` for a reader in `context` (`maybe-reify-for-read`,
+  "The read-mode reify of `sentence` for a view context in `context` (`maybe-reify-for-read`,
   with `write?` as given) when every reifiable NAT in it has a stored term, else nil."
   ([kb sentence context] (resolve-for-read kb sentence context false))
   ([kb sentence context write?]
@@ -677,7 +677,7 @@
 
 (defn fact-constants
   "The constants minted for the applications the positive literal `sentence` names a value
-  of under each stored correspondence declaration of its functor, read off the map
+  of under each stored correspondence declaration of its functor, derived from the map
   (`dedup-constant`)."
   [kb sentence]
   (when (and (seq? sentence) (symbol? (first sentence)) (not= 'not (first sentence)))

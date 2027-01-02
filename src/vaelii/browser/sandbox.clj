@@ -7,7 +7,7 @@
   `CxWell` so it sees what CxWell sees (every shipped context but the opt-in theories,
   the `kb/middle/` files that state no `genlCx` edge from CxWell) and nothing shipped
   sees it.  A
-  reader can therefore use every type, every relation and every rule the KB ships, and
+  user can therefore use every type, every relation and every rule the KB ships, and
   cannot damage any of them: their content is visible only from inside, and one control
   takes all of it away again.
 
@@ -22,13 +22,13 @@
 
   Four facts about the lifecycle:
 
-  - **The context is created on the first write, not on the first page.**  A reader who
+  - **The context is created on the first write, not on the first page.**  A user who
     only looks costs the KB nothing, and a KB full of empty sandboxes would be a KB with
     a `genlCx` edge per idle visitor.
   - **The server mints the session token and tags it.**  The cookie carries the token and
     an HMAC of it under a key fixed at start, and a cookie whose tag does not check is
     replaced with a fresh one, so a client cannot choose a sandbox.  The context name
-    carries a digest of the token rather than the token, because every reader sees every
+    carries a digest of the token rather than the token, because every user sees every
     context's name (`/find`, `CxWell`'s term page, `/op :contexts`).
   - **A process keeps at most `max-sandboxes` per KB.**  Opening one more resets the
     lowest-priority sandbox on the eviction table below (docs/web.md).
@@ -105,7 +105,7 @@
   "The sandbox context named by `token`, or nil when the token is not well-formed.
   `CxSandbox<digest>` satisfies the context naming invariant (`Cx` prefix,
   CapitalCamelCase), so it is an ordinary context in every other respect.  The digest
-  is the first 128 bits of the token's SHA-256: the name is listed to every reader, so
+  is the first 128 bits of the token's SHA-256: the name is listed to every user, so
   it must not carry the token a cookie holds."
   [token]
   (when (and token (re-matches token-pattern (str token)))
@@ -151,7 +151,7 @@
 
   Here rather than in `vaelii.browser.web`, which is the other caller: that namespace
   requires this one, so a helper the two share can only live on this side of the edge.
-  The case is a response carrying both cookies the browser has — a reader who sets a
+  The case is a response carrying both cookies the browser has — a user who sets a
   reading preference on the same request that mints their session token — where an
   `assoc` drops whichever of the two ran first."
   [resp c]
@@ -377,7 +377,7 @@
     ctx))
 
 (defn extent
-  "Every sentex stored in the sandbox — what the reader put there and what the shipped
+  "Every sentex stored in the sandbox — what the user put there and what the shipped
   rules concluded from it, which are in the same place by construction."
   [target ctx]
   (if (and ctx (live? target ctx)) (v/sentexes-in-context target ctx) []))

@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.rewrite-query
-  "Positive rewriteOf queries over reader representatives, above raw fact retrieval."
+  "Positive rewriteOf queries over view context representatives, above raw fact retrieval."
   (:require [vaelii.impl.decide.tuple :as tuple]
             [vaelii.impl.inherit :as inherit]
             [vaelii.impl.jtms :as jtms]
@@ -43,7 +43,7 @@
 
 (defn- read-consumer-census
   "Census of rule ids across ALL contexts from two sparse index postings, not verdicts.
-  Actual bindings and placement still check the reader; never scan all rule records."
+  Actual bindings and placement still check the view context; never scan all rule records."
   [kb generation]
   {:gen generation
    :antecedents (set (reads/as-stored-rules-by-antecedent-global (:index kb) 'rewriteOf))
@@ -84,7 +84,7 @@
   nil)
 
 (defn possible-consumers?
-  "Queue-only observer presence check: no index read, including while an older image is cold."
+  "Queue-only observer presence check: no index fetch, including while an older image is cold."
   [kb]
   (let [c (get @(reasoning/taxonomy kb) consumer-key)]
     (boolean (or (nil? c) (:cold? c) (seq (:antecedents c)) (seq (:watched c))))))
@@ -112,7 +112,7 @@
      inverse genlCx except defeat})
 
 (defn- normalization-source?
-  "Could `source` move a rewrite read? This is discovery, not reader authority.
+  "Could `source` move a rewrite read? This is discovery, not view context authority.
   Dynamic correspondence predicates are probed through indexed declaration slots
   only when the in-memory census contains consumers, not on ordinary no-consumer writes."
   [kb source]
@@ -134,7 +134,7 @@
         census))))
 
 (defn endpoint
-  "A rewriteOf endpoint read as a term by `reader`, never as an equation mention.
+  "A rewriteOf endpoint taken as a term by `reader`, never as an equation mention.
   Existing closed applications may resolve, but unknown ones remain written and no
   placeholder is allocated. The second representative walk covers a resolved alias.
   This does not change raw storage or the mention policy of any other equation."
@@ -168,14 +168,14 @@
     [value @events]))
 
 (defn- spellings
-  "An index-discovery superset, not a reader's equality authority."
+  "An index-discovery superset, not a view context's equality authority."
   [kb term]
   (if (and (symbol? term) (not (sx/variable? term)))
     (conj (tax/equiv-class (reasoning/taxonomy kb) term) term)
     #{term}))
 
 (defn- application-heads
-  "Possible raw application heads whose value can read as `term`.
+  "Possible raw application heads whose value can be taken as `term`.
   Maps and correspondence value slots are identity witnesses only for discovery.
   Nothing here licenses a match: endpoint and stored visibility are checked later.
   Following heads also covers a raw compound function position reifying to a symbol."
@@ -350,7 +350,7 @@
 (defn matches-with-readings
   "The SAME positive rewrite matcher with a fourth item containing actual resolver
   readings. A consumer must turn those readings into a supported proof with explicit
-  source roles and reader maintenance; candidate events alone grant no authority."
+  source roles and view context maintenance; candidate events alone grant no authority."
   [kb goal reader]
   (matching-rows kb goal reader true))
 
@@ -385,13 +385,13 @@
       (first (join-evidence [choice] [(evidence (mapcat #(map first %) paths))])))))
 
 (defn- normalization-evidence
-  "Alternatives recorded by the same representative and schematic reducer."
+  "Alternatives recorded by the same representative and ground rewrite reducer."
   [event]
   (map evidence (:supports event)))
 
 (defn- primitive-mark-evidence
   "Support alternatives for the EXACT global-key primitive observed by store-marks.
-  Negative/absent marks have no fabricated premise; reader maintenance must recheck them."
+  Negative/absent marks have no fabricated premise; view context maintenance must recheck them."
   [kb {:keys [kind arguments present?]}]
   (let [tx (reasoning/taxonomy kb)
         [f n] arguments
@@ -492,7 +492,7 @@
   may itself be one alias/tuple of an ambiguous branch: omitting its rival would make
   that branch succeed on the purported certificate alone. Keep admitted rows and
   declarations, their actual unification evidence and normalization reads together.
-  Empty reads invent no negative premise; the consumer still owes reader maintenance."
+  Empty reads invent no negative premise; the consumer still owes view context maintenance."
   [kb reader events]
   (let [rows (for [{:keys [operation record predicate stated?]} events
                    :when (= :application-row operation)
@@ -595,7 +595,7 @@
 (defn head-certificates
   "Supported public matches of a lazy rule's already-ground consequent.
   The raw head is derived by the rule/body proof, NOT a fabricated stored equation.
-  Its association retains that raw head so counterguards can re-read it at each reader."
+  Its association retains that raw head so counterguards can re-read it at each view context."
   [kb goal head rule-h reader]
   (when (res/supporter-visible? kb rule-h reader)
     (let [[canonical goal-reads] (endpoint-form kb goal reader true)
@@ -614,9 +614,9 @@
                                       :outputs (select-keys bindings (sx/free-vars goal))}})]))))))
 
 (defn reader-contexts
-  "Candidate readers across ALL source contexts, including dynamically named
+  "Candidate view contexts across ALL source contexts, including dynamically named
   correspondence tuple predicates and their fans. Only rewrite consumers call this;
-  ordinary computed antecedents keep the existing census. Computation checks each reader."
+  ordinary computed antecedents keep the existing census. Computation checks each view context."
   [kb]
   (let [tx (reasoning/taxonomy kb)
         predicates (into normalization-sources
@@ -630,7 +630,7 @@
     (tax/meet-closure tx held)))
 
 (defn head-reader-contexts
-  "Lazy-head readers from normalization sources and the actual rule/body supports.
+  "Lazy-head view contexts from normalization sources and the actual rule/body supports.
   Including the latter keeps a source-free raw head readable in its own context.
   This is discovery only; each head certificate and the firing's placement admit it."
   [kb handles]

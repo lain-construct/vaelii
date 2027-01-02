@@ -2,30 +2,30 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.io.frames
   "The chunked **nippy stream** framing every serialization in the engine writes to a
-  file or a sink — one home, so the export dump, the import reader and the snapshot sink
+  file or a sink — one home, so the export dump, the import parser and the snapshot sink
   cannot drift.
 
   A chunked stream is a run of `[int32 length][compressed chunk]`, each chunk an
   independent compressed stream over back-to-back nippy frames.  Constant memory on both
-  sides: the writer holds one chunk and never the corpus, and the reader thaws a chunk on
+  sides: the writer holds one chunk and never the corpus, and the parser thaws a chunk on
   demand and drops it.  A *frame* is whatever the caller freezes — a record's field map, an
   index `[key value]` pair, a JTMS `[handle label]` pair — this namespace neither reads a
   frame nor cares what one is.
 
   **Why it is its own namespace and not `export`'s private helper.**  Three callers write
   and read this format — `vaelii.impl.io.export` (the dump), `vaelii.impl.io.import` (the
-  reader) and `vaelii.impl.io.snapshot` (the index image) — and the snapshot sink
+  parser) and `vaelii.impl.io.snapshot` (the index image) — and the snapshot sink
   is meant to be *a thin adapter over this framing, not a second copy of it*.  A second
   copy is exactly the drift a shared projection was created to avoid one layer up: two
   writers that agree today and diverge on the next compression tweak.  So the framing lives
   once, here, and the container-specific concerns (what a dump's `meta.edn` records, an
   image's manifest) stay with each caller.  The dump's stream **names** are not one of
   those concerns: which streams exist and what each is called is the layout the writer
-  and the reader must agree on — a second copy is the same drift one level down — so the
+  and the parser must agree on — a second copy is the same drift one level down — so the
   names live here too, beside the framing they name (`meta-file` and its six siblings
   below).
 
-  The legacy single-stream reader (`read-single-stream-seq`) is kept for a v4/v5 foreign dump that
+  The legacy single-stream parser (`read-single-stream-seq`) is kept for a v4/v5 foreign dump that
   wrote one compressed stream over the whole file; the engine's own dumps have been chunked
   since v6."
   (:require [clojure.java.io :as io]
@@ -39,9 +39,9 @@
            (org.tukaani.xz LZMA2Options XZInputStream XZOutputStream)))
 
 ;;; ── the dump's on-disk layout ─────────────────────────────────────────
-;;; One home for the stream names the export writer and the import reader share, so the
+;;; One home for the stream names the export writer and the import parser share, so the
 ;;; two halves of the round trip cannot drift: a rename on the write side alone would
-;;; produce a dump the reader reports as *missing* rather than misnamed, and the
+;;; produce a dump the parser reports as *missing* rather than misnamed, and the
 ;;; discovery moment would be a restore.  `round_trip_test` asserts the literal spellings:
 ;;; the layout is a frozen wire contract, so a change here is a format version.
 
@@ -87,7 +87,7 @@
 (defn- wrap-output
   "The compressing wrapper for one chunk, matching the stream's `:compression`.  Each
   chunk is its own container — closing the wrapper writes the codec's trailer before
-  the chunk's length is known, which is what lets a reader decompress any one chunk
+  the chunk's length is known, which is what lets a parser decompress any one chunk
   without the rest.  So an `:xz` stream allocates **an encoder per chunk** rather than one
   for the whole file; `xz-dict-bytes` is what keeps that a small allocation.
 
@@ -95,7 +95,7 @@
   is given rides the manifest it commits (`vaelii.impl.io.snapshot`), so a value that
   fell through to the bare stream would leave plain nippy bytes under a manifest naming
   a codec — and `wrap-input`, which refuses the same value, would then fail to read back
-  a file this reported as written.  `:zstd` is the live case: the reader accepts a dump
+  a file this reported as written.  `:zstd` is the live case: the parser accepts a dump
   some other tool wrote in it and nothing here writes it."
   ^OutputStream [^OutputStream out compression]
   (case compression
@@ -170,7 +170,7 @@
   The acquisition chain is the reason this is not written inline: `wrap-input` throws on a
   codec this build cannot read, and `GZIPInputStream`'s own constructor throws on a
   section whose first bytes are not gzip — a dump whose `meta.edn` names a compression its
-  payload does not carry, which is exactly the dump a reader meets.  Either throw out of a
+  payload does not carry, which is exactly the dump a parser meets.  Either throw out of a
   nested constructor call leaves the descriptor this line opened with nothing holding a
   reference to it and nothing that will close it."
   ^InputStream [file compression]
@@ -205,7 +205,7 @@
        (thaw-until-eof in)))))
 
 ;; ---- the stream behind a lazy seq -------------------------------------------
-;; A reader hands back a lazy seq over an open file, and a lazy seq cannot tell when its
+;; A read function hands back a lazy seq over an open file, and a lazy seq cannot tell when its
 ;; consumer stops asking — a `take`, a `doseq` whose body threw, an install that refused
 ;; a malformed frame.  Three things close the stream, so none of those leaks a handle:
 ;;
@@ -224,12 +224,12 @@
 
 ;; `close-frames!` needs the closer for a seq a caller hands back, and the head cannot
 ;; carry it in metadata: `clojure.lang.LazySeq.withMeta` is `new LazySeq(meta, seq())`, so
-;; `with-meta` on the head **realizes its first element** — the reader would decompress and
-;; thaw a whole chunk at construction, for every reader built and never consumed.  So the
+;; `with-meta` on the head **realizes its first element** — the read function would decompress and
+;; thaw a whole chunk at construction, for every read function built and never consumed.  So the
 ;; head stays untouched and the closers live here, keyed on identity through weak
 ;; references: an entry holds nothing alive, and both `framed` and `close-frames!` sweep
-;; the cleared ones, so a reader nobody closes explicitly costs one dead entry until the
-;; next call and nothing after it.  The queue holds one entry per *open* reader.
+;; the cleared ones, so a read function nobody closes explicitly costs one dead entry until the
+;; next call and nothing after it.  The queue holds one entry per *open* read function.
 (defonce ^{:private true
            :tag java.util.concurrent.ConcurrentLinkedQueue}
   open-readers
@@ -271,14 +271,14 @@
     s))
 
 (defn close-frames!
-  "Close the stream behind a seq one of the readers below returned, for a consumer that
+  "Close the stream behind a seq one of the read functions below returned, for a consumer that
   stopped before the end.  Idempotent; a no-op on any other seq."
   [frames]
   (when frames (sweep-readers! frames (fn [c] (c))))
   nil)
 
 (defn stream-closer
-  "The function that closes the stream behind `frames`, a seq one of the readers below
+  "The function that closes the stream behind `frames`, a seq one of the read functions below
   returned, or nil for any other seq.  The function holds the stream and not the seq, so a
   caller that keeps it while the seq is walked keeps no frame the walk has passed.
   Idempotent."
@@ -306,7 +306,7 @@
       (close [_] (when close (close))))))
 
 (def ^:private max-chunk-bytes
-  "The largest chunk `read-chunked-seq` will allocate for.  A chunk is read off a
+  "The largest chunk `read-chunked-seq` will allocate for.  A chunk is derived from a
   four-byte length the file states, and a dump is untrusted input — a crafted or torn
   length of two billion is a two-gigabyte allocation before a byte of it is checked, and
   a negative one an untyped throw.  The writer's default chunk (`chunk-size` frames)

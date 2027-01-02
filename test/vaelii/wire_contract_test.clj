@@ -57,7 +57,7 @@
           [["a wrong content-type" 415 :not-edn
             (post-raw handler {"content-type" "text/plain"}
                       (op-body :assert [(list dog Rex) CxWireProbe]))]
-           ["a body that does not read as EDN" 400 :not-edn
+           ["a body that does not parse as EDN" 400 :not-edn
             (post-raw handler edn-headers "{:op :assert :args [(dog")]
            ["an op the allowlist does not name" 400 :unknown-op
             (post-raw handler edn-headers (op-body :not-an-op []))]

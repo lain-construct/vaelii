@@ -47,4 +47,4 @@
          (into #{} (mapcat #(filter (set (get tms-protocol/roles %))
                                     ['-blocked '-superseded]))
                [:blocked :superseded]))
-      "each override's reader sits in its own role, not in :output"))
+      "each override's view context sits in its own role, not in :output"))

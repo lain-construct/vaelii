@@ -16,7 +16,7 @@
 #   lein perf-ab <base-rev> [--reps N] [--first-rep K] [--threshold X] [--only probe,probe | --owed]
 #   lein perf-ab --judge [--threshold X] <rows.tsv>…
 #
-# `--owed` runs the probes the change from the base to the working tree reaches, read off
+# `--owed` runs the probes the change from the base to the working tree reaches, derived from
 # scripts/perf-owed.py, and exits 0 having run nothing when it reaches none.
 #
 # The reps are numbered K to K+N-1 (`--first-rep`, default 1), and an odd rep runs the
@@ -150,7 +150,11 @@ if (( OWED )); then
   esac
 fi
 
-require_primary "lein perf-ab"
+# A focused run naming its probes (`--only`, or `--owed` naming a subset) runs anywhere,
+# as `lein perf --only` does (scripts/perf.sh); the all-probe run stays in the primary.
+if [[ ${#ONLY[@]} -eq 0 ]]; then
+  require_primary "lein perf-ab without --only"
+fi
 perf_lock_take lein perf-ab "$@"
 
 AB_ROOT="logs/perf-ab"

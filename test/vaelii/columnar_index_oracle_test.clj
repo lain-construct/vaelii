@@ -428,7 +428,7 @@
   ;; Clojure **set** those postings build put the run in hash order — an ordering that is
   ;; a function of how the set was assembled as well as of what is in it, and one nothing
   ;; downstream asks for.  This is a byte layout rather than a belief question (every
-  ;; reader takes a run as a whole set; none reads its order for meaning), so handle order
+  ;; view context takes a run as a whole set; none reads its order for meaning), so handle order
   ;; is the right one to fix on — and it is the order the postings already hold.
   (let [rng  (java.util.Random. 4242)
         ops  (vec (for [i (range 400)]

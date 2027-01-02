@@ -68,7 +68,7 @@
 (defn- stored-converse-claims
   "The stored claims matching the ground binary goal `(P x y)`, belief unread: each
   straight spec `r` of `P` read at `(r x y)` and each swapped spec `r` at `(r y x)` over
-  the unscoped signed closure, one trie read each."
+  the unscoped signed closure, one trie fetch each."
   [kb w P x y]
   (let [tax (:tax w)
         [straight swapped] (tax/signed-closure tax :down P nil)
@@ -190,7 +190,7 @@
 
 (defn- marked-facts
   "The handles of the stored facts of every predicate at or below one of the marked
-  predicates `ps` over the unscoped closures (`w`), read off the predicate
+  predicates `ps` over the unscoped closures (`w`), derived from the predicate
   extents, in content order of the predicates."
   [kb w ps]
   (into [] (mapcat #(reads/as-stored-with-functor (:index kb) %))
@@ -207,9 +207,9 @@
 
 (defn- self-tuples-under
   "The stored self tuples of the predicates `fs` that an `irreflexive` mark stands on or
-  above, read off the self-tuple trie (`reads/as-stored-self-tuples`), stated in a
+  above, derived from the self-tuple trie (`reads/as-stored-self-tuples`), stated in a
   context of `ctxs` alone when it is given, and in every context otherwise.  The marks
-  over `fs` are read off one memo (`tax/props-over-among`), so the call costs the `genl`
+  over `fs` are derived from one memo (`tax/props-over-among`), so the call costs the `genl`
   edges above `fs` once rather than a closure per predicate."
   ([kb w fs] (self-tuples-under kb w fs nil))
   ([kb w fs ctxs]
@@ -226,7 +226,7 @@
 (defn- self-tuples
   "Every stored self tuple under an `irreflexive` mark (`self-tuples-under`).
 
-  The marks are read unscoped: a candidate row is a superset over every reader
+  The marks are read unscoped: a candidate row is a superset over every view context
   (`decide/unscoped-closures`)."
   [kb w]
   (let [tax (:tax w)]
@@ -240,10 +240,10 @@
 ;; at the marked one; and the steps of a chain through its two arguments.  The candidate
 ;; index keeps each determinant holding two fillers under `::det`, as `{[P k n det] {h
 ;; [filler context]}}` for the mark's predicate `P`, arity `k`, position `n` and the
-;; arguments with position `n` nil, its members by context read off `::det` when asked; each
+;; arguments with position `n` nil, its members by context derived from `::det` when asked; each
 ;; chain's members under `::chains`; and each stored converse pair under `::conv`, which
 ;; the `asymmetric` marks read.  `::member-of` holds each member's keys, for its removal.
-;; The index reads every mark over a tuple's functor anywhere, so it is a superset, and
+;; The index fetches every mark over a tuple's functor anywhere, so it is a superset, and
 ;; the placement keeps the nogoods some context sees whole.
 ;;
 ;; A determinant member is live, under `::live`, when a member with another filler sits in
@@ -273,7 +273,7 @@
       (into cat (::neg c))))
 
 (defn- tuple-member?
-  "Is `h` among `tuple-members` of `c`?  Read off `::member-of`."
+  "Is `h` among `tuple-members` of `c`?  Taken from `::member-of`."
   [c h]
   (boolean (some (fn [[kind key]] (or (not= ::det kind) (contains? (get-in c [::live key]) h)))
                  (get-in c [::member-of h]))))
@@ -288,9 +288,9 @@
 (defn- tuples-at
   "`{h [args context]}` of the stored positive tuples of a functor in `fs` whose arguments
   are `args` at every position `args` does not hold nil, `(count args)` of them.  Per
-  functor, one trie read under a variable context when the bound positions lead, else one
+  functor, one trie fetch under a variable context when the bound positions lead, else one
   intersection of the bound symbol positions' argument roots, since those index neither a
-  number nor a string, else the trie read."
+  number nor a string, else the trie fetch."
   [kb fs args]
   (let [idx   (:index kb)
         recs  (:records kb)
@@ -319,7 +319,7 @@
   marks as `found-for` reads them (`det-marks`, the `anti_transitive` marks above it):
   both walk the functor's supertypes, recover offers every stored tuple under a mark, and
   the taxonomy holds still under it, so a functor's are read once rather than once per
-  tuple, and each kind's `:props` cut is read off one memo (`prop-marks`) rather than a
+  tuple, and each kind's `:props` cut is derived from one memo (`prop-marks`) rather than a
   closure per functor.  nil otherwise."
   nil)
 
@@ -332,10 +332,10 @@
 
 (defn- prop-marks
   "`tax/props-over` of `kind` on `q` with no context.  While `*functor-marks*` is bound,
-  read off the `:props` set's cut with one memo per kind and `:props` value
+  derived from the `:props` set's cut with one memo per kind and `:props` value
   (`tax/props-over-among`).
 
-  The read is unscoped: a candidate row is a superset over every reader
+  The read is unscoped: a candidate row is a superset over every view context
   (`decide/unscoped-closures`)."
   [tax kind q]
   (if (some? *functor-marks*)
@@ -355,7 +355,7 @@
   "The keys of `by` (a map keyed by context) some context sees together with `c`, nil
   among them when `by` holds it: read from `c`'s descendants' ancestor sets, or by asking
   each key for a descendant it shares with `c`, whichever reads fewer contexts.  It reads
-  the unscoped closures `w`, since a scoped read asks a reader's withdrawal, which reads
+  the unscoped closures `w`, since a scoped read asks a view context's withdrawal, which reads
   this."
   [w c by]
   (if (or (nil? c) (= sx/root-context c))
@@ -397,7 +397,7 @@
           c ms))
 
 (defn- det-ctx
-  "`{context #{handle}}` of the members of determinant `key`, read off `::det`."
+  "`{context #{handle}}` of the members of determinant `key`, derived from `::det`."
   [c key]
   (reduce-kv (fn [m h' [_ cx']] (update m cx' (fnil conj #{}) h')) {} (get-in c [::det key])))
 
@@ -459,7 +459,7 @@
   "The `negates` nogoods the stored tuple `h`, `(q args…)`, is a member of, read from
   storage: `#{h}` when `q` is at or below both sides of one declaration, and `#{h h'}` for
   each stored tuple `h'` of another functor on the same arguments at or below a predicate
-  a declaration sets against one at or above `q` (`tax/negates-over`).  One trie read per
+  a declaration sets against one at or above `q` (`tax/negates-over`).  One trie fetch per
   functor holding a stored fact in those spec subtrees.  Unscoped."
   [kb w h q args]
   (let [pairs (tax/negates-over (:tax w) q)]
@@ -671,7 +671,7 @@
 
 ;; ---- the nogoods placed as conclusions -------------------------------------
 ;;
-;; No reader decides a tuple nogood: the settle places each one where its members, a mark
+;; No view context decides a tuple nogood: the settle places each one where its members, a mark
 ;; over every functor and the predicate `genl` edges that reach the mark are seen together
 ;; (`chain/place-tuples!`).  The index queues the members whose nogoods moved under
 ;; `::moved` (`noted`), and a nogood's routes are the marks that convict it over the
@@ -686,9 +686,9 @@
   (or (= :monotonic (jtms/defeat-class tms h)) (= :monotonic (jtms/premise-strength tms h))))
 
 (defn- same-class-at?
-  "Do the symbols `a` and `b` denote one thing through equality edges a reader with
+  "Do the symbols `a` and `b` denote one thing through equality edges a view context with
   ancestor set `up` sees: each with a supporter IN, stated in `up` and not hidden
-  (`hidden?`, or nil)?  The scoped election `res/same-class-in?` makes, over the reader's
+  (`hidden?`, or nil)?  The scoped election `res/same-class-in?` makes, over the view context's
   ancestor set and with no withdrawal read."
   [kb up hidden? a b]
   (let [tax (reasoning/taxonomy kb)]
@@ -728,7 +728,7 @@
   "The stored self tuples under an `irreflexive` mark stated in a context of `ctxs`, which
   a `genlCx` move exposing those contexts can give a placement (`special/drain-context-moves!`' `:reach`).
 
-  The marks are read unscoped: a candidate row is a superset over every reader
+  The marks are read unscoped: a candidate row is a superset over every view context
   (`decide/unscoped-closures`)."
   [kb w ctxs]
   (when (seq ctxs)
@@ -835,7 +835,7 @@
   "The members of the tuple nogoods whose functor is at or below one of the predicates
   `ps` over the unscoped `genl` closure (`w`, `decide/unscoped-closures`): those a mark on one of
   `ps`, or a `genl` edge whose lower end is one of `ps`, can give or take a route.  The
-  members `c` keeps are read off their records, or off the stored facts of each predicate
+  members `c` keeps are derived from their records, or off the stored facts of each predicate
   at or below `ps`, whichever is fewer; the self tuples under an `irreflexive` mark off
   those facts (`self-tuples-under`)."
   [kb w c ps]
@@ -878,7 +878,7 @@
 
 (defn convicting
   "The predicates carrying `prop` at or above every functor of `fs` over the unscoped
-  closure, or with `context` over what a reader there sees (`tax/props-over`), in content
+  closure, or with `context` over what a view context there sees (`tax/props-over`), in content
   order."
   ([tax prop fs] (sort (reduce set/intersection (map #(tax/props-over tax prop %) fs))))
   ([tax prop fs context]
@@ -887,8 +887,8 @@
 (defn signed-convicting
   "Each predicate carrying `prop` that every functor of `fs` reaches through `genl` and
   swap edges, at `context` or unscoped when nil, as `[P {f parity}]` pairs in content
-  order.  A functor reaching `P` both ways reads as written.  The routes read it
-  unscoped, a superset over every reader (`decide/unscoped-closures`)."
+  order.  A functor reaching `P` both ways means written.  The routes read it
+  unscoped, a superset over every view context (`decide/unscoped-closures`)."
   [tax prop fs context]
   (let [marked (filter #(or (nil? context) (tax/has-prop? tax prop % context))
                        (tax/props tax prop))]
@@ -927,7 +927,7 @@
   ones over the signed closure unless `merges?` merges it, and a `negates` set the
   declarations over its functors (`negates-routes`).  A determinant pair reads the
   determinant's own `functional` and `functionalInArg` marks unless `merges?` merges it.
-  Two symbols one class at a reader form no nogood there (`exempt-at?`).  A determinant
+  Two symbols one class at a view context form no nogood there (`exempt-at?`).  A determinant
   pair's routes carry `:excluded-at` (`chain/route-placements`), holding where
   `indeterminate?`, `(fn [v context])`, reads either symbol as not determinate, or where
   `agree?`, `(fn [v1 v2 context])`, reads the fillers as one value.  `merges?`, `(fn [a b
@@ -974,7 +974,7 @@
             (sort-by nm/print-key specs)))))
 
 (defn kind-of
-  "The kind the tuple nogood over the member handles `ms` reports under, read off the
+  "The kind the tuple nogood over the member handles `ms` reports under, derived from the
   candidate index `c` and the marks over the members' functors in the unscoped taxonomy:
   `:irreflexive` for a self tuple under an `irreflexive` mark, `:anti-transitive` for a
   chain under an `anti_transitive` one, `:functional` for a determinant pair, `:negates`
@@ -1034,9 +1034,9 @@
                  (remove (set members) core))))
 
 (defn exempt-at?
-  "Does a reader with ancestor set `up` read no nogood over the handles `ms`: two live
-  members of one determinant of `c` whose fillers are symbols one class at the reader
-  (`same-class-at?`, `hidden?` naming the handles the reader does not believe or see, or
+  "Does a view context with ancestor set `up` read no nogood over the handles `ms`: two live
+  members of one determinant of `c` whose fillers are symbols one class at the view context
+  (`same-class-at?`, `hidden?` naming the handles the view context does not believe or see, or
   nil).  False for any other set."
   [kb c ms up hidden?]
   (boolean
@@ -1056,7 +1056,7 @@
   queues the self tuples under an `irreflexive` mark.  Each nogood of it is placed as a
   conclusion (`chain/place-tuples!`).
 
-  The marks are read unscoped: a candidate row is a superset over every reader
+  The marks are read unscoped: a candidate row is a superset over every view context
   (`decide/unscoped-closures`)."
   {:grounds   {:forced-monotonic '#{irreflexive anti_symmetric} :forced-between-predicates '#{genl}}
    :note!     (fn [kb w sx stored?] (note-converse! kb w sx stored?))
@@ -1081,7 +1081,7 @@
   closure, so a moved generation syncs `::live` (`sync-tuples`).  Each nogood of it is
   placed as a conclusion (`chain/place-tuples!`).
 
-  The marks are read unscoped: a candidate row is a superset over every reader
+  The marks are read unscoped: a candidate row is a superset over every view context
   (`decide/unscoped-closures`)."
   {:grounds   {:forced-monotonic          '#{functional functionalInArg anti_transitive asymmetric negates}
                :forced-between-predicates '#{genl}}
@@ -1117,7 +1117,7 @@
   :computed :write :imaged? :state
   :at [[:nogood-candidates :converse]]
   :bound "one handle per stored binary tuple under an `anti_symmetric` or `asymmetric` mark"
-  :note "the stored binary tuples under a converse mark with a stored converse, read off the trie at a write and off the marked extents at recover"})
+  :note "the stored binary tuples under a converse mark with a stored converse, derived from the trie at a write and off the marked extents at recover"})
 
 (caches/register-derived
  {:id :N2 :label "Tuple mark candidates" :kind :cache :keyed-by :value

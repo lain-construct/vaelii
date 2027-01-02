@@ -73,8 +73,8 @@
             (is (= #{:forward :backward :solve} (:engines (sentex-of kb bare))))))))))
 
 (deftest a-solve-spelling-joined-onto-a-stored-rule-enters-the-solve-extent
-  ;; the solve extent is the rule-extent node `[:solve]`; its count is read off the
-  ;; family method, since no reader returns the counter itself
+  ;; the solve extent is the rule-extent node `[:solve]`; its count is derived from the
+  ;; family method, since no view context returns the counter itself
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [p q CxSolve]
       (let [idx      (:index kb)

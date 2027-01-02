@@ -44,7 +44,7 @@ level's whole child set.
 `:fetches` is the one tally that is **not** about the index, and it is here because no
 index number can stand in for it. A probe that narrows to a single `lookup` and then reads
 the record behind every handle it returned scores well on `:reads` and badly on what it
-cost: the worked case is `kb/find-sentex-handle`, where the exact-leaf read answers in
+cost: the worked case is `kb/find-sentex-handle`, where the exact-leaf fetch answers in
 ~10 µs per call at 800 candidates and the wildcard match it replaces takes a few
 milliseconds, at the identical `:reads` count ([storage.md](storage.md)). On the durable
 store a fetch is a
@@ -66,7 +66,7 @@ the two would make the constant unreadable.
 
 A goal is counted under `[functor polarity binding-pattern path]`. The binding pattern is
 one character per argument, in position order, and the alphabet is what the **index**
-distinguishes rather than what a reader would:
+distinguishes rather than what a person would:
 
 | | |
 |---|---|
@@ -105,7 +105,7 @@ same question:
 An `F` is open, so it is never the bound half of the first reading and the first two never
 double-count. Adding them would report a number meaning neither, since one names a shape
 a family serves and the other names a shape nothing does. The third is a superset of the
-second by construction and is read as a bound, not added to anything.
+second by construction and is taken as a bound, not added to anything.
 
 ## The access paths, named
 
@@ -130,7 +130,7 @@ makes its own choice and never consults `candidate-handles`:
 | `:hier-trie-prefix` | a left prefix of ground atoms, two of them indexable, then only variables, and no permuting spec — the trie under the prefix, or that spec's argument roots where `res/arg-lead` finds them smaller, per spec |
 | `:hier-scoped-roots` | something indexable to lead with, and a spec closure to scope by — each spec's node, or the node of each slot predicate in the closure (`res/*lead-side*`) |
 | `:hier-agnostic-roots` | something indexable to lead with and no predicate — a variable functor |
-| `:hier-functor-extent` | nothing indexable to lead with, so the sub-predicates' extents in the reader's ancestor set |
+| `:hier-functor-extent` | nothing indexable to lead with, so the sub-predicates' extents in the view context's ancestor set |
 
 A tally over these is **retrievals, not questions**: a matcher that fans over a
 predicate's spec closure records one entry per sub-predicate, so a total is index traffic
@@ -161,7 +161,7 @@ a run without it, more slowly.
   `:fetches` by the record store, so none of the three can vary with the index a run
   happens to be on.
 - A retrieval that reaches the index without going through either matcher has no shape:
-  the level-0 raw read calls `p/lookup` directly and so appears in `:fan` and `:reads`
+  the level-0 raw fetch calls `p/lookup` directly and so appears in `:fan` and `:reads`
   and not in `:goals`, and `find-sentex-handle`'s exact-leaf probe and every term read
   the interactive arm makes appear in `:reads` alone — neither walks, so neither has a
   fan to record.
@@ -182,7 +182,7 @@ A corpus run wants a heap, and the `:bench` profile sets `-Xmx6g`. An environmen
 `JVM_OPTS` is placed *before* the project's own options and loses to it silently, so the
 vector is edited on the way past instead — `with-profile` first, `update-in` second,
 which is the order `scripts/run-bench-caches.sh` documents. The corpus arm reads
-`:cyc-corpus`, so link the reader first (`scripts/link-checkouts.sh`):
+`:cyc-corpus`, so link the view context first (`scripts/link-checkouts.sh`):
 
 ```
 scripts/link-checkouts.sh
@@ -205,7 +205,7 @@ Six readings come out, and they answer different questions:
   itself.
 - **The interactive arm** makes the reads an *application* makes — `terms`,
   `term-count`, `find-terms`, `find-sentexes` — and it is the only arm that does. No
-  reasoning calls any of them, so without it the term-name set and the term index read zero
+  reasoning calls any of them, so without it the term-name set and the term index fetch zero
   on every corpus, which is indistinguishable from a family nobody uses and means a family no **reasoner**
   uses. Its read table is the inverse of every other arm's: on the shipped starter it is
   88% `:term-index` and 12% `:term-names`, and every other family at nothing.
@@ -336,12 +336,12 @@ going to zero while the argument families rise.
 `:fetches` rather than `:reads` — for a ground assert, a ground and a non-ground
 `handle-of`, a retraction and a firing. The non-ground `handle-of` is the sharp one: it
 must fetch **no** records whatever the extent of the pattern's shape, which is what
-separates the exact-leaf read from the wildcard match that paged one record per candidate
+separates the exact-leaf fetch from the wildcard match that paged one record per candidate
 ([storage.md](storage.md)).
 
 `test/vaelii/padding_blindness_test.clj` reads **which** handles a write touches, not how
 many. `prof/*handle-sink*` is called with each sentex handle a `RecordStore` fetch reads
-and each handle an `IndexStore` posting read answers; a count or a name-set read answers
+and each handle an `IndexStore` posting fetch answers; a count or a name-set read answers
 no handle and calls nothing. The test binds it around each write of a seeded stream run
 beside a padding of standing content the stream never names, and fails a read of the
 padding that no row of its `known-padding-reads` table names
@@ -382,7 +382,7 @@ held identical and only the path varies.
 ### The access-path report comes first, and that is the design
 
 A layout that quietly falls back to a coarser access path answers identically and is
-merely slower. Read as a duration that is a fair loss; read as a path it is a
+merely slower. Read as a duration that is a fair loss; taken as a path it is a
 misconfiguration. So the `:goals` tally is printed as a path histogram per layout,
 before any duration, and a layout whose histogram differs from the reference's is named.
 
@@ -399,7 +399,7 @@ fingerprint differs is reported as wrong and its timings are void.
 ### The quantities, and where the other two live
 
 Retrieval time per goal shape, as a ratio against the reference; build time; jol retained
-index bytes and bytes per sentex; index reads by family; and the q-error curve per join
+index bytes and bytes per sentex; index fetches by family; and the q-error curve per join
 depth, which `vaelii.bench.plan` computes and this harness calls rather than repeats. The
 q-error reading that matters is whether it is **flat in the depth** — flat means the
 estimates compose — rather than whether it is small, because the trie is the cost model's

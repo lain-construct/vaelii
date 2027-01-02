@@ -247,3 +247,17 @@
     (is (empty? (v/sentexes-matching
                  kb (list 'defnNecessary bachelor (list male '?y)) 'CxUniverse))
         "and nothing is stored by the refused assertion")))
+
+(tu/deftest-kb a-rule-reading-a-definition-drops-a-conclusion-that-keeps-the-member-variable
+  (tu/with-terms [bachelor unmarried has_definition defnNote]
+    (v/assert kb (list 'defnNecessary bachelor (list unmarried '?x)) 'CxUniverse)
+    (v/assert kb (tu/fwd [(list 'defnNecessary '?c '?cond)] (list has_definition '?c)) 'CxUniverse)
+    (is (v/ask? kb (list has_definition bachelor) 'CxUniverse)
+        "a rule concluding a ground sentence from the definition fact fires")
+    (v/assert kb (tu/fwd [(list 'defnNecessary '?c '?cond)] (list defnNote '?c '?cond)) 'CxUniverse)
+    (is (not (believes? kb (list defnNote bachelor (list unmarried '?x)) 'CxUniverse))
+        "a conclusion that keeps the member variable is not stored")
+    (is (some #(and (= :not-ground (:violation %))
+                    (= (list defnNote bachelor (list unmarried '?x)) (:sentence %)))
+              (v/violations kb))
+        "and is reported :not-ground")))

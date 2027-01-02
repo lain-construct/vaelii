@@ -41,6 +41,21 @@
           (is (zero? (:frontier (inf/tree-stats sess))) "the queue was not drained")
           (is (zero? (:solutions (inf/tree-stats sess)))))))))
 
+(tu/deftest-kb a-ground-query-stops-at-its-first-solution
+  (tu/with-terms [base other target CxGround]
+    (tu/with-terms [GroundA]
+      (v/assert kb (list base GroundA) CxGround)
+      (v/assert kb (list other GroundA) CxGround)
+      (v/assert-rule kb [(list base '?x)] (list target '?x) CxGround {:direction :backward})
+      (v/assert-rule kb [(list other '?x)] (list target '?x) CxGround {:direction :backward})
+      (let [sess (inf/session kb [(list target GroundA)] CxGround {:max-depth 2})
+            sols (doall (inf/search-seq sess))
+            st   (inf/tree-stats sess)]
+        (is (= #{{}} (set sols)))
+        (is (= 2 (:expanded st)) "the second derivation's node is never expanded")
+        (is (= 3 (:nodes st)) "both children were built")
+        (is (zero? (:frontier st)) "the frontier was cleared")))))
+
 (tu/deftest-kb a-rule-is-rewritten-into-its-antecedents
   (tu/with-terms [parentOf anc CxShape]
     (tu/with-terms [RwA RwB]
@@ -530,7 +545,7 @@
           (is (= :rule (:via top)))
           (is (= rh (:rule top)) "the handle of the rule that actually fired")
           (is (= grandparentOf (first (:goal top)))))
-        (testing "and the rule reads as its author wrote it, not in canonical variables"
+        (testing "and the rule appears as its author wrote it, not in canonical variables"
           (is (= (list 'implies
                        (list 'and (list parentOf '?x '?y) (list parentOf '?y '?z))
                        (list grandparentOf '?x '?z))

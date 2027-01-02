@@ -98,7 +98,7 @@
 (defn- state [kb] (#'ri/state-of kb))
 
 (defn- whole
-  "Everything an image carries, read off a live KB: belief, the network and the state."
+  "Everything an image carries, derived from a live KB: belief, the network and the state."
   [kb]
   {:belief (belief kb) :network (network kb) :state (state kb)})
 
@@ -143,7 +143,7 @@
 (deftest a-clash-with-a-derived-side-reinstalls
   (tu/with-snapshot-platform
     ;; A clash report lists each side's supporting justifications, and a derived side has
-    ;; some: the image writes them as field maps, since its reader refuses a class name,
+    ;; some: the image writes them as field maps, since its view context refuses a class name,
     ;; and reads them back into the records the writer held.
     (let [dir (tu/tmpdir "vaelii-reasoning-image-")]
       (try
@@ -251,10 +251,11 @@
           (try
             (is (installed? a))
             (decide/synced a)
-            (is (every? true? (map identical?
-                                   (tax/separation-inputs (reasoning/taxonomy a) false)
-                                   (:vaelii.impl.decide.membership/sep-inputs
-                                    @(reasoning/nogood-candidates a)))))
+            (let [ours (tax/separation-inputs (reasoning/taxonomy a))
+                  held (:vaelii.impl.decide.membership/sep-inputs
+                        @(reasoning/nogood-candidates a))]
+              (is (= (count ours) (count held)))
+              (is (every? true? (map identical? ours held))))
             (finally (v/close! a))))
         (finally (tu/rm-rf! dir))))))
 

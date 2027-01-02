@@ -216,7 +216,7 @@
           (str "a backward-walkable classification is the cycle: " (pr-str rule))))))
 
 (tu/deftest-kb an-arity-and-its-class-are-each-read-as-the-arity
-  ;; The arity concludes the class and the class is read as the arity, so whichever was
+  ;; The arity concludes the class and the class is taken as the arity, so whichever was
   ;; asserted is the only premise and retracting it takes both readings.
   (testing "the arity is the premise"
     (tu/with-terms [pairOf]
@@ -512,17 +512,17 @@
           (is (v/isa? kb wideRelation 'fixed_arity))
           (v/retract! kb h)
           (is (not (v/isa? kb wideRelation type)))))))
-  (testing "a membership of a four- or five-argument class is read as the arity"
+  (testing "a membership of a four- or five-argument class is taken as the arity"
     (doseq [[type arity] '[[quaternary 4] [quinary 5]
                            [quaternary_predicate 4] [quinary_predicate 5]]]
       (tu/with-terms [wideRelation]
         (let [h (v/assert kb (list type wideRelation) 'CxUniverse)]
-          (is (= arity (v/relation-arity kb wideRelation)) (str type " reads as " arity))
+          (is (= arity (v/relation-arity kb wideRelation)) (str type " means " arity))
           (v/retract! kb h))))
     (doseq [[type arity] '[[quaternary_function 4] [quinary_function 5]]]
       (tu/with-terms [WideFn]
         (let [h (v/assert kb (list type WideFn) 'CxUniverse)]
-          (is (= arity (v/relation-arity kb WideFn)) (str type " reads as " arity))
+          (is (= arity (v/relation-arity kb WideFn)) (str type " means " arity))
           (is (v/isa? kb WideFn 'function))
           (v/retract! kb h)))))
   (testing "the shipped four- and five-argument predicates carry their kind's class"
@@ -851,7 +851,7 @@
     (is (= 3 (v/relation-arity kb 'DayFn)))))
 
 (tu/deftest-kb the-relation-wide-declarations-are-what-the-inert-tuple-test-reads
-  ;; The vocabulary is not documentation: a reader decides a tuple against the arity these
+  ;; The vocabulary is not documentation: a view context decides a tuple against the arity these
   ;; declarations bind, and `unbounded_arity` is the one exemption from it.
   (testing "an exact class takes a tuple of the wrong length OUT"
     (tu/with-terms [pairOf A B C]
@@ -866,8 +866,8 @@
       (is (v/ask? kb (list chainOf A B C) 'CxUniverse)))))
 
 (tu/deftest-kb a-monotonic-instance-relation-membership-binds-two-arguments
-  ;; CxUniverse's `(genl instance_relation_predicate binary_predicate)` is :monotonic, so the
-  ;; membership binds as `(binary_predicate P)` does; a :default one binds nothing
+  ;; `(separatedByType binary_predicate relation_kind)` derives a :monotonic `(genl instance_relation_predicate
+  ;; binary_predicate)`, so the membership binds as `(binary_predicate P)` does; a :default one binds nothing
   (tu/with-terms [likesRel hatesRel A B C]
     (v/assert kb (list 'instance_relation_predicate likesRel) 'CxUniverse {:strength :monotonic})
     (v/assert kb (list 'instance_relation_predicate hatesRel) 'CxUniverse)
@@ -986,7 +986,7 @@
            (run! #(v/retract! kb %) (rseq hs))))))))
 
 (tu/deftest-kb the-shipped-disjoint-metatypes-bind-one-argument
-  ;; each is a `:monotonic` disjoint_metatype, which reaches unary_predicate through the
+  ;; type_type_by_order, a disjoint_metatype, and the two stuff metatypes reach unary_predicate through
   ;; `:monotonic` edges by at_least_metatype, so the position check refuses a second argument
   (doseq [t '[type_type_by_order stuff_type_by_state_of_matter stuff_type_by_substance]]
     (is (= 1 (v/relation-arity kb t)) (str t)))
@@ -1024,7 +1024,7 @@
 
 (tu/deftest-kb every-engine-term-s-shape-states-the-length-the-shipped-kb-binds
   ;; an engine term's length is its `:shape` and no KB binding moves it, so a shipped
-  ;; `arity` or `arityMin` the shape disagrees with states a length no reader applies
+  ;; `arity` or `arityMin` the shape disagrees with states a length no view context applies
   (let [stated (fn [p q] (into #{} (map #(nth (:sentence %) 2))
                                (v/sentexes-matching kb (list p q '?n) '?ctx)))
         off    (for [[q {:keys [shape]}] (sort-by (comp str first) predicates/entries)
@@ -1321,7 +1321,7 @@
 
 (tu/deftest-kb every-exact-class-spelling-declares-the-arity-it-names
   ;; `tax/exact-arity-classes` is the membership spelling of an arity, and CxUniverse
-  ;; ships nine classes to write one in.  A reader reads each of them, so a wrong-length
+  ;; ships nine classes to write one in.  A view context reads each of them, so a wrong-length
   ;; fact is read OUT whichever spelling its author used — including the function ones,
   ;; which no `(arity R n)` sentex need accompany.
   (doseq [[class arity] '[[unary 1] [binary 2] [ternary 3]
@@ -1438,7 +1438,7 @@
         "a one-argument application of an unfloored unbounded-arity relation is admitted")))
 
 (tu/deftest-kb a-late-minimum-takes-a-short-fact-stored-before-it-out
-  ;; the floor is read at the reader, so the arrival order of the minimum and the short
+  ;; the floor is read at the view context, so the arrival order of the minimum and the short
   ;; application decides nothing
   (tu/with-terms [lateRel a]
     (v/assert kb (list 'unbounded_arity_predicate lateRel) 'CxUniverse)
@@ -1451,10 +1451,10 @@
 (defn- except-shape
   "CxUniverse's `relationTypeByArity` rule derives `(unary rel)` from `(arity rel 1)`, both
   `:monotonic` in CxUniverse, and two `:default` binary tuples of `rel` sit in each of two
-  readers below it, `hid` and `sib`; `hid` excepts the arity, which withdraws the derived
+  view contexts below it, `hid` and `sib`; `hid` excepts the arity, which withdraws the derived
   membership there through the closure.  With `lo`, `(binary rel)`, `(genl lo rel)` and
   `(arity lo 3)` join it.  `[arity unary tuples-at binary]`, `tuples-at` the tuples by
-  reader."
+  view context."
   [kb {:keys [rel lo hid sib]}]
   (let [M  {:strength :monotonic}
         _  (doseq [cx [hid sib]] (v/assert kb (list 'genlCx cx 'CxUniverse) 'CxUniverse M))
@@ -1484,7 +1484,7 @@
 
 (tu/deftest-kb a-descension-pair-is-one-contradicts-in-cxuniverse
   ;; `lo` binds three below `rel`, bound to two: one `contradicts` between the two
-  ;; bindings is stored in CxUniverse, believed at every reader below it whatever the
+  ;; bindings is stored in CxUniverse, believed at every view context below it whatever the
   ;; except hides, and no `defeat` is placed.
   (tu/with-terms [rel lo CxHid CxSib]
     (let [[_ _ _ bi] (except-shape kb {:rel rel :lo lo :hid CxHid :sib CxSib})
@@ -1555,13 +1555,13 @@
 
 (def ^:private unseen-binding-rows
   "`[binding-strength order]`: the binding's strength and the arrival order of the three
-  writes in `a-binding-the-reader-does-not-see-convicts-its-tuple-through-its-copy`."
+  writes in `a-binding-the-view-context-does-not-see-convicts-its-tuple-through-its-copy`."
   [[:monotonic [:edge :binding :tuple]]
    [:monotonic [:tuple :edge :binding]]
    [:default   [:edge :binding :tuple]]
    [:default   [:tuple :edge :binding]]])
 
-(tu/deftest-kb a-binding-the-reader-does-not-see-convicts-its-tuple-through-its-copy
+(tu/deftest-kb a-binding-the-view-context-does-not-see-convicts-its-tuple-through-its-copy
   ;;   CxUniverse    (rel Xa Xb Xc) default
   ;;     └─ CxWell
   ;;          └─ CxA  (arity rel 2)
@@ -1664,7 +1664,7 @@
 
 (defn- homes
   "The contexts of the stored sentexes of `sentence`, one entry per sentex, in context
-  order: the index read, belief unread."
+  order: the index fetch, belief unread."
   [kb sentence]
   (sort-by str
            (for [h (reads/as-stored-with-args (:index kb) (first sentence) {1 (second sentence)})

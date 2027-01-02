@@ -64,7 +64,7 @@
 (defn fork-families
   "A `KvIndexStore` whose writes land in a private in-memory layer over `index`'s family
   backend (`families-kv`), which it reads through: a taxonomy `detached-copy`'s, so a
-  probe's supporters reach neither the KB's store nor its readers.  Refuses an index with
+  probe's supporters reach neither the KB's store nor its view contexts.  Refuses an index with
   no family backend (`:unforkable-index`) rather than forking nothing."
   [index]
   (if-let [b (families-kv index)]
@@ -79,7 +79,7 @@
   (or (kv-backend-of base-index)
       ;; Lead with what the caller can act on. The mechanism (KvBackend, decorator,
       ;; roots, trie) is four internal names before the one usable clause, and a
-      ;; reader who has never opened this namespace cannot use any of them.
+      ;; person who has never opened this namespace cannot use any of them.
       (throw (ex-info (str "cannot fork a :columnar index — the forkable index backends are "
                            ":memory, :dense and :disk-log.  (A columnar index is not written over "
                            "a KV backend, so forking it would fork its roots and leave its "

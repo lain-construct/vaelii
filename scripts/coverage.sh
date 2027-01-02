@@ -27,7 +27,7 @@
 #
 # Every instrumented JVM runs `vaelii.coverage/install!` from a lein injection before
 # cloverage instruments, which replaces cloverage's probe with one that does nothing
-# after a form's first hit. A covered form's hit count reads 1, and the report, which
+# after a form's first hit. A covered form's hit count fetches 1, and the report, which
 # shows a form as covered or not, is the one cloverage's own probe writes. On index-test
 # and naf-test, cloverage's probe ran at 5.0x the uninstrumented time and this one at
 # 2.9x; over seven test namespaces run side by side, this one took 2726 s against 6451 s

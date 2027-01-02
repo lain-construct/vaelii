@@ -55,7 +55,10 @@
   [& body]
   `(binding [*memo* (or *memo* (atom {}))] ~@body))
 
-(defn- memoized [k f]
+(defn memoized
+  "`(f)` held in the question memo at `k`, or `(f)` with no memo bound.  The caller's `k`
+  names the read it stands for and every input the read depends on."
+  [k f]
   (if-let [m *memo*]
     (if (contains? @m k)
       (get @m k)
@@ -85,6 +88,18 @@
   every `applicable?` of a preservation-aware prover."
   (vec (keys declarations)))
 
+(defn- declaration-functors-of
+  "The `[f along?]` pairs of `declarations` whose stored extent holds a declaration naming
+  `pred` at argument 1, in `declarations` order: neither belief-filtered nor
+  context-scoped."
+  [kb pred]
+  (let [idx (:index kb)]
+    (into []
+          (filter (fn [[f _]]
+                    (and (pos? (reads/stored-count-with-functor idx f))
+                         (seq (reads/as-stored-with-args idx f {1 pred})))))
+          declarations)))
+
 (defn declared-about?
   "Could any stored declaration name `pred`?  The declaration functors' extents are
   counted, and a non-empty one is intersected with the argument root at position 1,
@@ -93,12 +108,7 @@
   `recheck/cross-argument-predicate?` reads it as a conservative test
   (docs/inherit.md, \"Reading it back\")."
   [kb pred]
-  (let [idx (:index kb)]
-    (boolean
-     (some (fn [f]
-             (and (pos? (reads/stored-count-with-functor idx f))
-                  (seq (reads/as-stored-with-args idx f {1 pred}))))
-           declaration-functors))))
+  (boolean (seq (declaration-functors-of kb pred))))
 
 (def ^:dynamic *concluding*
   "The consequent predicate of the forward rule whose antecedent is being joined, or nil.
@@ -114,7 +124,7 @@
   them, and they carry no `:handle`: the composition rests on `(transitive pred)` and the
   edges, which `move-supports` names.  Empty under `*concluding*` on `pred` or below it;
   that `genls` read is unscoped for `chain/walks-its-own-conclusion?`'s reason, a property
-  of the rule and not of one reader."
+  of the rule and not of one view context."
   [kb pred ns context]
   (let [tx (reasoning/taxonomy kb)]
     (when (and (not (contains? virtual-relations pred))
@@ -132,20 +142,22 @@
   context, on which `move-supports` orders two statements of one declaration.  Read only
   past `declared-about?`; realized, and memoized on `[pred context *concluding*]`."
   [kb pred context]
-  (when (and (symbol? pred) (declared-about? kb pred))
+  (when (symbol? pred)
     (memoized [:positions pred context *concluding*]
               (fn []
-                (let [ds (vec (for [[f along?] declarations
-                                    [h b] (res/matches-visible kb (list f pred '?n '?rel) context)
-                                    :let  [n (get b '?n) rel (get b '?rel)]
-                                    :when (and (integer? n) (pos? n) (symbol? rel)
-                                               (usable-relation? (reasoning/taxonomy kb) rel context))]
-                                {:n n :rel rel :along? along? :handle h
-                                 :in (:context (p/get-sentex (:records kb) h))}))]
-                  (into ds
-                        (remove (fn [{:keys [n along?]}]
-                                  (some #(and (= n (:n %)) (= pred (:rel %)) (= along? (:along? %))) ds)))
-                        (self-positions kb pred (map :n ds) context)))))))
+                (let [fs (declaration-functors-of kb pred)]
+                  (when (seq fs)
+                    (let [ds (vec (for [[f along?] fs
+                                        [h b] (res/matches-visible kb (list f pred '?n '?rel) context)
+                                        :let  [n (get b '?n) rel (get b '?rel)]
+                                        :when (and (integer? n) (pos? n) (symbol? rel)
+                                                   (usable-relation? (reasoning/taxonomy kb) rel context))]
+                                    {:n n :rel rel :along? along? :handle h
+                                     :in (:context (p/get-sentex (:records kb) h))}))]
+                      (into ds
+                            (remove (fn [{:keys [n along?]}]
+                                      (some #(and (= n (:n %)) (= pred (:rel %)) (= along? (:along? %))) ds)))
+                            (self-positions kb pred (map :n ds) context)))))))))
 
 (defn declarations-exist?
   "Does this KB store any declaration?  One set-cardinality read per declaration
@@ -156,7 +168,7 @@
     (boolean (some #(pos? (reads/stored-count-with-functor idx %)) declaration-functors))))
 
 (defn declared
-  "Every stored declaration's `[P R]` pair, read off the declaration functors' extents
+  "Every stored declaration's `[P R]` pair, derived from the declaration functors' extents
   with no context scope and no belief filter: the callers (`special`'s exception
   re-checks, `declaration-index`) are triggers, which must over-select.  A negated
   declaration, or one of another arity, drops out on its shape.  One set-cardinality
@@ -518,7 +530,7 @@
 
 (def ^:dynamic *deadline*
   "The `System/nanoTime` instant a claim walk stops at, bound only by
-  `provers/TransitiveInArgProver` from `budget/*deadline*`.  nil for every other reader of
+  `provers/TransitiveInArgProver` from `budget/*deadline*`.  nil for every other view context of
   `claims` (the asymmetry check at `assert`, settle, forward chaining), which walk to the
   end whatever deadline an enclosing `ask` holds."
   nil)
@@ -611,7 +623,7 @@
   (let [wrap (fn [s] (if negated? (list 'not s) s))
         dl   *deadline*
         open (delay (wrap (probe-sentence pred slots order (constantly nil))))]
-    ;; the index reads the extent whole before its first row, so a reader under a
+    ;; the index fetches the extent whole before its first row, so a view context under a
     ;; deadline reads it row by row.  A known-true read takes an index the memo already
     ;; holds before the two paths are weighed: it holds the known-true statements alone,
     ;; and weighing the product walks the reaches an empty index does not read
@@ -636,7 +648,7 @@
   of content (docs/inherit.md, \"Four things that follow from reading claims out of
   belief\").  The tuple's other statements ride along as `:also`, in the same order, and
   only `supports-for` reads them: a statement in a context the winner's does not see
-  licenses a reader the winner does not reach.  Every other decision reads the winner."
+  licenses a view context the winner does not reach.  Every other decision reads the winner."
   [kb polarity found]
   (->> found
        (map (fn [[tuple h sxr]]
@@ -662,8 +674,8 @@
 (defn- separation-test
   "`tax/separation-test` for the type `a` at `context`, honouring the
   `siblingDisjointException`s it reads; at an unscoped `context`, the unscoped test that
-  exempts no pair, the union of what every reader separates, for a caller that asks on
-  behalf of every reader (a trigger, the discovery pass)."
+  exempts no pair, the union of what every view context separates, for a caller that asks on
+  behalf of every view context (a trigger, the discovery pass)."
   [tax a context]
   (if (unscoped? context)
     (tax/separation-test tax a nil (constantly false))
@@ -771,7 +783,7 @@
 
 (defn- below?
   "Is tuple `t1` at or below `t2` — for every preserved position, is `t2`'s term one
-  of the terms `t1`'s can be stated of?  The order is read off the same relations the
+  of the terms `t1`'s can be stated of?  The order is derived from the same relations the
   inheritance travels, never off a score."
   [kb positions t1 t2 context]
   (every? (fn [[n poss]]
@@ -838,7 +850,7 @@
 (defn contraries
   "The handles of the claims that deny `goal` at `context` with no claim for it more
   specific than theirs: `verdict` is not `:for` exactly while one stands.  A denial a
-  second denial displaces is one, since a reader that does not believe the second still
+  second denial displaces is one, since a view context that does not believe the second still
   reads the first."
   [kb goal context]
   (binding [*contraries-set-aside* false]
@@ -1191,7 +1203,7 @@
 
 (defn supports-for
   "What licenses the ground goal `(P a1 … an)` by preservation: a vector of `{:claim
-  handle :handles [handle …]}`, each the claim it was read off and every sentex the
+  handle :handles [handle …]}`, each the claim it was derived from and every sentex the
   reading rests on, empty when nothing does.  The semantics are `verdict`'s over the
   claims heard, those for the goal alone under `*contraries-set-aside*`: they must agree.
 
@@ -1200,7 +1212,7 @@
 
   Each surviving claim (each claim for the goal under `*contraries-set-aside*`), and each
   other statement of its tuple (`:also`), contributes its readings (`claim-supports`).  A
-  reading is dropped when another is at least as strong and seen from every reader that
+  reading is dropped when another is at least as strong and seen from every view context that
   sees it (`tax/uncovered`), so routes stated in sibling contexts license one reading each.
   The claims are ordered own tuple first, then on defeat class, survivors first, the tuple,
   the context and the sentence; of two readings that cover each other the earlier is kept."
@@ -1478,9 +1490,9 @@
 (defn claims-stored?
   "Does the store hold a sentex whose functor is `pred` or a predicate below it
   (`tax/specs-global`), in either polarity, in any context, believed or not?  False means
-  `claims` of `pred` is empty for every goal and every reader, since every claim is a
+  `claims` of `pred` is empty for every goal and every view context, since every claim is a
   stored statement on a predicate the matcher fans `pred` over.  The closure is unscoped
-  because it answers for every reader: a scoped fan is a subset of it.  One index count
+  because it answers for every view context: a scoped fan is a subset of it.  One index count
   per predicate in the closure, memoized on `pred`."
   [kb pred]
   (memoized [::claims-stored pred]
@@ -1491,16 +1503,22 @@
 (defn separated-preserved
   "The predicates a stored declaration names (`declared`) that the taxonomy separates from
   the type `s` at `context` (`tax/separation-test`) and that some stored claim states
-  (`claims-stored?`), sorted: a membership `(s x)` denies `(P x)` for each.  At `'?ctx`
-  the read is unscoped and exempts no pair, the union of what every reader separates.  A
-  type no separation reaches reads no declaration.  Memoized on `[s context]`."
-  [kb s context]
-  (memoized [::separated s context]
-            #(when (symbol? s)
-               (when-let [sep? (separation-test (reasoning/taxonomy kb) s context)]
-                 (filterv (fn [p] (and (sep? p) (claims-stored? kb p)))
-                          (into (sorted-set) (comp (map first) (remove #{s}))
-                                (memoized [::declared] (fn [] (declared kb)))))))))
+  (`claims-stored?`), sorted: a membership `(s x)` denies `(P x)` for each.  `extra` is a
+  set of predicates a caller treats as claim sources beside stored claims
+  (`provers/backward-arg-types`), or nil.  At `'?ctx` the read is unscoped and exempts no
+  pair, the union of what every view context separates.  A type no separation reaches reads no
+  declaration.  Memoized on `[s context extra]`."
+  ([kb s context] (separated-preserved kb s context nil))
+  ([kb s context extra]
+   (let [extra (set extra)]
+     (memoized [::separated s context extra]
+               #(when (symbol? s)
+                  (when-let [sep? (separation-test (reasoning/taxonomy kb) s context)]
+                    (filterv (fn [p] (and (sep? p)
+                                          (or (contains? extra p) (claims-stored? kb p))))
+                             (into (into (sorted-set) (comp (map first) (remove #{s}))
+                                         (memoized [::declared] (fn [] (declared kb))))
+                                   extra))))))))
 
 (defn separated-claims
   "The **known-true** claims that reach `(P x)` by preservation, for each `P` the taxonomy
@@ -1509,30 +1527,33 @@
   :claim :handles :class}` per `P` some claim reaches.  A claim stated at `(P x)` itself
   is a stored membership the `disjoint` family pairs with `sentence`, and is excluded.
   The separating declarations are not among `:handles`: each asker reads the separation
-  again, as `converse-claim`'s reads the `asymmetric` mark."
-  [kb sentence context]
-  (with-memo
-    (when (and (ground-goal? sentence) (= 2 (count sentence)))
-      (let [[s x] sentence]
-        (into []
-              (keep (fn [pred]
-                      (let [poss (positions kb pred context)]
-                        (when (seq poss)
-                          (let [sv (filter #(and (= :for (:polarity %))
-                                                 (st/known-true? (:class %))
-                                                 (not= (:tuple %) [x]))
-                                           (claims kb (list pred x) context true))]
-                            (when-let [[c hs] (strongest-claim kb (by-position poss 1) [x] sv
-                                                               context)]
-                              {:sentence (list pred x)
-                               :context  context
-                               :claim    (:handle c)
-                               :handles  hs
-                               :class    (:class c)}))))))
-              (separated-preserved kb s context))))))
+  again.  `backward-claims`, when given, is `(fn [kb sentence context])` returning the
+  backward-derived argument-type claims to read beside the preservation reaches."
+  ([kb sentence context] (separated-claims kb sentence context nil))
+  ([kb sentence context backward-claims]
+   (with-memo
+     (when (and (ground-goal? sentence) (= 2 (count sentence)))
+       (let [[s x] sentence
+             keep-claims
+             (keep (fn [pred]
+                     (let [poss (positions kb pred context)]
+                       (when (seq poss)
+                         (let [sv (filter #(and (= :for (:polarity %))
+                                                (st/known-true? (:class %))
+                                                (not= (:tuple %) [x]))
+                                          (claims kb (list pred x) context true))]
+                           (when-let [[c hs] (strongest-claim kb (by-position poss 1) [x] sv
+                                                              context)]
+                             {:sentence (list pred x)
+                              :context  context
+                              :claim    (:handle c)
+                              :handles  hs
+                              :class    (:class c)}))))))]
+         (into (into [] keep-claims (separated-preserved kb s context))
+               (when backward-claims (backward-claims kb sentence context))))))))
 
 (defn- separation-supports
-  "Each way a reader can see the type `s` separated from `pred`, as `{:handles :contexts}`:
+  "Each way a view context can see the type `s` separated from `pred`, as `{:handles :contexts}`:
   the contexts of one derivation (`tax/disjointness-witnesses`), and the supporters stated
   in them of the declarations separating the two (`tax/separating-keys`, unscoped and
   exempting nothing).  Memoized per pair: discovery asks one pair once per membership of
@@ -1555,7 +1576,7 @@
 
 (defn- asymmetric-supporters
   "The `[handle context]` of each statement marking `pred`, or a predicate above it,
-  `asymmetric`, read from every context: a superset each reader narrows."
+  `asymmetric`, read from every context: a superset each view context narrows."
   [kb pred]
   (let [tax (reasoning/taxonomy kb)]
     (into #{}
@@ -1572,7 +1593,7 @@
 
   Read at `'?ctx`, unscoped throughout, and over-approximating: every class of claim, and
   claims `undercut?` would drop, since a claim undercut in the whole KB can survive in a
-  reader that does not see the claim undercutting it.  The claim's own tuple and a claim
+  view context that does not see the claim undercutting it.  The claim's own tuple and a claim
   stating `sentence` are excluded, as `clashing-claim` excludes them.  The readings of
   `converse-claim`'s converse are named too, each joined by an `asymmetric` statement,
   and those of `separated-claims`' claims, each joined by a way to see the separation
@@ -1647,7 +1668,7 @@
   denies `goal` along (`claim-supports`) and, for a converse, its `asymmetric` statement.
   `:separated` names the type of a membership that denies it by a separation, and
   `:displacers` the claims for the goal that displace it somewhere.  The readings are a
-  superset over the readers: `contraries` decides each where it is placed."
+  superset over the view contexts: `contraries` decides each where it is placed."
   [kb goal]
   (binding [*contraries-set-aside* false]
     (with-memo
@@ -1790,13 +1811,13 @@
   `specs-global` of a `genl` edge's lower term together with `genls-global` of its upper
   one, each walked by `tax/specs-global-within`, which stops one term past the cap.  An
   edge whose closure holds more is not narrowed: it moves every predicate preserved along
-  `genl`, read off the declarations' relation index with no index read."
+  `genl`, derived from the declarations' relation index with no index fetch."
   512)
 
 (defn- mark-group
   "The commuting group descriptor a stored mark states, `[:args [p …]]` or `[:rest f]`, or
   nil for anything else — a negated mark included, whose functor is `not`.  The same
-  descriptors `special`'s arms install, with `(symmetric P)` read as `[:args [1 2]]`."
+  descriptors `special`'s arms install, with `(symmetric P)` taken as `[:args [1 2]]`."
   [sentence]
   (let [[f q & more] sentence]
     (when (symbol? q)
@@ -1890,10 +1911,10 @@
   list `tuple` rests on, each a vector of handles, or nil when `tuple` is the stored
   argument list or no believed mark licenses the rearrangement (docs/inference.md,
   \"A fact read in another argument order names the mark that licenses the order\").
-  One alternative per minimal set of statements licensing the rearrangement, read off the
+  One alternative per minimal set of statements licensing the rearrangement, derived from the
   marks on the fact's own functor and on each compound `tuple` holds in another order than
   the stored compound of its canonical form or, at a NAT payload, the stored payload, with
-  no index read but a `quotedArg` functor's declarations (`firing_cost_test`).  Each
+  no index fetch but a `quotedArg` functor's declarations (`firing_cost_test`).  Each
   statement is named by the believed sentexes stating it that `context` sees and no other
   covers, the CxUniverse copy where believed.  The groups are read unscoped, a superset."
   [kb sentence tuple context]
@@ -1977,7 +1998,7 @@
 (defn- positions-along
   "`{:preds {P #{n …}} :positions #{n …} :both #{P …}}` — the argument positions every
   stored declaration preserving along `rel` names, per predicate and as one set, and the
-  predicates declaring one position along `rel` in both directions, read off the argument
+  predicates declaring one position along `rel` in both directions, derived from the argument
   root at position 3 and one record fetch per declaration.  Global and not
   belief-filtered, for `declared`'s reason.  A negated declaration is in the same root and
   drops out on its shape.  Cached on the declaration postings (`declarations-cached`)."
@@ -2004,7 +2025,7 @@
   "`{q #{group …}}`: the commuting groups every stored mark states, in any context and
   whatever its belief (`sx/permuting-marks`, `mark-group`), a superset for
   `moved-predicates`' reason.  Four predicate-extent reads per call, and the record
-  fetches only when a posting differs from the ones the cached answer was read off."
+  fetches only when a posting differs from the ones the cached answer was derived from."
   [kb]
   (let [idx   (:index kb)
         posts (mapv #(reads/as-stored-with-functor idx %) sx/permuting-marks)
@@ -2052,7 +2073,7 @@
   of a declared `P`, `:any` the predicates every edge moves, and `:along`
   `positions-along`'s `:preds`.  nil past `crossing-closure-cap` or on an index store with
   no slot predicate set.  Memoized per edge; the closures are unscoped, a superset over
-  every reader."
+  every view context."
   [kb a b]
   (memoized
    [:crossing-hits a b]
@@ -2095,7 +2116,7 @@
   "The set of predicates preserved along `genl` that the edge `a → b` moves, or nil where
   no narrowing is read (`crossing-hits`).  `crossing-claim?` states what it computes.
 
-  The closures are unscoped: the moved set is a trigger over every reader, and each
+  The closures are unscoped: the moved set is a trigger over every view context, and each
   re-join reads its rule from the rule's own context."
   [kb a b]
   (when-let [{hb :below ha :above :keys [marked any along]} (crossing-hits kb a b)]
@@ -2168,7 +2189,7 @@
   "The predicates whose stored claims a `negates` declaration can oppose with a preserved
   claim of one of `preds`: the specs of the other side for each pair `tax/negates-over`
   answers for a preserved predicate.  The specs are read unscoped as a superset over
-  readers."
+  view contexts."
   [kb preds]
   (let [tax (reasoning/taxonomy kb)]
     (if (tax/negates? tax)
@@ -2282,7 +2303,7 @@
   "The predicates of `ps` whose `separated-denials` `sen` arriving or leaving can move, as
   `[member any]`: `member` those whose goal at `sen`'s own argument alone moves, and
   `any` those whose every goal may move.  Read unscoped and exempting no pair, a superset
-  over every reader.
+  over every view context.
 
   * for a membership `(S x)`, in either polarity, those separated from `S`, in `member`;
   * for a `genl` edge `sen` installs (`tax/installed-edges`) whose upper end is
@@ -2401,7 +2422,7 @@
 (defn separated-types
   "The types the unscoped taxonomy, exempting no pair, separates from `pred`: each type at
   or below one `tax/separating-partners` names.  The functors of the stored memberships a
-  claim of `pred` can deny (`separated-claims`), read as a superset over every reader,
+  claim of `pred` can deny (`separated-claims`), taken as a superset over every view context,
   since the callers re-open candidates each asker reads again."
   [kb pred]
   (memoized [::separated-types pred]
@@ -2449,7 +2470,7 @@
   against it and `genls-global` of `b` at one preserved along it, each only while a claim
   of `pred` or below it holds a term of the other side there (`crossing-hits`).  A position
   walking a second relation reads the joint reaches of both ends.  The closures are
-  unscoped, a superset over every reader, since each asker re-reads its own."
+  unscoped, a superset over every view context, since each asker re-reads its own."
   [kb a b pred by-n ns]
   (let [tax (reasoning/taxonomy kb)]
     (if (some #(next (relation-keys (by-n %))) ns)
@@ -2571,7 +2592,7 @@
   "Can something stored in the contexts `ctxs`, a set or `p/every-context`, deny a goal of
   `pred`?  An `asymmetric` mark in any context can, as can a negative fact on a predicate
   above or below `pred` and a fact of a type separated from it.  The read is as stored, for
-  no one reader: a superset of what any reader's `contraries` finds there."
+  no one view context: a superset of what any view context's `contraries` finds there."
   [kb pred ctxs]
   (let [idx (:index kb) tax (reasoning/taxonomy kb)]
     (boolean
@@ -2688,9 +2709,9 @@
   :computed :read :imaged? false :at [[:crossing-reads]]
   :note "one entry per KB: re-read when the declaration postings or the mark postings are not equal"})
 
-;; ---- a second route at a reader -----------------------------------------
-;; A rule firing whose witness path a reader hides stands there when each goal it matched
-;; through a reach is reached by a believed claim over edges the reader does not hide: a
+;; ---- a second route at a view context -----------------------------------------
+;; A rule firing whose witness path a view context hides stands there when each goal it matched
+;; through a reach is reached by a believed claim over edges the view context does not hide: a
 ;; backward search from the goal, stopping at the first claim (docs/nmtms.md, "Where the
 ;; layer stops").
 
@@ -2791,7 +2812,7 @@
   "`[goals stated]` for the rule firing `j`: the antecedent literals of its rule that no
   antecedent of `j` states, instantiated from its conclusion and the stated antecedents,
   and the antecedent handles that state a literal.  nil when `j`'s informant is not a rule
-  or a goal is left open.  A binary literal read off a stated claim across an odd number
+  or a goal is left open.  A binary literal derived from a stated claim across an odd number
   of swap edges, in a firing that names a swap edge, takes the claim's two arguments
   exchanged.  An inert rule (no engines) fires nowhere, so a justification under one, an
   argument-type mint, is not a firing and has no goals."

@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.clash-oracle-test
-  "A membership clash stream read as it arrives equals the same writes loaded from
+  "A membership clash stream taken as it arrives equals the same writes loaded from
   scratch.  Each test runs one operation sequence into a KB and compares its believed
   content, dilemmas and conflicts with a second KB holding the stream's net writes, the
   sentences stored and not retracted at their strongest strength, written in content
@@ -112,8 +112,8 @@
    (into #{} (map (juxt :sentence :context :defeat-class)) (:sides e))])
 
 (defn- snapshot
-  "The network's believed sentexes, which of the stream's own a reader believes at read
-  time (`[sentence context reader]`, each reader seeing the context), the reports and the
+  "The network's believed sentexes, which of the stream's own a view context believes at read
+  time (`[sentence context reader]`, each view context seeing the context), the reports and the
   violations ledger.  `keep?` filters the handles both belief sets read."
   ([kb] (snapshot kb (constantly true)))
   ([kb keep?]

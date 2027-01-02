@@ -281,7 +281,7 @@
 
 (deftest a-split-ranks-the-pieces-against-each-other-without-going-loose
   ;; A three-context ring with one edge retracted leaves a chain whose members were
-  ;; level, and a level pair in one component reads as mutually reachable.
+  ;; level, and a level pair in one component means mutually reachable.
   (let [t   (tax/create-taxonomy)
         scc #(:scc (rel t :genlCx))]
     (tax/add-genlCx t 'CxSpA 'CxSpB 1)

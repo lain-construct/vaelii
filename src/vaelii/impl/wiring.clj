@@ -90,7 +90,7 @@
   [kb goal context]
   (@provers-solve-goal kb goal context))
 
-;; The second-route walks.  `vaelii.impl.except`'s read walk asks whether a reader reaches a
+;; The second-route walks.  `vaelii.impl.except`'s read walk asks whether a view context reaches a
 ;; preserved claim's path, or a rule firing's goals, another way, and
 ;; `vaelii.impl.inherit`'s claim walk answers.  `inherit` requires `except`, and the claim
 ;; walk matches facts through `res/matches-visible`, which reads the excepts back through

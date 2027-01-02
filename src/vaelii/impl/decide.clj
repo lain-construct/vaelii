@@ -27,7 +27,7 @@
 (def registry
   "Every family, each a map of the parts the candidate index runs, `w` an `unscoped-closures` map:
 
-  * `:grounds`, `{kind #{functor}}`: the forced-monotonic literals the family reads as
+  * `:grounds`, `{kind #{functor}}`: the forced-monotonic literals the family means
     stored grounds rather than as members, under the declaration kind that reads them
     (`:forced-between-predicates` for a functor read only between predicates,
     `forced-literal?`).  Absent for a family that reads none.
@@ -37,7 +37,7 @@
     recover has emptied the index.
   * `:synced?` `(fn [tax c])` and `:sync` `(fn [kb w c] c)`: rows derived from the
     taxonomy, read again when it moved.
-  * `:handles` `(fn [kb c])`, every handle some reader can read as a member; `:holds?`
+  * `:handles` `(fn [kb c])`, every handle some view context can take as a member; `:holds?`
     `(fn [kb c h])` answers whether `h` is among them with a few map reads, or off the
     index for a member the family reads there (the related-types family's cover pairs).  Every update that
     can move a handle into or out of it journals it (`journal/note`).  Absent for the
@@ -116,7 +116,7 @@
 
 (defn- declarations
   "`{handle context}` of the stored declarations giving `pred` the forced-monotonic property
-  `kind`, believed or not, or nil when no believed one does.  Read KB-wide: each reader
+  `kind`, believed or not, or nil when no believed one does.  Read KB-wide: each view context
   keeps the ones it sees (`forced-monotonic?`)."
   [tax kind pred]
   (when (tax/has-prop? tax kind pred)
@@ -124,16 +124,16 @@
 
 (defn global?
   "Is `pred` in the baseline forced-monotonic set as `kind`: a `baseline-forced` member.
-  Every reader reads it forced-monotonic, and no declaration moves it.  A declaration in
-  any context, CxUniverse's included, makes its predicate forced-monotonic at the readers
+  Every view context reads it forced-monotonic, and no declaration moves it.  A declaration in
+  any context, CxUniverse's included, makes its predicate forced-monotonic at the view contexts
   that believe it (`forced-monotonic?`, docs/nmtms.md, \"The forced-monotonic set\")."
   [_tax kind pred]
   (contains? (baseline-forced kind) pred))
 
 (defn forced-monotonic?
   "Does `pred` carry the forced-monotonic property `kind` (`:forced-monotonic` or
-  `:forced-between-predicates`).  The 3-arity is the union over every reader: `global?`,
-  or a believed declaration in any context.  The 4-arity is one reader's: `global?`, or
+  `:forced-between-predicates`).  The 3-arity is the union over every view context: `global?`,
+  or a believed declaration in any context.  The 4-arity is one view context's: `global?`, or
   a declaration `[handle context]` `seen?` holds of."
   ([tax kind pred]
    (or (contains? (baseline-forced kind) pred) (tax/has-prop? tax kind pred)))
@@ -142,26 +142,26 @@
        (boolean (some (fn [[h c]] (seen? h c)) (declarations tax kind pred))))))
 
 (defn global-reading
-  "The forced-monotonic reading `(fn [kind pred])` every reader shares (`global?`)."
+  "The forced-monotonic reading `(fn [kind pred])` every view context shares (`global?`)."
   [tax]
   (partial global? tax))
 
 (defn reader-reading
-  "The forced-monotonic reading `(fn [kind pred])` of a reader that sees the declarations `[handle
+  "The forced-monotonic reading `(fn [kind pred])` of a view context that sees the declarations `[handle
   context]` `seen?` holds of (`forced-monotonic?`, 4-arity)."
   [tax seen?]
   (fn [kind pred] (forced-monotonic? tax kind pred seen?)))
 
 (defn forced-predicates
-  "Every predicate `forced-monotonic?` as `kind`, over every reader."
+  "Every predicate `forced-monotonic?` as `kind`, over every view context."
   [tax kind]
   (into (baseline-forced kind) (tax/props tax kind)))
 
 (defn declared
   "`{[kind pred] {handle context}}`: every predicate a believed declaration makes
   forced-monotonic and the baseline set does not hold (`global?`), with its declarations.  Empty on a
-  KB that declares only baseline members.  Read KB-wide, the union over every reader,
-  which a read walk splits into the declarations its reader sees and misses."
+  KB that declares only baseline members.  Read KB-wide, the union over every view context,
+  which a read walk splits into the declarations its view context sees and misses."
   [tax]
   (if (not-any? #(seq (tax/props tax %)) forced-kinds)
     {}
@@ -173,8 +173,8 @@
 (defn unscoped-closures
   "The unscoped closures of `tax`, under their `tax/…-global` names, and `tax` itself as
   `:tax`: the taxonomy a family keeps its rows through, handed to `:note!`,
-  `:recovered` and `:sync`.  The rows are a superset over every reader, kept where no reader exists,
-  and each reader scopes what it reads."
+  `:recovered` and `:sync`.  The rows are a superset over every view context, kept where no view context exists,
+  and each view context scopes what it reads."
   [tax]
   {:tax                 tax
    :genls-global        (partial tax/genls-global tax)
@@ -187,7 +187,7 @@
    :context-down-global (partial tax/context-down-global tax)})
 
 (defn- between-predicates?
-  "`nm/between-predicates?` of `literal`, a minted argument's role read off its length
+  "`nm/between-predicates?` of `literal`, a minted argument's role derived from its length
   bindings in `kb` (`arity/two-or-more-places?`)."
   [kb literal]
   (nm/between-predicates? literal #(arity/two-or-more-places? kb %)))
@@ -195,7 +195,7 @@
 (defn forced-literal?
   "Is `literal` in the forced-monotonic set of `kb`: its functor is `forced-monotonic?` as
   `:forced-monotonic`, or as `:forced-between-predicates` over a literal
-  `between-predicates?`.  The 2-arity reads the union over every reader; the
+  `between-predicates?`.  The 2-arity reads the union over every view context; the
   3-arity reads the forced-monotonic reading `on?` (`global-reading`, `reader-reading`)."
   ([kb literal] (forced-literal? kb literal (partial forced-monotonic? (reasoning/taxonomy kb))))
   ([kb literal on?]
@@ -241,7 +241,7 @@
   edge, and a permuting mark `(M P)` beside a literal applying `P` at any depth support a
   match and are not read: the matcher read that literal through the mark
   (`inherit/permuted-read-supports`).  `forced-instance?` reads an antecedent they matched.
-  A literal matched through a `genl` edge is read as stored: `(K P)` matched as
+  A literal matched through a `genl` edge is taken as stored: `(K P)` matched as
   `(unbounded_arity P)` is read at `K` (docs/nmtms.md, \"The forced-monotonic set\")."
   [kb antes on?]
   (let [recs (:records kb)
@@ -276,7 +276,7 @@
   rule has an antecedent, is no `set/defaultRule`, has no `unknown` antecedent, and has no
   `unforced-antecedents` at the firing.  The matched literals are read only when every
   antecedent is forced.  A believed `exceptWhen` voids the firing too: the network
-  (`checks/forced-conclusion-violation`) and a reader (`except`) each read it."
+  (`checks/forced-conclusion-violation`) and a view context (`except`) each read it."
   [kb rsx on? bindings antes]
   (let [as (:antecedent rsx)]
     (boolean (and (seq as) (not (:defeasible rsx)) (not-any? sx/unknown? as)
@@ -331,7 +331,7 @@
   (boolean (some #(% kb c h) (keep :holds? registry))))
 
 (defn- handles-of-index
-  "Every handle some reader can read as a nogood member of a family of the candidate
+  "Every handle some view context can take as a nogood member of a family of the candidate
   index `c` of `kb`."
   [kb c]
   (into #{} (mapcat #(% kb c)) (keep :handles registry)))
@@ -365,13 +365,13 @@
          c)))))
 
 (defn candidate-handles
-  "Every handle some reader can read as a nogood member of a family."
+  "Every handle some view context can take as a nogood member of a family."
   [kb]
   (handles-of-index kb (synced kb)))
 
 (defn handles-at
   "The candidates of `c`, as `synced` answers it, stated in a context of the ancestor set
-  `up` or in none: every handle a reader with ancestor set `up` can read as a nogood
+  `up` or in none: every handle a view context with ancestor set `up` can be taken as a nogood
   member, which a `genlCx` edge's placement pass reads
   (`special/drain-context-moves!`)."
   [c up]
@@ -425,35 +425,37 @@
   "`[c pos moved]`: the candidate index as `synced` answers it, its journal position, and
   the handles journaled since the position `since` (`journal/since`), which hold every
   handle that entered or left the candidates since; nil when the journal does not reach
-  back to `since`, and a reader reads the index whole."
+  back to `since`, and a view context reads the index whole."
   [kb since]
   (let [c (synced kb)]
     [c (journal/position c) (journal/since c since)]))
 
 (defn placed-kind
   "The kind a nogood over the member handles `ms` placed as a conclusion reports under,
-  read off the members' sentences: `:negation` for a `B` beside `(not B)`, the membership
-  family's kind (`membership/kind-of`), the related-types family's (`related/kind-of`),
-  the tuple families' (`tuple/kind-of`), the arity family's (`arity/kind-of`),
-  `:inherited` for a set the inherited detector found (`inherited/inherited-clashes`), or
-  nil for any other set."
+  derived from the members' sentences: `:negation` for a `B` beside `(not B)`,
+  `:derived-separation` for a stored denial beside its separation's supports, the
+  membership family's kind (`membership/kind-of`), the related-types family's
+  (`related/kind-of`), the tuple families' (`tuple/kind-of`), the arity family's
+  (`arity/kind-of`), `:inherited` for a set the inherited detector found
+  (`inherited/inherited-clashes`), or nil for any other set."
   [kb ms]
   (let [recs (:records kb)]
     (or (when (contains? (inherited/inherited-clashes kb) ms) :inherited)
         (when (= 2 (count ms))
           (let [[a b] (map #(:sentence (p/get-sentex recs %)) ms)]
             (when (= a (sx/negate b)) :negation)))
+        (when (negation/derived-separation-members? kb ms) :derived-separation)
         (let [w (unscoped-closures (reasoning/taxonomy kb))]
           (or (membership/kind-of w recs ms) (related/kind-of w recs ms)))
         (tuple/kind-of kb (synced kb) ms) (arity/kind-of kb ms))))
 
 (defn exempt-at?
-  "Does a reader with ancestor set `up` read no conviction of the placed nogood over the
+  "Does a view context with ancestor set `up` read no conviction of the placed nogood over the
   member handles `ms`?  It reads none of a membership nogood whose separation a
   `siblingDisjointException` it believes and sees removes (`membership/exempt-at?`), or of
   a contradicted `orthogonal` whose separation such an exception removes
-  (`related/exempt-at?`).  It reads none of a determinant pair whose fillers it reads as
-  one class (`tuple/exempt-at?`).  `hidden?` names the handles the reader does not believe
+  (`related/exempt-at?`).  It reads none of a determinant pair whose fillers it treats as
+  one class (`tuple/exempt-at?`).  `hidden?` names the handles the view context does not believe
   or see, or is nil.  False for any other nogood."
   [kb ms up hidden?]
   (let [tax  (reasoning/taxonomy kb)
@@ -498,7 +500,7 @@
   :retired-by {:stored :K :removed :K :respelled :K :edge :K :declared :K :edge-belief :K
                :inherited :K :settle-pass :K :recover :R :image-install :R}
   :computed :write :imaged? false :at [[:nogood-candidates ::journal/journal]]
-  :note "the handles each family's update moved into or out of a reader's reach, by position; restarted past 16,384, by `rebuild-candidates!` and at an image install"})
+  :note "the handles each family's update moved into or out of a view context's reach, by position; restarted past 16,384, by `rebuild-candidates!` and at an image install"})
 
 (caches/register-derived
  {:id :J2 :label "Candidates by context" :kind :cache :keyed-by :context :reads [:J1 :N1]

@@ -104,7 +104,7 @@
 (defn- separation-reaches?
   "Can a trigger on the predicate `tp` answer the negated unary conjunct `lit` on `pred`
   through a separation's denial: a membership `(tp x)` of a type a declaration separates
-  from `pred` (`tax/pair-separated?`, unscoped, a superset over every reader) answers
+  from `pred` (`tax/pair-separated?`, unscoped, a superset over every view context) answers
   `(not (pred x))` (`res/separation-denials`)."
   [kb pred lit tp]
   (boolean (and (sx/negation? lit) (symbol? tp) (symbol? pred)
@@ -125,7 +125,7 @@
 (defn- genl-pair-test
   "When every trigger of `sens` is a `genl` edge or a cover between symbols
   (`tax/installed-edges`), a fn `f` answering whether they can have moved a `genl` pair,
-  read off the global closure plus the trigger edges, since one settle can remove several
+  derived from the global closure plus the trigger edges, since one settle can remove several
   edges of one route; each firing kept is asked again from its own placement.  A pair
   moves only with a route through a trigger edge: `(f lower upper)` holds when `lower`
   lies at or below an edge's lower end and `upper` at or above its upper end.  A reflexive
@@ -283,7 +283,7 @@
 (defn- except-candidates
   "The firings of the rule at `rh` resting on a handle of one of `closures`, the
   consequence closures of the targets an `except` moved (`{::except-closure c}`
-  markers): read off each handle's dependents, so they cost the closure and not the
+  markers): derived from each handle's dependents, so they cost the closure and not the
   rule's extent."
   [tms rh closures]
   (into #{}

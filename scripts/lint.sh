@@ -113,7 +113,7 @@ DIR="$(mktemp -d -t vaelii-lint.XXXXXX)"
 trap 'rm -f "$DIR"/* 2>/dev/null; rmdir "$DIR" 2>/dev/null' EXIT
 
 # summary <label> <outfile> prints a passing check's row as `<scope>\t<verdict>\t<note>`,
-# read off the tool's own output: what the check read, counted, then what it found.  The
+# derived from the tool's own output: what the check read, counted, then what it found.  The
 # verdict is `clean` (no finding), `pass` (a test suite), `at budget` (every finding within
 # its ratchet's baseline).  A finding fails its row, so no passing row counts one.  The note is a
 # third figure, or empty.  kondo and cljfmt print no count, so their scope is the files

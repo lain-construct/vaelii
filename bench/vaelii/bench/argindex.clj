@@ -19,7 +19,7 @@
   * **micro** — isolates one argument-root probe.  A hot subject sits at argument 1 of
     `fanout` facts spread across `contexts` contexts; a `(relOf Subj ?y)` query reads the
     node `[:argument-root :children [relOf 1 Subj]]` and the leaves
-    `[:argument-root :handles [relOf 1 Subj ctx]]` of the contexts it keeps.  Reports per-probe wall clock, the raw index read as a fraction of the
+    `[:argument-root :handles [relOf 1 Subj ctx]]` of the contexts it keeps.  Reports per-probe wall clock, the raw index taken as a fraction of the
     full match, and — the metric a variant is judged on — **returned-vs-matched**: how many
     candidate handles the probe hands back against how many survive `unify` and the
     context filter.  A fanout sweep shows the probe cost is a real fraction of the whole.
@@ -173,7 +173,7 @@
          acc)))))
 
 (defn- micro-sift
-  "returned-vs-matched over the same probes, read off the `:sift` tally — a separate,
+  "returned-vs-matched over the same probes, derived from the `:sift` tally — a separate,
   profiled pass so the timing runs above are unperturbed."
   [kb ctx subjects]
   (prof/start)
@@ -402,7 +402,7 @@
 (defn- settle-and-report
   "Reindex + recover over an already-built `kb`, then a profiled recover for the read
   tally — the measurement half the macro is for, factored out so the SAME numbers can be
-  read off `:memory` and off the columnar / disk-columnar path (where the argument reads
+  derived from `:memory` and off the columnar / disk-columnar path (where the argument reads
   bottom out on `DenseRoots`).  Returns a result map so a caller diffing two index
   backends has the figures, not just the print."
   [kb n]

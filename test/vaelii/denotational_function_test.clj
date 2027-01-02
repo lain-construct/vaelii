@@ -111,7 +111,7 @@
       (assert-equality-answers kb application ObjectOne U #{{}})
       (assert-equality-answers kb application ObjectTwo U #{}))))
 
-(tu/deftest-kb only-joint-readers-equate-values-stated-in-sibling-contexts
+(tu/deftest-kb only-joint-view-contexts-equate-values-stated-in-sibling-contexts
   (doseq [edges-last? [false true]]
     (tu/with-terms [ObjectFn Archive Path ObjectOne ObjectTwo CxLeft CxRight CxJoint CxOther]
       (declare-function kb ObjectFn)

@@ -106,7 +106,7 @@
           (is (not (v/believed? kb loser)))
           (is (v/believed? kb decl) "the declaration is not a member, so nothing defeats it"))
         (testing "and the verdict survives the settles that follow"
-          ;; every assert re-settles, and the reader decides the pair again from
+          ;; every assert re-settles, and the view context decides the pair again from
           ;; current state.  A declaration defeated along with the loser would leave
           ;; nothing able to do that.
           (dotimes [_ 3] (v/assert kb (list dog_t Bystander) U))

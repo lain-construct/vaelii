@@ -326,7 +326,7 @@
                                                                   [:index :reason :entries]))))
 
 (deftest a-layout-this-build-does-not-read-rebuilds
-  ;; The sharpest of the three: an index in another layout reads as *empty* rather than
+  ;; The sharpest of the three: an index in another layout means *empty* rather than
   ;; as wrong, so nothing downstream would ever notice it had been replayed.
   (exported "layout"
             (fn [dir _t]

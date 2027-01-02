@@ -57,11 +57,11 @@
       (let [idx (f/open-idx (str dir "/t.idx"))]
         (f/write-slot! idx 0 100 20 0 0)
         (f/write-slot! idx 5 200 30 0 0)          ; leaves 1..4 as a zero-filled gap
-        (testing "written slots read back; gap slots read as nil"
+        (testing "written slots read back; gap slots taken as nil"
           (is (= 100 (:offset (f/read-slot idx 0))))
           (is (= 30 (:length (f/read-slot idx 5))))
-          (is (nil? (f/read-slot idx 2)) "a zero-filled gap reads as unwritten")
-          (is (nil? (f/read-slot idx 99)) "past EOF reads as unwritten"))
+          (is (nil? (f/read-slot idx 2)) "a zero-filled gap means unwritten")
+          (is (nil? (f/read-slot idx 99)) "past EOF means unwritten"))
         (testing "max-slot-id / slot-count reflect the high-water mark"
           (is (= 5 (f/max-slot-id idx)))
           (is (= 6 (f/slot-count idx))))
@@ -362,7 +362,7 @@
         (f/close! log)))))
 
 (deftest an-error-thrown-inside-a-thaw-is-not-a-verdict-on-the-frame
-  ;; An `OutOfMemoryError` inside one thaw said nothing about the frame; read as a torn
+  ;; An `OutOfMemoryError` inside one thaw said nothing about the frame; taken as a torn
   ;; tail, it cut the token dictionary short and the open tombstoned every record citing
   ;; a later token.
   (tu/with-tmp

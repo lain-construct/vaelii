@@ -13,7 +13,7 @@
   image, so the memo the incremental arm carries crosses an install.  The
   stream writes claims of a preserved asymmetric predicate in three contexts, the `genl`
   edges and declarations the readings travel, and the `genlCx` edge that brings two
-  contexts' claims into one reader (docs/nmtms.md, \"What qualifies as a nogood\")."
+  contexts' claims into one view context (docs/nmtms.md, \"What qualifies as a nogood\")."
   (:require [clojure.java.io :as io]
             [clojure.set :as set]
             [clojure.test :refer [deftest is]]
@@ -314,7 +314,7 @@
 
 (def ^:private joined-last
   "Two known-true claims in CxIcLeft and CxIcRight that clash through `(genl ic_low
-  ic_mid)` in a reader that sees both, with that reader's second `genlCx` edge written
+  ic_mid)` in a view context that sees both, with that view context's second `genlCx` edge written
   last.  The `icAgeOf` pair gives CxIcLeft a scoped defeat, and the `anti_transitive`
   writes are settles whose region holds nothing of the clash."
   '[[:assert (functional icAgeOf) CxIcBase {:strength :monotonic}]

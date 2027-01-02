@@ -59,7 +59,7 @@
     (is (= :orthogonal (v/subsumption-status kb unicorn horse)))))
 
 (tu/deftest-kb one-type-empty-in-one-context-and-nonempty-in-a-sibling-is-no-clash
-  ;; an empty claim holds for the context it is stated in, so two contexts no reader joins
+  ;; an empty claim holds for the context it is stated in, so two contexts no view context joins
   ;; may disagree
   (tu/with-terms [hobbit CxRealWorld CxMiddleEarth]
     (v/assert kb (list 'genl hobbit 'thing) U)

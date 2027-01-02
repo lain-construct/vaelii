@@ -80,7 +80,7 @@
             (is (not (v/ask? kb (list bright gem) CxLeaf)))))
         (v/retract! kb e)))))
 
-(tu/deftest-kb conjunctive-meta-excepts-compose-only-at-joint-reader
+(tu/deftest-kb conjunctive-meta-excepts-compose-only-at-joint-view-context
   ;; P and Q are each hidden at the base. CxLeft restores only P; CxRight restores
   ;; only Q. A static closure per context cannot answer this correctly: CxBottom may
   ;; prove the conjunction's consequence only while it inherits both restoration
@@ -116,7 +116,7 @@
           (is (v/ask? kb (list q Item) CxBottom))
           (is (not (v/ask? kb (list r Item) CxBottom)))
           (v/retract! kb right-edge)))
-      (testing "the joint reader proves R, and either missing edge withdraws it"
+      (testing "the joint view context proves R, and either missing edge withdraws it"
         (let [left-edge  (v/assert kb (list 'genlCx CxBottom CxLeft) 'CxUniverse
                                    {:strength :monotonic})
               right-edge (v/assert kb (list 'genlCx CxBottom CxRight) 'CxUniverse
@@ -229,11 +229,11 @@
   #{[false [[false false false false false] [true true true true true]]]
     [true [[true true true true true] [true true true true true]]]})
 
-(tu/deftest-kb a-genlCx-edge-resting-on-an-excepted-genlCx-edge-leaves-the-excepting-reader-for-reads-and-chain
+(tu/deftest-kb a-genlCx-edge-resting-on-an-excepted-genlCx-edge-leaves-the-excepting-view-context-for-reads-and-chain
   ;; A sample of 15 of the 360 orders; the ^:slow twin below reads every one.
   (is (= excepted-edge-expected (excepted-edge-readings kb (take-nth 24 (excepted-edge-orders))))))
 
-(tu/deftest-kb ^:slow a-genlCx-edge-resting-on-an-excepted-genlCx-edge-leaves-the-excepting-reader-in-every-order
+(tu/deftest-kb ^:slow a-genlCx-edge-resting-on-an-excepted-genlCx-edge-leaves-the-excepting-view-context-in-every-order
   (is (= excepted-edge-expected (excepted-edge-readings kb (excepted-edge-orders)))))
 
 (defn- hidden-super-except-reading
@@ -313,7 +313,7 @@
           (doseq [h (rseq @hs)] (when (and (not= h @e) (v/sentex kb h)) (v/retract! kb h)))
           [with without])))))
 
-(tu/deftest-kb a-genlCx-edge-shows-a-reader-below-its-sub-what-the-sub-already-saw
+(tu/deftest-kb a-genlCx-edge-shows-a-view-context-below-its-sub-what-the-sub-already-saw
   ;; CxSub sees CxY over E' before E arrives; CxR does not, because the except of E' is
   ;; stated there.  E shows CxR CxY through CxSup, so the rule at CxR fires over (pp Xx) in
   ;; every order, and retracting E hides CxY from CxR again.
@@ -322,7 +322,7 @@
 
 (defn- context-move-row
   "Asserts the `genlCx` edges `[sub super]` of `edges` and an except of each edge `excepted`
-  maps to its stating context, then reads, per reader under `sub`, the ancestor sets before
+  maps to its stating context, then reads, per view context under `sub`, the ancestor sets before
   and after `(genlCx sub super)` = `edge`, effective (`tax/context-up`) and raw
   (`tax/context-up-global`).  Returns [the per-reader diffs unioned, effective and raw,
   `special/context-move` after the edge arrives, and after it is retracted]."
@@ -355,7 +355,7 @@
       (v/retract! kb h)
       (is (= [#{} #{}] ((juxt :raw :moved) (special/context-move kb CxLeaf 'CxUniverse)))))))
 
-(tu/deftest-kb context-move-names-what-each-reader-gains-through-the-edge
+(tu/deftest-kb context-move-names-what-each-view-context-gains-through-the-edge
   ;; Each row: the effective `:shown` equals the per-reader diff of `context-up` and the
   ;; raw stratum the diff of `context-up-global`.  After the retraction `:hidden` holds at
   ;; least the diff: an except reached only through the edge leaves force with it, and
@@ -374,7 +374,7 @@
               ;; W1: CxB does not see CxD, its edge excepted at CxB
               :hidden-super     [[[CxD 'CxUniverse] [CxA 'CxUniverse] [CxB CxD]]
                                  {[CxB CxD] CxB} [CxA CxB]]
-              ;; SYMPTOMS 3: an except of a genlCx edge no reader under CxA reaches
+              ;; SYMPTOMS 3: an except of a genlCx edge no view context under CxA reaches
               :distant-except   [[[CxA 'CxUniverse] [CxB 'CxUniverse] [CxC 'CxUniverse] [CxD CxC]]
                                  {[CxD CxC] CxD} [CxA CxB]])
             [eff raw shown hidden] (context-move-row kb edges excepted edge)]
@@ -495,7 +495,7 @@
 
 (tu/deftest-kb except-genlCx-link
   ;; A genlCx declaration is forced into CxUniverse, but its effect can be excepted
-  ;; from a concrete reader.  From that reader's ancestor set it behaves as if retracted;
+  ;; from a concrete view context.  From that view context's ancestor set it behaves as if retracted;
   ;; an ancestor that cannot see the exception keeps the edge.  The ordinary genl
   ;; test below asserts the degenerate declaration-and-except-in-one-context case.
   (tu/with-terms [shiny gold CxChild CxParent]
@@ -526,7 +526,7 @@
       (let [r (f)] [r @n]))))
 
 (tu/deftest-kb context-down-follows-a-genlCx-except-and-is-memoized-between-changes
-  ;; `context-down` has no single reader, so under an except that reaches a `genlCx`
+  ;; `context-down` has no single view context, so under an except that reaches a `genlCx`
   ;; supporter it filters every candidate by that candidate's own forward walk.  That
   ;; answer is memoized per context and retired by exactly the events that can move it:
   ;; the except arriving, and the except leaving.
@@ -541,7 +541,7 @@
         (let [eh (v/assert kb (list 'except (sx/sentex-handle edge-h)) CxChild
                            {:strength :monotonic})]
           (testing "the except arriving changes the answer"
-            (is (= #{CxParent CxOther} (down)) "the reader that hides the edge drops out"))
+            (is (= #{CxParent CxOther} (down)) "the view context that hides the edge drops out"))
           (testing "and the second read is a memo hit — no filtered walk"
             (let [[r calls] (counting-filtered-walks down)]
               (is (= #{CxParent CxOther} r))
@@ -593,7 +593,7 @@
 
 (tu/deftest-kb the-nearest-context-neighbours-follow-a-genlCx-except
   ;; `CxLeaf` reaches `CxTop` through `CxMid` and by an edge of its own.  The nearest
-  ;; parents of a context are read as that context reads its ancestor set
+  ;; parents of a context are taken as that context reads its ancestor set
   ;; (`context-up`), and a context is a nearest child of the contexts its own read names
   ;; as nearest parents, which is how `context-down` reads each candidate.
   (let [M {:strength :monotonic}]
@@ -706,7 +706,7 @@
             "the except is stored, and nothing asserted it")
         (let [after (reads)]
           (is (= [#{CxParent CxOther} false false] after)
-              "the warm memos are retired: the reader that hides the edge drops out of
+              "the warm memos are retired: the view context that hides the edge drops out of
                the reverse answer, stops seeing the parent, and stops inheriting its facts")
           (testing "and the restarted KB agrees with the running one"
             (v/recover kb)
@@ -912,8 +912,8 @@
           (is (v/has-prop? kb :functional motherOf)))))))
 
 (tu/deftest-kb an-except-hides-a-irreflexive-sentex-until-retracted
-  ;; irreflexive: a :default self tuple is OUT at a reader that reads the mark, and a
-  ;; reader the mark is excepted from believes it.
+  ;; irreflexive: a :default self tuple is OUT at a view context that reads the mark, and a
+  ;; view context the mark is excepted from believes it.
   (tu/with-terms [before Alice CxIr]
     (v/assert kb (list 'genlCx CxIr 'CxWell) 'CxUniverse {:strength :monotonic})
     (let [ih (v/assert kb (list 'irreflexive before) CxIr {:strength :monotonic})

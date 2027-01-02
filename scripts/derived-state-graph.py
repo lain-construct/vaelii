@@ -24,7 +24,7 @@ FEATURES = os.path.join(HERE, "derived-state-features.edn")
 
 def embed(text):
     """EDN text safe inside a script element: `</` becomes `<\\u002f`, which the page's
-    reader decodes back inside a string, the only place EDN can hold it."""
+    view context decodes back inside a string, the only place EDN can hold it."""
     return text.replace("</", "<\\u002f")
 
 

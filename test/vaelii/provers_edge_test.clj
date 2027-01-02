@@ -7,7 +7,7 @@
   means every reasoner is exercised in exactly one argument mode — usually
   ground/ground, sometimes with the *first* argument bound.  The other modes are
   separate branches with their own binding maps, and a swapped key there yields
-  *wrong answers* rather than an error: an empty result set reads as \"nothing
+  *wrong answers* rather than an error: an empty result set means \"nothing
   matches\", which is indistinguishable from a correct negative.
 
   Also here: the two recursion/exception guards that `ask` and `backward` own
@@ -299,7 +299,7 @@
 
 (tu/deftest-kb retracting-one-inverse-declaration-leaves-the-other-honoured
   ;; Dropping `(inverse P R)` must leave `P → #{Q}` rather than clearing `P`: the
-  ;; remaining declaration is still believed, and a reader that stopped seeing it would
+  ;; remaining declaration is still believed, and a view context that stopped seeing it would
   ;; have one prover honouring a declaration another ignores.
   (tu/with-terms [beforeEv afterEv subsequentToEv EvA EvB EvC]
     (v/assert kb (list 'transitive beforeEv) 'CxUniverse)
@@ -313,7 +313,7 @@
       (is (= afterEv (v/inverse-of kb beforeEv))
           "and the taxonomy still reports it, rather than having cleared the entry")
       (is (= beforeEv (v/inverse-of kb afterEv))
-          "in both directions, so no reader sees a half-declared pair")
+          "in both directions, so no view context sees a half-declared pair")
       (is (v/ask? kb (list beforeEv EvA EvC) 'CxUniverse)
           "so the hop it licenses is still a hop"))))
 

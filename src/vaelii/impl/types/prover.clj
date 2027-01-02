@@ -103,7 +103,7 @@
   "Join two proof-local role readings; a local/scoped use wins over a structural use.
   Nil stays nil on the ordinary no-role path. Nonplacing sources constrain no placement
   context; label-only sources retain the primitive's network read. Every source remains
-  a dependency and class cap. Reader constraints and actual rewrite-read associations
+  a dependency and class cap. The view-context constraints and actual rewrite-read associations
   are proof metadata, never logical bindings or a whole-row exemption."
   [old-supports old-roles added-supports added-roles]
   (when (or (seq old-roles) (seq added-roles))

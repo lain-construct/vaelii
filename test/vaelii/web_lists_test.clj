@@ -125,7 +125,7 @@
     (is (= (map #(dissoc % :grounds) ds) (v/contradictions kb nil {:grounds? false})))
     (is (= (v/contradictions kb) (v/contradictions kb nil {:grounds? true})))
     (is (= (map #(dissoc % :grounds) (v/conflicts kb)) (v/conflicts kb {:grounds? false})))
-    (testing "a misspelt or mistyped option is refused rather than read as the default"
+    (testing "a misspelt or mistyped option is refused rather than be taken as the default"
       (is (= :unknown-option (:type (ex-data (try (v/conflicts kb {:grounds false})
                                                   (catch Exception e e))))))
       (is (= :unknown-option (:type (ex-data (try (v/contradictions kb nil {:grounds? "no"})

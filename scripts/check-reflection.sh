@@ -9,7 +9,7 @@
 #
 # WHAT IT COVERS, AND WHAT COVERS THE REST.  `lein check` compiles the namespaces on
 # the source path, so this pass is **`src` and `bench`** — `+bench` puts the harnesses
-# on it, and they are the only reader of several density and columnar entry points.
+# on it, and they are the only view context of several density and columnar entry points.
 # The **test tree is not compiled here**, deliberately: adding it takes the pass from
 # 8 seconds to 74, which is longer than every other lint check combined. It is covered
 # instead by `scripts/gate.sh`, which greps the test stage's own output — `lein test`

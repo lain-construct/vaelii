@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.progress-test
-  "The progress lines of a long loop (`vaelii.impl.progress`), read off a captured
+  "The progress lines of a long loop (`vaelii.impl.progress`), derived from a captured
   `*log-fn*` under a clock the test moves."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]

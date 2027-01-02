@@ -37,7 +37,7 @@
 
 (defn- net
   "Build a network from `[i j rels]` triples, storing both directions the way an
-  algebra's reader does."
+  algebra's view context does."
   [& entries]
   (reduce (fn [n [i j rels]]
             (assoc n [i j] rels [j i] (converse-set rels)))

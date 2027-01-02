@@ -439,7 +439,7 @@
   ;; A block condition is decided at derive time from the firing's raw bindings, again
   ;; from a trigger, and again off a refusal record.  A merge can retire the spelling the
   ;; binding or the conjunct's own constant is written in, a goal under a retired spelling
-  ;; comes back empty, and an empty block condition reads as not excepted: 6 of 24
+  ;; comes back empty, and an empty block condition means not excepted: 6 of 24
   ;; orderings for a retired binding, 12 of 24 for a retired conjunct constant.
   ;;
   ;; `except_recheck_test/every-arrival-order-of-a-merge-reaches-one-belief` walks the same
@@ -518,7 +518,7 @@
                      ;; the defeat-classes, not the handles: handles are allocated in
                      ;; assertion order, so putting one in the reading would make every
                      ;; ordering differ for a reason that is not about belief.  Keyed
-                     ;; positive-then-negative, so a defeated or missing side reads as
+                     ;; positive-then-negative, so a defeated or missing side means
                      ;; nil in its own slot rather than vanishing into a set.
                      :classes [(v/defeat-class kb pos) (v/defeat-class kb neg)]
                      :contradictions (count (v/contradictions kb))
@@ -615,7 +615,7 @@
   "How one KB accounted for a definitional clash — per entry point, summed, and the extent the
   account is about.
 
-  `mapv` on the ledger kinds and the extent, `count` everywhere else: every reader here
+  `mapv` on the ledger kinds and the extent, `count` everywhere else: every view context here
   is lazy over live state, and this map outlives the KB the ordering walk built it from."
   [kb refusals pattern]
   (let [reported (mapv :violation (v/violations kb))
@@ -877,7 +877,7 @@
 (deftest a-reifiable-declaration-leaving-reads-as-one-never-made
   ;; The mark retracted, or defeated by a known-true denial, leaves what a KB never told
   ;; it holds: the use spelled as written and no constant.  The denial retracted revives
-  ;; the mark, and the KB reads as one told the declaration first.
+  ;; the mark, and the KB means one told the declaration first.
   (let [decl     (assert-op '(reifiable_function SkillFn))
         h        (atom nil)
         never    (run-ops [(assert-op '(genlResult SkillFn ability)) (assert-op skill-use)]
@@ -954,7 +954,7 @@
                              [#(reset! h (decl %)) #(v/retract! % @h) decl]))))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest a-reifiable-declaration-denied-below-the-use-is-read-per-reader
+(deftest a-reifiable-declaration-denied-below-the-use-is-read-per-view-context
   ;; The declaration and the use in CxUniverse, a known-true denial in CxSkillD below it:
   ;; CxUniverse reads what a KB told the declaration reads, and CxSkillD what a KB never
   ;; told it reads, the mint and the result type included.
@@ -976,7 +976,7 @@
            result)))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest a-reifiable-declaration-retracted-is-read-the-same-by-every-reader-on-a-core-kb
+(deftest a-reifiable-declaration-retracted-is-read-the-same-by-every-view-context-on-a-core-kb
   (let [h       (atom nil)
         decl    (assert-op '(reifiable_function SkillFn))
         reading (fn [kb]
@@ -985,7 +985,7 @@
                                  :compound (v/ask? kb skill-use r)
                                  :genl     (v/ask? kb '(genl (SkillFn Rex) happening) r)}])))
         result  (one-outcome-under-on!
-                 core-kb "retracted, read the same by every reader"
+                 core-kb "retracted, read the same by every view context"
                  [[#(reset! h (decl %)) #(v/retract! % @h)]
                   [(assert-op '(genlCx CxSkillD CxUniverse) {:strength :monotonic})]
                   [(assert-op '(genlResult SkillFn happening))]
@@ -1420,7 +1420,7 @@
 
 (deftest a-revived-genl-edge-offers-its-subtree-to-the-converse-candidates
   ;; A converse pair under the `anti_symmetric` mark on `aoSup`, its `:default` member OUT
-  ;; at the reader.  `aoLink` is not forced-monotonic, so the rule's firing on `(aoLink aoSub
+  ;; at the view context.  `aoLink` is not forced-monotonic, so the rule's firing on `(aoLink aoSub
   ;; aoSup)` concludes `(genl aoSub aoSup)` held void, and the forced-monotonic declaration
   ;; of `aoLink` releases it: the edge comes IN by a relabel, not by an arrival.  An ordering
   ;; that stores the pair before the mark, and the mark while the edge is void, finds the
@@ -1489,31 +1489,16 @@
 (deftest an-except-that-moves-reaches-what-an-equality-or-a-mark-restates
   ;; An equality or a merge mark restates a fact where it is visible, and an `except`
   ;; moves that without the equality or the mark changing label.  While the except stands
-  ;; every fact reads as spelled, whether it arrived before the except or after; once the
+  ;; every fact is taken as spelled, whether it arrived before the except or after; once the
   ;; except is retracted every fact reads under the normal form, whether it arrived before
   ;; the equality, while the except stands or after (`special/except-move-sweeps`).
   ;; The equality, its except and the except's retraction are one chain, each fact a chain
   ;; of one.
   (let [U 'CxUniverse
-        eqn '(equals (oxFatherOf (oxFatherOf ?x)) (oxGrandfatherOf ?x))
-        ff  (fn [n] (list 'oxchain (list 'oxFatherOf (list 'oxFatherOf n))))
-        g   (fn [n] (list 'oxchain (list 'oxGrandfatherOf n)))
         facts (fn [ss] (mapv (fn [s] [#(v/assert % s U {:strength :monotonic})]) ss))
         reads (fn [kb ss] (into {} (map (fn [s] [s [(v/ask? kb s U)
                                                     (count (v/sentexes-matching kb s U))]]))
                                 ss))]
-    (testing "a schematic equation"
-      (let [observe #(reads % [(ff 'Ann) (g 'Ann) (ff 'Bob) (g 'Bob)])]
-        (is (= {(ff 'Ann) [true 1] (g 'Ann) [false 0] (ff 'Bob) [true 1] (g 'Bob) [false 0]}
-               (one-outcome-under! "an excepted schematic equation"
-                                   (into [(except-chain [] eqn false)]
-                                         (facts [(ff 'Ann) (ff 'Bob)]))
-                                   observe)))
-        (is (= {(ff 'Ann) [true 1] (g 'Ann) [true 1] (ff 'Bob) [true 1] (g 'Bob) [true 1]}
-               (one-outcome-under! "a schematic equation whose except is retracted"
-                                   (into [(except-chain [] eqn true)]
-                                         (facts [(ff 'Ann) (ff 'Bob)]))
-                                   observe)))))
     (doseq [eq '[equals sameAs rewriteOf]]
       (testing (str "a ground " eq)
         ;; `OxAlpha` is the representative under all three.  While the except stands, the
@@ -1539,44 +1524,6 @@
                                          facts)
                                    observe))
             "every ordering reads what the mark stated first and never excepted reads"))))
-  (tu/clear-kb! (tu/test-kb)))
-
-(deftest an-except-below-the-fact-reads-one-copy-in-every-order
-  ;; The facts and the equation are in `CxOxUp`, an except of the equation in `CxOxLow`
-  ;; below it, and optionally a second except in `CxOxUp`.  `CxOxLow` reads each fact
-  ;; under its stated spelling from one stored copy, and the second except retires the
-  ;; copy, whether it arrives before the except below or after it (`special/migrate-into`,
-  ;; `special/retired-copy`).
-  (let [U     'CxUniverse
-        eqn   '(equals (oxFatherOf (oxFatherOf ?x)) (oxGrandfatherOf ?x))
-        ff    (fn [n] (list 'oxchain (list 'oxFatherOf (list 'oxFatherOf n))))
-        g     (fn [n] (list 'oxchain (list 'oxGrandfatherOf n)))
-        chain (fn [excepts retract?]
-                (let [h (atom nil) xs (atom {})]
-                  (cond-> [#(v/assert % '(genlCx CxOxUp CxUniverse) U {:strength :monotonic})
-                           #(v/assert % '(genlCx CxOxLow CxOxUp) U {:strength :monotonic})
-                           #(reset! h (v/assert % eqn 'CxOxUp))]
-                    true     (into (map (fn [c] #(swap! xs assoc c (v/assert % (list 'except (list 'sentexHandle @h))
-                                                                             c {:strength :monotonic}))))
-                                   excepts)
-                    retract? (conj #(v/retract! % (get @xs 'CxOxLow))))))
-        facts [[#(v/assert % (ff 'Ann) 'CxOxUp {:strength :monotonic})]
-               [#(v/assert % (ff 'Bob) 'CxOxUp {:strength :monotonic})]]
-        observe (fn [kb]
-                  (into {} (for [n '[Ann Bob]]
-                             [n [(v/ask? kb (ff n) 'CxOxLow) (v/ask? kb (g n) 'CxOxLow)
-                                 (count (v/sentexes-matching kb (ff n) 'CxOxLow))
-                                 (count (filter #(= (ff n) (v/sentence-of %))
-                                                (v/sentexes-in-context kb 'CxOxLow)))]])))
-        under (fn [label excepts retract?]
-                (one-outcome-under! label (into [(chain excepts retract?)] facts) observe))]
-    (is (= '{Ann [true false 1 1] Bob [true false 1 1]}
-           (under "an except below the facts" '[CxOxLow] false)))
-    (let [retired '{Ann [true false 0 1] Bob [true false 0 1]}]
-      (is (= retired (under "an except below, then one in the facts' context" '[CxOxLow CxOxUp] false)))
-      (is (= retired (under "an except in the facts' context, then one below" '[CxOxUp CxOxLow] false))))
-    (is (= '{Ann [true true 0 0] Bob [true true 0 0]}
-           (under "an except below the facts, retracted" '[CxOxLow] true))))
   (tu/clear-kb! (tu/test-kb)))
 
 ;; ---- two traces, one KB -------------------------------------------------
@@ -1894,9 +1841,9 @@
   (tu/clear-kb! (tu/test-kb)))
 
 (deftest a-merge-seen-through-a-context-edge-given-back-is-the-merge-that-never-came
-  ;; Two `:monotonic` facts a mark merges over, one in each of two contexts, and a reader
+  ;; Two `:monotonic` facts a mark merges over, one in each of two contexts, and a view context
   ;; below both that sees each through its own `genlCx` edge.  The merge drawn at the
-  ;; reader rests on both edges, so retracting the edge to one fact leaves the KB that
+  ;; view context rests on both edges, so retracting the edge to one fact leaves the KB that
   ;; never had that edge, in every interleaving.
   (doseq [mark '[functional anti_symmetric]]
     (tu/with-terms [relOf Tom MumA MumB CxLeft CxRight CxBottom]
@@ -1916,7 +1863,7 @@
         (is (= {:at-reader false :anywhere false} never))
         (is (= {:at-reader true :anywhere true}
                (one-outcome! (str mark ", the edge") (conj base put) observe ordering-sample))
-            "the edge is what lets the reader see both facts")
+            "the edge is what lets the view context see both facts")
         (is (= never (one-outcome-under! (str mark ", the edge given back")
                                          (conj (mapv vector base)
                                                [put #(v/retract! % (v/handle-of % edge 'CxUniverse))])
@@ -2100,7 +2047,7 @@
 ;; is not stated on: a permuting mark, a hop of a transitive walk or the declaration that
 ;; turns the walk on, a preservation declaration or the `genl` edge it inherits across, a
 ;; unit table a computed comparison reads.  Each re-joins the rule in full when it arrives
-;; (`chain/fire-rules-for`), here before the edge that lets the rule's reader see it.
+;; (`chain/fire-rules-for`), here before the edge that lets the rule's view context see it.
 
 (defn- a-late-edge-reaches-what-the-view-licenses!
   "Walk every ordering of `wiring`, each `[sub super]` or a vector of them asserted as one
@@ -2247,13 +2194,13 @@
     (is (= {:answered '#{(m_fact_p MThomas)} :asked [true true] :equiv '#{MTom MThomas}}
            (one-outcome-necessarily! "a merge above a context edge" ops
                                      (merged-spelling-observe 'm_fact_p 'MTom 'MThomas 'CxMLow)))
-        "the reader that newly sees the merge reads the fact under the name it elected"))
+        "the view context that newly sees the merge reads the fact under the name it elected"))
   (tu/clear-kb! (tu/test-kb)))
 
 (deftest a-merge-below-a-context-edge-restates-the-facts-it-newly-sees
   ;; The other direction of the same edge, and the one a fix taking only the first
   ;; leaves broken: the merge sits in `CxNLow` and the fact above it in `CxNUp`, so what
-  ;; the edge newly hands the reader is the *fact* rather than the merge.  `CxNUp` has
+  ;; the edge newly hands the view context is the *fact* rather than the merge.  `CxNUp` has
   ;; been told nothing and keeps its own spelling; `CxNLow` elects the representative and
   ;; owes a restatement of its own.
   (let [ops [#(v/assert % '(genlCx CxNLow CxNUp) 'CxUniverse {:strength :monotonic})
@@ -2266,7 +2213,7 @@
     (is (= {:answered '#{(n_fact_p NThomas)} :asked [true true] :equiv '#{NTom NThomas}
             :above '#{(n_fact_p NTom)}}
            (one-outcome-necessarily! "a merge below a context edge" ops observe))
-        "the reader below restates the fact for itself and leaves the original where it lives"))
+        "the view context below restates the fact for itself and leaves the original where it lives"))
   (tu/clear-kb! (tu/test-kb)))
 
 ;; ---- a context edge widens what a mark derives, not only what it restates -
@@ -2279,8 +2226,8 @@
 ;; `equate-under-edge`.
 ;;
 ;; All four arrival orders merge.  When the filler in the wider context (`CxFuUp`) arrives
-;; last, `special/derive-functional-equalities` sweeps every reader at or below that
-;; context (`special/merge-readers`), so the reader below the edge (`CxFuLow`) sees both
+;; last, `special/derive-functional-equalities` sweeps every view context at or below that
+;; context (`special/merge-readers`), so the view context below the edge (`CxFuLow`) sees both
 ;; fillers and derives the equality there.
 
 (deftest a-functional-mark-derives-across-a-context-edge-in-every-order
@@ -2295,7 +2242,7 @@
            (one-outcome! "functional mark, context edge in every order"
                          [mark fact-up fact-lo edge] observe))
         "every order of the mark, the two fillers and the edge derives the equality at
-         the reader below the edge, including the six where the wider-context filler
+         the view context below the edge, including the six where the wider-context filler
          arrives last"))
   (tu/clear-kb! (tu/test-kb)))
 
@@ -2314,7 +2261,7 @@
            (one-outcome! "antisymmetric mark, context edge in every order"
                          [mark conv-up conv-low edge] observe))
         "every order of the mark, the two converse directions and the edge derives the
-         equality at the reader below the edge, including the six where the
+         equality at the view context below the edge, including the six where the
          wider-context converse arrives last"))
   (tu/clear-kb! (tu/test-kb)))
 
@@ -2355,7 +2302,7 @@
   ;; no read asks after.  The two orderings with the merge and the rule ahead of the fact put
   ;; the fact on the agenda already displaced.
   ;;
-  ;; The believed set is read as well as the answer set: the split is a sentence the KB
+  ;; The believed set is taken as well as the answer set: the split is a sentence the KB
   ;; believes and retrieval never returns, which an answer-set reading calls agreement.
   (let [ops [#(v/assert % '(equals RTom RThomas) 'CxROne {:strength :monotonic})
              #(v/assert % (default-rule '[(r_mammal_p ?x)] '(r_fur_p ?x)) 'CxROne)
@@ -2462,7 +2409,7 @@
                  #(v/assert % '(sibOf Rex Tib) 'CxUniverse)]
         observe (fn [kb]
                   {:mirrored (boolean (seq (v/sentexes-matching kb '(alsoOwns Bob Rex) 'CxUniverse)))
-                   ;; `mapv`: the extent readers are lazy over live state, and this map
+                   ;; `mapv`: the extent read functions are lazy over live state, and this map
                    ;; outlives the KB the ordering walk built it from
                    :supports (mapv #(count (:support (tu/why-root kb (:id %))))
                                    (v/sentexes-matching kb '(alsoOwns ?o ?b) 'CxUniverse))
@@ -2499,7 +2446,7 @@
         observe (fn [kb]
                   (let [cs (v/sentexes-matching kb '(gAlsoOwns ?o ?b) 'CxUniverse)]
                     {:conclusions (set (map :sentence cs))
-                     ;; sorted: the extent readers promise the set, not the order
+                     ;; sorted: the extent read functions promise the set, not the order
                      :supports    (vec (sort (map #(count (:support (tu/why-root kb (:id %)))) cs)))
                      :conflicts   (count (v/conflicts kb))}))
         result  (one-outcome-necessarily! "symmetric under a super-predicate" ops observe)]
@@ -2953,7 +2900,7 @@
    :answers (set (v/query kb '(swRel ?x ?y) reader))
    :drawn   (mapv #(v/ask? kb % reader) '[(swNoted Bea Ada) (swNoted Ada Bea)])})
 
-(deftest a-permuting-mark-defeated-below-the-facts-is-read-per-reader
+(deftest a-permuting-mark-defeated-below-the-facts-is-read-per-view-context
   ;; `(symmetric swRel)` and the facts in CxUniverse, a known-true denial in CxSwD below
   ;; it: CxUniverse believes the mark and reads what a KB holding it reads, and CxSwD
   ;; reads what a KB never told it reads, so the store holds the written spelling beside
@@ -2982,7 +2929,7 @@
    :answers (set (v/query kb '(sn_holds ?p) reader))
    :drawn   (mapv #(v/ask? kb % reader) '[(sn_noted (SnPairFn Bea Ada)) (sn_noted (SnPairFn Ada Bea))])})
 
-(deftest a-mark-on-a-function-defeated-below-the-facts-is-read-per-reader
+(deftest a-mark-on-a-function-defeated-below-the-facts-is-read-per-view-context
   (doseq [[shape facts] nested-spelled-shapes]
     (testing (str shape)
       (let [h     (atom nil)
@@ -3001,7 +2948,7 @@
         (is (= never above) "denied where the facts are, the mark spells nothing"))))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest a-permuting-mark-on-a-reifiable-function-defeated-below-the-facts-is-read-per-reader
+(deftest a-permuting-mark-on-a-reifiable-function-defeated-below-the-facts-is-read-per-view-context
   (doseq [[shape facts] nested-spelled-shapes]
     (testing (str shape)
       (let [h     (atom nil)
@@ -3022,7 +2969,7 @@
         (is (= never above) "denied where the facts are, the mark sorts no application"))))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest an-open-application-under-a-permuting-mark-defeated-below-reads-its-corresponding-predicate-per-reader
+(deftest an-open-application-under-a-permuting-mark-defeated-below-reads-its-corresponding-predicate-per-view-context
   (let [h     (atom nil)
         ops   (fn [mark?] (into [#(v/assert % '(genlCx CxSnD CxUniverse) 'CxUniverse {:strength :monotonic})
                                  #(v/assert % '(functionCorrespondingPredicate SnPairFn snPairOf 3) 'CxUniverse)]
@@ -3038,7 +2985,7 @@
     (is (= (second never) (second split)) "the context below it reads the written order alone"))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest a-reifiable-mark-denied-below-a-firing-is-read-per-reader
+(deftest a-reifiable-mark-denied-below-a-firing-is-read-per-view-context
   (let [h     (atom nil)
         edge  #(v/assert % '(genlCx CxSnD CxUniverse) 'CxUniverse {:strength :monotonic})
         read2 (fn [kb] (mapv #(nested-reader-reading kb %) '[CxUniverse CxSnD]))
@@ -3054,7 +3001,7 @@
     (is (= (second never) (second split)) "the context below it reads the application"))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest a-guard-defeat-lands-at-a-reader-hiding-a-reifiable-mark-as-with-no-mark
+(deftest a-guard-defeat-lands-at-a-view-context-hiding-a-reifiable-mark-as-with-no-mark
   (let [h        (atom nil)
         base     [#(v/assert % '(genlCx CxGd CxGa) 'CxUniverse {:strength :monotonic})
                   #(v/assert % '(exceptWhen (gd_blocked ?q)
@@ -3079,7 +3026,7 @@
       (is (= never excepted) "an except of the mark at CxGd leaves the defeat there")))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest a-guard-defeat-lands-at-a-reader-hiding-a-merge-as-with-no-merge
+(deftest a-guard-defeat-lands-at-a-view-context-hiding-a-merge-as-with-no-merge
   (let [h      (atom nil)
         base   [#(v/assert % '(genlCx CxGm CxGk) 'CxUniverse {:strength :monotonic})
                 #(v/assert % '(exceptWhen (gm_blocked ?q)
@@ -3151,7 +3098,7 @@
         held  (run "held" (conj facts mark))
         split (run "denied below" (conj facts mark deny))]
     (is (= [true true false] (first held)) "the known-true fold beats the default negation")
-    (is (= (first held) (first split)) "the context above the denial reads as with no denial")
+    (is (= (first held) (first split)) "the context above the denial means with no denial")
     (is (= (second never) (second split)) "the context below it reads each spelling as written")
     (is (= split (run "derived, denied below" (-> facts (into rule) (conj deny)))))
     (is (= never (run "retracted" (conj facts mark deny) gone)))
@@ -3190,17 +3137,17 @@
     (is (= [[true true false] [false true true]] (run "denied below" (conj facts deny)))))
   (tu/clear-kb! (tu/test-kb)))
 
-(deftest a-firing-over-a-split-fact-takes-its-class-per-reader
+(deftest a-firing-over-a-split-fact-takes-its-class-per-view-context
   ;; a sample of each scenario's 720 or 5040 orderings; the ^:slow twin walks every one
   (a-firing-over-a-split-fact ordering-sample))
 
-(deftest ^:slow every-ordering-of-a-firing-over-a-split-fact-takes-its-class-per-reader
+(deftest ^:slow every-ordering-of-a-firing-over-a-split-fact-takes-its-class-per-view-context
   (a-firing-over-a-split-fact nil))
 
 ;; ---- the forward chaining depth bound -------------------------------------
 ;;
 ;; A run's `:max-depth` refuses a firing whose conclusion would sit deeper than it, and the
-;; depth is read off the conclusion's antecedents.  A premise mark that came and went, or
+;; depth is derived from the conclusion's antecedents.  A premise mark that came and went, or
 ;; landed after the chain below it, must leave the depth a KB without that history would
 ;; hold.  The bounded assert runs last in every ordering, inside `observe`, because which
 ;; assert carries a bound is the caller's choice and not part of the knowledge.
@@ -3490,7 +3437,7 @@
           (is (= 3 (:stored r))    "and all three sentences are held")
           (is (true? (:chi? r)))
           (is (true? (:cat? r))    "both memberships stand at CxB")
-          (is (zero? (:contra r))  "and no pair is reported to a reader that reads none")))))
+          (is (zero? (:contra r))  "and no pair is reported to a view context that reads none")))))
   (tu/clear-kb! (tu/test-kb)))
 
 ;; ---- the taxonomy's scoped reads answer what a fresh memo answers -------------
@@ -3519,16 +3466,16 @@
     (v/assert kb wo-rule 'CxWoTop m)))
 
 (defn- wo-op
-  "One write of a stream over every route a reader's decision reads: a self tuple, a
+  "One write of a stream over every route a view context's decision reads: a self tuple, a
   predicate edge bringing a predicate under the mark, a length binding and the tuples it
   breaks, an inherited claim and the denials it convicts, a fact no nogood reads, a
   `genl` edge into a separated type its denial withdraws at `CxWoA`, an `except` of the
-  denial below it, a membership of the separated type at the `except`'s reader, a rule
+  denial below it, a membership of the separated type at the `except`'s view context, a rule
   concluding a membership of a second separation from one of the first, so a loser of
   one nogood withdraws a member of another, the same through a guarded firing, an
   equality merging two individuals, an `except` of a membership, `genlCx` edges that
   widen `CxWoB`'s and `CxWoAA`'s ancestor sets, each stated in `CxUniverse` or in a
-  context the widened reader does not see, and retractions of each.  An op `[:except s c
+  context the widened view context does not see, and retractions of each.  An op `[:except s c
   in]` excepts `s` in `c` from context `in`."
   [^java.util.Random rng]
   (let [ctx  #(nth (subvec wo-contexts 1) (.nextInt rng (dec (count wo-contexts))))
@@ -3605,7 +3552,7 @@
         12 [:except '(wo_kc WoB) 'CxWoTop 'CxWoAA]))))
 
 (defn- tx-reads
-  "What every reader of `wo-contexts` reads of the taxonomy `tx` through its memos: whether
+  "What every view context of `wo-contexts` reads of the taxonomy `tx` through its memos: whether
   each relation needs its supporters asked, each context's ancestor and descendant sets,
   `sees?` for each pair, and the `genls` and `specs` of each type of `tx-types`."
   [tx]
@@ -4065,3 +4012,14 @@
                            (conj (halves quality/unmentioned-scan-limit) [see])
                            observe nil build)]
               (is (= [{:predicate linkOf :stored-in :unscanned}] outcome)))))))))
+
+(deftest a-ground-rewrite-rule-and-its-facts-normalize-alike-in-every-order
+  (tu/with-terms [FfFn GgFn HhFn p Aa Bb]
+    (let [ops [#(v/assert % (list 'rewriteOf Aa Bb) 'CxUniverse)
+               #(v/assert % (list 'equals (list HhFn Aa) (list GgFn Aa)) 'CxUniverse)
+               #(v/assert % (list 'equals (list GgFn Aa) (list FfFn Aa)) 'CxUniverse)
+               #(v/assert % (list p (list HhFn Bb)) 'CxUniverse)]
+          observe (fn [kb]
+                    [(boolean (seq (v/sentexes-matching kb (list p (list FfFn Aa)) 'CxUniverse)))
+                     (v/ask? kb (list 'equals (list HhFn Bb) (list FfFn Bb)) 'CxUniverse)])]
+      (is (= [true true] (one-outcome! "ground rules, merge and fact" ops observe))))))

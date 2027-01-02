@@ -35,10 +35,10 @@ An exception belongs on the rule it excepts:
 `exceptWhen` **blocks**. When the exception holds for a binding, the firing at that
 binding supports nothing, and no nogood arbitrates it. Under forward chaining the
 conclusion is stored with a guard defeat resting on the facts the exception holds
-through, whether those facts are `:default` or `:monotonic`, and a reader that does not
+through, whether those facts are `:default` or `:monotonic`, and a view context that does not
 believe them believes the conclusion
 ([naf.md](naf.md#evaluated-in-the-placement-context-not-the-join)). An exception that holds
-through no stored fact (a prover answer, such as an `argIsa` or a symmetric reading)
+through no stored fact (a prover answer, such as the evaluable comparison `(lessThan 1 2)`)
 places the defeat on the exception's own handle.
 Under backward chaining the argument is constructed and then reported as excepted, so
 `why-not` can say *"rule R applies via `(bird Opus)`, but its exception
@@ -73,7 +73,8 @@ See [naf.md](naf.md).
 ### The exception is a query, not a literal
 
 The exception is **any closed level-6 query** once the rule's bindings are
-substituted in — see [levels.md](levels.md). Level 6 (`:solved`) is the full prover
+substituted in — see [levels.md](levels.md). A literal whose functor is a variable is
+refused instead ([below](#a-variable-functor-literal-is-refused)). Level 6 (`:solved`) is the full prover
 stack *minus* rule backchaining, so an exception may reach through genl
 specificity, the genlCx visibility closure, transitive/symmetric/inverse
 metadata, disjointness, and evaluable arithmetic.
@@ -111,13 +112,19 @@ free, so an existential exception is written with one:
 The `(and …)` under the quantifier is joined, so one `?c` must satisfy both conjuncts
 ([naf.md](naf.md)). The binder must be **local**: one the antecedents also name is
 refused `:quantifier-not-local`, because the rule's binding would replace it before the
-query runs. Binders are numbered past the rule's variables when the exception is
-stored, so two exceptions that differ only in a binder's name are one meta-sentex.
+query runs. A binder nested under `unknown` is refused `:quantifier-not-local` when named
+in the query; a standalone positive `thereExists` antecedent desugars to a rule variable,
+so its binder may be named. An exception naming a rule aggregate's reduction or uniquifier
+variable is refused `:quantifier-not-local`; one naming a rule aggregate's census-local body variable is
+refused `:naf-not-closed`. Binders are numbered past the rule's variables when the
+exception is stored, so two exceptions that differ only in a binder's name are one
+meta-sentex.
 
 A `forall` conjunct is stored as the nested NAF it is, as a `forall` antecedent is
 ([naf.md](naf.md)), so it and its `(unknown (thereExists …))` spelling are one
-meta-sentex. A count is compared inside a quantifier that binds it, since the conjuncts
-of a vector share no variable:
+meta-sentex. A `forall` nested inside a conjunct desugars too, and its binder is local
+to the nested `thereExists`. A count is compared inside a quantifier that binds it, since
+the conjuncts of a vector share no variable:
 
 ```clojure
 (exceptWhen (thereExists ?n (and (agg/count ?n ?c (childOf ?b ?c)) (lessThan 1 ?n)))
@@ -137,7 +144,7 @@ missing fact silently suppress knowledge.
 rule's. The conclusion is what the exception is about, and an exception invisible
 from where the conclusion would live has no business blocking it. Where the exception
 holds below the placement and not at it, the firing stores a guard `defeat` of its
-conclusion there, as an `unknown` antecedent does, and a reader that sees the defeat does
+conclusion there, as an `unknown` antecedent does, and a view context that sees the defeat does
 not believe the conclusion through that firing
 ([naf.md](naf.md#evaluated-in-the-placement-context-not-the-join)). The defeat is placed
 at the contexts that see the placement, the blockers and the `genl` edges the query
@@ -155,6 +162,46 @@ its placement, the exception and the blockers, where the query holds, as for a b
 below the placement (`chain/place-guard-defeats!`). A `genlCx` edge that brings the exception into the ancestor
 set re-checks the firings placed below the edge, the same re-check any `genlCx` edge
 queues (the re-check index, below).
+
+### A variable-functor literal is refused
+
+An exception literal whose functor is a variable —
+`(thereExists ?p (and (phase_kind ?p) (?p ?x)))` — is refused at `assert` with
+`:not-indexable`, on the inline wrapper and on the `(exceptWhen <query> (sentexHandle H))`
+form alike. `check` reports the same refusal, and an import drops the frame.
+
+The query is read through one grammar (`sentex/read-exception-query` and
+`sentex/read-exception-form`) on assert, check and import; `sentex/exception-conjuncts`
+and `connective-problems` read through it, as do the variable-functor and disjunction
+checks. A vector conjunction flattens to the conjuncts it spells, at the query
+or at a formula position inside a quantifier, `unknown` or `not`. A list of literals and
+an `(and …)` flatten the same way. A `(set/monotonic …)` wrapper on the query is peeled.
+A malformed or misplaced wrapper, a `set/inert`
+included, is refused `:shape`. An `or` in the query is refused `:not-well-formed`. An
+exception query that contains an empty conjunction — `(and)`, `[]`, `[[]]`, a nested
+`(unknown (and))`, or one of two conjoined wrappers — is refused `:not-well-formed`,
+since nothing can make it hold. A rule frame at a query position is refused
+`:not-well-formed` on assert, check and import, and `handle-of` finds nothing. The rule
+frames are `implies`, `exists`, a rule wrapper, `exceptWhen`, `softPriority` and a
+`(sentexHandle N)` term. An
+import stores a meta-sentex with its query in that canonical form. A nested vector or a
+list of literals that names no variable functor is stored as the conjunction it spells.
+
+The level-6 registry answers a variable-functor goal, so the query holds when it is
+evaluated: `(ask? kb '(thereExists ?p (and (phase_kind ?p) (?p Lump))) CxRoom)` is true.
+The re-check index is keyed by predicate, so the variable functor names no key an arriving
+fact can trigger. The exception is re-evaluated only when a fact on another predicate
+arrives, and never when the fact the variable ranges over arrives; the firing is believed
+in that arrival order and excepted in the others. The stratification graph keys its
+negative edges by predicate for the same reason, so a cycle through the variable functor
+would not be seen. The refusal matches the one [defenses.md](defenses.md#a-variable-functor-rule-is-refused-not-silently-accepted)
+records for a rule antecedent with a variable functor, and the workaround is one
+`exceptWhen` per predicate the variable ranges over, each against the rule's handle; the
+rule is blocked if any holds.
+
+The `:inert` exemption from the antecedent refusal does not reach the exception. The
+exception is its own meta-sentex, stored and posted in the re-check index whichever
+direction the rule runs.
 
 ## The exception is a meta-sentex, not a materialized extent
 
@@ -208,7 +255,7 @@ arrival moves (`special/exception-recheck-predicates`):
   (`rules/closed-extent-query-predicates`), since a `(P …)` arriving or leaving moves it.
 
 A `different` antecedent is the one condition whose trigger predicates are named rather
-than read off the sentence. It is negation as failure over the equality closure and over
+than derived from the sentence. It is negation as failure over the equality closure and over
 the `indeterminate_term` category, so what flips it is a merge or an indeterminacy
 arriving, and neither of those appears anywhere in the antecedent. The rule is registered
 under the fixed set `rules/different-flip-predicates`, and `chain/different-blocks?`
@@ -227,7 +274,7 @@ once every record is in, read against the scratch taxonomy of every stored decla
 
 - The **`:rules` set is written unconditionally**, even for an exception that mentions
   no indexable predicate, because the taxonomy trigger enumerates that set.
-- **A rule's departure retires every key the rule is posted under**, read off
+- **A rule's departure retires every key the rule is posted under**, derived from
   `[:exception-keys h]` ([indexing.md](indexing.md#4-the-exception-re-check-index)): the
   keys its write posted, the keys a taxonomy move posted, and an `exceptWhen`'s keys. A
   retraction and a removal by `edit-records!` retire `h` from each and from `:rules`
@@ -261,7 +308,7 @@ therefore carries the **triggering sentences** beside each rule handle, and
   history.
 - A triggering fact can answer a ground exception literal only when their argument lists
   agree **and** the fact's predicate lies in the closure the literal's polarity names,
-  read off the in-memory taxonomy. A **positive** conjunct takes `specs`: an exception on
+  derived from the in-memory taxonomy. A **positive** conjunct takes `specs`: an exception on
   `flightless` is satisfied by a stored `(penguin Opus)` when `(genl penguin flightless)`.
   This is the index's own keying read in the other direction, so the filter narrows
   within what the index selected.
@@ -360,7 +407,7 @@ arrival, quadratic over a load. Each posts a **marker** instead, with its own te
   the handles it names. A replacing source (`:replacing-sources`) removes a constraint
   rather than narrowing it, and the handles the constraint rested on reach the firings
   that used it however distant the antecedent is
-  (`recheck/support-candidates`; [qcn.md](qcn.md#a-network-can-have-a-second-reader)).
+  (`recheck/support-candidates`; [qcn.md](qcn.md#a-network-can-have-a-second-view-context)).
   `lein perf`'s `qcn-arrival-over-composed-exceptions` and
   `qcn-time-point-arrival-over-standing-firings` bound the cost.
 - **`{::preserving s}`.** A claim moves only a goal whose product holds its tuple, so every
@@ -568,7 +615,7 @@ literal refuses a firing in three cases, and each case gives the maps that reach
 
 | the literal fails because | the maps |
 |---|---|
-| two arguments are equal once each ground symbol reads as its class representative | the unifier of the two arguments |
+| two arguments are equal once each ground symbol means its class representative | the unifier of the two arguments |
 | two arguments are distinct spellings of one equality class | per variable of the literal, one per stored term naming a symbol of a merged class (`chain/merged-stored-terms`) |
 | an argument is an indeterminate term | the unifier of the argument with each one (`chain/indeterminate-terms`) |
 
@@ -616,7 +663,7 @@ an answer differently.
   registers under the functor `not` — that is what `(exceptWhen (not (has_wings ?x)) …)`
   puts in the index — so the registration hides the predicate the conjunct is about and
   the `genls(super)` walk has nothing to decide it with. What decides it is that a
-  negative match is **contravariant**: `(not (dog X))` is read off a stored
+  negative match is **contravariant**: `(not (dog X))` is derived from a stored
   `(not (animal X))` by walking the **up**-closure of the conjunct's own predicate
   ([inference.md](inference.md), "Under a negation the fan reverses"). An edge
   `[sub super]` moves that closure for exactly the predicates at or below `sub`, so
@@ -685,7 +732,7 @@ another.
   ([inherit.md](inherit.md#four-things-that-follow-from-reading-claims-out-of-belief)).
   From `P`'s own side the index already keys the fact, and the argument-agreement filter
   above waves `P` through.
-- **`arg` read as an inference.** A believed `(motherOf X …)` beside
+- **`arg` taken as an inference.** A believed `(motherOf X …)` beside
   `(arg motherOf 1 mammal)` makes `X` a `mammal` and every supertype of it
   (`ArgTypeProver`, [inference.md](inference.md)), so a fact on `motherOf` satisfies an
   exception on `mammal` with nothing on `mammal` ever written and no genl path between
@@ -726,7 +773,7 @@ another.
   way the taxonomy path does, and the first rules out keying on the terms a firing
   names. `special/recheck-equality-edge` covers both, for an asserted `sameAs` /
   `rewriteOf` / `equals`, the equality a `functional` declaration derives, and a
-  schematic rewrite rule — and both directions, since splitting a class gives the
+  ground rewrite rule — and both directions, since splitting a class gives the
   retired spellings back.
 
   It keys on the **class**, and on the firings rather than the rules: a firing is
@@ -746,7 +793,7 @@ another.
   (`special/names-constant?`). Two things take the blanket instead. An **aggregate**
   rule, because a census can move with no term the firing names appearing in the merge
   at all — `(childOf Ann C3)` counted, `Ann` bound, `{C2 C3}` merged — and a census that
-  rises licenses a firing there is no justification for yet. A **schematic rewrite**,
+  rises licenses a firing there is no justification for yet. A **ground rewrite**,
   which normalizes terms rather than merging symbols, so there is no class to test
   against.
 
@@ -822,7 +869,7 @@ on its blockers, an ordinary justification. A condition the rule carries
 (`chain/rule-firing-blocked?`: a closed extent, an aggregate, a computed antecedent, a
 `different`, a separation, an inheritance or an entailment withdrawal) and an `except` hiding an antecedent
 (`chain/justification-excepted?`) are handed in as `:blocked`, a set of justification ids
-`valid?` reads as invalid.
+`valid?` means invalid.
 
 Belief and blocking are mutually dependent — a level-6 query reads believed facts, and
 belief depends on which justifications are blocked — so `settle` iterates: relabel,
@@ -844,7 +891,7 @@ The two ways of handing a block to the TMS (above) store different things.
 - **A guard defeat keeps the conclusion stored.** An `exceptWhen` exception or an
   `unknown` antecedent that holds, through `:default` or `:monotonic` blockers alike,
   places the firing and its `(defeat (sentexHandle F))` resting on the blockers, and the
-  read walk decides belief per reader ([naf.md](naf.md)). Retracting the blocker takes the
+  read walk decides belief per view context ([naf.md](naf.md)). Retracting the blocker takes the
   defeat OUT, and the conclusion is believed again under its own handle with nothing
   re-chained (`except_test/a-blocker-stores-the-conclusion-with-a-defeat-resting-on-it`).
   The store holds one firing and one defeat per firing a blocker blocks.
@@ -916,10 +963,10 @@ concluding an equality relation therefore also reads every predicate at or above
 `reflexive` mark (`wff/merge-reached`), and a rule negating such a predicate closes a
 cycle with a rule concluding the merge. The reflexive prover reads the stored equality
 classes, so a `set/backwardRule` concluding an equality takes no such step, as it takes
-no step into a `different` reader
+no step into a `different` view context
 ([equality.md](equality.md#interactions)). A `reflexive` mark arriving after both rules
 closes the same cycle. The mark is therefore walked like a `genl` edge
-(`wff/reflexive-negation-cycle`), and the walk starts at the readers of the marked predicate
+(`wff/reflexive-negation-cycle`), and the walk starts at the view contexts of the marked predicate
 and the predicates above it, and closes at a rule storing a merge. A `genl` edge whose
 lower end is at or above a reflexive predicate closes the cycle too, and its walk closes
 at a rule storing a merge as well as at a rule concluding below the edge. The recovery
@@ -942,7 +989,7 @@ closure where a step along the edges reads every spec of each predicate a rule r
 can hold a cycle already; a walk finds it only when the rule or edge being added is on
 it. The search state is the consequent, whether the rule is backward-only, and a
 `negative?` flag: two rules concluding one predicate have the same edges into them unless
-one is backward-only, which reaches no `different` reader and no reflexive read, and a node
+one is backward-only, which reaches no `different` view context and no reflexive read, and a node
 reached with and without a negative edge behind it are different states, since only the
 negative one closes a bad cycle —
 which is exactly what lets positive recursion reach the start node, find the flag false,
@@ -952,24 +999,24 @@ The rule being asserted **is not stored yet**, so `checks/stratification-readers
 to the graph by hand under each predicate it reads. Without that, a rule whose exception
 mentions what it concludes — a one-rule cycle, and the easiest one to write by accident —
 would look stratified. Everything else is reached through the rule index: a predicate's
-readers are the rules posted under it in the antecedent index (every `[:not f]` key for
-`not`) and in the re-check index, plus the `different` readers for an equality relation
-and the `[:not P]` readers for a closed extent, each kept when its node reads the
+view contexts are the rules posted under it in the antecedent index (every `[:not f]` key for
+`not`) and in the re-check index, plus the `different` view contexts for an equality relation
+and the `[:not P]` view contexts for a closed extent, each kept when its node reads the
 predicate. Nothing scans, except that a rule concluding `(?p …)` reads every stored rule
 when the walk reaches it.
 
 A check builds each stored rule's node once. `checks/stratification-readers` returns a fn
-that memoizes the readers per predicate and the node per rule handle, and an edge's walk
+that memoizes the view contexts per predicate and the node per rule handle, and an edge's walk
 starts are memoized per upward closure. An `assert` and a `settle` bind
 `rules/*stratification-memo*`, so every check of the write or the pass reads one stored
 graph: a pass minting many `genl` edges reads each rule's node once, not once per mint
 (`lein perf`'s `edge-stratification-mints-in-one-pass`). A write to the rule index or the
 re-check index empties the memo, as does a rule's engines or defeasibility moving. The
-same memo shares raw rule records with the lazy-guard reader; a check compares the rest of what the graph read
+same memo shares raw rule records with the lazy-guard view context; a check compares the rest of what the graph read
 before it reuses it: the closed-extent marks by identity, and the belief of each
 exceptWhen meta-sentex a node read. Without the binding, each check builds its own graph
 and drops it when it returns. The walk expands
-each predicate's readers once per flag and pushes each state once, so it costs the rules
+each predicate's view contexts once per flag and pushes each state once, so it costs the rules
 it reaches and the upward closures of their consequents, not the spec closures of what
 they read. `lein perf`'s `edge-stratification-walk` holds the shape: a `genl` edge's check
 over a chain of eight rules, each reading a type with n specs, reads under 2x at 16x the
@@ -979,7 +1026,7 @@ The check runs **before anything is written**, so a refused rule leaves no parti
 state: no sentex, no justification, and no posting in the rule or exception indexes. It
 throws `ex-info` with `:type :not-stratified` and a `:cycle` naming the nodes and
 edges around the loop, in the graph's direction. Where several cycles pass through the
-start, the walk takes each upward closure and each predicate's readers in content order,
+start, the walk takes each upward closure and each predicate's view contexts in content order,
 so the cycle named is the same in every arrival order
 (`stratification_test/two-cycles-through-one-rule-name-the-same-cycle-in-either-arrival-order`).
 A stored rule's node is labelled `rule#<handle>`, so the label's number is not.

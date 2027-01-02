@@ -8,7 +8,7 @@
   disjointness the ontology stopped stating.  `sync!` makes the KB state what this engine
   ships, context by context, and leaves everything else alone.
 
-  **What is shipped** is what `starter/load-into` produces, read off a scratch in-memory KB
+  **What is shipped** is what `starter/load-into` produces, derived from a scratch in-memory KB
   it is loaded into — not the text of the files.  The two differ in one place: `genlCx`
   edges are stored in CxUniverse whichever file states them.  Each premise is attributed
   to the load that stored it: CxUniverse for the upper ontology, the middle context for a
@@ -154,7 +154,7 @@
 (defn- stored?
   "Does `kb` hold `form` in `context` as a premise at least as strong as the form states?
   Asked by lookup, so a context holding a whole corpus is not read to answer it.  A form
-  the lookup cannot take — a rule under its wrapper — reads as absent, and asserting it
+  the lookup cannot take — a rule under its wrapper — means absent, and asserting it
   again is a no-op when it is there."
   [kb context form]
   (let [[sentence o] (text/peel-form form)

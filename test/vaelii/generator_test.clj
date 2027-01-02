@@ -158,6 +158,69 @@
     (is (= #{(:joy a)} (:derived a)) "generator first derives the conclusion")
     (is (= #{(:joy b)} (:derived b)) "facts first derives it too")))
 
+(tu/deftest-kb a-generated-priority-soft-constraint-keeps-its-priority
+  (tu/with-terms [marker q node]
+    (v/assert kb (list 'implies
+                       (list marker '?p)
+                       (list 'set/softConstraint 2
+                             (list 'implies (list node '?x) (list '?p '?x))))
+              'CxUniverse {:direction :forward})
+    (v/assert kb (list marker q) 'CxUniverse)
+    (let [minted (first (generated-rules kb 'CxUniverse))]
+      (is (some? minted) "a rule was generated")
+      (is (= 'softPriority (first (:consequent minted))))
+      (is (= 2 (second (:consequent minted))))
+      (is (not (some #(= 2 (:sentence %)) (rule-sentexes kb 'CxUniverse)))))))
+
+(tu/deftest-kb a-generated-disjunctive-priority-soft-constraint-keeps-its-priority
+  (tu/with-terms [marker node other out Marker]
+    (v/assert kb (list 'implies
+                       (list 'and (list node '?x) (list marker '?m))
+                       (list 'set/softConstraint 2
+                             (list 'implies
+                                   (list 'or (list node '?x) (list other '?x))
+                                   (list out '?x))))
+              'CxUniverse {:direction :forward})
+    (v/assert kb (list marker Marker) 'CxUniverse)
+    (v/assert kb (list node Marker) 'CxUniverse)
+    (let [minted (generated-rules kb 'CxUniverse)]
+      (is (= 2 (count minted)))
+      (doseq [r minted]
+        (is (= 'softPriority (first (:consequent r))))
+        (is (= 2 (second (:consequent r))))))))
+
+(tu/deftest-kb a-generated-conjunctive-priority-soft-constraint-splits
+  (tu/with-terms [marker node other out done Marker]
+    (v/assert kb (list 'implies
+                       (list 'and (list node '?x) (list marker '?m))
+                       (list 'set/softConstraint 2
+                             (list 'implies
+                                   (list 'or (list node '?x) (list other '?x))
+                                   (list 'and (list out '?x) (list done '?x)))))
+              'CxUniverse {:direction :forward})
+    (v/assert kb (list marker Marker) 'CxUniverse)
+    (v/assert kb (list node Marker) 'CxUniverse)
+    (let [minted (generated-rules kb 'CxUniverse)]
+      (is (= 4 (count minted)))
+      (doseq [r minted]
+        (let [c (:consequent r)]
+          (is (= 'softPriority (first c)))
+          (is (= 2 (second c)))
+          (is (not= 'and (first (nth c 2)))))))))
+
+(tu/deftest-kb a-generated-priority-soft-constraint-owes-its-consequent-naming
+  (tu/with-terms [marker some_thing node A]
+    (v/clear-violations! kb)
+    (v/assert kb (list 'implies
+                       (list 'and (list marker '?op) (list node '?x))
+                       (list 'set/softConstraint 2
+                             (list 'implies (list node '?x) (list '?op '?x '?x))))
+              'CxUniverse {:direction :forward})
+    (v/assert kb (list marker some_thing) 'CxUniverse)
+    (v/assert kb (list node A) 'CxUniverse)
+    (is (empty? (generated-rules kb 'CxUniverse)))
+    (is (some #(= :naming (:violation %)) (v/violations kb)))))
+
 (tu/deftest-kb the-wrapper-on-the-generated-rule-sets-its-direction
   ;; the answer to "how do I say the generated rule is a default / backward one": the
   ;; wrapper rides inside the consequent, where substitution never touches it
@@ -369,7 +432,7 @@
       (is (= :not-stratified
              (refusal kb (list 'implies (list qq '?o)
                                (list 'implies (list '?o '?a) (list qq '?a))))))))
-  (testing "the same pair in the other arrival order, the reader first"
+  (testing "the same pair in the other arrival order, the view context first"
     (tu/with-terms [mm nn kk]
       (is (= :accepted
              (refusal kb (list 'implies (list 'and (list kk '?o) (list nn '?o))
@@ -392,7 +455,7 @@
 
 (tu/deftest-kb a-feed-with-no-path-back-is-accepted
   (doseq [order [identity reverse]]
-    (testing "a reader of genl beside a generator concluding genl"
+    (testing "a view context of genl beside a generator concluding genl"
       (tu/with-terms [partitionedBy marker flaggedUnder]
         (is (= [:accepted :accepted]
                (mapv #(refusal kb %)
@@ -444,8 +507,8 @@
                                      (list 'genl (list QualifyFn '?p) '?g)))))
           "?g is read generic, and the conclusion's second argument is a variable"))))
 
-(tu/deftest-kb a-feed-between-two-generators-is-cut-at-the-readers-typed-read
-  (testing "across two generators, the feed is cut where the reader's typed read is"
+(tu/deftest-kb a-feed-between-two-generators-is-cut-at-the-view-context-s-typed-read
+  (testing "across two generators, the feed is cut where the view context's typed read is"
     (tu/with-terms [generic_kind qualified_kind marker QualifyFn]
       (v/assert kb (list 'result QualifyFn qualified_kind) 'CxUniverse)
       (v/assert kb (list 'disjoint qualified_kind generic_kind) 'CxUniverse {:strength :monotonic})
@@ -596,8 +659,8 @@
               "the two spellings are one stored sentence")
           (is (empty? (generated-rules kb 'CxUniverse))))))))
 
-(tu/deftest-kb only-a-separation-every-reader-reads-at-monotonic-cuts-a-feed
-  (testing "a default separation, or one stated below CxUniverse, can be overridden or unseen by a reader"
+(tu/deftest-kb only-a-separation-every-view-context-reads-at-monotonic-cuts-a-feed
+  (testing "a default separation, or one stated below CxUniverse, can be overridden or unseen by a view context"
     (doseq [[strength context] [[:default 'CxUniverse] [:monotonic :below]]]
       (tu/with-terms [generic_kind qualified_kind QualifyFn CxBelow]
         (v/assert kb (list 'genlCx CxBelow 'CxUniverse) 'CxUniverse {:strength :monotonic})
@@ -607,7 +670,7 @@
         (is (= :not-stratified (refusal kb (lift-generator generic_kind QualifyFn)))
             (str strength " in " context))))))
 
-(tu/deftest-kb a-partition-route-cuts-a-feed-only-when-every-reader-reads-it
+(tu/deftest-kb a-partition-route-cuts-a-feed-only-when-every-view-context-reads-it
   (testing "every climb monotonic, no exception and the result at CxUniverse cut; each weakening restores the feed, each case alone"
     (doseq [weaken [nil :default-climb :exception-below :result-below]]
       (tu/with-terms [whole part_a part_b generic_kind qualified_kind QualifyFn CxBelow]

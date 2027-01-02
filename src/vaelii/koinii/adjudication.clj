@@ -415,7 +415,7 @@
 
 (defn rests-on-contested?
   "Does the conclusion `S`, as `ctx` sees it, rest on any premise that is currently disputed
-  there?  The boolean over `contested-premises` — the flag a high-stakes reader checks before
+  there?  The boolean over `contested-premises` — the flag a high-stakes view context checks before
   trusting a derived answer, and it reads `S` up the genlCx ancestor set for exactly that reason: an
   answer `ask?` gives at `ctx` off a premise stored below it is the case a safety flag exists
   to catch, not the case it may miss."

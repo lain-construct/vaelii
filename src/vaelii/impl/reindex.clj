@@ -7,6 +7,7 @@
   \"A derived index over durable records\"; docs/indexing.md §7 for a layout change)."
   (:require [vaelii.impl.capabilities :as cap]
             [vaelii.impl.except :as exc]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.observe :as observe]
             [vaelii.impl.overlay.kv :as okv]
@@ -120,5 +121,6 @@
              (cap/hinting (cap/prefetcher records) cap/recovery-hint-chunk (p/sentex-ids records))))]
       (exc/note-rewritten kb)
       (special/post-taxonomy-supporters! kb)
+      (theory/rebuild-digest-index! kb)
       (when (family-index? index) (summary/write! index folder))
       counts)))

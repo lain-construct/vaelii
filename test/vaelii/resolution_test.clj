@@ -93,3 +93,10 @@
         (is (= 1 (:removed-justifications result))))           ; the grandparent justification
       (testing "the unrelated fact stays"
         (is (seq (v/sentexes-matching kb (list parentOf bob ann) 'CxFam)))))))
+
+(tu/deftest-kb a-ground-negative-unary-match-under-a-variable-context-binds-?ctx
+  (let [p (tu/tmp-type) a (tu/tmp-ind)
+        h (v/assert kb (list 'not (list p a)) 'CxUniverse)]
+    (is (= [[h {'?ctx 'CxUniverse}]]
+           (mapv #(vec (take 2 %))
+                 (res/matches-visible kb (list 'not (list p a)) '?c))))))

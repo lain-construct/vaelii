@@ -274,7 +274,7 @@
 
 (defn- read-back-changed
   "`prior` with every unordered pair `dirty` holds (`relax-edge!`) rewritten off `d`, both
-  of its entries, since one pair's two entries are read off two cells that move
+  of its entries, since one pair's two entries are derived from two cells that move
   independently."
   [prior ^doubles d ^java.util.Set dirty node-vec]
   (let [n (long (count node-vec))]
@@ -389,7 +389,7 @@
   [[a-start a-end] [b-start a-end] [a-start b-end] [b-start b-end]])
 
 (defn overlap-bounds-from-endpoints
-  "How long two intervals overlap, as `[lo hi]`, read off a closed network and their
+  "How long two intervals overlap, as `[lo hi]`, derived from a closed network and their
   `[start end]` instants (docs/stp.md, \"Sharpening an overlap\")."
   [closed ea eb]
   (let [gaps (map (fn [[p q]] (constraint closed p q)) (overlap-gaps ea eb))]
@@ -644,7 +644,7 @@
 (def ^:private epoch-frames (set/map-invert epochs))
 
 (defn- component-rows
-  "The stated component holding the instant `seed` at `context`, read off each term's
+  "The stated component holding the instant `seed` at `context`, derived from each term's
   argument index.  Its constraints are `placed` with `unit` (`second-key`): the
   `temporalDistance` facts linking instants, and each instant's facts to a calendar moment
   and its `includesInstant` dates, which join no two instants.  `build-problem`'s rule
@@ -668,7 +668,7 @@
 
 (defn- moment-rows
   "The constraints between the calendar moment `seed` and another calendar moment visible
-  from `context`, each `placed` with `unit` and read as a component of its own.  When the
+  from `context`, each `placed` with `unit` and be taken as a component of its own.  When the
   moment's constraints span more than one dimension, one further component holds them
   unplaced (`:stated`), so `mixed-pair-regions` reads their pairs."
   [kb context unit seed]
@@ -942,9 +942,9 @@
   the source's clash or refusal and are not pairs any interval fact contradicts
   (`qcn-kb/unsatisfiable-sources`).
 
-  Answering nil instead would widen the interval network when a fact arrives, and an
-  entailment drawn through the narrowing would stop holding while the firing that rested
-  on it stayed believed (docs/qcn.md, \"A network can have a second reader\")."
+  Answering nil instead would widen the interval network when a fact arrives.  An
+  entailment drawn through the narrowing would then stop holding while the firing that rested
+  on it stayed believed (docs/qcn.md, \"A network can have a second view context\")."
   [intervals support source]
   (let [[i & more] (nm/by-print-key (set intervals))]
     (when i
@@ -1158,7 +1158,7 @@
                  "network value and the measure tolerance the verdict was read to — so "
                  "two contexts stating the same durations share one closure, and any "
                  "change to the believed facts is a different key. Each entry carries the "
-                 "distance matrix the bounds were read off beside them, which is what the "
+                 "distance matrix the bounds were derived from beside them, which is what the "
                  "next arriving constraint is relaxed into rather than closing again.")
   :read     (fn [_] {:entries (count @closure-cache)})
   :clear    (fn [_] (let [n (count @closure-cache)] (reset! closure-cache {}) n))

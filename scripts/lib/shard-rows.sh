@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/lib/shard-rows.sh — one row per `lein test-parallel` shard, read off the files
+# scripts/lib/shard-rows.sh — one row per `lein test-parallel` shard, derived from the files
 # the run writes into its log directory: test.assign, test.shard-<b>.log and
 # test.timing-<b>.tsv.  test-parallel.sh paints the rows in its own frame, and gate.sh
 # under its test stage's bar.

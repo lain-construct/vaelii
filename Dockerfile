@@ -45,9 +45,12 @@ RUN lein ${PROFILES:+with-profile "$PROFILES"} uberjar \
 # ---- run ------------------------------------------------------------------
 FROM eclipse-temurin:25-jre AS run
 
-# curl is here for HEALTHCHECK below and nothing else.
+# curl is for HEALTHCHECK below.  clasp is the ASP solver the daemon finds on
+# PATH (`vaelii.impl.asp.clasp`, docs/asp.md): one apt package from Ubuntu
+# universe.  libclingo has no Ubuntu package, so the image carries no in-process
+# library and AUTO mode routes every solve to the executable.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl \
+ && apt-get install -y --no-install-recommends curl clasp \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --create-home --home-dir /var/lib/vaelii \
             --shell /usr/sbin/nologin vaelii

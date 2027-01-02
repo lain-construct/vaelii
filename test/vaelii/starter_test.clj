@@ -71,7 +71,7 @@
 
 (deftest the-starter-loads-with-no-violation
   ;; The browser opens on the starter, so `/stats` shows this ledger to every first-time
-  ;; reader.  A cut notice here says a sweep of the shipped ontology left clashes
+  ;; view context.  A cut notice here says a sweep of the shipped ontology left clashes
   ;; unreported or content undecided.  The starter load closes on one deferred settle
   ;; whose region names every stored sentex, one of them a denial, and both retroactive
   ;; sweeps skip such a region
@@ -84,11 +84,11 @@
 
 (tu/deftest-kb the-shipped-ontology-passes-the-default-integrity-sweep
   ;; With no candidate terms the sweep runs the declaration and rule censuses, which read
-  ;; every declaration and stored rule the reader sees.  A finding names a shipped rule a
+  ;; every declaration and stored rule the view context sees.  A finding names a shipped rule a
   ;; declaration states, or a shipped declaration that clashes, in a middle file.
   (is (every? (fn [c] (some #(v/sees? kb % c) integrity-readers))
               (shipped/layer-contexts "middle"))
-      "every middle context is seen by one of the readers")
+      "every middle context is seen by one of the view contexts")
   (is (= (zipmap integrity-readers (repeat {:status :audited :candidate-count 0}))
          @starter-integrity)))
 
@@ -473,6 +473,28 @@
 
 (deftest the-edit-check-finds-the-source-and-the-shipped-kb-directories
   (is (boolean? (#'starter/edited-since-start?))))
+
+(deftest an-edit-check-reads-a-file-resource-edited-after-start
+  (tu/with-tmp
+    (fn [root]
+      (let [f       (doto (io/file root "vaelii" "core.clj")
+                      io/make-parents
+                      (spit "x"))
+            dir     (.getParentFile f)
+            started (.getStartTime (java.lang.management.ManagementFactory/getRuntimeMXBean))]
+        (with-redefs [io/resource (fn [path]
+                                    (when (= path "vaelii/core.clj")
+                                      (-> f .toURI .toURL)))]
+          (.setLastModified f (+ started 60000))
+          (is (true? (#'starter/edited-since-start?)))
+          (.setLastModified f (- started 60000))
+          (.setLastModified dir (- started 60000))
+          (is (false? (#'starter/edited-since-start?))))))))
+
+(deftest an-edit-check-skips-a-resource-inside-a-jar
+  (with-redefs [io/resource (fn [path]
+                              (java.net.URL. (str "jar:file:/tmp/none.jar!/" path)))]
+    (is (false? (#'starter/edited-since-start?)))))
 
 (deftest a-restart-over-an-unwritten-store-loads-only-the-sources-from-the-first-changed-one
   (tu/with-tmp

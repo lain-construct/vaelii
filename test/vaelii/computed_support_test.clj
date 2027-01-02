@@ -12,7 +12,7 @@
   outlives its reasons: retract the conversion factor and the KB goes on believing the
   whale is heavy.
 
-  This namespace asserts the following, phrased as the questions a reader would ask:
+  This namespace asserts the following, phrased as the questions a person would ask:
 
     * how long between two events, when nobody stated the gap — and does the answer stop
       being believed when a leg of the chain is withdrawn?
@@ -348,7 +348,7 @@
 
 (tu/deftest-kb a-unit-table-the-rule-cannot-see-compares-nothing
   ;; The scoping half.  `quantity.md` has the forward join read the table at `'?ctx`; what
-  ;; a reader sees is what is derived, and a rule and a fact in a sibling of the table
+  ;; a view context sees is what is derived, and a rule and a fact in a sibling of the table
   ;; derive nothing anywhere until their context is wired under it.
   (tu/with-terms [Gramme Kilo Heft massOf heavy Whale CxTable CxUse]
     (doseq [c [CxTable CxUse]]

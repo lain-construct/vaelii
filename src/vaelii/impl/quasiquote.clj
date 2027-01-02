@@ -9,12 +9,14 @@
   firing grounds its holes.  The reducer turns on by the `(unreifiable_function
   Quasiquote)` mark (`ensure-quasiquote-functions`).  docs/inference.md, \"Quoted forms in
   unification\"."
-  (:require [vaelii.impl.kb :as kb]
+  (:require [vaelii.impl.checks :as checks]
+            [vaelii.impl.kb :as kb]
             [vaelii.impl.naming :as nm]
             [vaelii.impl.nat-read :as nat-read]
             [vaelii.impl.provers :as provers]
             [vaelii.impl.resolution :as res]
             [vaelii.impl.sentex :as sx]
+            [vaelii.impl.special :as special]
             [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.types.reasoning :as reasoning]
             [vaelii.impl.wiring :as wiring]))
@@ -108,7 +110,7 @@
   "Bring a `prove` / `query` / `ask` goal (a formula, or a vector of them = a conjunction)
   into the form the stored content is in, so a lookup can meet it: **reify** ground NATs to
   their existing constants, then **rewrite** terms to their equality-class representatives
-  and schematic normal forms (`kb/rewrite-goal`).  A never-minted NAT reads as
+  and ground rewrite normal forms (`kb/rewrite-goal`).  A never-minted NAT means
   `nat/no-match`, except in a positive equation (`res/equation?`), which keeps it as written
   so the equality closure compares it by identity and congruence.
 
@@ -129,7 +131,7 @@
     (if (vector? goal) (mapv prep goal) (prep goal))))
 
 (defn goal-alternatives
-  "`goal` as the conjunctions a backward reader answers and merges (a sentence is a
+  "`goal` as the conjunctions a backward view context answers and merges (a sentence is a
   conjunction of one), each read through the correspondences `context` sees
   (`res/goal-alternatives`, docs/nat.md, The corresponding predicate).  A query context
   (`nm/query-context?`) passes nil, the variable context's reading."
@@ -138,7 +140,7 @@
                          (when-not (nm/query-context? context) context)))
 
 (defn prepare-conjunction-for-read
-  "`goal` as the one conjunction a reader that merges no answers takes
+  "`goal` as the one conjunction a view context that merges no answers takes
   (`goal-alternatives`), each goal prepared as `prepare-goal-for-read` prepares it.
   Throws a `:shape` refusal when the goal reads through several declaration shapes."
   [kb goal context]
@@ -150,11 +152,30 @@
                       {:type :shape :goal goal :alternatives alts})))
     (prepare-goal-for-read kb (first alts) context)))
 
+(defn with-read-checks
+  "`s` with `kb`'s conclusion check (`checks/conclusion-check` at `context`) and
+  well-formedness check (`special/wff-problems`) bound around each element it realizes, so
+  a lazy prover answer keeps them when its seq is pulled outside the call that built it."
+  [kb context s]
+  (let [cc  (checks/conclusion-check kb context)
+        wff (fn [sentence ctx]
+              (special/wff-problems (reasoning/taxonomy kb) sentence ctx))
+        step (fn step [xs]
+               (lazy-seq
+                (binding [res/*conclusion-check* cc res/*wff-check* wff]
+                  (when-let [c (seq xs)]
+                    (cons (first c) (step (rest xs)))))))]
+    (binding [res/*conclusion-check* cc res/*wff-check* wff]
+      (step s))))
+
 (defn ask-prepared
   "Answer `goal` through the prover registry in the one context `ctx`, the goal prepared
   as every read prepares it (`prepare-goal-for-read`).  This is `vaelii.core/ask`'s
   per-context step, and the whole of the read the `fluent` and `predall` audits run: they
   pass a concrete context, expand no rule, and the `genlCx` ancestor scoping is applied in
-  the matching layer below."
+  the matching layer below.  The context's conclusion check (`checks/conclusion-check`)
+  and well-formedness check (`special/wff-problems`) are bound around each element the
+  returned seq realizes (`with-read-checks`), so a prover leaf that runs a backward proof
+  of its own holds a conclusion to both."
   [kb goal ctx]
-  (provers/ask kb (prepare-goal-for-read kb goal ctx) ctx))
+  (with-read-checks kb ctx (provers/ask kb (prepare-goal-for-read kb goal ctx) ctx)))

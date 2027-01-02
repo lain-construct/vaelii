@@ -92,6 +92,17 @@ MEMORY_RESERVE_GIB=16
 SLOTS_MIN_PARALLEL="${SLOTS_MIN_PARALLEL:-3}"
 [[ "$SLOTS_MIN_PARALLEL" =~ ^[1-9][0-9]*$ ]] || SLOTS_MIN_PARALLEL=3
 
+# GATE_SECOND_SLOT_SHARDS is the shard allowance of a release-gate run holding both
+# gate slots (GATE_SLOTS_HELD=2): its floor in place of SLOTS_MIN_PARALLEL, and its cap.
+GATE_SECOND_SLOT_SHARDS=6
+
+# slot_floor prints the floor the memory term cannot lower a runner below: SLOTS_MIN_PARALLEL,
+# or GATE_SECOND_SLOT_SHARDS while a release-gate run holds both gate slots (GATE_SLOTS_HELD=2).
+slot_floor() {
+  if [[ "${GATE_SLOTS_HELD:-1}" -ge 2 ]]; then printf '%s\n' "$GATE_SECOND_SLOT_SHARDS"
+  else printf '%s\n' "$SLOTS_MIN_PARALLEL"; fi
+}
+
 # test_jvm_kib prints the memory one test JVM is admitted at, in KiB: TEST_JVM_KIB when it
 # is a positive integer.  Otherwise it prints three quarters of the heap ceiling the
 # `:test` profile gives it (VAELII_TEST_HEAP, else 4g; project-env.clj) plus 1 GiB
@@ -115,7 +126,7 @@ test_jvm_kib() {
 }
 
 # available_kib prints the memory the OS can hand out now, in KiB: MemAvailable on Linux,
-# and on macOS what `vm_stat_available_kib` reads off `vm_stat`.  It prints nothing where
+# and on macOS what `vm_stat_available_kib` derives from `vm_stat`.  It prints nothing where
 # neither reads.
 available_kib() {
   if [[ -r /proc/meminfo ]]; then
@@ -254,9 +265,10 @@ slots_beside() {
   local jvms; jvms=$(running_vaelii_jvms "$@")
   local running=0; [[ -z "$jvms" ]] || running=$(wc -l <<<"$jvms" | tr -d ' ')
   local memory; memory=$(memory_slots "$jvms")
-  # the memory term cannot lower a runner below SLOTS_MIN_PARALLEL; the load term still can
+  # the memory term cannot lower a runner below slot_floor; the load term still can
+  local floor; floor=$(slot_floor)
   local eff=$memory
-  [[ -n "$eff" ]] && (( eff < SLOTS_MIN_PARALLEL )) && eff=$SLOTS_MIN_PARALLEL
+  [[ -n "$eff" ]] && (( eff < floor )) && eff=$floor
   local slots=$((base - running))
   [[ -n "$eff" ]] && (( eff < slots )) && slots=$eff
   (( slots < 1 )) && slots=1
@@ -411,17 +423,20 @@ suite_shards() {
   (( slots > SUITE_MAX_SHARDS )) && slots=$SUITE_MAX_SHARDS
   (( slots < least )) && slots=$least
   slots=$(memory_bound "$slots" "$memory")
+  if [[ "${GATE_SLOTS_HELD:-1}" -ge 2 ]] && (( slots > GATE_SECOND_SLOT_SHARDS )); then
+    slots=$GATE_SECOND_SLOT_SHARDS
+  fi
   slots_note "$slots" "$running" "$base" "$memory"
   printf '%s\n' "$slots"
 }
 
 # memory_bound <count> <memory> prints the count held to the memory term's admission, with
-# the term raised to SLOTS_MIN_PARALLEL first, or the count unchanged when <memory> is not
+# the term raised to slot_floor first, or the count unchanged when <memory> is not
 # a number.  A count below the floor that the caller named (--jobs) stays as named.
 memory_bound() {
-  local n=$1 m=$2
+  local n=$1 m=$2 floor; floor=$(slot_floor)
   [[ "$m" =~ ^[0-9]+$ ]] || { printf '%s\n' "$n"; return; }
-  (( m < SLOTS_MIN_PARALLEL )) && m=$SLOTS_MIN_PARALLEL
+  (( m < floor )) && m=$floor
   (( n > m )) && n=$m
   (( n < 1 )) && n=1
   printf '%s\n' "$n"
@@ -432,7 +447,8 @@ memory_bound() {
 # A matrix, an axis sweep or `lein perf` in a linked worktree is a second fleet of JVMs
 # beside the primary's, and every runner above drops to one slot when it counts them.  So
 # these run from the primary, which also owns the one matrix lock below.  `lein perf --only`,
-# limited to the checks a change needs, runs anywhere (scripts/perf.sh).  A separate
+# limited to the checks a change needs, and `lein perf-ab --only`, limited to the probes
+# it needs, run anywhere (scripts/perf.sh, scripts/perf-ab.sh).  A separate
 # clone is not a linked worktree and is not refused.  `ALLOW_WORKTREE_RUN=release` runs
 # one anyway, for the release agent's runs in a scratch worktree at the carved sha; any
 # other value is refused, because every other run goes in the primary on main.
@@ -675,9 +691,15 @@ matrix_red_recent() {
 # by every clone and worktree on the box. `lein gate` takes its slot for its test stage alone
 # and exports GATE_SLOT, so the `lein test-parallel` it runs takes none of its own; a
 # `lein test-parallel` run outside `lein gate` takes one for its whole run. The shards start after
-# the take, so their count reads the box as it is at admission. Lint runs while `lein gate`
+# the take, so their count fetches the box as it is at admission. Lint runs while `lein gate`
 # waits, and `lein gate` releases its slot before its perf stage takes `perf-lock`, so no
 # process holds both.
+#
+# A `lein release-gate` run takes the second gate slot too when one is free
+# (`gate_slot_more`) and exports GATE_SLOTS_HELD=2. While it holds both, `suite_shards` and
+# `memory_bound` use GATE_SECOND_SLOT_SHARDS (6) as the floor in place of
+# SLOTS_MIN_PARALLEL and as the cap. The suite may then run up to 6 shards when the box's
+# load term has them.
 #
 # A run that finds every slot of its lock held waits, naming the holders once a minute;
 # `PERF_NO_WAIT=1` and `GATE_NO_WAIT=1` exit 75 instead.
@@ -838,9 +860,24 @@ gate_slot_take() {
   return "$rc"
 }
 
+# gate_slot_more <command…> tries to take a second gate slot beside the one this shell
+# holds (GATE_SLOT), without waiting: it returns 0 and sets GATE_SECOND_SLOT when one is free, and
+# 1 otherwise. GATE_SLOT and GATE_SLOT_WAITED keep the first slot's values.
+gate_slot_more() {
+  local slot=$GATE_SLOT waited=$GATE_SLOT_WAITED rc=0
+  GATE_SECOND_SLOT=''
+  GATE_NO_WAIT=1 gate_slot_take "$@" || rc=$?
+  if [[ $rc -eq 0 && -n "$GATE_SLOT" ]]; then
+    GATE_SECOND_SLOT=$GATE_SLOT
+  fi
+  GATE_SLOT=$slot; GATE_SLOT_WAITED=$waited
+  [[ -n "$GATE_SECOND_SLOT" ]]
+}
+
 gate_slot_release() {
+  lock_release "${GATE_SECOND_SLOT:-}"
   lock_release "${GATE_SLOT:-}"
-  GATE_SLOT=''
+  GATE_SLOT=''; GATE_SECOND_SLOT=''
 }
 
 # ---- one memory read at a time ------------------------------------------------------------

@@ -27,7 +27,7 @@
           (v/find-sentexes kb 'natFormula)))
 
 (defn- declare-function!
-  "Declare one application, its result/projection, and two sibling readers on a bare KB."
+  "Declare one application, its result/projection, and two sibling view contexts on a bare KB."
   ([kb] (declare-function! kb 'CxUniverse 'CxUniverse))
   ([kb result-context projection-context]
    (doseq [s '[(reifiable_function QualifierFn)

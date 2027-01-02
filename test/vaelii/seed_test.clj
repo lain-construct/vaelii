@@ -15,7 +15,7 @@
 (use-fixtures :each (tu/neutral-fresh tu/empty-kb))
 
 (deftest the-kb-files-are-on-the-classpath
-  (testing "the vocabulary file is read as a non-empty list of sentences"
+  (testing "the vocabulary file is taken as a non-empty list of sentences"
     (let [ss (seed/read-sentences "core" "upper")]
       (is (seq ss))
       (is (every? seq? ss) "every form is an s-expression")))

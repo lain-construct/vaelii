@@ -2,13 +2,13 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.exempt-reads-test
   "The read walk asks of every handle of a support which of its `nogood` justifications
-  the reader exempts (`except/exempt-justifications`) whenever a placement can be exempt
+  the view context exempts (`except/exempt-justifications`) whenever a placement can be exempt
   somewhere (`except/exemption-reads?`).  Only a placed `(contradicts …)` or `defeat`
   holds such a justification, so a handle with none is answered off the network and its
   record is not read: on a postgres store each such read is a round trip, per handle of
   the support of every membership a mint reads.
 
-  Held here: the answer at every handle and reader is the one read with the record
+  Held here: the answer at every handle and view context is the one read with the record
   fetched first, and a handle with no `nogood` justification fetches no record."
   (:require [clojure.test :refer [deftest is]]
             [vaelii.core :as v]
@@ -69,4 +69,4 @@
               (prof/start)
               (#'exc/exempt-justifications st h)
               (is (zero? (get-in (prof/stop) [:fetches :sentex] 0))
-                  (str "no record read for " h " at " ctx)))))))))
+                  (str "no record fetch for " h " at " ctx)))))))))

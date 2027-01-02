@@ -2,9 +2,9 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.asp.edge
   "`edge-solver`, the ASP implementation of `vaelii.impl.types.solve/Solver`.  `translate`
-  renders a `Program` to ASPIF, and the readers read a backend's answer set back:
+  renders a `Program` to ASPIF, and the answer decoders read a backend's answer set back:
   `interpret` for `edge-solver`, `kept-of`, `enumerate-optima` and `classify-program` for
-  the imperatives.  A reader runs only on an answer (`answered?`); the imperative readers
+  the imperatives.  An answer decoder runs only on an answer (`answered?`); the imperative answer decoders
   refuse any other result with `:solver-failed`.  The encoding, the objective levels,
   determinism and the no-answer policy: docs/asp.md."
   (:require
@@ -199,7 +199,7 @@
       :doomed      doomed})))
 
 (defn- answered?
-  "Is `result` an answer set: `:optimum` or `:sat`?  Each reader handles `:unsat` on its
+  "Is `result` an answer set: `:optimum` or `:sat`?  Each view context handles `:unsat` on its
   own terms."
   [result]
   (contains? #{:optimum :sat} (:status result)))
@@ -248,7 +248,7 @@
 (defn kept-of
   "The chosen-true assumption handles and the true derived atoms of one `:label` result,
   read through translation `t`'s atom table; `do/label :one` and `:sat` read a labeling
-  with it.  An `:unsat` result keeps `#{}`, a `:best-effort` one is read as an answer, and
+  with it.  An `:unsat` result keeps `#{}`, a `:best-effort` one is taken as an answer, and
   an `:interrupted` or `:unknown` one is refused (`:solver-failed`)."
   [{:keys [table assumptions derived]} result]
   (when-not (or (answered? result) (contains? #{:unsat :best-effort} (:status result)))

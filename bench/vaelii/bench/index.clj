@@ -20,7 +20,7 @@
   A projection comparison has a hole that this shape of harness inherits in a worse
   form, and `index_dump_test` already names it: **a layout that quietly falls back to a
   coarser access path answers identically and is merely slower.**  Read as a duration
-  that is a fair loss; read as a path it is a misconfiguration.  So the access-path
+  that is a fair loss; taken as a path it is a misconfiguration.  So the access-path
   report is printed **first**, before any number that could be mistaken for a verdict,
   and a layout whose path histogram diverges from the reference's is called out by name.
   `vaelii.impl.profile`'s `:goals` tally is where it comes from — keyed by shape *and*
@@ -39,7 +39,7 @@
     growing means no better ordering over them would rescue the plan — rather than
     whether it is small.  §4.4 of the paper is why a layout that retrieves faster and
     estimates worse can be a net loss no retrieval microbenchmark shows.
-  * **Index reads by family**, so a layout that answers from a different family says so.
+  * **index fetches by family**, so a layout that answers from a different family says so.
 
   Two quantities are deliberately absent because they exist:
 
@@ -52,7 +52,7 @@
     `#'vaelii.bench.index/open-layout!`, so the two harnesses compare the same layouts
     over the same corpora rather than two spellings of them.
 
-  ## The columnar arm reports no index reads
+  ## The columnar arm reports no index fetches
 
   This matters more here than anywhere else in the repo, so it is handled explicitly
   rather than noted.  **Only the `:goals` tally is index-independent** (docs/profile.md):
@@ -120,7 +120,7 @@
   ## What this harness cannot see
 
   In the spirit of `vaelii.bench.perf`'s own list, because a harness whose limits are
-  not written down reads as covering more than it does.
+  not written down means covering more than it does.
 
   * **Anything on the write path.**  A layout change that moves cost from the read path
     to the write path is invisible to a read-only workload, and every workload here is
@@ -233,7 +233,7 @@
 ;;
 ;; Two tiers, and the split is not cosmetic.  A **physical** layout is a different index:
 ;; it builds its own KB, so build time and resident bytes are its own.  An **access**
-;; layout is the *same* index read differently — the reference KB, with one retrieval
+;; layout is the *same* index fetch differently — the reference KB, with one retrieval
 ;; switch withdrawn — so it has no build time and no bytes of its own, and quoting either
 ;; would be quoting the reference's.  Sharing the KB is also what makes it the sharper
 ;; experiment: the stored index is held byte-identical and only the path varies.
@@ -591,12 +591,12 @@
                    (name reference-id))))
 
 (defn- read-report
-  "Index reads by family — and the one table where a layout without a `KvIndexStore`
+  "index fetches by family — and the one table where a layout without a `KvIndexStore`
   must not be printed as a zero.  `n/a` is an absence and `0` is a reading, and the whole
   point of the distinction is that the columnar arm would otherwise look like an index
   nobody touches."
   [rows]
-  (banner "INDEX READS BY FAMILY — and where the instrument cannot see")
+  (banner "index fetch BY FAMILY — and where the instrument cannot see")
   (println "  Only :goals (above) is index-independent.  These are `KvIndexStore`'s methods, so")
   (println "  a layout whose trie is native reports n/a rather than 0 — see docs/profile.md.")
   (let [ids (mapv first rows)]
@@ -714,7 +714,7 @@
   makes about warming: measuring every group of layout A before any group of layout B
   puts tens of seconds between the two readings a ratio is taken over, so any drift over
   the run — heap growth as each layout's KB stays resident, a background process, thermal
-  throttling — lands on the *layout* axis and is read as a layout difference.  Taken
+  throttling — lands on the *layout* axis and is taken as a layout difference.  Taken
   group by group, the readings a ratio compares are seconds apart and the drift is
   common to all of them.
 

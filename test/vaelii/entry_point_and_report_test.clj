@@ -1,15 +1,15 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.entry-point-and-report-test
-  "One fact, one wording: a definitional check's **entry point** and its **retroactive reader**
+  "One fact, one wording: a definitional check's **entry point** and its **retroactive view context**
   describe the same KB the same way.
 
   Several checks exist twice — once at the entry point as content arrives, once reading
   back over content admitted before the check could convict it — and the pair answers one question
   about one KB.  Neither half is wrong on its own, which is what makes the class expensive
-  to debug: both messages are true statements about the same knowledge, so a reader who
-  meets one and greps for the other finds nothing, and a reader who meets both concludes
-  there are two problems.  The measured case is `arity`, where an inherited length reads as
+  to debug: both messages are true statements about the same knowledge, so a person who
+  meets one and greps for the other finds nothing, and a person who meets both concludes
+  there are two problems.  The measured case is `arity`, where an inherited length means
   `fatherOf takes 2 arguments through parentOf` and the entry point that credited `fatherOf` with
   a declaration of its own sent an author looking for a sentence nobody wrote.
 
@@ -21,11 +21,11 @@
   having no retroactive half is a fact about the KB, and a sweep that quietly acquires one
   turns an open-world check into a closed-world one.
 
-  What the two halves must agree on is the vocabulary a reader carries from one to the
+  What the two halves must agree on is the vocabulary a view context carries from one to the
   other: the **predicate or term blamed**, whether the constraint was **inherited** or
   declared outright, and **which stored sentex convicted**.  What they may differ on is
-  said row by row, because the difference is real rather than sloppy: an entry point refuses one
-  arriving sentence and names one reason, where a reader swept an extent and names a
+  said row by row, because the difference is real rather than sloppy. An entry point refuses one
+  arriving sentence and names one reason, where a view context swept an extent and names a
   count.  A clash that names its members is stored at the entry point, so both halves of
   its row are the same nogood, a pair in which neither side is the newcomer."
   (:require [clojure.string :as str]
@@ -111,7 +111,7 @@
 ;; entry point (`checks/disjoint-problems`), and each row is a different sentence arriving last:
 ;; the separation itself, a metatype declaring its members pairwise separate, a term
 ;; joining such a metatype, a `genl` edge closing a separation over content already
-;; stored, and a `genlCx` edge putting two contexts' memberships in one reader's sight.
+;; stored, and a `genlCx` edge putting two contexts' memberships in one view context's sight.
 ;; The deciding half places the two memberships in sibling contexts that only CxBelow
 ;; sees together.  The on-demand `exposed-clashes` answer is `exposure_test`'s.
 
@@ -571,7 +571,7 @@
 
 ;; ---- the wording spelled once -------------------------------------------
 
-(deftest one-clause-words-an-arity-binding-for-every-reader-of-it
+(deftest one-clause-words-an-arity-binding-for-every-view-context-of-it
   ;; `checks/arity-binding-clause` is the wording the argument-position check carries, and
   ;; `kb-quality`'s stranded-declaration census carries that check's own message rather
   ;; than writing a second one.  A copy of a rule that says "is declared with" of a

@@ -89,7 +89,7 @@ calculus, so it is written once. A **calculus** is what actually differs:
  :denotation {'partOfRegion #{:tpp :ntpp :eq} …}}   ; predicate -> base relations
 ```
 
-`qcn-kb/calculus` bundles those three; the reader, the caches, the five goal shapes and
+`qcn-kb/calculus` bundles those three; the view context, the caches, the five goal shapes and
 the prover follow from them. Each algebra namespace is then its table, its vocabulary,
 and a dozen lines of delegation.
 
@@ -145,9 +145,9 @@ than over the node list:
 - A **diagonal** constraint that excludes the identity — a claim that a thing stands to
   itself in some relation it cannot. Every triple has `i ≠ k`, so no triple ever visits a
   diagonal, and `constraint` answers the identity there regardless; the claim would
-  otherwise be silently dropped instead of reported. A reader produces one exactly when
+  otherwise be silently dropped instead of reported. A view context produces one exactly when
   an asserted `(P a a)` survives intersection with its own converse, i.e. when P is
-  symmetric: `(spatiallyDisconnected A A)` records `#{:dc}` on the diagonal and is
+  symmetric. `(spatiallyDisconnected A A)` records `#{:dc}` on the diagonal and is
   unsatisfiable, where `(nonTangentialProperPart A A)` empties and is caught by the first
   check. A believed `(not (spatiallyEqual A A))` is the negative way to write one.
 
@@ -264,7 +264,7 @@ entailment names would become a function of the order the facts arrived in — a
 handles become a firing's antecedents. The closed network is a unique greatest fixpoint
 and so is order-independent whichever way it is reached; the support is one witness among
 several, and only a run from nothing picks the same witness every time. And **nodes are
-read off the merged network** rather than taken from the caller: a warm start is taken
+derived from the merged network** rather than taken from the caller: a warm start is taken
 exactly when facts have arrived, and an arriving fact routinely names a node the previous
 network never held. A node left out is a node no triple visits, so its every composition
 goes unmade — and the answer comes back looking merely uninformative rather than wrong,
@@ -470,7 +470,7 @@ whole network is unsatisfiable and none otherwise. Each component's pass is memo
 `:pc-cache` on its network value, and the split is resident beside the network under the
 change clock.
 
-### A network can have a second reader
+### A network can have a second view context
 
 Stored facts of the calculus are one source of constraint on a pair, and they need not be
 the only one. A calculus may carry a **narrowing**: a function of the KB, the context and
@@ -511,7 +511,7 @@ arrival order.
 Three things make the fold sound rather than merely convenient:
 
 - **It only narrows.** Intersection is commutative and associative, so the network is a
-  function of what both readers saw and never of which ran first. A pair the narrowing
+  function of what both view contexts saw and never of which ran first. A pair the narrowing
   leaves at the universe it does not record, which is the same claim as recording it. An
   unsatisfiable component of the source network, or a refused source, empties pairs
   joining the nodes whose endpoints it holds (`stp/unsatisfiable-narrowing`), so the
@@ -530,7 +530,7 @@ Three things make the fold sound rather than merely convenient:
   `:metric`, and the handles of the facts behind them. A component of the source network
   holding no node's endpoint empties nothing and is not described. A refused
   `:metric` source names its `:dimensions` instead of pairs and a cycle.
-- **It carries support.** A pair narrowed by a second reader names the facts *that* reader
+- **It carries support.** A pair narrowed by a second view context names the facts *that* view context
   read, so a conclusion drawn through it is withdrawn by retracting one of them, exactly as
   a conclusion drawn through a stored fact is. The point calculus's `:fn` narrowing names
   the `arg` declarations and the `temporal` membership behind a symbol thing's extent and
@@ -631,7 +631,7 @@ because a wider predicate contributes its own larger complement when it is read 
 ## Support: what an entailed relation rests on
 
 `path-consistent-with-support` carries `{[i j] → #{handle}}` alongside the constraints. An
-**asserted** constraint's support is the handles of the sentexes the reader intersected
+**asserted** constraint's support is the handles of the sentexes the view context intersected
 into it, and for a fact read on a sub-predicate the `genl` edges of one path from its
 predicate, so a conclusion drawn over the pair goes when the edge does; a **tightened** one's is the union of the supports of the two constraints that
 composed to narrow it, plus its own prior support. `qcn-kb/support` asks it of the KB —
@@ -761,7 +761,7 @@ members' content. That sentence refuses the write as `:definitional-clash` with 
 context, the `:sentence` and, for a calculus, the `:calculus`. A write that joins a region
 standing before it is a member of the region it joins, and is refused. A region naming
 none of the write's sentexes does not refuse it. `{:refuse-unsatisfiable? false}` skips
-the check. A `genlCx` edge that puts two satisfiable networks into one unsatisfiable reader
+the check. A `genlCx` edge that puts two satisfiable networks into one unsatisfiable view context
 is stored: an edge is a ground of the placement, never a member.
 
 It is deliberately **not** a `wff` check. [why not a wff
@@ -883,7 +883,7 @@ for the same reasons. The **join baseline** is kept apart, in the KB's `:qcn-joi
 because it outlives a clock tick: it says what has changed since a moment the clock has
 moved past ([below](#the-re-join-is-semi-naive-over-the-pairs-that-moved)). The resident
 atom's wholesale clearing at its bound leaves it in place, and `core/clear!` empties it.
-Losing one costs one full re-join. The map holds one entry per calculus and reader
+Losing one costs one full re-join. The map holds one entry per calculus and view context
 context and is never trimmed.
 
 Each prover is **opt-in**, on top of a vocabulary that is itself a separate upper
@@ -974,11 +974,11 @@ Three things follow, and each needed its own wiring:
   names the handles the removed constraint rested on, and the settle re-decides the
   firings that cite one.
 
-The **diagonal** rests on the `(reflexive P)` statements the reader sees
+The **diagonal** rests on the `(reflexive P)` statements the view context sees
 (`res/declared-by`). With `(reflexive partOfRegion)` visible, a forward rule over
 `(partOfRegion ?x ?x)` fires once per node of the network. The firing rests on one believed
-declaration the reader sees and on a fact naming the node, one justification per such pair
-(`qcn-kb/node-statements`, `res/declaration-supports`), so it is placed where the node is,
+declaration the view context sees and on a fact naming the node, one justification per such pair
+(`qcn-kb/node-statements`, `res/declaration-supports`). The firing is placed where the node is,
 and retracting every declaration withdraws every one. In the join two distinct variables
 answer the diagonal too,
 unlike a query's five goal shapes ([above](#what-every-algebra-does-with-it)), so the
@@ -996,18 +996,18 @@ having been recorded in advance.
 
 #### Which networks it joins against
 
-There is one network per **reader**, not one per context that holds a fact, and the
-difference is the whole of `qcn-kb/reader-contexts`. A reader sees the entire
+There is one network per **view context**, not one per context that holds a fact, and the
+difference is the whole of `qcn-kb/reader-contexts`. A view context sees the entire
 `genlCx` ancestor set above it, so a context inheriting two contexts holds both their
 facts in one network and composes what neither composes alone — `(ntpp A B)` in one and
-`(ntpp B D)` in the other entail `A ⊏ D` for that reader and for nobody else. `ask`
+`(ntpp B D)` in the other entail `A ⊏ D` for that view context and for nobody else. `ask`
 answers there, because a query is asked *from* a context; a re-join has to be told
 which contexts to stand in.
 
 A fact-holding context stores a fact that puts a node into a network: a fact on a calculus
 predicate, on a sub-predicate of one, or on a predicate the narrowing names (`:contexts`).
 A context storing a `genl` edge into such a sub-predicate counts too, because the edge
-decides whose facts a reader's spec fan reads. `unsatisfiable-somewhere?` reads the same
+decides whose facts a view context's spec fan reads. `unsatisfiable-somewhere?` reads the same
 set over every predicate that moves a network (`qcn-kb/held-contexts` answers both). The
 fact-holding contexts are read from the store rather than from belief, so a context
 whose only fact of the calculus is defeated is enumerated and reads an empty network. The
@@ -1015,11 +1015,11 @@ set is resident on the `:qcn` atom under the change clock, and chaining memoizes
 agenda datum besides (`chain/*qcn-contexts*`; `chain/process-datum` binds it).
 
 So the set is the fact-holding contexts **closed under where they meet** —
-`taxonomy/meet-closure`, which is `maximal-common-descendant-contexts` over pairs to a
-fixpoint, the same primitive placement uses ([contexts.md](contexts.md), where the
+`taxonomy/meet-closure`, the closure under `maximal-common-descendant-contexts` of its
+pairs, the same primitive placement uses ([contexts.md](contexts.md), where the
 closure argument and its cost live; equality's migration is the other caller). A context
 maximal for no subset costs one network read and cannot cost an answer here, because a
-more specific reader sees a superset of the facts and narrowing only ever adds
+more specific view context sees a superset of the facts and narrowing only ever adds
 entailments.
 
 **A calculus whose facts are all in one context takes neither step**, which is every KB
@@ -1028,12 +1028,12 @@ context there is nothing for a second to meet.
 
 The same set answers a second question, which is why it lives in `qcn-kb` rather than in
 the chainer. A goal whose context is a **variable** means "in some context", as it does
-for every other prover, and it is answered by fanning the prover over the readers and
+for every other prover, and it is answered by fanning the prover over the view contexts and
 unioning their answers — never by reading every context's facts into one network, and
-never by reading wherever happens to be convenient. [why the reader set is exact, not a
-convenience](defenses.md#a-variable-context-goal-fans-over-readers-rather-than-reading-one-unioned-network)
+never by reading wherever happens to be convenient. [why the view context set is exact, not a
+convenience](defenses.md#a-variable-context-goal-fans-over-view-contexts-rather-than-reading-one-unioned-network)
 The union network is still what `qcn-kb/network` returns for a variable context, and it is
-a diagnostic reading of every fact its own context believes rather than anything a reader
+a diagnostic reading of every fact its own context believes rather than anything a view context
 sees; no goal is answered off it. Placement is unaffected either way: a conclusion is
 placed from the
 contexts of its support handles, so one solved at the meeting context lands there because
@@ -1099,7 +1099,7 @@ the join runs against have to be the same set.
 
 Over the protocol as a whole the guard is an **order oracle**, because every failure here is a
 missing answer rather than a wrong one, and a KB that is merely less informative than it
-should be reads as correct against anything except another order of the same content. So a
+should be means correct against anything except another order of the same content. So a
 rule, four facts of mixed polarity, two contexts and the context below both are
 asserted in eight seeded orders into a KB built from nothing each time — rules permuted
 along with facts, since "the rule arrived last" is what a rule's own full join would

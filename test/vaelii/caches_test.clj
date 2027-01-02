@@ -12,7 +12,7 @@
   rather than by reading the keyword back.
 
   **Completeness.**  A diagnostics list that quietly omits a cache is worse than no list:
-  a reader concludes the engine holds nothing else.  Two tests enforce it — a fixed set,
+  a view context concludes the engine holds nothing else.  Two tests enforce it — a fixed set,
   so adding a cache is a visible change in a diff, and a scan of the sources for the
   **bounded**-cache idiom, so a cache spelled with a `…-limit` / `…-budget` /
   `…-capacity` constant and no registration fails here rather than going unnoticed.  The
@@ -81,7 +81,7 @@
   ;; page, so a row has to be a value both can carry.  The descriptor a cache registers
   ;; holds three *functions* — `:read`, `:clear` and `:reset-counters` — and what a
   ;; caller needs of the last two is already on the row as `:clearable?` and `:counters`.
-  ;; One left in reads as `#function[…]` on the page and refuses to serialize on the
+  ;; One left in means `#function[…]` on the page and refuses to serialize on the
   ;; wire, and only the two caches that keep process-wide counters would show it.
   (let [rows (v/caches kb)]
     (is (seq rows))
@@ -141,7 +141,7 @@
   ;; A descriptor is built once, at namespace load. Capturing a `^:dynamic` bound into it
   ;; would report the root value while the engine enforced the binding — and being
   ;; rebindable is the only reason either of these vars is dynamic, so the stale reading
-  ;; is the one a reader would meet. `:limit` takes a thunk for exactly this.
+  ;; is the one a person would meet. `:limit` takes a thunk for exactly this.
   (is (= 1000000 (:limit (row kb :symbol-pool))))
   (binding [sx/*symbol-pool-limit* 8]
     (is (= 8 (:limit (row kb :symbol-pool)))
@@ -179,7 +179,7 @@
 (tu/deftest-kb the-scale-floors-rather-than-shrinking-to-uselessness
   (v/set-cache-scale 0.0001)
   (is (= 16 (:limit (row kb :resident)))
-      "a scale that would compute fewer than min-limit is read as min-limit")
+      "a scale that would compute fewer than min-limit is taken as min-limit")
   (is (= 16 (:limit (row kb :literal-matches)))))
 
 (tu/deftest-kb a-scale-past-the-range-of-a-long-saturates-rather-than-throwing
@@ -217,7 +217,7 @@
     (is (= :unknown-option
            (:type (try (v/set-cache-scale bad)
                        (catch clojure.lang.ExceptionInfo e (ex-data e)))))
-        (str "a scale of " (pr-str bad) " is refused, not read as the nearest legal one")))
+        (str "a scale of " (pr-str bad) " is refused, not taken as the nearest legal one")))
   (is (= :unknown-option
          (:type (try (v/set-cache-limit "resident" 10)
                      (catch clojure.lang.ExceptionInfo e (ex-data e)))))
@@ -684,18 +684,21 @@
                               "memo holds may come to, the least recently read dropped past "
                               "it; the memo is dropped with the question or pass, not a "
                               "registered cache")
+   "move-ancestor-limit" (str "taxonomy.clj — this bounds the ancestor terms shared across "
+                              "view contexts in `*move-ancestors*` per settle and separately "
+                              "in each `move-batch` (T10). Neither serves a later write.")
    "spec-walk-limit"     (str "checks.clj — how many specializations of a moved type the "
                               "argument-hold refresh walks before reading every stored "
                               "declaration; a walk bound, nothing retained")
    "dense-table-limit"   (str "qcn.clj — whether a composition table is built whole or "
                               "per base relation; a build decision, and the table is not "
                               "evicted")
-   "disk-cache-capacity" "config.clj — the reader for the hot-record LRU, which has a row"
+   "disk-cache-capacity" "config.clj — the read function for the hot-record LRU, which has a row"
    "asp-solve-limit"     (str "config.clj — the conflicts one ASP solve may spend before "
                               "its search stops; a search bound, nothing retained")
    "asp-time-limit"      (str "config.clj — the seconds one ASP solve may run before the "
                               "backend is interrupted; a time bound, nothing retained")
-   "classify-resolution-budget" (str "config.clj — the reader for the solve-free "
+   "classify-resolution-budget" (str "config.clj — the read function for the solve-free "
                                      "classifier's per-cluster search ceiling "
                                      "(VAELII_CLASSIFY_RESOLUTION_BUDGET); a per-read "
                                      "search bound, nothing retained")
@@ -722,18 +725,21 @@
                               "evaluation bound, nothing retained")
    "gain-term-posting-limit" (str "checks.clj — how many postings a term a `genlCx` move's "
                                   "gain types may hold for the argument holds to read its "
-                                  "postings in place of the readers' tuples; a per-move "
+                                  "postings in place of the view contexts' tuples; a per-move "
                                   "read bound, nothing retained")
    "default-describe-limit" (str "core.clj — how many entries one of `describe`'s bounded "
                                  "lists carries; a per-read truncation of an answer computed "
                                  "fresh each call, nothing retained")
    "contrary-limit" (str "special.clj — how many contraries of one predicate a re-check "
                          "queues a marker each for; a per-settle queueing bound, nothing "
+                         "retained")
+   "ac-match-limit" (str "rewrite.clj — how many candidate assignments one AC match "
+                         "explores before it gives up; a per-match search bound, nothing "
                          "retained")})
 
 (def ^:private bound-to-cache
   "The cache each remaining constant bounds.  Every one of them is a row on the page,
-  which is the claim: a bounded cache the engine holds is one a reader can see."
+  which is the claim: a bounded cache the engine holds is one a view context can see."
   {"cache-limit"           :literal-matches
    "*closure-answer-limit*" :closure-answers
    "resident-limit"        :resident

@@ -10,7 +10,7 @@
   term sits together, and the terms run in natural sort order.  A rule is just a
   sentence carrying an `implies` / `set/*Rule` / `exceptWhen` wrapper.
 
-  **The format itself — reader and writer both — is `vaelii.impl.io.text`**, which is
+  **The format itself — parser and writer both — is `vaelii.impl.io.text`**, which is
   where its two non-sentence spellings live (`(set/monotonic S)` and `(set/inert S)`)
   and what `vaelii.core/export-text!` writes.  Which files a layer holds is
   `vaelii.impl.io.shipped`'s; what is here is reading and loading them.
@@ -58,7 +58,7 @@
 (defn load-sentences
   "Assert `sentences` into `context`, **order-insensitively** — `text/load-entries!`,
   which is the loader for this format wherever it is read from (`vaelii.core/load-text!`
-  reads a file tree through the same one).  Returns kb.
+  loads a file tree through the same one).  Returns kb.
 
   A KB file's order is its *terms'*, not its dependencies', so a sentence refused
   because content further down the list has not arrived yet is retried rather than

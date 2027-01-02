@@ -1,22 +1,22 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.jtms-concurrency-test
-  "A reader thread beside a writer thread is the supported shape (docs/storage.md, the
+  "A caller thread beside a writer thread is the supported shape (docs/storage.md, the
   single-writer contract): the web browser over a REPL's KB.  The atom-over-persistent-map
-  reference gives that reader a consistent snapshot for free; the dense network mutates its
+  reference gives that caller a consistent snapshot for free; the dense network mutates its
   bitmaps in place, so it earns the same guarantee with a `StampedLock`.
 
   This is the guarantee under stress.  One writer churns a graph — asserting and
   retracting premises, rebuilding a chain over them (so nodes, belief and adjacency are
-  swept and re-grown every pass), and defeating then clearing — while several readers
+  swept and re-grown every pass), and defeating then clearing — while several view contexts
   continuously take a whole-network snapshot and a handful of point reads.  Two things
   must hold for **both** representations:
 
-  - **No reader ever throws.**  An unlocked walk over a bitmap a writer is rewriting in
+  - **No view context ever throws.**  An unlocked walk over a bitmap a writer is rewriting in
     place can read a half-installed container and fault; a consistent read cannot.
   - **Every snapshot is internally consistent.**  A believed, non-superseded datum is
     always a node.  `sweep!` deletes a datum from the node set and from the believed set
-    in two steps, and a reader that catches the gap on an unsynchronized structure would
+    in two steps, and a view context that catches the gap on an unsynchronized structure would
     see belief in a datum that no longer has a node — the torn read the lock forecloses.
 
   The reference arm is the control: it has always held this, so a failure there is the
@@ -33,7 +33,7 @@
 
 (defn- reader-during-writer-stress
   "Run the stress against the network `make-tms` builds.  Returns
-  `{:errors [...] :violations n :reads n}` — errors any reader threw, violations any
+  `{:errors [...] :violations n :reads n}` — errors any view context threw, violations any
   snapshot where a believed datum was not a node, reads the total snapshots taken."
   [make-tms {:keys [readers writer-iters premises chain]}]
   (let [tms   (make-tms)
@@ -42,8 +42,8 @@
         errs  (atom [])
         viol  (atom 0)
         reads (atom 0)
-        ;; the writer waits for every reader's first snapshot: on a loaded box the
-        ;; writer's eight passes can otherwise end before a reader is scheduled, and the
+        ;; the writer waits for every view context's first snapshot: on a loaded box the
+        ;; writer's eight passes can otherwise end before a view context is scheduled, and the
         ;; run measures nothing
         started (CountDownLatch. (long readers))]
     ;; seed the premises and a chain node per the first `chain` of them
@@ -94,12 +94,12 @@
 
 (defn- check! [label {:keys [errors violations reads]}]
   (is (empty? errors)
-      (str label ": a reader faulted racing the writer — "
+      (str label ": a view context faulted racing the writer — "
            (when-let [t (first errors)] (str (class t) ": " (.getMessage ^Throwable t)))))
   (is (zero? violations)
-      (str label ": a reader observed belief in a datum with no node (" violations
+      (str label ": a view context observed belief in a datum with no node (" violations
            " torn snapshots)"))
-  (is (pos? reads) (str label ": the readers never ran")))
+  (is (pos? reads) (str label ": the view contexts never ran")))
 
 (deftest ^:slow dense-reads-stay-consistent-under-a-concurrent-writer
   (check! "dense" (reader-during-writer-stress dense/create-dense-tms params)))

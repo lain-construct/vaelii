@@ -24,7 +24,7 @@ computed, a containment nobody wrote down.
 
 The second rule is that each one is phrased the way somebody would ask it. *A cup in a box
 in a room is in the room.* *Half an hour and an hour are ninety minutes.* *Which of two
-animals is heavier is read off their weights.* If the name of a test needs the engine's
+animals is heavier is derived from their weights.* If the name of a test needs the engine's
 vocabulary to make sense, it is a subsystem test wearing the wrong hat.
 
 ## The sweep

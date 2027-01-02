@@ -7,7 +7,7 @@
   Nearly every public entry point that takes trailing options wants exactly this, and
   wants it for one reason: **an option nothing reads takes the default in silence.**
   That is the quietest failure the API has — `{:max-derivation 5}` for `:max-derivations`
-  reads as no bound at all and the chain runs unbounded, `{:strengh :monotonic}` stores a
+  means no bound at all and the chain runs unbounded, `{:strengh :monotonic}` stores a
   default where known-true was meant, `{:varient :index}` writes a dump other than the one
   asked for.  Each returns a handle, a count, a summary that looks exactly right.
 
@@ -30,7 +30,7 @@
 
   `opt-keys` is a set, used as the membership predicate and sorted for the message.
 
-  The second `map?` is redundant to a reader and required to clj-kondo, which does
+  The second `map?` is redundant to a view context and required to clj-kondo, which does
   not narrow a type through a `when` whose body throws: a bare `(keys opts)` below tells
   it `opts` is seqable, and it propagates that up through every caller to
   `vaelii.core/assert`'s own signature — where the suite's deliberate `:nope` becomes a
@@ -61,7 +61,7 @@
   A key nothing reads is one silent default (`check!` above); a key that *is* read holding
   a value it cannot mean is the other, and quieter still where the value is not a cast
   error but a near-miss: a string `:max-ms` reaches arithmetic and throws bare, but a
-  string `:believed?` reads as truthy and answers the stored extent where the believed one
+  string `:believed?` means truthy and answers the stored extent where the believed one
   was asked for.  Either way the run happens at a setting nobody chose.
 
   Every numeric bound admits **0**, each a real question a caller may ask by name — no time

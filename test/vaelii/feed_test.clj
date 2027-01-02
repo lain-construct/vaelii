@@ -706,7 +706,7 @@
               "the caller reads its own refusal, not the renderer's failure")
           (is (= ["the renderer fell over"]
                  (mapv ex-message (.getSuppressed ^Throwable t)))
-              "and the delivery's failure rides with it, where a reader finds both"))))))
+              "and the delivery's failure rides with it, where a view context finds both"))))))
 
 (deftest a-delivery-that-throws-on-the-way-out-still-throws
   ;; The other direction: a body that returns and a renderer that throws is a throw.
@@ -733,7 +733,7 @@
       (is (= [(list dog Muffet)] (added @seen))
           "a matching unary fact fires the variable-functor goal"))))
 
-;;; ── a belief a reader's verdict moved ──────────────────────────────────
+;;; ── a belief a view context's verdict moved ──────────────────────────────────
 
 (defn- believed-pairs
   "The `[sentence context]` pairs of `pairs` believed at their own context now."
@@ -749,7 +749,7 @@
                                  entries))]
     [(keep added) (keep removed)]))
 
-(tu/deftest-kb a-verdict-a-reader-reaches-arrives-in-every-order
+(tu/deftest-kb a-verdict-a-view-context-reaches-arrives-in-every-order
   ;; CxJ sees CxA, CxB and CxD, so it decides the membership nogood and takes (cat Rex)
   ;; OUT, and (meows Rex), stored at CxJ, rests only on it.  Neither member's own context
   ;; sees the other, so no label moves: the published set has to carry the move.  Each write,
@@ -926,7 +926,7 @@
                  (v/retract! % (dog %)))]]]
       (is (= [] (step-disagreements order [[label f]])) label))))
 
-(deftest a-write-moving-a-conflict-a-reader-s-excepts-decide-reports-its-member-s-consequences
+(deftest a-write-moving-a-conflict-a-view-context-s-excepts-decide-reports-its-member-s-consequences
   ;;   CxUniverse  (disjoint dog cat)
   ;;     ├─ CxA     (cat Rex) default, and :monotonic through (cat_src Rex)
   ;;     ├─ CxB     (dog Rex) :monotonic

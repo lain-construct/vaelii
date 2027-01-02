@@ -143,7 +143,7 @@
 
 (defn- measure
   "Run `f` under the counting instrument and return `[result cost]`, cost as `{:ms :ops}`:
-  `:ops` is every index read, record fetch, index write and index retract the instrument
+  `:ops` is every index fetch, record fetch, index write and index retract the instrument
   counted.  The instrument is process-wide, so it is stopped whatever `f` does.
 
   `f` runs on its own thread, sampled every `sample-every-ms`: a probe past

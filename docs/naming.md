@@ -34,7 +34,7 @@ consults belief, the stored content or the KB's naming policy.
   recognizes the shape only.
 - **The word half is snake_case by convention, and no check enforces it.** The split is
   the last dash and the word keeps the rest, so a whole kebab-case phrase is a well-formed
-  sense. The first character of the symbol is `[a-z._]`, because the reader dispatches on
+  sense. The first character of the symbol is `[a-z._]`, because the view context dispatches on
   it; the word half admits no capital; the disambiguator starts alphanumeric and carries
   no dash and no capital. `a-B`, `fooBar-baz`, `foo-` and `-foo` are refused, and
   `a-b-c-d` is not.
@@ -56,7 +56,7 @@ consults belief, the stored content or the KB's naming policy.
   (`:lexeme-functor`). As an *argument* it is ordinary, so `(sense lex/fools_gold
   fools_gold-mineral)` states what it means, and `(genl abrasive-grit lex/abrasive_tool)`
   stands as an unsensified edge until a sense replaces it.
-- **A name the reader would not read back is refused.** A leading digit parses as a
+- **A name the Clojure reader would not read back is refused.** A leading digit parses as a
   malformed number (`134a-gas`), and a leading `'` is the quote macro, so
   `'centaur'-mythical` parses as a list. A mint escapes either with a leading underscore,
   `_134a-gas`, which parses.
@@ -70,7 +70,7 @@ consults belief, the stored content or the KB's naming policy.
 - **The `Cx` prefix and the `Fn` suffix are markers.** A name starting with `Cx` names a
   context. A name ending in `Fn` names a function. A name carrying a marker without
   matching its pattern names no role: `Cx_foo`, `Cxstory`, `fooFn` and the bare `Fn` are
-  refused as arguments, not read as individuals. A context name ending in `Fn`
+  refused as arguments, not taken as individuals. A context name ending in `Fn`
   (`CxTimeFn`) is a context.
 - **Accessors.** `functor`, `args`, `arity` destructure a sentence.
 
@@ -100,10 +100,11 @@ the literals:
 | `set/forwardRule` · `backwardRule` · `forwardOnlyRule` · `lazyForwardRule` · `inertRule` · `defaultRule` · `solveRule` · `oneJustificationRule` · `assumptionRule` · `hardConstraint` · `softConstraint` | the rule inside, wrappers nesting in any order |
 | `(exceptWhen Q R)` | `Q`'s conjuncts (`:exception`), then `R` |
 | `(ist Ctx S)` | `S` (and `Ctx` is checked as a context name) |
+| `(softPriority P C)` | `C` — the priority-tagged soft constraint's authored consequent, read in the role the marker holds ([solving.md](solving.md)) |
 | `(unknown S)` · `(thereExists ?v S)` · `(exists ?v C)` | the query / consequent wrapped |
 | `(forall ?v (implies B H))` | each conjunct of `B`, then `H`, in the role the `forall` holds: the nested query the `forall` desugars to ([naf.md](naf.md)) |
 | `(bravely S)` · `(cautiously S)` | `S` — a read of the current dilemmas, answered by the `:brave-cautious` prover ([labeling.md](labeling.md)) |
-| `(agg/count ?n ?v B)` and its four siblings | `B` — an aggregate's body is a goal, not an argument ([aggregate.md](aggregate.md)) |
+| `(agg/count ?n ?v B)` · `(agg/count ?n ?v B ?key …)` and its four siblings | `B` — an aggregate's body is a goal, not an argument ([aggregate.md](aggregate.md)) |
 | `(sentexHandle N)` | nothing — it names a stored sentex by id |
 | `(do/labeling Ctx)` and the rest of `do/` | nothing — an imperative instructs the engine and names no relation: it is dispatched at the top level of `assert` and refused anywhere inside a rule ([labeling.md](labeling.md)) |
 
@@ -180,9 +181,9 @@ length, as a binding or as a literal's functor: the engine mints its name, and a
 of a function whose `result` is a unary class asserts `(unary_predicate nat/K)`
 ([nat.md](nat.md)).
 
-A minted name states no role to any other reader either. `term-role` answers nil for a
+A minted name states no role to any other view context either. `term-role` answers nil for a
 `nat/` constant, and `nm/predicate-spelled?` answers false. `nm/between-predicates?` reads
-a minted argument's role through a reader its caller passes: `decide/forced-literal?`
+a minted argument's role through a view context its caller passes: `decide/forced-literal?`
 passes the constant's length bindings (`arity/two-or-more-places?`). A `genl` between two
 constants of a `(result F binary_predicate)` function is therefore forced-monotonic
 whatever their minted names, and one between two constants of a `unary_predicate`
@@ -321,7 +322,7 @@ the imported records.
 The count has two edges. Only an `ex-info` carrying a `:type` is counted; an unlabelled
 one is **rethrown**, so an exception nobody chose to raise stops the load. And
 `check-frame-count!` reads the records-only path's **`:frames`**, what the stream yielded,
-rather than its stored count, or a skipped frame would read as a torn dump.
+rather than its stored count, or a skipped frame would be taken as a torn dump.
 
 ### What this does not check
 
@@ -365,7 +366,7 @@ The lexical rules above are about a **symbol**. These are about a **word**: the 
 vocabulary the docs, the docstrings and the KB comments are held to.
 
 Every noun in the tree names something at exactly one of four strata. A word carrying two
-senses at the same stratum is a defect. A word carrying two senses at strata a reader
+senses at the same stratum is a defect. A word carrying two senses at strata a view context
 cannot confuse is a *declared collision*: its row below declares it, and the glossary
 carries each sense as its own entry.
 

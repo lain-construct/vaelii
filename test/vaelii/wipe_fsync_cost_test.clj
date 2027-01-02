@@ -8,7 +8,7 @@
   is not an index operation is invisible there, a record-store touch included.  `lein
   perf` asserts a growth ratio and never a millisecond, so a constant added per call
   moves both sizes alike and divides out.  A directory fsync added to a wipe is neither
-  an index read nor a growth term, so it passes both untouched.
+  an index fetch nor a growth term, so it passes both untouched.
 
   One regression has already shipped through that gap.  `clear-records!` calls
   `delete-compact-temps!` once per record kind, and that helper fsynced the parent

@@ -200,7 +200,7 @@
             "without the startDate the membership holds in the before slice")
         (v/assert kb start CxDesk)
         (is (= :unknown (verdict kb (list 'pull_request k) before))))
-      (testing "a sibling reader that does not see CxDesk's startDate is not restricted"
+      (testing "a sibling view context that does not see CxDesk's startDate is not restricted"
         (desk! kb CxOther)
         (is (= :true (verdict kb (list 'pull_request k)
                               (list 'CxTimeFn CxOther '(MonthFn 2023 6)))))))))

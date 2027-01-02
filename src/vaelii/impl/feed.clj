@@ -70,7 +70,7 @@
   [kb token]
   (if-let [a (:feed kb)]
     ;; one `swap-vals!`, for `claim!`'s reason turned the other way round: the answer is
-    ;; read off the CAS that did the removal, so exactly one of two concurrent unwatches of
+    ;; derived from the CAS that did the removal, so exactly one of two concurrent unwatches of
     ;; one token can say it removed it.
     (let [[old new] (swap-vals! a update :listeners
                                 #(into [] (remove (fn [l] (= token (:token l)))) %))]

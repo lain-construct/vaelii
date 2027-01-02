@@ -13,7 +13,7 @@
 (defn- calls
   "The vars `form`, read in `ns`, calls: each symbol heading a list that resolves to a
   function var outside `clojure.core`.  A macro is not a call, and the forms it wraps are
-  read as any other."
+  taken as any other."
   [ns form]
   (into #{}
         (comp (filter seq?)

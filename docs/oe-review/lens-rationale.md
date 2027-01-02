@@ -2,10 +2,10 @@
 
 - **Covers:** the rationale lens: reasons, comments, represented definitions and banked decisions, the questions it asks of a diff, and its regression cases.
 - **Not here:** how a review runs, the finding format and the other lenses → [README.md](README.md). The principles in full → [oe-principles.md](../oe-principles.md) and [oe-defenses.md](../oe-defenses.md).
-- **Assumes:** you know `comment`, `seeAlso` and `termsRelated` from [oe-principles.md](../oe-principles.md).
+- **Assumes:** you know `comment`, `implementationNote`, `seeAlso` and `termsRelated` from [oe-principles.md](../oe-principles.md).
 
 - **Scope:** whether each decision states its reason, each comment states meaning, each definition and each comment's claim is represented, and each declined option is banked.
-- **Principles:** 12: P01, P13, P43, P44, P45, P48, P49, P46, P57, B04, B05, N4.
+- **Principles:** 13: P01, P13, P43, P44, P45, P48, P49, P58, P46, P57, B04, B05, N4.
 - **Input:** this file and the diff under review. [README.md](README.md) gives the run, the finding format and the coverage table.
 
 ## Principles
@@ -18,7 +18,7 @@ Source: [`docs/oe-principles.md` § give the rationale](../oe-principles.md#give
 >
 > Every principle and every design decision states its context and its reason: the problem it solves, the case that prompted it, and what it costs. Someone who later weighs whether to keep, override or remove it needs to know why it is there before taking it down. A rule stated without its reason can be followed but not judged: nobody can tell whether the case it guards against still applies.
 >
-> **Example:** **room for theory revision** says what weakening a fact in advance costs: "A fact weakened in advance gives up inference now for a refutation that may never come." A reader who finds a real counterexample can weigh that cost against the counterexample.
+> **Example:** **room for theory revision** says what weakening a fact in advance costs: "A fact weakened in advance gives up inference now for a refutation that may never come." A person who finds a real counterexample can weigh that cost against the counterexample.
 >
 > **Audit:** for every new principle or design decision, check that its text says what problem it solves and why. A bare imperative fails.
 
@@ -48,9 +48,9 @@ Source: [`docs/oe-principles.md` § OE over code over text](../oe-principles.md#
 
 > *Prefer representation over code over prose*
 >
-> **specPrinciple:** represent the definition, state the comment, references in seeAlso, state the expected data first
+> **specPrinciple:** represent the definition, state the comment, references in seeAlso, state the expected data first, implementation details out of comment
 >
-> Knowledge stated in the KB beats knowledge enforced only in code, which beats knowledge written only in prose. A representation is the most precise form, and the engine can check it. Code is checked, but the KB cannot read it. Prose is neither checked nor readable by the KB. In general, the more logical a form is, the better, and the more freeform its text, the worse.
+> Knowledge stated in the KB beats knowledge enforced only in code. Knowledge enforced only in code beats knowledge written only in prose. A representation is the most precise form, and the engine can check it. Code is checked, but the KB cannot read it. Prose is neither checked nor readable by the KB. In general, the more logical a form is, the better, and the more freeform its text, the worse.
 >
 > **Example:** a term's examples climb the same ladder. An example in a `comment` ("such as a process") is the worst form: nothing marks it as an example. A `positiveExampleComment` is better, because it states that the string is an example, of which term, and of which kind. A `positiveExample` is better still, because `curation_test` proves its quoted sentence in the example's own context. A rule that concludes the membership is best.
 >
@@ -94,6 +94,24 @@ Source: [`docs/oe-principles.md` § possessives are relations](../oe-principles.
 > Name the relation the possessive claims (made by, owned by, part of, about), and query the KB for the fact that states it. If the query comes back empty, state the fact, or rewrite the comment so it claims only what the KB states. A possessive leaves its relation unnamed, so the claim goes unexamined until a reviewer names the relation.
 >
 > **Example:** a context `CxFeedImport` holds the facts an importer reads from a feed. Its comment says "the feed's cutoff", which claims that the feed produces the cutoff. The importer takes the cutoff as a parameter, and the KB states the cutoff in `CxFeedImport`. The comment says "`CxFeedImport`'s cutoff" instead, a possessive the KB states.
+
+### P58: implementation details out of comment
+
+Source: [`docs/oe-principles.md` § implementation details out of comment](../oe-principles.md#implementation-details-out-of-comment).
+
+> *Keep implementation details out of `comment`*
+>
+> **genlPrinciple:** OE over code over text
+>
+> A `comment` states what a term means (see **meaning, not name**). An implementation detail states how the engine or the KB text carries that meaning out: which prover answers a goal, whether a conclusion is stored, whether a rule runs forward, backward or inert, which code realizes a move. A comment that restates the term's own declaration ("declared transitive") is covered by **state it once**: the declaration already says it. A rewrite of the implementation can keep every promise the term makes and still make the detail false. Nothing in the KB checks a comment against the code, so the false detail stays in the comment.
+>
+> An implementation detail in a comment also breaks factoring. The comment is the one place that states the term's meaning, and the detail ties that meaning to one implementation. A change to the implementation then edits the meaning's text, though the meaning has not changed. A sibling term that reuses the comment for another domain copies a detail its own implementation may not share.
+>
+> Err on the side of removing an implementation detail: an implementation note goes stale just as the detail would, and nothing checks the note against the code either. A detail goes in `(implementationNote <term> "…")` where a person reading the term needs it and the code does not show it, such as a limit of the implementation. `implementationNote` is a sibling of `comment`, and no inference path reads it. The cost is a second place to look: a person who wants the mechanism reads the term's implementation note or the code.
+>
+> **Example:** `tangiblePartOf`'s comment says "A part of a part is a part." That sentence stays true however the engine answers a chain of parthood. The term's implementation note says that the transitive prover answers a chain of parthood at query time and stores no conclusion of it (abstract.txt). A forward rule that stored each conclusion would make the note's sentence false and keep the comment's sentence true.
+>
+> **Audit:** for each sentence a PR adds to or changes in a `comment`, ask: "If the implementation were rewritten tomorrow and kept the term's promises, would this sentence still be true?" A sentence that stays true may stay in the `comment`. A sentence that goes false is deleted, or moved to an `implementationNote` if a view context of the term needs it.
 
 ### P46: bank the decision
 
@@ -154,18 +172,21 @@ Source: [`docs/naming.md` § Reserved words](../naming.md#reserved-words).
 7. Check durable prose in comments and docs: a named subject, one claim per sentence, no history (a sentence telling what a term was, or what it was called, before).
 8. For each modelling decision the instructions did not state, check that the builder reported a CONFLICT rather than choosing.
 9. For each word that docs or comments use in two senses at one stratum, flag the second sense.
-10. For each test the diff adds or changes, check what the test claims about the KB. The test's setup and code go to the code review. Each new term has a test of an inference it should draw and a test of one it should not. A red test records a real gap and names its issue.
+10. For each test the diff adds or changes, check what the test claims about the KB. The test's setup and code go to the code review. Each new term has a test of an inference it should draw and a test of one it should not. For each modelling change, even when the diff touches no test, ask what common-sense consequence the tests together cover ([P42](lens-kinds.md#p42-no-oe-calligraphy)). Flag a change with no such test, including one whose tests stop at the classification. For a clash, check that the test isolates the cause: would another participant already cause the clash? A red test records a real gap and names its issue.
 11. For each declarative sentence that the diff adds to or changes in any comment (on a term, a context, a rule or a test), name the fact or rule that states it, or the reason vaelii cannot state it. A sentence that vaelii can state and the KB does not is a finding.
 12. For each possessive ("X's Y") in a comment the diff adds or changes, name the relation it claims (made by, owned by, part of, about) and query the KB for the fact that states it. An empty query is a finding, fixed by stating the fact or by rewriting the comment to claim only what the KB states.
 13. For each pair of `seeAlso` assertions the diff states in both directions between two terms, replace the pair with one `termsRelated` assertion between the two terms. `seeAlso` is one-way, so stating it both ways restates one link twice; `termsRelated` states that same link once.
-14. For each `seeAlso` assertion the diff adds whose second argument names a term the diff does not define, ask whether a reader who starts at that existing term should reach the first argument's term. If so, the reference is symmetric: add a `termsRelated` assertion between the two terms, or a `seeAlso` back from the existing term to the new one. A `seeAlso` is read only from its first argument, so the existing term's own partners never surface the new term on their own.
+14. For each `seeAlso` assertion the diff adds whose second argument names a term the diff does not define, ask whether a person who starts at that existing term should reach the first argument's term. If so, the reference is symmetric: add a `termsRelated` assertion between the two terms, or a `seeAlso` back from the existing term to the new one. A `seeAlso` is read only from its first argument, so the existing term's own partners never surface the new term on their own.
 15. For each example the diff adds to a comment ("such as", "for example", "e.g."), state it as a general fact or rule where the KB can (a `genl` edge, a rule). Otherwise move it to `positiveExample`, `negativeExample` or `borderlineExample` where the KB can state it as a sentence, and otherwise to their `…ExampleComment` string siblings (P44). An example left in a comment is a finding.
 16. For each modelling option the PR text puts to the owner, and each owner's decision the PR cites, check that the text names the principle that applies and what the principle leaves open. Where no principle applies, the text names the closest principle and why it does not fit, as the principle's Audit asks. An ask that names no principle is a finding, fixed by naming the principle and deciding where the principle leaves nothing open.
+17. For each sentence the diff adds to or changes in a `comment`, ask whether the sentence would stay true if the implementation were rewritten and kept the term's promises. A sentence that would go false is an implementation detail and a finding. The fix deletes the sentence, or moves it to an `implementationNote` on the term where a person needs it.
+18. When analyzing test coverage, consider the case where one or some of the test assertions are placed in different contexts. Suggest adding additional tests for those cases if and only if they would be interestingly different. Write the suggested assertion out, and leave its expected answer for the author to decide. A case is interestingly different where neither the KB nor the predicate's meaning says whether the fact holds outside the context that states it. A case is also interestingly different where the fact would meet a constraint or a denial that its stating context does not see. A case is not where the predicate's facts plainly belong to the context that states them, as for `marriedTo`. Report the suggestion as a `question` (P44).
 
 ## A finding contains
 
 Every finding carries the README's fields: lens, principle row, term, sentence with file and line, evidence, fix and kind.
 In this lens, the evidence is the missing reason, the sentence that can be represented together with its representation, the possessive together with its empty query, or the declined decision with the negation to state.
+For an implementation detail, the evidence is the comment sentence that a rewrite of the implementation would make false.
 
 ## Regression cases
 
@@ -246,7 +267,7 @@ Pass:
 (termsRelated employs worksFor)
 ```
 
-### RA6: a one-way seeAlso the existing term's reader never reaches
+### RA6: a one-way seeAlso the existing term's view context never reaches
 
 Flag:
 
@@ -254,7 +275,7 @@ Flag:
 (seeAlso hires employs)
 ```
 
-with `employs` an existing term whose block states no link back, so a reader browsing from `employs` never finds `hires`.
+with `employs` an existing term whose block states no link back, so a person browsing from `employs` never finds `hires`.
 
 Pass:
 
@@ -262,7 +283,7 @@ Pass:
 (termsRelated hires employs)
 ```
 
-when the link is symmetric, or the one-way `seeAlso` kept with a sentence in `hires`'s comment saying why a reader at `employs` need not reach `hires`.
+when the link is symmetric, or the one-way `seeAlso` kept with a sentence in `hires`'s comment saying why a view context at `employs` need not reach `hires`.
 
 ### RA7: an example left in a comment
 
@@ -289,3 +310,48 @@ No general fact places processes below `work_unit`, and the KB has no individual
 Flag: PR text that asks the owner "should `hosted_thing` be disjoint from `sempiternal`, 🅰️ yes or 🅱️ no?" and names no principle.
 
 Pass: PR text that says "a member of `hosted_thing` ends when it is deleted, so the separation from `sempiternal` is true. **classify before you constrain**: no true parent of `hosted_thing` would derive it, so the separation is stated on `hosted_thing`; the principle leaves nothing open", with the separation stated in the KB.
+
+### RA9: an implementation detail in a comment
+
+Flag:
+
+```clojure
+(comment firstMatch "(firstMatch ?list ?pattern ?item) means that ?item is the first item of ?list that matches ?pattern. The structure prover walks the list from the front and stops at the first match.")
+```
+
+with the second sentence about how the structure prover answers the goal, which a rewrite of the prover that kept the meaning could make false.
+
+Pass:
+
+```clojure
+(comment firstMatch "(firstMatch ?list ?pattern ?item) means that ?item is the first item of ?list that matches ?pattern.")
+```
+
+with the second sentence deleted, or moved to `(implementationNote firstMatch "…")` where a person reading the term needs it.
+
+### RA10: test assertions that all sit in one context
+
+`kbContext`, `kb_specification` and `StarterKB` are made up. `CxExampleDeployment` sees `CxWell`, and `CxWell` does not see it.
+
+Flag:
+
+```clojure
+(comment kbContext "(kbContext ?KB-DEF ?CX) states that the kb_specification ?KB-DEF has the context ?CX in its root set.")
+(kbContext StarterKB CxWell)
+```
+
+with every test of `kbContext` stating and asking its facts in `CxWell`. The finding suggests one more test, with the fact stated in a context that `CxWell` does not see, and asks the author what `CxWell` should answer:
+
+```clojure
+(ist CxExampleDeployment (kbContext StarterKB CxWell))
+```
+
+The case is interestingly different because the comment is about a whole knowledge base, and nothing in the block says whether the fact holds outside the context that states it. The tests in `CxWell` pass either way.
+
+Pass: the same block with the author's answer stated and tested. Where the author answers yes, the KB gains
+
+```clojure
+(set/monotonic (decontextualized_predicate kbContext))
+```
+
+and a test states the fact in `CxExampleDeployment` alone and expects `CxWell` to answer it. Where the author answers no, the comment says that the fact holds where it is stated, and the test expects `CxWell` not to answer it.

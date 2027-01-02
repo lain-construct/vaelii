@@ -80,7 +80,7 @@ NS_COUNT=$(find test -name '*_test.clj' | wc -l | tr -d ' ')
 # …and how many of them the selector will actually run, which is the denominator the
 # marks count towards.  Leiningen prints one `lein test <ns>` header per namespace
 # holding at least one SELECTED test, so a namespace whose every test is `^:slow`
-# emits nothing under `:default` and would otherwise leave the count short.  Read off
+# emits nothing under `:default` and would otherwise leave the count short.  Taken from
 # the source: the three forms that define a test all sit at column 0, and a `^:slow`
 # on the `ns` form marks the whole file (which is what leiningen's metadata merge
 # means).

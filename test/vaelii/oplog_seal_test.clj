@@ -418,7 +418,7 @@
   (v/assert kb '(republican Nixon) 'CxUniverse))
 
 (defn- reading
-  "What a reader sees of `kb` without a write: the stored count, belief per handle, the
+  "What a view context sees of `kb` without a write: the stored count, belief per handle, the
   supertypes of `animal`, and the contradictions."
   [kb]
   {:count          (v/sentex-count kb)
@@ -511,7 +511,7 @@
                             (is (= :kept (:read (v/provenance kb h)))))))
         (finally (tu/rm-rf! a))))))
 
-(deftest a-restore-replays-a-batch-that-owes-a-lazy-reader-its-re-join
+(deftest a-restore-replays-a-batch-that-owes-a-lazy-rule-its-re-join
   (tu/with-snapshot-platform
     (let [a (tu/tmpdir "vaelii-seal-")]
       (try

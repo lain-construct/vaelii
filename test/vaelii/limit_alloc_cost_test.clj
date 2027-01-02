@@ -1,10 +1,10 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.limit-alloc-cost-test
-  "What a **caller-parameterized** reader allocates, as a counted invariant: the claim is
+  "What a **caller-parameterized** view context allocates, as a counted invariant: the claim is
   that a bounded read costs what it *matched* and never what it was *asked for*.
 
-  A reader taking a `:limit` is handed a number by whoever called it, and on the web that
+  A view context taking a `:limit` is handed a number by whoever called it, and on the web that
   whoever is a URL.  The browser's result list computes its bound from a query-string
   parameter (`web/find-rows-page`: `limit = offset + find-cap + 1`), so
   `GET /find/rows?q=M&offset=200000000` reaches `core/find-terms` asking for two hundred
@@ -21,7 +21,7 @@
 
   **The property, not the bytes**, is what this file asserts: the slope of allocation in the
   requested bound is zero, and the slope in the matched set is not.  Two arms, one per
-  reader, and a control beside each.
+  view context, and a control beside each.
 
   ## Why allocation, and why a slope
 
@@ -45,10 +45,10 @@
 
   ## What it does not catch
 
-  - **A cost that is not an allocation.**  A bound the reader spends *time* on without
+  - **A cost that is not an allocation.**  A bound the view context spends *time* on without
     allocating — a loop to the requested limit over an empty answer — is invisible here.
   - **A caller that clamps before the engine sees it.**  This measures the engine's
-    readers, so a bound the browser fixed on its way in is not being tested.
+    view contexts, so a bound the browser fixed on its way in is not being tested.
   - **Anything about the answer.**  `find_terms_test` holds what a bounded search
     *returns*; the arms below re-check the answer only so far as proving they ran."
   (:require [clojure.test :refer [deftest is testing]]
@@ -107,7 +107,7 @@
 ;; ---- the corpus ----------------------------------------------------------
 
 (def ^:private vocabulary
-  "Terms in the term-name set the readers filter.  Big enough that the filter is the reading's
+  "Terms in the term-name set the view contexts filter.  Big enough that the filter is the reading's
   dominant term — which is the baseline to measure, since that is what a search costs
   — and small enough that building it is a second."
   600)
@@ -129,14 +129,14 @@
 
 (defn- more-needles!
   "Widen the matched set without widening the term-name set much: `n` further terms carrying
-  `needle`.  The control's fixture — a reader whose allocation is bounded by the answer
+  `needle`.  The control's fixture — a view context whose allocation is bounded by the answer
   must move when the *answer* does, or the arms above are measuring a constant."
   [kb n]
   (dotimes [i n]
     (v/assert kb (list 'lacRel (symbol (str "LacZq" i)) i) 'CxUniverse {:chain? false}))
   kb)
 
-;; ---- the reader taking a :limit ------------------------------------------
+;; ---- the view context taking a :limit ------------------------------------------
 
 (def ^:private small-limit 1024)
 (def ^:private large-limit 8000000)
@@ -177,10 +177,10 @@
                  reading a constant and the arms above prove nothing"))))
       (finally (tu/clear-kb! kb)))))
 
-;; ---- the paging reader, whose bound is a URL parameter -------------------
+;; ---- the paging view context, whose bound is a URL parameter -------------------
 ;;
 ;; `web/find-rows-page` is the same shape one level up and the one the report was written
-;; about: the offset is read off the query string and the bound handed to `find-terms` is
+;; about: the offset is derived from the query string and the bound handed to `find-terms` is
 ;; `offset + find-cap + 1`.  Both offsets below are past the single hit, so both render
 ;; the same empty fragment — what separates the two readings is the bound and nothing
 ;; else.

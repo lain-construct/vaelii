@@ -135,7 +135,7 @@
 
 (deftest a-poll-that-throws-without-a-type-is-still-a-failure
   ;; The refusals catch-up discriminates on carry a `:type`, but a transport is free to
-  ;; throw something else — and read as `{:err nil}` that falls through to the
+  ;; throw something else — and be taken as `{:err nil}` that falls through to the
   ;; drained-to-head arm, which persists `{:cursor nil}` and hands back the stale replica as
   ;; though the stream were current: silent loss, the one failure this module exists to
   ;; prevent.
@@ -344,7 +344,7 @@
 (deftest a-poll-that-answers-without-a-cursor-is-refused-not-stored
   ;; The other half of `a-poll-that-throws-without-a-type-is-still-a-failure`: a poll that
   ;; SUCCEEDS and hands back no position.  Nothing further down the drain arm checks it, so
-  ;; a stored nil is what the next `sync!` reads as "no cursor" — a bootstrap that
+  ;; a stored nil is what the next `sync!` means "no cursor" — a bootstrap that
   ;; re-snapshots the whole context silently, from a stream the consumer was in fact mid-way
   ;; through.  So the malformed reply is refused where it lands, and the position already
   ;; stored is left alone.

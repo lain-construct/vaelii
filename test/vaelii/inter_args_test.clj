@@ -178,7 +178,7 @@
 (tu/deftest-kb retracting-either-stated-spelling-collapses-the-pair
   ;; The two forward rules derive each spelling from the other, so each twin is justified
   ;; by the other as well as by what was stated.  Retracting the stated one has to take
-  ;; both: a cycle the JTMS read as support would leave both believed with nothing stated.
+  ;; both: a cycle the JTMS taken as support would leave both believed with nothing stated.
   (let [{:keys [rel animal]} (world kb)]
     (doseq [[label stated twin] [["interArgs stated" (list 'interArgs rel animal)
                                   (list 'interArgAndRest rel 1 animal)]
@@ -220,9 +220,9 @@
         (is (empty? (tu/check-or-conviction back mixed 'CxUniverse)))))))
 
 ;; A stated declaration and its derived twin are one constraint.  The check reads both
-;; spellings, so the reader is held here to merging them: were it not, the twin would
+;; spellings, so the view context is held here to merging them: were it not, the twin would
 ;; still refuse once (the first violation is the only one reported), and nothing at the
-;; entry point would show the two being read as two.
+;; entry point would show the two being taken as two.
 (deftest a-declaration-and-its-twin-read-as-one-entry
   (let [decls (fn [kind]
                 (case kind

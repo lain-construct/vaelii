@@ -17,7 +17,7 @@
   | `:core`      | the upper ontology alone, in CxUniverse             | `vaelii.host.core-context` |
   | `:starter`   | the shipped schema-only ontology                    | `vaelii.host.starter` |
   | `:generated` | synthesized from numbers — types, rules, a fwd mix  | `vaelii.host.io.generate` |
-  | `:corpus`    | a translated sentence corpus (OpenCyc)              | a foreign reader, `:cyc-corpus` |
+  | `:corpus`    | a translated sentence corpus (OpenCyc)              | a foreign parser, `:cyc-corpus` |
   | `:dump`      | a vaelii export dump                                | `vaelii.impl.io.import` |
   | `:store`     | an on-disk KB already in vaelii's own format        | opened in place |
 
@@ -30,7 +30,7 @@
 
   **An entry** is a source that has been loaded, or is loading: a KB, a status, and a
   progress reading the loaders report into (`:on-progress`, reported by every loader —
-  the corpus reader, `io.import/import-dump` and `io.generate/load-into`).  The running
+  the corpus parser, `io.import/import-dump` and `io.generate/load-into`).  The running
   half of that is not here: a load is a **job** (`vaelii.browser.jobs`), which is what gives
   it a thread of its own, the progress reading, the cancel flag and the report — so an
   entry carries the job's id and reads its status rather than keeping one.  One load runs
@@ -41,7 +41,7 @@
   **A KB is readable before it is finished.**  `activate` asks only that an entry hold a
   KB, so the one arriving can be the one every page reads — a corpus is browsable from
   its first thousand sentexes, and a store that opens in seconds is browsable while
-  belief is still being rebuilt behind it.  What that costs a reader is completeness, not
+  belief is still being rebuilt behind it.  What that costs a user is completeness, not
   correctness, and `active-caveat` is what says so.
 
   **And a KB can go back out.**  `export-entry!` writes a loaded one as an export dump as
@@ -107,7 +107,7 @@
               ["full" "Full (everything, including natural language)"]]}
    {:key :bulk? :type :flag :label "Bulk load (skip the per-fact checks)" :default false}
    {:key :chain? :type :flag :label "Forward-chain after loading" :default false}
-   ;; no default: a load chains to its fixpoint unless the reader sets a cap
+   ;; no default: a load chains to its fixpoint unless the user sets a cap
    {:key :max-derivations :type :number :label "Derivation cap"
     :min 1000 :max 100000000 :step 1000 :placeholder "to a fixpoint"
     :help "chaining a corpus is by far the longest thing a load can do; left empty, it runs to its fixpoint, and a run that hits a cap is reported as truncated"}])
@@ -175,7 +175,7 @@
 (defn- file-at ^File [dir & parts] (apply io/file dir parts))
 
 (defn- readable-edn
-  "`f` read as EDN, or nil: a malformed or unreadable file makes a directory *not* a source
+  "`f` parsed as EDN, or nil: a malformed or unreadable file makes a directory *not* a source
   rather than an error.  **The size bound is the one error**: `v/read-manifest` refuses past
   its byte bound, and that refusal travels with the file named, so a gigabyte `meta.edn` is
   not silently skipped as \"not a KB\"."
@@ -246,7 +246,7 @@
 (defn- discovered-source
   "A source map for the KB directory `d`, or nil when it holds none.
 
-  A found KB is offered whether or not this build has a reader for it: a corpus and a
+  A found KB is offered whether or not this build has a parser for it: a corpus and a
   foreign-dialect dump each need one that ships as a plugin rather than in-tree
   (`vaelii.impl.foreign`), and a KB this build cannot read produces a load that
   fails saying so, not a KB that silently stops being listed."
@@ -804,7 +804,7 @@
       :corpus   (let [kb (open!)]
                   (progress! {:phase :vocabulary :done 0 :note "the upper ontology"})
                   (core-context/load-into kb)
-                  ;; the corpus reader ships as a plugin, so it is asked for rather
+                  ;; the corpus parser ships as a plugin, so it is asked for rather
                   ;; than required (docs/foreign.md).  Its own `:chain?` chains per
                   ;; assertion, which is not what the option offers — `chain-asked` says
                   ;; why the pass belongs at the end
@@ -824,7 +824,7 @@
       ;; A store is already a KB: opening it *is* the load.  Opening is not quick at scale
       ;; (the record log is scanned, the index rebuilt) and takes no `:on-progress`, so
       ;; say what is happening first and file each line the engine logs as the card's note
-      ;; (`noting-log-fn`).  The backend is read off the store's layout: a `:disk-columnar`
+      ;; (`noting-log-fn`).  The backend is derived from the store's layout: a `:disk-columnar`
       ;; store opened as `:disk-log` surfaces no records (docs/storage.md).
       ;;
       ;; The open takes `open-kb`'s default `:recover? :trust`: an image an earlier engine
@@ -1038,7 +1038,7 @@
 
 (def ^:private max-entries
   "How many entries the catalog holds at most.  `start-load` refuses a load past it with
-  `:too-many-kbs` instead of evicting one: a loaded KB is one a reader chose to open, and
+  `:too-many-kbs` instead of evicting one: a loaded KB is one a user chose to open, and
   unloading it unasked loses their work.  `register!` files past it, since only a start
   or an attach calls that."
   16)
@@ -1262,7 +1262,7 @@
      (let [run-in (or run-in (fn [work] (work)))]
        (run-in
         (fn []
-          ;; An export is a reader of exactly this KB, mid-request.  Not cancelled for the
+          ;; An export is a consumer of exactly this KB, mid-request.  Not cancelled for the
           ;; operator: a dump takes minutes, so the unload gives way.  Checked and acted on
           ;; under `start-monitor` (`export-entry!`'s monitor), since the test and the release
           ;; touch two registries; outside it both requests pass their own check and the walk
@@ -1317,7 +1317,7 @@
   "Make entry `key` the one the browser reads.  Anything **holding a KB** can be activated,
   a load still running included; only an entry with no KB yet is refused.  A half-loaded KB
   answers about a *prefix*, the open-world condition, and reading beside the loader is
-  sound for the single-writer reason (docs/storage.md).  A reader is owed being *told*
+  sound for the single-writer reason (docs/storage.md).  A user is owed being *told*
   (`active-caveat`), not being refused.  The entry is tested inside the `swap!` that
   activates it, so a concurrent `unload!` cannot leave `:active` naming a dropped key."
   [key]
@@ -1363,7 +1363,7 @@
         kb  (:kb e)]
     (when (:records kb)
       ;; a store that cannot even be counted is the *most* caveated state, not the
-      ;; least: folded into 0 it read as "nothing stored, nothing to miss" and the
+      ;; least. Folded into 0, it is taken as "nothing stored, nothing to miss" and the
       ;; page rendered a damaged KB as a healthy, fully settled one
       (let [n        (try (v/sentex-count kb) (catch Exception _ ::unreadable))
             ;; `in-datums`, not `datums`: the question is whether anything is *believed*,

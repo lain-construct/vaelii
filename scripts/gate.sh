@@ -62,7 +62,7 @@
 # A passing stage prints WHAT IT CHECKED under its row — lint's checks by name
 # and summary, perf's every claim, the suite's shard banner and totals.  Four green
 # rows say a gate passed and not what it covered, and "what did that green actually
-# check" is the question a reader of one is being asked.  `stage_detail` says why it
+# check" is the question a view context of one is being asked.  `stage_detail` says why it
 # reads those out of the stage logs rather than keeping a list here.
 #
 # SHAPE.  `lint` and `test` run **concurrently**, then `perf` alone.  Two reasons it
@@ -79,8 +79,11 @@
 # The test stage itself is sharded across JVMs (`scripts/test-parallel.sh`), which is
 # safe because the in-memory registry isolates separate JVMs — see that script.  It
 # starts only once this gate holds one of the box-wide gate slots (`gate_slot_take`,
-# scripts/lib/slots.sh), so its shard count reads the box after admission.  Lint runs
-# while the gate waits, and the slot is released before the perf stage.
+# scripts/lib/slots.sh), so its shard count fetches the box after admission.  Lint runs
+# while the gate waits, and the slot is released before the perf stage.  A `--release`
+# gate takes the second slot too when one is free (`gate_slot_more`), and while it holds
+# both its shard count may go up to `GATE_SECOND_SLOT_SHARDS` (6) when the box's load
+# term has the slots.
 #
 # Env:
 #   GATE_OUT        log directory (default logs/gate/run-<pid>)
@@ -106,7 +109,7 @@
 #
 # **A run owns its log directory**, and must: several writers share one working tree here,
 # so two gates run in it at once.  Sharing one `test.log`, `perf.log` or shard log hands
-# the reader the other run's verdict with nothing to say so, and a gate whose verdict may
+# the view context the other run's verdict with nothing to say so, and a gate whose verdict may
 # belong to someone else is not a gate.  Do not collapse these back to a single
 # directory.  The logs and the shard scratch go under `logs/gate/run-<pid>`, and
 # `logs/gate/latest` points at the newest, which is what to tail.  Under `logs/`, not
@@ -227,7 +230,7 @@ COLS=$(ui_cols); (( COLS > 110 )) && COLS=110
 #     JVM runs its shutdown hooks, then SIGKILL for whatever will not go.  This is the
 #     same shape, and for the same reasons, as `scripts/test-backends.sh`.
 #   - **the directory says so.**  `INTERRUPTED` lands in `$OUT`, and a line goes into
-#     each stage log that had started — the stage logs are what a reader tails, and a
+#     each stage log that had started — the stage logs are what a view context tails, and a
 #     partial one whose last line is a pass reads exactly like a stage that passed.
 set -m
 stage_pgids=()
@@ -587,7 +590,7 @@ run_stage () {                 # run_stage <name> <blurb> <cmd...>
   t0=$SECONDS
   # Captured, never piped: a pipeline reports the *last* command's status, which
   # is how a green gate over a red suite happens.  The header first and the stage
-  # appended after it — a `#` line the readers of these logs cannot match.
+  # appended after it — a `#` line the view contexts of these logs cannot match.
   #
   # Spawned and waited for rather than run in the foreground, so this stage is a
   # process group the interrupt handler can reach.  `wait` is interruptible, which
@@ -624,6 +627,10 @@ admit_test () {
   fi
   [[ $GATE_SLOT_WAITED -gt 0 ]] && printf '  %swaited %s for a gate slot%s\n' \
     "$DIM" "$(lock_duration "$GATE_SLOT_WAITED")" "$RST"
+  if [[ $release -eq 1 ]] && gate_slot_more "$gate_cmd" "$@"; then
+    export GATE_SECOND_SLOT GATE_SLOTS_HELD=2
+    printf '  %sholds both gate slots%s\n' "$DIM" "$RST"
+  fi
   return 0
 }
 
@@ -632,6 +639,9 @@ gate_slot_note () {
   [[ -n "${GATE_SLOT:-}" ]] || return 0
   printf '# waited %s for a gate slot (%s)\n' "$(lock_duration "$GATE_SLOT_WAITED")" \
     "$(basename "$GATE_SLOT")"
+  [[ -n "${GATE_SECOND_SLOT:-}" ]] && \
+    printf '# holds both gate slots; up to %s shards\n' "$GATE_SECOND_SLOT_SHARDS"
+  return 0
 }
 
 # The reflection ratchet's other half.  `scripts/check-reflection.sh` compiles src and
@@ -875,7 +885,7 @@ owed_advisory () {                 # owed_advisory <label> <regex> <what> <why> 
 }
 pending=$(pending_files)
 
-# The perf checks and perf-ab probes the pending change reaches, read off the reach map
+# The perf checks and perf-ab probes the pending change reaches, derived from the reach map
 # `lein perf --reach` measures, or off scripts/perf-owed.py's per-file rules with no map.
 perf_owed_advisory () {
   local base checks probes n

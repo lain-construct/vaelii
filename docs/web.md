@@ -61,7 +61,8 @@ namespaces outside that digest's walk, a hash of the starter's files, and the re
 the digest misses, the start loads the starter in full, and that KB replaces the older dump.
 A dump the import refuses is deleted and the starter loads. A KB built by a JVM whose source
 or shipped KB files changed after it started is written nowhere, since its code and the name
-read from the files describe different engines.
+read from the files describe different engines. A resource inside a jar has no file to stat,
+so an uberjar start writes the dump.
 
 `starter_copy_test` holds the restored KB equal to the loaded one on sentences, contexts,
 truth, strength, belief, justifications and the taxonomy closures. On 2026-10-31, on a box at
@@ -155,7 +156,7 @@ redefined, and then asserts, queries, explains and retracts against it.
 **The reloader loads into the existing namespace, not through tools.namespace's `refresh`.** `refresh`
 removes each namespace with `remove-ns` before it loads the file again, which
 re-evaluates every `defonce` and empties the state a loaded KB keeps in them: the cache
-registry, the change feed's listeners, the thaw guard's installed readers. Loading a file
+registry, the change feed's listeners, the thaw guard's installed decoders. Loading a file
 into the existing namespace, as `require :reload` does, keeps a `defonce`'s value.
 A held namespace's `:clojure.tools.namespace.repl/unload false` keeps a REPL `refresh`
 (CIDER's included) from removing it; `refresh` still resets the state of every other
@@ -196,8 +197,8 @@ request log either, which [operations.md](operations.md) states as the trade it 
 
 | Route | Shows |
 |-------|-------|
-| `/` | the **upper ontology**: the reader's browsing history (the terms, literals and rules whose pages they opened, each list newest first and capped at 50, the terms laid at 20ch tab stops with a longer term spanning the columns it needs, held in the browser's localStorage by vaelii.js, a literal or a rule drawn by `/history/sentexes` as a one-line sentex row with its belief now, and an entry the active KB does not hold forgotten through `/history/known`), what the KB is in four numbers, then the genlCx context lattice, the genl type tree (from `thing`), the documented terms (the `comment` sentexes), and its disjointness. Every one of them is **bounded**, and where the whole is too long to read the page shows the top of a ranking rather than the first fifty of an order nobody chose — this is the first page opened against a KB whose size the reader did not choose (below) |
-| `/stats` (`?nogoods=1`, `?clashes=1`) | **statistics**: headline counts (contexts, types, stored sentexes, the placed `contradicts` count and the filed violation tally), a contexts-by-size table ranked largest-first, and the filed ledger of dropped derivations when non-empty (`filed-violations`), each entry naming the run that dropped it. Every count is a stored count and the ledger a deref, so a page load reads no belief and fetches no record. The page holds the [whole-KB lists](#whole-kb-lists), one row each. The held facts and rules and the convicted firings, the `:inert-argument`, `:inert-rule` and `:forced-conclusion` entries `violations` reads off the stored state, are the `held` list, behind **Scan for held facts and rules**. `?nogoods=1` reads what the placed nogoods come to, the dilemmas and conflicts, each placement read at its own context: a belief read per placement, which is minutes on a corpus holding tens of thousands. The contexts table and the ledgers are one screen each and continue on scroll. `?clashes=1` additionally asks the **standing disjointness question** (below), which is computed on demand rather than filed; its clash list stops at 50 with a `showing 50 of N` line and does not continue. The newest finished tally of the [definitional blocks](#a-term-page-lists-its-definitional-block) over the KB, how many types hold each part, is shown under a button that runs another (`/stats/blocks`) |
+| `/` | the **upper ontology**: the user's browsing history (the terms, literals and rules whose pages they opened, each list newest first and capped at 50, the terms laid at 20ch tab stops with a longer term spanning the columns it needs, held in the browser's localStorage by vaelii.js, a literal or a rule drawn by `/history/sentexes` as a one-line sentex row with its belief now, and an entry the active KB does not hold forgotten through `/history/known`), what the KB is in four numbers, then the genlCx context lattice, the genl type tree (from `thing`), the documented terms (the `comment` sentexes), and its disjointness. Every one of them is **bounded**, and where the whole is too long to read the page shows the top of a ranking rather than the first fifty of an order nobody chose — this is the first page opened against a KB whose size the user did not choose (below) |
+| `/stats` (`?nogoods=1`, `?clashes=1`) | **statistics**: headline counts (contexts, types, stored sentexes, the placed `contradicts` count and the filed violation tally), a contexts-by-size table ranked largest-first, and the filed ledger of dropped derivations when non-empty (`filed-violations`), each entry naming the run that dropped it. Every count is a stored count and the ledger a deref, so a page load reads no belief and fetches no record. The page holds the [whole-KB lists](#whole-kb-lists), one row each. The held facts and rules and the convicted firings, the `:inert-argument`, `:inert-rule` and `:forced-conclusion` entries `violations` derives from the stored state, are the `held` list, behind **Scan for held facts and rules**. `?nogoods=1` reads what the placed nogoods come to, the dilemmas and conflicts, each placement read at its own context: a belief read per placement, which is minutes on a corpus holding tens of thousands. The contexts table and the ledgers are one screen each and continue on scroll. `?clashes=1` additionally asks the **standing disjointness question** (below), which is computed on demand rather than filed; its clash list stops at 50 with a `showing 50 of N` line and does not continue. The newest finished tally of the [definitional blocks](#a-term-page-lists-its-definitional-block) over the KB, how many types hold each part, is shown under a button that runs another (`/stats/blocks`) |
 | `/stats/blocks` (POST) | run the definitional block tally, one `describe` per type, as a read job, and answer with `/stats` when it finishes inside 5 s, else with `/jobs`. Origin-checked: it starts work |
 | `/lists` | answers with the `/stats` page, whose **lists** section holds every believed **defeat** (the sentex it takes out of belief and its context), every **contradiction** the last settle left standing (the dilemmas, then the conflicts), every **unary predicate without a genl** but `thing`, and every **held fact and rule** with every convicted firing. A list runs as a read job (below) |
 | `/lists/run` (POST) | run one list (`list=defeats`, `contradictions`, `orphan-types` or `held`) as a job, and answer with its rows when it finishes inside 5 s, with `/stats` and a note when it finishes empty, else with `/jobs`. Origin-checked: it starts work |
@@ -216,8 +217,8 @@ request log either, which [operations.md](operations.md) states as the trade it 
 | `/inference?q=<goal>&ctx=<context>&d=<depth>` | the **inference debugger**: the run that plan predicted, one step past `/levels`. The **search tree** the node engine builds for a goal — every node the frontier reached (not only the path that answered), each with the itemized estimate that ordered it, the rewrite that produced it, and the answers that came off it — plus the same goal under several **tacticians side by side**, tabled by the work each did and the answers each found. The identity property (every complete tactician returns the same answer set) is **verified** on the page, not asserted: a differing row is marked. Reads through `search-tree` / `compare-tacticians`, both of which bound their own work (a node budget and a wall-clock), so the page holds no session and works under `--attach`. Needs a depth — the node engine's only termination |
 | `/provers?q=<goal>&ctx=<context>` | every **prover registered on this KB**, in registry order: the predicate names each claims (linked to their term pages), the `support-sources` it reads, its cost tier and completeness claim, and whether it is a built-in or was registered on this KB. An **evaluatable** also shows its arities and result slot. A goal in `q`, with `ctx`, is planned above the registry: the same `query-plan` table `/levels` shows, naming which prover runs and what shadows or guards the rest. With no goal, the registry and its cost/completeness census. The registry is `default-provers` plus what `add-prover` and `add-evaluatable` appended ([inference.md](inference.md#the-pluggable-prover-engine-vaeliiimplprovers-ask)) |
 | `/signs?ctx=<context>` | the **sign network** the sign reading computes over a context ([sign.md](sign.md)): the network [drawn](#the-sign-drawing), whether the believed facts are consistent, and a table of each quantity's possible signs and trends. The context is a name or a ground context application such as a time slice, `(CxTimeFn CxWell Morning1)`. With no context, the seven predicates of the sign vocabulary and each one's stored fact count |
-| `/demo` (GET/POST) | the **non-monotonicity walkthrough**: three stepped writes to the reader's sandbox in which `(able Pingu flying)` is believed, stops being believed, and comes back — at the same handle. GET renders where the sandbox stands, POST runs one step. Every step writes, so every step is origin-checked (below) |
-| `/reasoning` (GET/POST) | the **worked examples**: every kind of inference the shipped ontology performs, each a question with a live answer, the level that answered it, and links to the stored sentexes it reasoned from. GET renders every card at once and asks nothing; POST establishes one example's premises in the reader's sandbox (below) |
+| `/demo` (GET/POST) | the **non-monotonicity walkthrough**: three stepped writes to the user's sandbox in which `(able Pingu flying)` is believed, stops being believed, and comes back — at the same handle. GET renders where the sandbox stands, POST runs one step. Every step writes, so every step is origin-checked (below) |
+| `/reasoning` (GET/POST) | the **worked examples**: every kind of inference the shipped ontology performs, each a question with a live answer, the level that answered it, and links to the stored sentexes it reasoned from. GET renders every card at once and asks nothing; POST establishes one example's premises in the user's sandbox (below) |
 | `/reasoning/verdict?id=&ms=` (GET) | one card's verdict, which the gallery asks for after it renders, one card at a time (`hx-sync` queued on `#main`). `ms` is the climb's deadline (`escalate`'s `:max-ms`), 10 s from the page and up to 2 min from a card's "Give it 2.0 min" button; a stopped climb says **No answer within**, which is not a verdict |
 | `/assert` (GET/POST) | the **new-sentex form**: sentences (one per line), a context, and the known-true switch. GET seeds it — `?q=<term>` from a term page, `?copy=<handle>` with a stored sentex (Copy), or `?text=`, `?ctx=` and `?strength=monotonic` whole (Copy on `/removed`); POST checks every line and applies them in one `edit!` as a job, then says what followed (below) |
 | `/edit` (GET/POST) | the **sentex editor**: GET seeds it for a set of handles (`?handles=1,2`) or for a term's most direct index group (`?q=<term>`), POST checks and applies the save. htmx fragments swapped into the editor panel, not standalone pages. |
@@ -230,7 +231,7 @@ request log either, which [operations.md](operations.md) states as the trade it 
 | `/removed` | the **removed list**: the last 50 sentexes the browser removed from the active KB, newest first, each with Put back and Copy (below) |
 | `/removed/restore` (POST) | **put back** one removal: assert its sentence in its context with its strength again, as a job, and drop it from the list |
 | `/chain` (POST) | run **forward chaining** as a job, up to the derivation bound the form names, and answer with the `/stats` page it changed — or, when the run outlasts 250 ms, with `/jobs` (below). POST-only: it derives and places conclusions |
-| `/funnel` (GET/POST) | the **chaining funnel**: every forward rule and what chaining did with it — how many firings it **placed**, how many it **refused** and why (`naf` for a closed extent, `separation`, `constraint`, `hidden`, `post-join`), or whether it stayed **silent** (no antecedent set ever completed). Ranked by what is wrong: no-placement rules first, refusals descending, firing rules last; each rule links to its sentex and carries the `violations` it filed. The per-rule breakdown behind `/stats`' headline, read `O(rules)` off the standing refusal ledger and the justification graph — no per-run instrumentation. GET reads the current state; POST runs the same chaining job as `/chain` but lands back here so the funnel fills in front of the reader |
+| `/funnel` (GET/POST) | the **chaining funnel**: every forward rule and what chaining did with it — how many firings it **placed**, how many it **refused** and why (`naf` for a closed extent, `separation`, `constraint`, `hidden`, `post-join`), or whether it stayed **silent** (no antecedent set ever completed). Ranked by what is wrong: no-placement rules first, refusals descending, firing rules last; each rule links to its sentex and carries the `violations` it filed. The per-rule breakdown behind `/stats`' headline, read `O(rules)` off the standing refusal ledger and the justification graph — no per-run instrumentation. GET reads the current state; POST runs the same chaining job as `/chain` but lands back here so the funnel fills in front of the user |
 | `/jobs` | the **jobs screen**: every long run this process has made recently — a load, an export, a chaining run — with where it has got to, what it left behind, and the one control that stops it (below) |
 | `/inflight/poll?id=` | a waiting page's poll: 204 while its read runs, and `HX-Refresh` once it is done, which reloads the page from the finished read (below) |
 | `/jobs/rows` | the job list, on the same self-terminating poll as the KB panels, carrying the header's running count as an out-of-band swap |
@@ -353,7 +354,7 @@ or with no read context every edge the network holds IN, whatever installed the 
 stated `(genl sub super)`, a `genl` sentex a rule derived (an `intersection` derives one
 to each type it intersects), and an edge a `covering`, `separating` or
 `partition` declaration installs. A cover declaration stores no `genl` sentence for its parts, and a
-picture read off stored `genl` sentences alone would draw a part with no parent. Two
+picture derived from stored `genl` sentences alone would draw a part with no parent. Two
 supertypes that subsume each other are both drawn.
 
 **Every edge of the reduction between two drawn nodes is drawn**, and each node sits on the
@@ -379,7 +380,9 @@ by content, by kind in that order and then by the printed part list, so the numb
 not depend on which declaration arrived first. A cover that declares a part the row does
 not hold, because the part sits below another subtype or past the row cap, says how many
 of its parts the row drew (`1 of 2 parts drawn`). The label is set left of the frame's
-first part, inside the frame, where no edge passes. A subtype in two covers is one
+first part, inside the frame, where no edge passes. A frame whose parts wrap onto more
+than one line encloses every line they sit on. A wrapped cover takes lines of its own, so
+its frame encloses no other part. A subtype in two covers is one
 node, drawn in the first frame, and the caption names it for the later cover: `partition
 2 also names p (drawn under partition 1)`. A subtype no cover names is drawn outside
 every frame. The frames are a property of the centre: the rows further down, the rows
@@ -430,13 +433,13 @@ every context, and the rows under the picture list every context's sentexes.
 
 **It says what it left out**, with the count, in a caption under the picture: *showing 8 of
 37 direct subtypes*. A truncated picture that does not announce itself is worse
-than no picture and worse here than in a list, because a picture reads as complete. A
+than no picture and worse here than in a list, because a picture looks complete. A
 taxonomy row reads at most 501 direct neighbours, so its count is **exact** up to 500,
 and a node with more draws no row and says *more than 500 direct subtypes, too many to
 draw; they are listed below*. A relation flank's count is exact where the row was read
 whole, and the argument-root bound otherwise — an over-count across every binary
 predicate at that position — worded *showing 8 of up to 4,812 related terms*. The centre
-term is never subject to a cap: a stated root that is not drawn reads as orphans.
+term is never subject to a cap: a stated root that is not drawn means orphans.
 
 **Drawn with no library.** `vaelii.browser.svg` is a node, an edge, an arrowhead and the
 arithmetic that lays out layered rows, a relation flank, a column or a ring — pure,
@@ -534,18 +537,18 @@ Every browser session gets a **sandbox**: a scratch context of its own, hung bel
 The asymmetry is the whole design, and it is not a permission check. `genlCx` already
 decides what a context can see; hanging the sandbox below CxWell means
 everything shipped flows *in* — every type, every relation, every rule is usable — and
-nothing flows *out*, because no shipped context names it. A reader can therefore be wrong
+nothing flows *out*, because no shipped context names it. A user can therefore be wrong
 in any way they like without touching the ontology.
 
 That also places the derived content correctly for free: a shipped rule firing over sandbox
 facts concludes **into the sandbox**, because placement is the maximal common descendant of
 the rule's context and the antecedents' ([contexts.md](contexts.md)), and the sandbox is the
-only context below both. So a conclusion the reader never wrote is inside the thing they
+only context below both. So a conclusion the user never wrote is inside the thing they
 can discard, with nothing arranging for it.
 
 - **The context is created on the first write, not the first page.** A session token is
   minted into a cookie by `wrap-session` on the first request, but it only *names* a
-  sandbox; `sandbox/open` is what creates it, and only a write calls it. A reader who
+  sandbox; `sandbox/open` is what creates it, and only a write calls it. A user who
   merely looks costs the KB nothing. The assert form opens it once its lines read
   cleanly and before they are checked, since the checks read the vocabulary the sandbox
   sees through its `genlCx` edge; a form the check then refuses has the edge taken out
@@ -559,13 +562,13 @@ can discard, with nothing arranging for it.
   it to keep cookies across a restart or across replicas. The cookie carries `Secure`
   when the browser reached the site over HTTPS, read through a TLS-terminating proxy's
   `X-Forwarded-Proto` as the origin check reads it.
-- **The context is named from a digest of the token, not the token.** Every reader sees
+- **The context is named from a digest of the token, not the token.** Every user sees
   every context's name — `/find`, `CxWell`'s term page, `/op :contexts` — so a name that
-  carried the token would hand any reader a cookie that resets or writes another
+  carried the token would hand any user a cookie that resets or writes another
   session's sandbox. `CxSandbox` is followed by the first 128 bits of the token's
   SHA-256, and the tag is in neither.
 - **The assert form defaults its context to the sandbox**, so writing somewhere safe is
-  what happens when the reader changes nothing. It is a default, not a lock: the field is
+  what happens when the user changes nothing. It is a default, not a lock: the field is
   editable, and anyone who knows they want `CxNaturalWorld` can type it.
 - **Reset is a real teardown**, not a flag — every sentex in the extent through `edit!`'s
   `:remove`, then the `genlCx` edge, which is not in the extent because
@@ -590,8 +593,8 @@ counts toward no ceiling, so the ceiling bounds a sandbox and not what a session
 The assert page states both numbers.
 
 Opening a sandbox past the cap first resets one through `sandbox/reset!`, the same
-teardown the reader's own control runs, so what the rules derived in it goes with it. A
-sandbox is a reader's work rather than a cache entry, but the browser is a write surface
+teardown the user's own control runs, so what the rules derived in it goes with it. A
+sandbox is a user's work rather than a cache entry, but the browser is a write surface
 anyone can reach, and a fresh cookie per request would otherwise add a context per
 request. The sandbox reset is chosen by a priority that ages, the GreedyDual form:
 
@@ -617,7 +620,7 @@ holding more than the cap is brought down to it by that admission.
 
 ### Belief that changes
 
-`/demo` is the one page that argues rather than reports. Three clicks, in the reader's own
+`/demo` is the one page that argues rather than reports. Three clicks, in the user's own
 sandbox:
 
 1. assert `(bird Pingu)` — `(able Pingu flying)` becomes believed, and nobody asserted it
@@ -629,7 +632,7 @@ against the sandbox, the page is re-read from the KB *after* the write rather th
 from what it intended, and every handle on it links to the record it names — which is the
 whole point, since the claim being made is that this is the engine and not a story about
 one. Which step is offered comes from the KB too (`demo-state` reads what is stored), so a
-reader who reloads, navigates away, or resets lands on the line that is actually true.
+user who reloads, navigates away, or resets lands on the line that is actually true.
 
 Two things it is careful to show rather than assert:
 
@@ -682,10 +685,10 @@ presentation. The starter is schema, so everything asked **of kinds** — the ta
 `transitiveInArg`, disjointness, the predicate meta-ontology — is answerable with no write
 at all, and those cards are computed on render. `looking-at-the-gallery-writes-nothing`
 holds that: rendering three times leaves the sentex count identical. The cards that need
-**individuals** bring their own and write them into the reader's sandbox on an explicit
+**individuals** bring their own and write them into the user's sandbox on an explicit
 click, one at a time.
 
-One hazard worth naming, because it is the way a gallery like this rots: the reader's
+One hazard worth naming, because it is the way a gallery like this rots: the user's
 sandbox holds every example they have run *at once*, so two cards sharing an individual
 can silently falsify each other — establish a card that kills the animal another card says
 is alive, and the second card starts contradicting its own text.
@@ -716,11 +719,11 @@ than blurring them into one list of "conclusions":
   over the spec closure instead, which is what lets a hundred million facts avoid a hundred
   million more ([taxonomy.md](taxonomy.md)). So there is no record, no justification and
   nothing to link; the claim is answered on demand by `isa?` / `ask`. Calling it "derived"
-  would teach a first-time reader something false, and the first thing they would do is go
+  would teach a first-time user something false, and the first thing they would do is go
   looking for the record.
 
 Supertypes are listed nearest-first, `thing` is dropped (true of everything, informative
-about nothing), and anything the same batch stated outright is left out — the reader wrote
+about nothing), and anything the same batch stated outright is left out — the user wrote
 it. Capped at three with the rest counted; a commit that derived nothing renders **no
 callout at all**, because a box reading "0 new conclusions" makes the boring case as loud
 as the interesting one.
@@ -744,7 +747,7 @@ It reports the two conditions separately, because they are independent and the s
 the one that lasts:
 
 - **A prefix.** The load is still running, or was cancelled, or failed. Everything on the
-  page is drawn from what is stored *now*, so a term that has not arrived yet reads as
+  page is drawn from what is stored *now*, so a term that has not arrived yet means
   absent — which is what an absent fact always means here, and never as false. This is
   the ordinary open-world condition, so the strip is deliberately not styled as an error.
 - **No belief and no taxonomy.** With no truth-maintenance network every *believed*
@@ -752,7 +755,7 @@ the one that lasts:
   fully stored KB as one holding no types and no contexts at all. That is the trap worth
   a banner: it is reachable with the job `:done` — a store opened without `:recover?`, a dump
   imported with `:belief? false` or `:belief? :stored` — so nothing about the KB's status
-  hints at it, and a reader's obvious conclusion is that the import failed.
+  hints at it, and a user's obvious conclusion is that the import failed.
 - **Belief from an earlier build.** A store opened with belief installs the image an
   earlier engine build wrote and rebuilds belief behind it. The banner says so while the
   rebuild runs, polls, and leaves the page when the rebuilt belief lands; a write in that
@@ -783,7 +786,7 @@ binds `settle/*rebuilding?*`, which turns the settle's reports off. So a KB in t
 state in which every assert mints a second handle for a sentence already stored.
 `vaelii.core/*write-unrecovered?*` is the opt for a caller who wants them anyway and has
 read what it gives up. This is the browser's own rule one layer down: the caveat tells a
-reader what is provisional, and `writing` below refuses the write rather than caveating it.
+user what is provisional, and `writing` below refuses the write rather than caveating it.
 
 The entry cards on `/kbs` name what switching gets you rather than offering one button
 for two different answers: *Switch to* for a finished KB, **Browse as it loads** for one
@@ -791,7 +794,7 @@ still arriving, **Browse what landed** for one that stopped part-way — which i
 the reason to have stopped it.
 
 **The reads open, the writes refused.** A KB can be read while a job fills it; it cannot
-be *written* while one does. A store mutation lands atomically, so a reader beside the
+be *written* while one does. A store mutation lands atomically, so a caller beside the
 job sees a consistent prefix — but two interleaved writers are not serializable at
 all ([storage.md](storage.md), the single-writer contract), and the job is already
 this process's writer. `write-refusal` asks a third question beside that one and the
@@ -828,7 +831,7 @@ it the only writing job for as long as it runs.
 The refusal renders as a **page**, not an error status, for the reason a catalog refusal
 does: an error status leaves htmx not swapping at all, so the write would look like it
 silently vanished. It **names the job holding the writer** and links to it, since
-"something else is writing" is not an answer a reader can act on. The check is narrow on
+"something else is writing" is not an answer a user can act on. The check is narrow on
 purpose — it asks about the KB this request would actually write, so loading a second KB
 in the background never stops you writing to the one on screen.
 
@@ -870,21 +873,21 @@ assert form's `strength` was tested for presence alone, so any value at all — 
 :monotonic}`.
 
 So each is validated and each refusal is `bad-parameter`: **400**, rendered as a page (the
-chrome is how a reader who hand-edited a URL gets back), naming the parameter, quoting the
+chrome is how a user who hand-edited a URL gets back), naming the parameter, quoting the
 value and saying what would have been legal. The rule holds for every parameter a route
 reads, one reading per parameter: **absent keeps its default, and a value that does not
 read is the 400**.
 
 - A **goal** (`q` on `/levels`, `/inference` and `/provers`) or a **term** (`q` on
-  `/term`, `/assert` and `/edit`) that does not read as EDN. A goal that reads and is not
+  `/term`, `/assert` and `/edit`) that does not parse as EDN. A goal that reads and is not
   a sentence — a bare symbol — still gets the page's own guidance, since the value was read.
 - A **context** (`ctx` on `/levels`, `/inference` and `/provers`) that does not read, or
-  reads as something other than a symbol: `42` names no context, and read as absent it
+  means something other than a symbol: `42` names no context, and taken as absent it
   would ask every context at once.
 - A **handle list** (`handles` on `/edit`, `/edit/preview` and `/retract`) with any element
   that is not a whole number, and a **path id** (`/sentex/:id`, `/why/:id`,
   `/justification/:id`) that is not one. Dropping the element would leave `/edit` a save
-  against fewer handles than the reader selected, and a save against none asserts the text
+  against fewer handles than the user selected, and a save against none asserts the text
   as new.
   A handle that reads and names nothing stored is `check-edit`'s `:unknown-handle`, shown
   in the editor with nothing written (below); an id that names nothing is the page's own
@@ -905,8 +908,8 @@ read is the 400**.
 
 A form's own fields are the one exception, and a deliberate one: the assert form's
 context and sentences, and the editor's text, are checked by the form and answered in it —
-the problem beside the line, the reader's text intact, nothing written — because a 400
-page in place of the form would discard what the reader typed.
+the problem beside the line, the user's text intact, nothing written — because a 400
+page in place of the form would discard what the user typed.
 
 A write route reads its parameters **before** it takes the write monitor, so a refused
 request holds no writer and writes nothing. `/find` answers a pattern it cannot use with its
@@ -932,7 +935,7 @@ rather than places ([contexts.md](contexts.md)), and the levels read through ent
 not resolve one — so the engine answers `:unsupported-context`, which this handler stack
 has no exception middleware to render, and Jetty answers 500. Checked before the read, it
 is the same 400 page, naming the context and the three that are not places. The fragment
-route answers it too rather than an empty list: htmx swaps only a 2xx, so a reader
+route answers it too rather than an empty list: htmx swaps only a 2xx, so a user
 scrolling keeps the rows they had.
 
 `&offset=` is capped rather than refused when it is too large. A continuation cursor is
@@ -945,12 +948,12 @@ last row, and the answer to that is the empty page it already gives.
 **A continuation route answers the empty fragment where a page answers 400**, for an
 `&offset=` that is not a whole number 0 or more and for a goal, context or level it cannot
 read. htmx swaps only a 2xx into a sentinel, so a 400 would leave the sentinel in place to
-fetch the same request on the next scroll; the empty fragment ends the list there. Read as
+fetch the same request on the next scroll; the empty fragment ends the list there. Taken as
 the start, an unreadable offset would append the first page again to the list being
 scrolled.
 The query context above is the one refusal a continuation answers with the 400 itself,
 since it is a value the page's own context box sends and the rows already on screen are
-the answer the reader keeps.
+the answer the user keeps.
 
 ## Page loads that read long
 
@@ -984,10 +987,10 @@ A read still runs to its end. Restarting the browser is what stops one.
 `/stats` holds one table row per list, and each list holds one kind of thing across the
 whole KB. On a corpus of millions of sentexes each is a walk of minutes, so a page load
 reads no list. Defeats and Contradictions show the stored `defeat` and `contradicts`
-counts, one index read each. A stored `defeat` count of zero proves that list empty, so
+counts, one index fetch each. A stored `defeat` count of zero proves that list empty, so
 its row offers no button. The `contradicts` count does not prove the same, because
 `conflicts` also reports inert tuples. A row's button runs its list as a job, and a run
-that comes back empty answers with `/stats` and a note, so the reader needs no way back:
+that comes back empty answers with `/stats` and a note, so the user needs no way back:
 
 - **Defeats** reads the believed `defeat` sentexes (`sentexes-with-functor`), each naming
   the sentex it takes out of belief at its context.
@@ -1063,7 +1066,7 @@ side](#turning-the-layered-drawings-on-their-side)).
 
 ## A sentence across contexts
 
-`/vantage?ctx=<context>&q=<pattern or term>` draws what one sentence reads as from several
+`/vantage?ctx=<context>&q=<pattern or term>` draws what one sentence means from several
 contexts. A pattern `q` reads the stored matches of `q` and of its negation in every
 context (`sentexes-matching` at `CxEverything`). A term `q` reads every stored sentex
 holding it (`find-sentexes`). Each read takes its first 500 matches.
@@ -1128,7 +1131,7 @@ load is doing.
 
 It answers **whether there was a run to stop**, which is not the same question as whether
 the registry still holds the id: a settled job keeps its report there for an hour, so the
-reader who clicks stop the moment a run finishes gets false, and `/jobs/cancel` says
+user who clicks stop the moment a run finishes gets false, and `/jobs/cancel` says
 nothing happened rather than reporting a cancellation over work already done.
 
 **The 250 ms fast path is the detail that makes this usable.** A job that settles inside
@@ -1139,7 +1142,7 @@ Without it every small operation acquires a spinner and a second round trip, and
 where that is true feels slower than the one it replaced.
 
 **An edit waits longer: 5 s** (`edit-wait-ms`). An assert, a save, a retraction and a
-put-back each run as an `:edit` job (`edit-job`), and the reader is looking at the panel
+put-back each run as an `:edit` job (`edit-job`), and the user is looking at the panel
 the result replaces, so the result lands there whenever the settle fits in 5 s. One
 that does not is answered with a panel naming the job (the editor) or with the jobs
 screen (`/assert`, `/removed`); its rows update when the page is reloaded after it
@@ -1257,7 +1260,7 @@ absence would mislead:
 - **`:scope` and `:counters` are separate**, and the literal cache is why. Its entries are
   this KB's and its hit counters are global `AtomicLong`s across every KB in the process,
   since they measure the mechanism rather than a store. The page renders the second as
-  *rates: this process* under the first; without that, a reader takes another KB's work
+  *rates: this process* under the first; without that, a user takes another KB's work
   for this one's.
 - **`:unit` is on every row.** One cache counts literals, another networks, another
   symbols, another records — a column of bare integers over the four compares nothing.
@@ -1275,7 +1278,7 @@ not a cache: the memory of a firing the chainer refused, the set awaiting a re-c
 disjointness and negation ledgers, the reference counts that keep the rule index O(1).
 The test is whether the engine could recompute an entry from what is stored — a cache
 could, and each of those could not, so dropping one would change an answer rather than
-cost a recomputation. The page names them under the cache table, since a reader who
+cost a recomputation. The page names them under the cache table, since a user who
 knows they exist and sees no mention of them cannot tell an omission from a judgement.
 
 Every limit on the page is a **wholesale clear** rather than an eviction: past it the
@@ -1286,7 +1289,7 @@ workload oscillating around a limit pays a full rebuild every time it crosses.
 **The clear is a measuring instrument.** Clear, ask the same question again, and watch the
 miss the second ask no longer gets to skip; nothing is destroyed, since every entry is
 derived. So it is POST and origin-checked like any other write and is deliberately *not*
-behind `writing` — it moves no belief and holds no writer, and a reader most wants it
+behind `writing` — it moves no belief and holds no writer, and a user most wants it
 while a load is running. It leaves the structural caches alone (the symbol pool, the
 compiled relation algebras), and the page names which those are by asking the rows rather
 than by hard-coding them.
@@ -1294,7 +1297,7 @@ than by hard-coding them.
 **A clear reaches the KB it was pressed on, and no further.** The scope split is not only
 a rendering question: a row whose rates belong to the process keeps them through a clear —
 the entries dropped are this KB's alone, and the hit and miss counters every other KB's
-page is reading keep running, since they are a measurement a second reader may be partway
+page is reading keep running, since they are a measurement a second user may be partway
 through. The literal cache and the closure neighbours are those rows — their entries go for
 this KB alone (or for the step holding them), their counters belong to every KB — and no
 other KB loses an entry, a counter or a belief. Zeroing
@@ -1304,7 +1307,7 @@ asking the rows for `:clearable?` and `:counters` rather than by naming a cache 
 that would outlive it.
 
 **A row that cannot be read says so.** The register is open — any namespace may declare a
-descriptor, and the read runs code the reader has never seen — so a read that throws costs
+descriptor, and the read runs code the user has never seen — so a read that throws costs
 its own row and carries an `:error` the page prints in place of the note. Reported as a
 cache that could not answer, never as one that is empty: in a column of dashes those are
 indistinguishable, and a page whose worth is highest while something is already wrong must
@@ -1315,7 +1318,7 @@ the rebindable bounds — the symbol pool's, and every bound read through `limit
 use one. A descriptor is built once, at namespace load, so a constant captured into it is that
 constant forever; that is right for a `def` and wrong for a var whose only reason to be
 dynamic is that something rebinds it. Reporting the root bound while the engine enforced
-another would misstate the one field a reader consults to ask whether a cache is about to
+another would misstate the one field a user consults to ask whether a cache is about to
 flush wholesale.
 
 **The profiler** is folded in because it is the same subject — this process rather than
@@ -1332,7 +1335,7 @@ holds the port, so a later call is free to try again.
 
 **Something links to it.** A diagnostics page with no anchor pointing at it is a page
 nobody reads, so `/stats`, `/kbs` and `/jobs` each carry a line here — the three places a
-reader asking "why is this slow" lands — and `web_caches_test` asserts all three rather
+user asking "why is this slow" lands — and `web_caches_test` asserts all three rather
 than leaving them to review.
 
 ## What a page costs
@@ -1368,14 +1371,14 @@ round-trip under `--attach`.
            (heavierThan ?x ?y))
   ```
 
-  A rule read as one line is a rule read by counting parentheses: which literals are the
+  A rule taken as one line is a rule read by counting parentheses: which literals are the
   conditions and which one is the conclusion is exactly what a single line runs together.
   One literal to a line separates them, and the indent says which side of the arrow each
   is on. The indent is counted in **characters**, which is exact rather
   than approximate because every sentence on this page is set in the monospace face
   (`--mono`) and the span holding the newlines is `white-space: pre-wrap`; it is the
   printed width of the functor and its parenthesis, the same arithmetic a Clojure editor
-  does, and it survives a reader's own font size because both sides scale with it.
+  does, and it survives a user's own font size because both sides scale with it.
   `pre-wrap` rather than `pre` so a line too long for the viewport wraps instead of
   widening the page. Only `implies` and the n-ary connectives break; an antecedent
   literal is a unit, and breaking inside one would be indenting argument positions.
@@ -1392,8 +1395,8 @@ round-trip under `--attach`.
   ```
 
   A rule opened for editing arrived as one long line where the row above it was laid
-  out. The whitespace is not read back — `read-entries` reads EDN **forms** and the save
-  diffs by content — so the layout is for the reader and the sentence reaching the KB is
+  out. The whitespace is not read back — `read-entries` parses EDN **forms** and the save
+  diffs by content — so the layout is for the user and the sentence reaching the KB is
   the one that was there.
 - **Parens are coloured by how deep they are nested.** A sentence is a tree printed as a
   line, and the parens are the only thing saying where a subterm ends — `(implies (and
@@ -1414,7 +1417,7 @@ round-trip under `--attach`.
   custom properties in `vaelii.css`.
 - **A row is a circle and a sentence.** Every case the badge distinguishes is already
   one colour, so a word beside it says the colour twice: `backward rule` next to the
-  purple circle adds nothing to a reader who has the scale and is two words of noise to
+  purple circle adds nothing to a user who has the scale and is two words of noise to
   one who is reading the sentence. The reading stays in the `title`, where it costs the
   row nothing; the handle is what `data-h`, the link and the `title` carry; and belief is
   `state-tag`'s, which names the *reason* a row is OUT and says nothing on a row that is
@@ -1428,7 +1431,7 @@ round-trip under `--attach`.
   where the sentence starts.
 - **A handle inside a sentence renders as the sentence it names.** A meta-sentex points
   at a stored sentence by its handle — `(except (sentexHandle 41))` hides one,
-  `(exceptWhen <query> (sentexHandle 41))` guards a rule — and a reader shown the integer
+  `(exceptWhen <query> (sentexHandle 41))` guards a rule — and a user shown the integer
   has been told a sentex is hidden and not which one. `render-form` expands it through
   `handle-ref`, so one branch covers every surface that prints a meta-sentex: a term-page
   row, the sentex page, a preview's `excepts` line. The expansion carries the ids
@@ -1458,7 +1461,7 @@ round-trip under `--attach`.
   cost; it also missed the sibling arm, which stores no pair to find. `describe` on `dog`
   went from 7.75 ms to 2.10 ms.
 - **A large root extent is counted, not read.** Every group on a term page comes off an
-  index read bounded by its answer — except the two extents. Reading a root materializes
+  index fetch bounded by its answer — except the two extents. Reading a root materializes
   every handle under it before a single record can be taken off it, so on a large store
   the page pays for millions of handles at `genl` or at a large context to render sixty
   rows. So past `extent-defer-cap` (20,000) the group renders its O(1) stored count and
@@ -1476,7 +1479,7 @@ round-trip under `--attach`.
   predicate's extent does. Left out of the bound, a large context's page read
   50,000 records of its term index on every request and discarded them as truncated.
 - **The concept graph is bounded before its first read, not after.** Its relation flank is
-  read off the index groups the term page built anyway, its taxonomy is probed only where
+  derived from the index groups the term page built anyway, its taxonomy is probed only where
   the closures the page already read say there is something, and every expansion is spent
   from a hard budget of fourteen a side, six for the rows and eight for the edges between
   them, so the picture's expansions cost at most 56 reads whatever the fan-out. Capping
@@ -1493,7 +1496,7 @@ round-trip under `--attach`.
   estimate an unknown proportional face forced; the CSS size, the x-height adjust and
   `char-w` move together or the boxes stop fitting their labels. A node is a **box** (a
   3px corner, `.g-box`) rather than a pill: a fully-rounded end eats the width a long term
-  needs, and two adjacent nodes read as one capsule.
+  needs, and two adjacent nodes appear as one capsule.
 - **Search reads the vocabulary, never the sentexes.** `/find` filters the index's term-name
   set through `vaelii.core/find-terms`, so it costs the number of distinct terms.
   A query carrying no regex metacharacter is matched as a **case-insensitive substring**,
@@ -1516,7 +1519,7 @@ KB stores. `data-h` is there for one reason: an out-of-band swap after a save ad
 every copy of a row by it.
 
 The one control a row carries is **`[edit]`**, shown on hover or keyboard focus and
-holding its space either way, so a page of rows reads as sentences rather than as a
+holding its space either way, so a page of rows looks like sentences rather than like a
 column of controls and nothing reflows as the pointer crosses one. It is an ordinary
 htmx `GET /edit?handles=<h>` into the editor panel — a `<button>` rather than a link, so
 `hx-boost` leaves it alone and the press beside it stays a text selection.
@@ -1558,8 +1561,8 @@ renders first.
   (its `exceptWhen` guard is a separate meta-sentex and is *not* carried, so editing a
   guarded rule drops the guard; an `(unknown S)` antecedent is an ordinary literal in the
   rule body and round-trips).
-- **The text is read as forms, not as lines.** `read-forms` reads successive EDN forms
-  off a `LineNumberReader`, so a sentence may be laid out over as many lines as it needs
+- **The text is taken as forms, not as lines.** `read-forms` reads successive EDN forms
+  off a `LineNumberUser`, so a sentence may be laid out over as many lines as it needs
   and a problem still names the line the form opens on. Reading stops at the first form
   that does not read: everything after an unbalanced one is *inside* it, so going on
   would report one mistake many times. `read-entries` sorts the forms it answers into
@@ -1587,14 +1590,14 @@ renders first.
   that would lose their last witness — computed to a fixpoint from the justification
   graph, the same criterion the sweep applies (a datum goes when it is not a premise in
   its own right and every justification concluding it has an argument that is going).
-  The list is what the sweep deletes, not what the reader stops believing: a derived
+  The list is what the sweep deletes, not what the view context stops believing: a derived
   sentex that is stored and OUT, defeated by a negation, is deleted by the sweep and
   listed with a dimmed badge. The walk stops at 200 and says so. A named handle derived from something that stays
   is listed under **Stays** with why and a `/why` link: `retract!` takes a premise mark,
   so a derived sentex has nothing to take and an asserted-and-derived one loses its mark
   and stays believed on its derivation (`retraction-plan`). The button counts what the
   write changes, and a selection in which nothing would change has none. Its GET writes
-  nothing; only its POST retracts. The answer is read off the store after the settle —
+  nothing; only its POST retracts. The answer is derived from the store after the settle —
   "Retracted" only when a named handle is gone, "Nothing retracted" otherwise, a named
   handle still stored listed with why — and it deletes every row that is actually gone
   out of band.
@@ -1664,8 +1667,8 @@ renders first.
   to (`guard/wrap-host-allowed`, the same guard the daemon serves behind): on the
   loopback default only loopback names are answered, and anything else gets 400. That
   is what closes **DNS rebinding**, the attack an origin check cannot see — a rebound
-  name is genuinely same-origin with the attacker's page — and it wraps the reads as
-  well as the writes, because a rebound page reads a KB as happily as it writes to
+  name is genuinely same-origin with the attacker's page — and it wraps the reads
+  as well as the writes, because a rebound page reads a KB as happily as it writes to
   one, and reading it is what an attacker came for. `VAELII_ALLOWED_HOSTS`
   (comma-separated) overrides the list for a setup that legitimately presents another
   name — a reverse proxy preserving the original `Host`, a local alias. A request
@@ -1699,7 +1702,7 @@ renders first.
 effect — the same functions in the same order, reporting each failure under the `:type`
 keyword `assert` would have thrown, storing nothing. The browser is its first caller:
 every write form — the editor's Save, the assert form and the retract POST — runs `check-edit` over the batch it is about to apply and
-renders the problems against the lines that produced them, so the reader sees
+renders the problems against the lines that produced them, so the user sees
 `line 2 · not-ground · not ground: (parentOf Tom ?x) contains a variable` instead of a
 stack trace. It adds no work when the content is fine, and the alternative — attempt
 the write and catch — writes the good half of a batch before failing on the bad half.
@@ -1744,7 +1747,7 @@ handler that previews (`v/preview` asserts and rolls back) is a `:write` like on
 stores. A route naming both `:post` and `:write` is refused, since both are a POST.
 
 A handler answers hiccup, which the browser sends as a fragment, or a ring response map.
-A fragment suits a route the extension's own markup loads into a target. A route a reader
+A fragment suits a route the extension's own markup loads into a target. A route a user
 opens from the menubar, the address bar or a bookmark answers `(web/page req title body…)`
 instead. That call draws `body` inside the browser's header and menubar on a plain
 request, and answers the `#main` region alone when htmx asks, as the browser's own pages
@@ -1757,7 +1760,7 @@ renders with, each the one the browser's own pages call:
 | Helper | |
 |---|---|
 | `local-kb` | the in-process KB behind `env`, or nil under `--attach` — the check before work that needs the KB in this process |
-| `read-form` | a request parameter read as EDN, nil when it does not read |
+| `read-form` | a request parameter parsed as EDN, nil when it does not read |
 | `render-form`, `term-link` | a sentence or term as every page draws it |
 | `consequences` | the panel the editor's lookahead renders, for any batch ([Editing sentexes](#editing-sentexes)) — from a `:write` route |
 | `stored-sentexes` | what a write stored and what followed from it ([What followed from a commit](#what-followed-from-a-commit)) |
@@ -1833,9 +1836,9 @@ links, `/sentex/<h>` and `/justification/<jid>`, name a handle (`web_test`,
 **`/provers` lists the registry `ask` reads: every prover registered on the KB, in vector
 order.** Each row gives the prover's record class, the predicate names it claims, the
 predicates it reads to answer them, its cost tier, its completeness claim, and whether it
-is a built-in or was registered on this KB. The claimed names come from `support-functors`
-for a supporting prover, from the `:pred` of an evaluatable, and otherwise from
-`default-prover-functors` for a built-in. Each claimed name and source is a link to its
+is a built-in or was registered on this KB. The claimed names come from a supporting
+prover's non-empty `support-functors`, from the `:pred` of an evaluatable, and otherwise
+from `default-prover-functors` for a built-in. Each claimed name and source is a link to its
 term page.
 
 **A goal in `q`, with `ctx`, is planned above the registry.** The page renders the same
@@ -1862,7 +1865,8 @@ The registry order breaks the stable-sort tie in the union path and decides noth
 **The reads column is the `support-sources` a `SupportingProver` reports.** A `—` means
 the prover implements no `SupportingProver`, not that it reads nothing: a prover whose
 `applicable?` reads a stored declaration reports no source. A census line counts the
-registry by cost tier and by completeness, so the unoccupied `:search` tier is visible.
+registry by cost tier and by completeness, so the `:search` tier and its one member are
+visible.
 
 The page reads `(vaelii.core/provers kb)` through the daemon op `:provers`, so it works
 under `--attach`. `add-prover` and `add-evaluatable` append to the registry, and the page
@@ -1914,7 +1918,7 @@ each operator's link (`web_network_test`,
 
 **The `ctx` parameter takes a ground context application as well as a name**, since a sign
 network over time is stated per slice, `(CxTimeFn CxBath Filling1)`, and `v/sign-reading`
-reads an application at the context it names. A value that does not read, or reads as
+reads an application at the context it names. A value that does not read, or means
 anything but a symbol or a list, or as a variable, is the 400 of `bad-parameter`, and so is
 an application no context function heads. A query context is the 400 of
 `unsupported-context`.
@@ -1991,11 +1995,11 @@ question, the one an author wants while writing — so a KB that *arrived all at
 nothing newly anything, the arising pass sits it out, and every clash it holds is
 invisible until something asks. An imported corpus is exactly that case. The answer is
 computed on demand and not filed, so the page says it was computed just now rather than
-letting it read as one more accumulated ledger.
+letting it be taken as one more accumulated ledger.
 
 The violations list beside it names the **run** that dropped each conclusion, because the
 ledger accumulates across runs and caps at the newest 1000 — which run a drop belongs to
-is not something the reader can infer from its position in the list.
+is not something the user can infer from its position in the list.
 
 ## Long lists continue
 
@@ -2003,8 +2007,8 @@ A capped list ends in a **sentinel row** that fetches its own next page —
 `hx-trigger="revealed, click, keyup[key=='Enter']"`, replacing itself with the rows that
 come back. So a tail nobody scrolls to adds no work, and one that is scrolled to is
 reachable rather than reported as "N more not shown". `click` is the same request for a
-reader who would rather ask, and for a viewport too tall to produce a scroll event;
-Enter is that reader's keyboard, and the sentinel is focusable so they can reach it.
+user who would rather ask, and for a viewport too tall to produce a scroll event;
+Enter is that user's keyboard, and the sentinel is focusable so they can reach it.
 
 These lists cap and continue: an index group on the term page (60
 rows), the `/find` results (200), each level on `/levels` (25), one level of either
@@ -2044,7 +2048,7 @@ consumes the click on whatever it contains, so the term inside one toggled the d
 instead of opening the term's page — and a term is a link to its page everywhere else on
 the site. Here the caret is the only thing that toggles, the term beside it is an ordinary
 link, and `.tree-tog:not(:checked) ~ ul.tree-kids { display: none }` does the opening, so
-a reader with no script still works the tree. The checkbox's id keys on the edge
+a user with no script still works the tree. The checkbox's id keys on the edge
 (`pred`, `node`), which is what a disclosure *is*: a type reachable by two parents is a
 different disclosure under each.
 
@@ -2085,7 +2089,7 @@ one — the rankings taken are the ones the index already answers in O(1):
   that. It is the front page's lattice fallback and the whole of the stats table.
 - **Types, by how many things they are separated from.** One frequency pass over the pairs.
   Below the cap the pairs themselves are the answer and are listed as before; above it,
-  what a reader can use is which types the ontology's partitions are *about*, each linking
+  what a user can use is which types the ontology's partitions are *about*, each linking
   to its own page where its partners are now listed.
 
 And one ranking deliberately **not** taken: ordering the type tree's ~6,000 children of
@@ -2095,7 +2099,7 @@ because it is a closure read per child rather than per row shown. The tree stays
 order and stays lazy. A ranking that costs more than the page is not a ranking the page can have.
 
 The front page also opens with **what the KB is** — sentexes, types, contexts, terms, four
-O(1) reads, the question a reader landing on an unfamiliar corpus asks before anything
+O(1) reads, the question a user landing on an unfamiliar corpus asks before anything
 about its contents. A row of the section titled "Core predicates" is the term's `(comment …)` sentex, clipped to one line with the whole text in its `title`. The section says "Documented terms" wherever the KB has more commented
 terms than it can sort: on the shipped schema every one of them is engine vocabulary, and
 on an imported corpus there are of the order of a hundred thousand, and calling those core
@@ -2134,14 +2138,14 @@ lists and every index group on a term page share it (`group-order`), which leads
 term's own `(comment …)` and then falls to context and handle. It is chosen for
 exactly one property — paging is a re-slice of the same sequence at an offset, so the
 order has to be one a later request reproduces exactly, and a content ordering moves under
-every write, which would show a reader who scrolled past an offset a row twice or not at
+every write, which would show a user who scrolled past an offset a row twice or not at
 all. Two things it is not. It is not a **ranking**: the previous section is where the page
 ranks, and nothing about being asserted first makes a sentex more interesting. And it is
 not a **cap**: nothing is dropped by it, the sentinel walks the whole group, and the count
 beside a group's heading is its stored total rather than the page's.
 
 **Past `group-sort-cap` (20,000) a group is not ordered at all** — it pages in the order
-the index read it in, which is reproducible for an unchanged store and is therefore the
+the index fetch it in, which is reproducible for an unchanged store and is therefore the
 one property paging needs. Ordering means realizing the whole group and printing a context
 per member to show sixty rows: at `genl`, whose predicate extent on a large store holds
 millions of sentexes, that cost grows with the extent and is paid twice per page. The same
@@ -2155,7 +2159,7 @@ about them — not a ranking recomputed per term:
 
 1. **the argument positions**, ascending — `(comment dog "…")`, `(genl dog mammal)`,
    `(arg parentOf 1 animal)`. A term sits in an argument of the sentences that *declare*
-   it, and those are what a reader arriving at the page came for. Inside the first of
+   it, and those are what a user arriving at the page came for. Inside the first of
    them the term's own **comment sorts first**: it is what the term says it is, and
    allocation order would otherwise put it wherever it happened to be asserted. Part of
    the sort key, never a row lifted out of the sequence — paging re-slices that sequence
@@ -2170,7 +2174,7 @@ about them — not a ranking recomputed per term:
    whose first sixty rows say nothing about the term itself.
 
 **The extents are ordered largest-last**, the one place size decides rather than
-directness. The bottom of the page is where a list goes on loading as a reader scrolls,
+directness. The bottom of the page is where a list goes on loading as a user scrolls,
 so an extent of millions there is a list they walk into, where the same list above a
 short one is a wall to get past.
 
@@ -2182,7 +2186,7 @@ than the extent.
 
 A type's or a predicate's page opens its prose column with the term's **definitional
 block**, under the heading **Definition**: one line per part `definitional_predicate`
-names, read off `describe`'s `:definitional-block`. A sentence about the term is in the
+names, derived from `describe`'s `:definitional-block`. A sentence about the term is in the
 block when the KB classifies its predicate `definitional_predicate`. The block is a
 summary: each sentence it draws is also listed in its index group below it, and the
 index groups list each sentence naming the term exactly once. A type lists
@@ -2249,7 +2253,7 @@ The parents line lists the term's minimal direct parents: a direct parent anothe
 parent is strictly below is left out, since the block is a summary and the lower parent
 already says it. `causal` stores `(genl causal temporal)` and, through `(partition thing
 causal acausal)`, an edge to `thing`, and its parents line shows `temporal` alone. Only
-strict subsumption prunes: of two parents each below the other, as a reader below two
+strict subsumption prunes: of two parents each below the other, as a view context below two
 contexts with opposite `genl` edges sees them, the first in printed order stands for both.
 
 A part the KB holds nothing for is tagged **missing**, beside an **add** link
@@ -2257,7 +2261,7 @@ that opens the assert form on a sentence supplying it (`(comment dog "")`, `(gen
 deliberately incomplete as the assert form's term seed is. Each sibling carries what decides it against the term, as
 `subsumption-statuses` reads the pair: `genl`, `spec`, `disjoint`, `orthogonal` for a
 declared overlap, or `overlaps` with the shared instance or shared subtype that shows one,
-which is what the `:open-sibling-pair` pass of `kb-integrity` reads as decided. A sibling
+which is what the `:open-sibling-pair` pass of `kb-integrity` means decided. A sibling
 nothing decides is tagged missing, with one link seeding `disjoint` and one seeding
 `orthogonal`. The siblings are the types sharing a parent the parents line shows, capped at
 `describe`'s limit with the remainder counted. The line shows the first 12 siblings in
@@ -2272,7 +2276,7 @@ heading, leaves the conclusions out of every group on the page. No belief moves 
 count changes — the heading still says how many sentexes are *stored* in the group — and
 the discriminant costs no read of its own: an asserted record carries a `:strength` and a
 derived one does not, which is the same thing the badge draws a ring for, so a row the
-reader sees as derived is a row the filter leaves out. It is deliberately not
+user sees as derived is a row the filter leaves out. It is deliberately not
 `vaelii.core/premise?`, which asks the network whether anything concludes the sentex — a
 sentex can be asserted **and** derivable, and the two answers then disagree with each
 other and with what the page drew.
@@ -2296,7 +2300,7 @@ the group was going to read anyway. And it does not turn a page into a scan: the
 bounded at `derived-scan` (5,000) records per page, so a group holding one premise in a
 million still fills its pages one bounded, resumable request at a time. An offset means
 the same thing under either setting — it indexes the group's **records**, not the rows
-that survived the filter — so a reader who toggles part way down a list neither sees a
+that survived the filter — so a user who toggles part way down a list neither sees a
 row twice nor steps over one. The sentinel then carries no number: what is behind it is
 records, and how many of them are premises is not known until they are read.
 
@@ -2339,7 +2343,7 @@ A sentence is rendered structurally, not as one opaque string:
   negation distinguishable from an asserted one. A **bar** through the shape marks a
   negation, and a **dot** marks a defeasible rule; a rule running both ways splits its
   glyph down the middle, each half in its own colour. **Colour** says the kind, on a
-  scale a reader learns once: **red** a negation, the page's title ink a monotonic fact
+  scale a user learns once: **red** a negation, the page's title ink a monotonic fact
   (white on the dark theme, near-black on the light one), **yellow** a default fact,
   **green** one the engine derived rather than was told, **blue** a forward rule,
   **purple** a backward rule, **black** an inert rule — stored, and chaining in neither
@@ -2351,7 +2355,7 @@ A sentence is rendered structurally, not as one opaque string:
   inside an OUT one reads at full colour. The arguments of a `Quote` or a `Quasiquote` are
   a mention and dim by the same factor on top of the sentence's own (`quotation`), and an
   `Unquote` hole inside a `Quasiquote` returns to the sentence's colour. Negation outranks every other case, because a
-  reader who misses a `not` has the sentex backwards and no other confusion costs that. Its `title` carries
+  user who misses a `not` has the sentex backwards and no other confusion costs that. Its `title` carries
   the same reading in words and the handle, so the number and the scale are one hover
   away and lists stay scannable. The glyph is Vaelii Mono's. With `VAELII_FONT=system`,
   or when the font fails to load (`vaelii.js` adds `.font-fallback`), the stylesheet
@@ -2392,7 +2396,7 @@ A sentence is rendered structurally, not as one opaque string:
 A ground `(F a…)` under a `reifiable_function` is stored as an opaque constant in the
 reserved `nat/` namespace ([nat.md](nat.md)) — that is how a function term gets indexed,
 retracted and truth-maintained like any symbol. A `nat/`-namespaced gensym is not a name
-anybody wrote and says nothing to a reader, so **no page shows one**. Every term goes through
+anybody wrote and says nothing to a user, so **no page shows one**. Every term goes through
 `term-link`, and a reified one renders as the expression it was minted from:
 
 > **(** `FruitFn` `AppleTree` **)**
@@ -2402,7 +2406,7 @@ decorative. They take the violet of the individual role, the colour the function
 between them takes. A reified term is a *term* that happens to have structure, and it sits in
 sentences beside ordinary compounds — on the constant's own page `(natFormula K E)`
 renders K and E identically otherwise, so the constant and the literal expression it is
-mapped to would read as the same thing said twice. Weight and colour separate them. The
+mapped to would be taken as the same thing said twice. Weight and colour separate them. The
 **opening paren links to the constant's page**, the one place its `natFormula` map, its
 materialized result types and its uses are listed — so the reified term stays reachable
 without ever being spelled out. Nesting works the same way at every level, and each
@@ -2411,11 +2415,11 @@ by a function or a context spelling (`term-compound?`), takes plain parens in th
 ink (`.struct-paren`) instead of a depth colour. Its opening paren links to its own term
 page in the same way.
 
-It reaches past the prose, because a leak anywhere is a reader seeing a gensym: the page
+It reaches past the prose, because a leak anywhere is a user seeing a gensym: the page
 `<title>`, the concept graph's node label and its `aria-label`, the index key each group
 displays, and the **assert form's textarea** — which matters most, since a textarea is
 content on its way back *in* and `assert` reifies a ground NAT to the constant already
-minted, where a hand-typed constant would be a reader writing about an opaque
+minted, where a hand-typed constant would be a user writing about an opaque
 identity. The constant is held by what a machine reads back: the `href` of
 the link to its own page, and a hidden field a form posts back.
 
@@ -2452,15 +2456,15 @@ accent pair, the term-role colours (`--t-*`) and the nine-step spectrum (`--rb1`
 - **A region folds by its caret.** The caret beside a region's title is a `<button>`: it
   sets `data-folded` on the nearest `[data-panel]`, which the sheet reads to hide
   everything in the region but its title row. The title row stays, so the same caret
-  unfolds it and the page stays folded where a reader folded it. Which regions are folded
+  unfolds it and the page stays folded where a user folded it. Which regions are folded
   is held in `localStorage` **per path** under each region's index, and re-applied after
-  every htmx swap — a region fetched into the page arrives unfolded, whatever the reader
+  every htmx swap — a region fetched into the page arrives unfolded, whatever the user
   last said about a region with that index on another page. Both the front page's five
   regions and a term page's index groups carry one, since both draw the same row.
 - **The spectrum.** `--rb1` … `--rb9` are vaelii.com's nine-step scale in its order —
   red, orange, amber, green, teal, cyan, blue, violet, pink — declared once per mode
   beside the surfaces. Anything that counts (a paren's nesting depth, a badge's kind)
-  counts along it **from `--rb1`**, so red is what a reader meets first at every one of
+  counts along it **from `--rb1`**, so red is what a user meets first at every one of
   them. The four palettes pick an accent *pair* out of their own values and leave the
   spectrum alone; only the rainbow palette's gradient treatments read the whole scale.
 - **One control shape.** A `<button>` is a square frame around a label, filled only when
@@ -2472,7 +2476,7 @@ accent pair, the term-role colours (`--t-*`) and the nine-step spectrum (`--rb1`
   (carrying the active KB's name) and the two round colour controls at the lower right,
   and a **menubar** to the top-level tools (Ontology
   `/`, Reasoning `/reasoning`, Query `/levels`, Assert `/assert`, which writes into the
-  reader's sandbox, Removed `/removed`, Provers `/provers`, Stats `/stats`, Jobs `/jobs` carrying the
+  user's sandbox, Removed `/removed`, Provers `/provers`, Stats `/stats`, Jobs `/jobs` carrying the
   running-job count; vaelii.js marks the one matching the current path active, the KB
   link included). The menubar starts beside the logo and runs left to right. From 63rem it
   runs along the top row, over the KB link and the dots. Links an extension adds sit on a
@@ -2497,11 +2501,13 @@ accent pair, the term-role colours (`--t-*`) and the nine-step spectrum (`--rb1`
   resolves to a **single term** — the only match, or one it names exactly — jumps
   straight to that term's page (so `parentOf` lands on it even though it is a substring
   of `grandparentOf`), setting `HX-Push-Url` so the address bar follows.
-- The **running version** is the browser process's own, read once at namespace load from
-  `META-INF/maven/com.vaelii/vaelii/pom.properties`, and its tooltip gives the git
-  revision. Leiningen writes that file when it starts the JVM and the jar carries it, so
-  a source reload moves neither value. Under `--attach` the label names the browser's
-  build, not the daemon's. A classpath without the file renders no label.
+- The **running version** is the browser process's own, read once at namespace load. When
+  the classpath holds the engine's source, the label is the checkout's `project.clj`
+  version and its tooltip gives the checkout's git HEAD; a jar's label comes from
+  `META-INF/maven/com.vaelii/vaelii/pom.properties`. A checkout's `target/classes` copy
+  of that descriptor names an earlier build there, so the source checkout is read first.
+  A source reload moves neither value. Under `--attach` the label names the browser's
+  build, not the daemon's. A classpath with neither renders no label.
 - A whole page's **HTML source** takes a newline before each block element's opening tag
   and after its closing tag (`line-break-at`), so the source reads one element per line.
   Inline elements and text stay as hiccup rendered them. A fragment htmx swaps carries no
@@ -2519,7 +2525,7 @@ accent pair, the term-role colours (`--t-*`) and the nine-step spectrum (`--rb1`
   monospace faces; `VAELII_FONT=system` selects them alone and draws the badge as a
   circle.
   [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) (proportional,
-  `--prose`) sets English written for a reader: a paragraph, a hint, and the text of a
+  `--prose`) sets English written for a user: a paragraph, a hint, and the text of a
   string argument between its quotes (`.str-text`). The quotes, and any term or formula
   a `comment` marks up, keep `--mono`. The string's text keeps the sentence's
   `--x-height`, so the two faces stand at one x-height on a line. Body copy is the only place the two meet, and the
@@ -2545,7 +2551,7 @@ accent pair, the term-role colours (`--t-*`) and the nine-step spectrum (`--rb1`
   and what keeps the header and an open editor from being torn down by a navigation. Scoping it costs one thing back, which the swap pays explicitly: a
   boosted swap whose target is not the body scrolls that target *into the viewport*, so `#main`
   alone would land every navigation with the header — logo, search box, menubar — scrolled
-  off the top of a page the reader never scrolled. `show:window:top` says where to land
+  off the top of a page the user never scrolled. `show:window:top` says where to land
   instead, which is where an unboosted navigation lands. A continuation sentinel sets its
   own swap and so keeps the page still, which is the whole point of it. The active search
   is the one bespoke widget.
@@ -2556,7 +2562,7 @@ accent pair, the term-role colours (`--t-*`) and the nine-step spectrum (`--rb1`
   it is a trap of the same reach: an attribute written for the element that needs it
   quietly re-aims every request underneath. Three rules follow, and
   `web_htmx_test` rebuilds htmx's own resolution over each page's rendered HTML to hold
-  them. **A poll is not a request the reader made** — the four panels that watch a
+  them. **A poll is not a request the user made** — the four panels that watch a
   running load or export set `hx-indicator` to `unset` (one `polling` helper renders all
   four, so they cannot drift), or each would sweep the top-of-page bar every second or
   two for the whole of a load and report the page as loading when nothing is in flight.
@@ -2580,7 +2586,7 @@ accent pair, the term-role colours (`--t-*`) and the nine-step spectrum (`--rb1`
 - **Palette and theme.** Two header controls, both dots painted in what they control,
   both persisted in `localStorage` and applied by a tiny pre-paint `<head>` script so
   the page never flashes the wrong colours. They are vaelii.com's two controls, values
-  included, so the browser and the site read as one system:
+  included, so the browser and the site appear as one system:
   - a **theme dot** — half the page's ink, half its ground — flipping **light against
     dark**. Every colour is a CSS variable, and the base `:root` block holds the dark
     palette. A `@media (prefers-color-scheme: light)` block scoped by
@@ -2657,7 +2663,7 @@ Four jobs, all of them keyed on the caret and none of them htmx-expressible:
 would do — the same diff `edit-post` computes, read through `v/preview` instead of
 `v/edit!`. `preview` hands the KB back at the same handles, so it is a read, and it runs
 on a 600 ms pause in the typing rather than behind a confirmation. A form that does not
-read is reported there too: the reader is told while the caret is still in the form that
+read is reported there too: the user is told while the caret is still in the form that
 caused it, instead of on the far side of a save that did not go through. It posts through
 `writing` because a preview holds the single writer for its duration.
 

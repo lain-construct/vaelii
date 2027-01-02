@@ -222,7 +222,7 @@
 
 (defn classify-local
   "The skeptical/credulous classification of the KB's current dilemmas, or with `context`
-  of the dilemmas a reader there reads (`clashes/contradictions-at`), from the JTMS
+  of the dilemmas a view context there reads (`clashes/contradictions-at`), from the JTMS
   dependency graph with no backend.  Returns `{:true #{} :supportable #{} :false #{}
   :refinable #{}}`, or nil when there is no dilemma: a datum `context` believes, or with
   none its own context, is `:true` when every optimal resolution keeps it, `:supportable`
@@ -283,7 +283,7 @@
                                    (clashes/ranked (clashes/contradictions-at kb context))))}))))
 
 (defn classify-datum
-  "Handle `h`'s class over the optimal labelings of the dilemmas a reader at `context`
+  "Handle `h`'s class over the optimal labelings of the dilemmas a view context at `context`
   reads: `:true`, `:supportable` or `:false`, or nil when no such dilemma classifies it.
   `classify-local`'s answer, with a backend's member-component classification for a
   `:refinable` member.  The `(bravely S)` / `(cautiously S)` prover reads it."
@@ -369,7 +369,7 @@
 
 (defn label-dilemmas
   "`do/labeling`: classify the dilemmas `kb` holds and commit one optimal labeling of them
-  inside `ctx`, both read off `local-labeling`.  Records the program, carrying the
+  inside `ctx`, both derived from `local-labeling`.  Records the program, carrying the
   classification and the kept assumptions (`:keep`), in `kb`'s `:program` slot; writes
   `(genlCx ctx base)` and a `:monotonic` copy in `ctx` of each kept assumption, in content
   order.  Throws `:labeling-inconsistent` when the two disagree.  Returns `{:context ctx

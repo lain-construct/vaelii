@@ -6,7 +6,7 @@
 
   A page is a read, and over a KB of millions of sentexes some reads run for minutes or
   more. Without this, the request holds its server thread for the whole read and the
-  reader gets a spinner. A reader who clicks again, or reloads, starts a second read of
+  user gets a spinner. A user who clicks again, or reloads, starts a second read of
   the same page beside the first. Neither read can be stopped from outside: interrupting
   a thread inside a disk store's read closes the store's file channel. So the protection
   is to never start a second copy of a read, and to show what is running.
@@ -65,7 +65,7 @@
 
 (defn- request-key
   "What makes two loads the same read: the method, the URL, the query and the session,
-  since a page reads the reader's own sandbox."
+  since a page reads the user's own sandbox."
   [req session-of]
   [(:request-method req) (:uri req) (:query-string req) (session-of req)])
 
@@ -85,7 +85,7 @@
     (when-let [e (get-in @state [:running id])]
       (swap! state #(-> %
                         (update :running dissoc id)
-                        ;; only a text body can be handed to a second reader: a stream is
+                        ;; only a text body can be handed to a second consumer: a stream is
                         ;; consumed by whichever writes it first
                         (cond-> (or (nil? (:body (:ok resp))) (string? (:body (:ok resp)))
                                     (:error resp))
@@ -119,7 +119,7 @@
 (defn wrap
   "Guard `h`'s page loads (see the namespace doc). `waiting` renders the page a load past
   `detach-ms` is answered with: `(waiting req entry)`, `entry` carrying `:id`, `:uri`,
-  `:query` and `:started`. `session-of` names the reader's session in a request."
+  `:query` and `:started`. `session-of` names the user's session in a request."
   [h waiting session-of]
   (fn [req]
     (if-not (page-load? req)

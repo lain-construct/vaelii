@@ -178,7 +178,7 @@
 
 (deftest the-registered-calculus-list-follows-the-registry
   ;; `registered-calculi` holds one memo entry keyed on the registry's identity, and a
-  ;; registration swaps the atom.  Read off bare `{:provers atom}` maps, since a second KB
+  ;; registration swaps the atom.  Taken from bare `{:provers atom}` maps, since a second KB
   ;; would clear the scratch space under the fixture.
   (let [registered {:provers (atom [(space/spatial-prover)])}
         bare       {:provers (atom [])}]

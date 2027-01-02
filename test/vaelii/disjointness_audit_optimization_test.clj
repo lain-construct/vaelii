@@ -141,7 +141,7 @@
       (is (= #{:coextensional} (:statuses row)))
       (is (= :coextensional (:status row))))))
 
-(tu/deftest-kb the-scoped-reader-ignores-global-row-callbacks
+(tu/deftest-kb the-scoped-read-function-ignores-global-row-callbacks
   (tu/with-terms [root_kind first_kind second_kind]
     (let [cx (tu/tmp-ctx)]
       (v/assert kb (list 'genlCx cx 'CxUniverse) 'CxUniverse)

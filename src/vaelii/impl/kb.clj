@@ -24,6 +24,7 @@
             [vaelii.impl.except :as exc]
             [vaelii.impl.feed :as feed]
             [vaelii.impl.graph :as graph]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kv :as kv]
             [vaelii.impl.memory :as mem]
@@ -86,7 +87,7 @@
   "Every `:backend` name, sorted — `backend-modes` is past the size at which a map
   literal keeps its order, so the list is sorted rather than claiming one.  Public for
   `opt-keys`' reason — it is the answer to \"is this a real backend?\", and a caller who
-  can ask does not have to find out from a refusal — and because the list has readers
+  can ask does not have to find out from a refusal — and because the list has view contexts
   outside this process: the suite's configuration list (`scripts/lib/suite-configs.sh`),
   the parity test (`backend_parity_test`) and docs/storage.md's table each cover it, and
   a name none of them knows about is a backend that ships untested and undocumented.
@@ -118,7 +119,7 @@
   "The record axes a persisted index half may sit over: `record-axes`' `:persisted-index?`
   as a set.  `:disk` shares the index's directory and lifecycle; `:pg` is on a server, so
   a local index file is the only one its records can have (docs/storage.md).  A `:disk-log`
-  index over records that vanish at JVM exit would be read as truth on the next open; an
+  index over records that vanish at JVM exit would be taken as truth on the next open; an
   image over them is caught by its fingerprint (`:records-differ`) at the cost of a rebuild,
   and is refused anyway."
   (into #{} (comp (filter (comp :persisted-index? val)) (map key)) record-axes))
@@ -160,7 +161,7 @@
 (def ^:private durable-index-axes
   "The index axes that need a `durable-under-log-index` record axis under them, and for
   each the prose pairing and the sentence saying why — both spliced into `backend-axes`'
-  refusal.  Read off `index-axes`' `:pairs-with` / `:why`.
+  refusal.  Taken from `index-axes`' `:pairs-with` / `:why`.
 
   Both name `:disk` and `:pg` today; `:snapshot`'s set is the `:image?` rows, so an axis
   that may persist an index and answers no records fingerprint is refused it here."
@@ -171,7 +172,7 @@
 
 (def ^:private reserved-backend-names
   "Names `open-kb` refuses outright, and the pairing to take instead.  `:disk` and `:pg-disk`
-  read as both halves out of core, which no pairing here is: the log index holds its whole
+  taken as both halves out of core, which no pairing here is: the log index holds its whole
   key-value map in RAM and the log buys durability, not residency (`vaelii.impl.disk.kv`).
   Refused and not aliased, since an index axis names a directory layout and a name answering
   to two of them opens a layout its caller did not ask for."
@@ -402,7 +403,7 @@
   delay on `derived-index-space`.  `:memory`, `:dense`, `:columnar` and `:snapshot` are
   derived-only and open empty, so a KB pairing one with durable records reindexes before it
   can answer.  `:disk-log` opens populated and does not force the delay.  Whether the store
-  opens populated is `index-axes`' `:durable?`, read off the selection and not the store type, which `:snapshot` and `:columnar` share."
+  opens populated is `index-axes`' `:durable?`, derived from the selection and not the store type, which `:snapshot` and `:columnar` share."
   {:memory   (fn [_opts space] (mem/memory-index-store  {:space @space}))
    :dense    (fn [_opts space] (dense/dense-index-store {:space @space}))
    :columnar (fn [_opts space] (columnar/columnar-index-store {:space @space}))
@@ -530,7 +531,7 @@
 (def ^:private backend-tables
   "The seven halves `check-backends!` joins, as one value — the live tables at the load
   call below, and the thing a test varies one row of.  Named rather than passed inline
-  because both readers have to be the same seven: a test assembling its own map is free
+  because both read functions have to be the same seven: a test assembling its own map is free
   to check a table the engine does not have."
   {:record-axes            record-axes
    :index-axes             index-axes
@@ -862,7 +863,7 @@
                          " and false"
                          ;; `:or` does not fire on a key that is present holding nil, so
                          ;; a caller threading an optional through lands here rather than
-                         ;; on the default, and the bare list of accepted values reads as if it should not
+                         ;; on the default, and the bare list of accepted values means if it should not
                          (when (nil? recover?)
                            (str ".  An explicit nil is not the default: omit the key"
                                 " for :trust, or pass false to open in silence")))
@@ -978,7 +979,7 @@
   `{:no-belief true}`, `{:no-index true}`, both, or `{}`.  The write entry points read it
   (`core/check-writable!`); reads do not.  It reports what was declared (`open-kb` over a
   populated store, a loader through `note-hazards!`) and infers nothing.  A standing hazard
-  reads as absent while the store is empty, and the read does not retire it:
+  means absent while the store is empty, and the read does not retire it:
   `discharge-over-empty-store!` does.  The healthy answer reads the atom and no store."
   [kb]
   ;; `:install-pending` marks a pending install for `read-copy`, and `:unsupported` is the
@@ -1287,7 +1288,7 @@
   (`exc/supporter-entries`), the placed defeats' targets counted only with `defeats?`: the
   taxonomy's reach callback (`tax/install-supporter-visibility!`).  `sups` summarizes the
   supporters: `:rel`, `:supports?`, `:count`, `:handles`.  A stored `except` or `defeat`
-  naming a supporter answers true off one count read per functor.  Otherwise the walk goes
+  naming a supporter answers true off one count fetch per functor.  Otherwise the walk goes
   forward from the targets or up each supporter's support (`exc/support`), whichever side is
   smaller, stopping at the first hit.  `memo` holds the forward walk across writes
   (`held-forward-reach`)."
@@ -1326,7 +1327,7 @@
     (swap! (:taxonomy b) assoc :supporter-reach reach)
     ;; Both read live under a settle's hold (`observe/live`): the closures they decide
     ;; are memoized where the writer reads them, so they describe the network the writer
-    ;; holds now, and a reader beside a settle reads the taxonomy as the writer moves it.
+    ;; holds now, and a view context beside a settle reads the taxonomy as the writer moves it.
     (tax/install-supporter-visibility! (:taxonomy b)
                                        #(observe/live (:clock copy) (exc/supporter-entries copy))
                                        (fn [handle context]
@@ -1445,11 +1446,12 @@
 (def rebuild-shared
   "The KB fields a rebuild KB (`rebuild-kb`) takes from the KB it rebuilds: the two
   stores, the configuration the stores are read under, and the change clock.  Sharing the
-  clock keeps the entries the rebuild's readers fill keyed on the clock its install moves.
+  clock keeps the entries the rebuild's view contexts fill keyed on the clock its install moves.
   Every KB field other than
   `:reasoning` is in exactly one of `rebuild-shared` and `rebuild-own`, `:reasoning` holds a
   new `empty-reasoning`, and `background_rebuild_test` fails on a field in none of them."
-  [:records :index :provers :reasoners :solver :naming :clock])
+  [:records :index :provers :reasoners :solver :naming :clock :theory-cache
+   :semantic-key-cache])
 
 (def rebuild-own
   "The KB fields a rebuild KB holds for itself.  `:dir`, `:snapshot-dir`, `:index-space`
@@ -1476,6 +1478,11 @@
      (attach-visibility! r (reasoning/of r))
      r)))
 
+(def ^:dynamic *fork-opening?*
+  "True while `vaelii.core/fork` opens and recovers a fork: its own half has no belief yet,
+  so the open logs no hazard line and the recover no image-install line."
+  false)
+
 (def ^:dynamic *background-belief?*
   "True while `open-kb` recovers a KB opened with `:recover? :background`.
   `vaelii.impl.recovery/recover` reads it: an image declined only for its engine source is
@@ -1488,8 +1495,25 @@
   then installed and kept, with no rebuild behind it."
   false)
 
+(def ^:dynamic *respelled-handles*
+  "A volatile set of handles whose sentence was re-spelled in the current write or settle,
+  or nil outside one.  `integrate/respell!` and `move-row!` add to it; `discovery` reads
+  it to skip separation ends for rows whose logical content did not move."
+  nil)
+
+(defn note-respelled!
+  "Add handle `h` to `*respelled-handles*` when one is bound."
+  [h]
+  (when *respelled-handles* (vswap! *respelled-handles* conj h))
+  nil)
+
+(defn respelled-handle?
+  "Did handle `h` have its sentence re-spelled in the current write or settle?"
+  [h]
+  (boolean (and *respelled-handles* (contains? @*respelled-handles* h))))
+
 (defn- with-recorded-pg
-  "`opts`, with `:pg` read off the directory's records identity when the records are `:pg`,
+  "`opts`, with `:pg` derived from the directory's records identity when the records are `:pg`,
   `:dir` is given and `:pg` is not.  A `:pg-disk-log` or `:pg-snapshot` directory names the
   server, database and schema its index was built against (`index/records.edn`, written
   by the identity check in `open-kb`), so the directory alone is enough to reopen it, as a
@@ -1782,6 +1806,8 @@
             (merge
              {:records (if overlay? rstore (summary/wrap rstore istore rkind))  ; folds each digest into the summary
               :clock   clock
+              :theory-cache (atom nil)
+              :semantic-key-cache (atom nil)
               :index   istore
               ;; The directory `close!` releases, when the records are durable.  A fork's is its own writable
               ;; half's, since that directory holds the exclusive lock; the base's is mounted read-only and shared.
@@ -2010,18 +2036,19 @@
         ;; ...and saying so, which `{:recover? false}` was silent about: the state is not read-only, since
         ;; writes into it are refused by name.  At `:info`, so `false` stays as quiet as promised at `:warn`.
         ;; `:stale-belief` is left out; its rebuild logs its own start and finish (`vaelii.impl.recovery`).
-        (when-let [hz (seq (dissoc (write-hazards kb) :stale-belief))]
-          (let [index? (contains? (into {} hz) :no-index)]
-            (trove/log! {:level :info :id ::unrecovered-store-writes
-                         :msg (str "this KB is open over a store whose "
-                                   (if index? "belief and index were" "belief was")
-                                   " never built, so writes into it are refused"
-                                   " (:type :unrecovered-kb).  Call "
-                                   (if index? "(reindex kb)" "(recover kb)")
-                                   " to make it writable, or bind"
-                                   " vaelii.core/*write-unrecovered?* to accept them"
-                                   " unchecked and un-deduplicated.")
-                         :data {:hazards (vec (sort (keys (into {} hz))))}}))))
+        (when-not *fork-opening?*
+          (when-let [hz (seq (dissoc (write-hazards kb) :stale-belief))]
+            (let [index? (contains? (into {} hz) :no-index)]
+              (trove/log! {:level :info :id ::unrecovered-store-writes
+                           :msg (str "this KB is open over a store whose "
+                                     (if index? "belief and index were" "belief was")
+                                     " never built, so writes into it are refused"
+                                     " (:type :unrecovered-kb).  Call "
+                                     (if index? "(reindex kb)" "(recover kb)")
+                                     " to make it writable, or bind"
+                                     " vaelii.core/*write-unrecovered?* to accept them"
+                                     " unchecked and un-deduplicated.")
+                           :data {:hazards (vec (sort (keys (into {} hz))))}})))))
 
       ;; The mirror case: a derived index holding entries for records that are gone (a directory closed,
       ;; deleted and reopened) resolves handles to no record.  It is derived, so it is dropped whatever
@@ -2049,7 +2076,7 @@
 
 (defn find-sentexes
   "Every stored sentex that contains `term` anywhere (any position, any nesting).  An atom
-  is one inverted-index read.  A compound is narrowed by the postings of its atoms and each
+  is one inverted-index fetch.  A compound is narrowed by the postings of its atoms and each
   candidate is verified against its own sentence.  A compound holding a variable is a pattern
   and answers nothing here; `sentexes-matching` takes a pattern."
   [kb term]
@@ -2170,8 +2197,8 @@
                        #(jtms/defeat-class (reasoning/tms kb) %))))
 
 (defn membership-reader
-  "A `term -> memberships` reader, memoized for the life of one caller.  The definitional
-  checks ask about each of a few terms several times, and each ask is a posting read, a record
+  "A `term -> memberships` read function, memoized for the life of one caller.  The definitional
+  checks ask about each of a few terms several times, and each ask is a posting fetch, a record
   fetch and a belief test per entry that cannot change under one `assert`."
   [kb context]
   (let [cache (volatile! {})]
@@ -2195,7 +2222,7 @@
 
 (defn handle-cache-key
   "What a cached handle lookup is valid under: which KB it was asked of, and the set of
-  predicates declared `symmetric`, the one thing `resolution/kb-sentex` reads off the KB.
+  predicates declared `symmetric`, the one thing `resolution/kb-sentex` derives from the KB.
   The record store rides in the key because `with-handle-cache` reuses an outer run's map,
   so a nested run on a second KB would read the first's handles.  The set is read unscoped."
   [kb]
@@ -2250,8 +2277,8 @@
   "Which of the sentexes at `built`'s own trie leaf stores exactly it, or nil.  Reads
   `p/leaf-at` and not `p/lookup`, since a variable is a wildcard to `lookup` and would read
   every record of the shape.  A ground sentence keys the trie exactly, so the first candidate
-  is the answer with no record read.  A sentence with variables alpha-renames, so the stored
-  sentence decides, one record read per sentex at the leaf.  A rule's key is its canonical
+  is the answer with no record fetch.  A sentence with variables alpha-renames, so the stored
+  sentence decides, one record fetch per sentex at the leaf.  A rule's key is its canonical
   form, so the trie answers it exactly."
   [kb built handles]
   (if (or (some? (:antecedent built)) (sx/ground? built))
@@ -2276,7 +2303,7 @@
   order-blind, and the `(symmetric P)` mark migrates earlier rows
   (`integrate/commute-existing`), so the store holds the spelling this probe builds."
   [kb sentence context]
-  ;; a spelling one reader reads (`res/*spelled-by*`) is looked up past the cache, which
+  ;; a spelling one view context reads (`res/*spelled-by*`) is looked up past the cache, which
   ;; holds the store's own spelling of a sentence
   (let [cache-key (when-not res/*spelled-by* (handle-cache-key kb))]
     (or (when cache-key (observe/cached-handle cache-key sentence context))
@@ -2310,7 +2337,7 @@
 
 ;; ---- the excepts and defeats ---------------------------------------------
 ;; `reads/as-stored-naming` reads which `(except (sentexHandle H))` or `(defeat (sentexHandle H))`
-;; names which handle, in which context; `jtms/in?` on its own handle is the reader's filter.
+;; names which handle, in which context; `jtms/in?` on its own handle is the view context's filter.
 
 (defn except-target
   "The handle an `(except (sentexHandle H))` sentence hides, or nil for any
@@ -2338,8 +2365,8 @@
 
 (defn placed-targets
   "The handles the placed sentence `s` moves with no relabel: a `defeat`'s target, and,
-  while an except is stored, the members of a `(contradicts …)`, one of which a reader
-  whose excepts lower its class reads as defeated (`exc/conflicts-naming`)."
+  while an except is stored, the members of a `(contradicts …)`, one of which a view context
+  whose excepts lower its class means defeated (`exc/conflicts-naming`)."
   [kb s]
   (if-let [t (defeat-target s)]
     [t]
@@ -2403,7 +2430,7 @@
 (defn refresh-index-image!
   "Offer `kb`'s index image the mid-life refresh (`disk/maybe-refresh-index-snapshot!`),
   from the writer's thread.  A no-op for a KB with no image (`:snapshot-dir` nil) and while
-  `*defer-index-refresh?*` is true.  The root count is a profiled index read, so it is read
+  `*defer-index-refresh?*` is true.  The root count is a profiled index fetch, so it is read
   only for a KB that has an image."
   [kb]
   (when-let [d (:snapshot-dir kb)]
@@ -2413,7 +2440,7 @@
 ;; ---- the table of the inert rules the argument-type mints are justified under
 
 (defn mint-rule-table
-  "`{kind handle}`: the handles `kb` stores the rules of `kv/mint-rules` at, read off the
+  "`{kind handle}`: the handles `kb` stores the rules of `kv/mint-rules` at, derived from the
   index's `[:mint-rules]` family (`reads/as-stored-mint-rules`) and held in the
   `:mint-rules` atom until `forget-mint-rules!` moves its generation.  The fill installs
   with a compare-and-set against the generation it read, so a rule stored or removed
@@ -2427,7 +2454,7 @@
               (if (compare-and-set! a held (assoc held :table t)) t (recur))))))))
 
 (defn records-mint-kind
-  "`mint-kind` read off the record store `records` alone, for a reader with no table to
+  "`mint-kind` derived from the record store `records` alone, for a view context with no table to
   ask (`reindex`): one record fetch per rule handle `informant`."
   [records informant]
   (if (integer? informant)
@@ -2479,7 +2506,7 @@
 
 (def ^:private held-engines
   "The `:engines` members `stores-engine-rule?` answers for."
-  #{:lazy :one-justification})
+  #{:lazy :one-justification :backward})
 
 (defn stores-engine-rule?
   "Does `kb`'s store hold a rule whose `:engines` take `engine`, one of `held-engines`?  The
@@ -2496,32 +2523,95 @@
           (let [any? (pos? (reads/stored-rule-count-global (:index kb) engine))]
             (if (compare-and-set! a held (assoc-in held [:any engine] any?)) any? (recur))))))))
 
+(defn- cleared-engine-rules
+  "`m` with every engine-rule answer dropped and the generation moved; `empty?` marks
+  every answer false, as a wipe of the stores leaves them.  `:backward-types` and its
+  counts are the caller's to keep or drop."
+  [m empty?]
+  (cond-> {:gen (inc (long (:gen m 0)))}
+    empty? (assoc :any (zipmap held-engines (repeat false))
+                  :length? false :backward? false
+                  :backward-types #{} :backward-type-counts {})))
+
 (defn forget-engine-rules!
   "Drop `stores-engine-rule?`'s answers and move their generation.  `note-engine-rule-moved!`
   calls it at the store or removal of a rule taking a `held-engines` member, and at an
   engines join adding one.  `reindex` and an import's record phase call it after a write of
   the stores that bypasses `create-sentex`.  With
   `empty?`, every answer is false instead, which a wipe of the stores leaves true
-  (`core/clear!`)."
+  (`core/clear!`), and so is `:backward?`; the rule-move cache `provers/rule-cache` and
+  `:backward-types` (`provers/backward-arg-types`) are dropped either way."
   ([kb] (forget-engine-rules! kb false))
   ([kb empty?]
    (some-> (reasoning/engine-rules kb)
-           (swap! (fn [m] (cond-> {:gen (inc (long (:gen m 0)))}
-                            empty? (assoc :any (zipmap held-engines (repeat false))
-                                          :length? false)))))))
+           (swap! cleared-engine-rules empty?))))
+
+(defn- arg-decl-type
+  "The type `(arg P n T)` or `(argAndRest P n T)` names, when `s` is one and `T` is a
+  symbol that is not a variable, else nil."
+  [s]
+  (when (and (seq? s) (= 4 (count s)) (contains? '#{arg argAndRest} (first s)))
+    (let [t (nth s 3)]
+      (when (and (symbol? t) (not (sx/variable? t))) t))))
+
+(defn- adjust-backward-type
+  "Update `:backward-types` (`provers/backward-arg-types`) and its counts for `s`, an
+  `arg` or `argAndRest` fact that was stored (`stored?` true), removed (`stored?` false),
+  or moved with unknown direction (`stored?` nil, which drops both).  A cache not yet
+  filled is left absent; the next read fills it off the store."
+  [held s stored?]
+  (if (contains? held :backward-type-counts)
+    (if (nil? stored?)
+      (dissoc held :backward-types :backward-type-counts)
+      (if-let [t (arg-decl-type (:sentence s))]
+        (let [counts (:backward-type-counts held)
+              n      (long (get counts t 0))
+              n'     (if stored? (inc n) (dec n))]
+          (if (neg? n')
+            (dissoc held :backward-types :backward-type-counts)
+            (let [counts' (if (pos? n') (assoc counts t n') (dissoc counts t))]
+              (assoc held :backward-type-counts counts'
+                     :backward-types (set (keys counts'))))))
+        held))
+    (dissoc held :backward-types :backward-type-counts)))
 
 (defn note-engine-rule-moved!
   "`forget-engine-rules!` when sentex `s`, stored or leaving, is a rule taking a
-  `held-engines` member, and drop the `:length?` answer alone (`provers/length-read?`) when
-  `s` is a rule with an antecedent on `storedTupleLength`."
-  [kb s]
-  (let [e (:engines s)]
-    (cond
-      (some #(contains? e %) held-engines) (forget-engine-rules! kb)
-      (and (some? (:antecedent s))
-           (some #{'storedTupleLength} (rules/antecedent-keys (:antecedent s))))
-      (some-> (reasoning/engine-rules kb)
-              (swap! #(-> % (dissoc :length?) (update :gen (fnil inc 0))))))))
+  `held-engines` member.  Storing a rule whose only held member is `:backward` records
+  `:backward? true` (`provers/backward-rule?`) without the count fetch a later question
+  would pay.  Drop the `:length?` answer alone (`provers/length-read?`) when `s` is a
+  rule with an antecedent on `storedTupleLength`.  A rule move drops the rule-move cache
+  `:rule-cache` and keeps `:backward-types`; an `arg` or `argAndRest` fact move updates
+  those counts (`stored?` true adds its type, false removes it, nil drops the cache)."
+  ([kb s] (note-engine-rule-moved! kb s false))
+  ([kb s stored?]
+   (let [e      (:engines s)
+         held   (filterv #(contains? e %) held-engines)
+         sen    (:sentence s)
+         f      (when (seq? sen) (first sen))
+         rule?  (some? (:antecedent s))
+         decl?  (contains? '#{arg argAndRest} f)
+         tuple? (and rule?
+                     (some #{'storedTupleLength} (rules/antecedent-keys (:antecedent s))))]
+     (cond
+       (and stored? (= [:backward] held))
+       (some-> (reasoning/engine-rules kb)
+               (swap! #(cond-> (-> % (assoc :backward? true)
+                                   (dissoc :rule-cache)
+                                   (update :gen (fnil inc 0)))
+                         tuple? (dissoc :length?))))
+       (seq held)
+       (some-> (reasoning/engine-rules kb)
+               (swap! #(cond-> (merge (cleared-engine-rules % false)
+                                      (select-keys % [:backward-types :backward-type-counts]))
+                         tuple? (dissoc :length?))))
+       (or rule? decl? tuple?)
+       (some-> (reasoning/engine-rules kb)
+               (swap! #(cond-> (cond-> %
+                                 rule? (dissoc :rule-cache)
+                                 decl? (adjust-backward-type s stored?))
+                         tuple? (dissoc :length?)
+                         true (update :gen (fnil inc 0)))))))))
 
 (defn create-sentex
   "Store `sentence` in `context` as a new sentex, index it, and return `[handle sentex]`.
@@ -2533,21 +2623,27 @@
   open's coverage check repairs the pair."
   ([kb sentence context] (create-sentex kb sentence context nil))
   ([kb sentence context strength]
-   (let [s (cond-> (res/kb-sentex kb sentence context)
-             strength (assoc :strength strength))
-         h (p/put-sentex (:records kb) s)
-         s (assoc s :id h)]
+   (let [s0 (cond-> (res/kb-sentex kb sentence context)
+              strength (assoc :strength strength))
+         h  (p/next-id (:records kb))
+         refs (theory/naming-handles kb h)
+         captured (when (seq refs) (theory/capture-digests kb refs))
+         s  (assoc s0 :id h)
+         _  (p/put-sentex (:records kb) s)
+         dg (when (some? (:strength s)) (theory/content-digest-of kb h s))]
      (try
-       (p/index-sentex (:index kb) s h)
+       (theory/with-index-digest dg #(p/index-sentex (:index kb) s h))
        (catch Throwable t
          ;; the index write may have landed some of its postings before it threw, and a
          ;; posting left naming `h` is found by the dedup probe and by `handle-of` after
          ;; the record is gone
-         (try (p/unindex-sentex! (:index kb) s h)
+         (try (theory/with-index-digest dg #(p/unindex-sentex! (:index kb) s h))
               (catch Throwable t2 (.addSuppressed t t2)))
          (try (p/delete-sentex! (:records kb) h)
               (catch Throwable t2 (.addSuppressed t t2)))
          (throw t)))
+     (when (seq captured)
+       (theory/apply-captured-digests! kb captured))
      ;; the index image's cadence, on the one thread allowed to write this index
      ;; (`disk/maybe-refresh-index-snapshot!`).  `:snapshot-dir` is non-nil only on a KB that has an
      ;; image, so every other backend pays one field read.
@@ -2566,7 +2662,7 @@
      ;; the candidates of the nogood families the settle places
      (decide/note-candidate! kb s true)
      (note-mint-rule-moved! kb s)
-     (note-engine-rule-moved! kb s)
+     (note-engine-rule-moved! kb s true)
      [h s])))
 
 (defn canonical-sentence
@@ -2589,21 +2685,25 @@
   change of what the sentex says.  The sentence goes back through `res/kb-sentex`; a rule keeps
   its `:engines`, `:defeasible` and `:effect`."
   [kb sx sentence]
-  (let [h   (:id sx)
-        idx (:index kb)
-        s'  (assoc (merge (res/kb-sentex kb sentence (:context sx))
-                          (when (some? (:antecedent sx))
-                            (select-keys sx [:engines :defeasible :effect])))
-                   :id h :strength (:strength sx))]
+  (let [h     (:id sx)
+        idx   (:index kb)
+        refs  (theory/naming-handles kb h)
+        olds  (into {} (keep (fn [r] (when-let [d (theory/content-digest-of kb r)] [r d]))) refs)
+        old-h (theory/content-digest-of kb h sx)
+        s'    (assoc (merge (res/kb-sentex kb sentence (:context sx))
+                            (when (some? (:antecedent sx))
+                              (select-keys sx [:engines :defeasible :effect])))
+                     :id h :strength (:strength sx))]
     ;; the old spelling out — `integrate/sentex-removed!`'s store-side half, minus the
     ;; record delete and the re-check the caller's integrate half posts for the new one
-    (p/unindex-sentex! idx sx h)
+    (theory/with-index-digest old-h #(p/unindex-sentex! idx sx h))
     (observe/notify-remove kb sx)
     (observe/forget-handle! (sx/sentence-of sx) (:context sx))
     (decide/note-candidate! kb sx false)
     ;; ...and the new spelling in — `create-sentex`'s half, with the handle it already has
     (p/put-sentex (:records kb) s')
-    (p/index-sentex idx s' h)
+    (theory/with-index-digest (theory/content-digest-of kb h s')
+      #(p/index-sentex idx s' h))
     (refresh-index-image! kb)
     (observe/notify-add kb s' h)
     (observe/note-change (:clock kb))
@@ -2613,6 +2713,7 @@
     (observe/cache-handle! (handle-cache-key kb) (sx/sentence-of s') (:context s') h)
     (decide/note-candidate! kb s' true)
     (negation/note-respelled! kb s')
+    (theory/apply-captured-digests! kb olds)
     s'))
 
 (defn find-or-create-sentex
@@ -2694,13 +2795,13 @@
 (defn rewrite-term*
   "`term` (a sentence or a term) in its equality **normal form** (`res/normal-form`),
   given a built supporter predicate `visible?`, nil for the unscoped read.  A caller
-  normalizing many sentences under one reader builds `visible?` once, since deciding
+  normalizing many sentences under one view context builds `visible?` once, since deciding
   visibility costs a record fetch per equality supporter (`special/supersession-map`)."
   ([kb term visible?] (res/normal-form kb term visible?)))
 
 (defn rewrite-term
-  "`rewrite-term*` for a caller holding a context: only the merges and schematic
-  equations `context` sees apply.  The two-arity is the unscoped read."
+  "`rewrite-term*` for a caller holding a context: only the merges and ground rewrite
+  rules `context` sees apply.  The two-arity is the unscoped read."
   ([kb term] (rewrite-term* kb term nil))
   ([kb term context] (rewrite-term* kb term (res/visible-supporter-fn kb context))))
 
@@ -2738,16 +2839,17 @@
         (when (and (not= r ctx) (nm/context? r)) r)))))
 
 (defn rewritable-sentex?
-  "May this stored sentex be migrated by an equality merge?  A rule when the merge
-  displaces a symbol it mentions (`displaced-terms`): a predicate, a type or an
-  individual constant (docs/equality.md, \"Merging predicates and types\"), or its
-  context (`context-home`).  A non-rule unless it is an equality relation or the negation
-  of one: migration never restates an equation (docs/equality.md, \"Answering an
-  equation\")."
+  "May this stored sentex be migrated by an equality merge or a ground rewrite rule?  A
+  rule when the merge displaces a symbol it mentions (`displaced-terms`): a predicate, a
+  type or an individual constant (docs/equality.md, \"Merging predicates and types\"), its
+  context (`context-home`), or an active ground rewrite rule can normalize it.  A non-rule
+  unless it is an equality relation or the negation of one: migration never restates an
+  equation (docs/equality.md, \"Answering an equation\")."
   [kb sentex]
   (if (rules/rule? sentex)
     (boolean (or (seq (displaced-terms kb (sx/sentence-of sentex)))
-                 (context-home kb (:context sentex))))
+                 (context-home kb (:context sentex))
+                 (seq (tax/rewrite-rules (reasoning/taxonomy kb)))))
     (let [s (:sentence sentex)]
       (and (not (equality-sentence? s))
            (not (equality-sentence? (sx/positive-body s)))))))

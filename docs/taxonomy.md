@@ -6,7 +6,7 @@
   and how `arg` / `genlArg` constrain arguments as a
   rejection check — of a ground sentence, and of a rule's shared variables.
 - **Not here:** `genlCx`, the sibling closure over contexts rather than types →
-  [contexts.md](contexts.md); `arg` / `genlArg` read as an entailment that mints a
+  [contexts.md](contexts.md); `arg` / `genlArg` taken as an entailment that mints a
   stored, justified fact → [argtypes.md](argtypes.md).
 - **Assumes:** sentex, context, belief, justification → [glossary.md](glossary.md).
 
@@ -14,7 +14,7 @@
 done with rules — the direct adjacency of the type graph is stored and the transitive
 closure is answered on demand (read-memoized per edge generation), never materialized.
 
-**Where the rule went, for a reader who looks for it.** The spelling for recording
+**Where the rule went, for a person who looks for it.** The spelling for recording
 transitivity without running it is the **inert rule** (`set/inertRule`,
 [inference.md](inference.md)): stored, believed, indexed under its predicates and
 browsable like any other rule, and chaining in neither direction. [why an inert rule
@@ -41,10 +41,10 @@ the reflexive-transitive closure both ways:
 - `genl? tax sub super context`.
 
 Each has a `-global` twin that walks **every** active edge rather than the edges a context
-sees ([The global readers, and who may use one](#the-global-readers-and-who-may-use-one)).
+sees ([The global read functions, and who may use one](#the-global-read-functions-and-who-may-use-one)).
 The context `tax/own-reading` reads each supporter at the context it is stated in, and
-`vaelii.core`'s short arities pass it: an edge a `defeat` or an `except` hides at its own
-context is not walked ([A read with no reader](nmtms.md#a-read-with-no-reader)).
+`vaelii.core`'s short arities pass it. An edge a `defeat` or an `except` hides at its own
+context is not walked ([A read with no view context](nmtms.md#a-read-with-no-view-context)).
 
 ### Two uses of genl
 
@@ -105,12 +105,12 @@ the generic derived classes of relations of arity 2, 3, 4 and 5 or greater, fixe
 unbounded. Each specializes the one before it, each exact class from `binary` to `quinary`
 is below its floor, and rules over `arity` and `arityMin` derive them. Callers can conjoin them with
 `predicate` or `function` instead of maintaining duplicate predicate/function classes. `admitsArgnum` names the
-separate question of whether one positive argument position exists. No WFF/query reader
+separate question of whether one positive argument position exists. No WFF or query path
 currently consumes it, and no parallel finite position list is inferred.
 
-Exact `(arity R N)` entails `fixed_arity`; it is not also an `arityMin` floor. The nine
-shipped unbounded predicates state their lower bound with `arityMin` instead of carrying
-an exact binary classification.
+Exact `(arity R N)` entails `fixed_arity`; it is not also an `arityMin` floor. The
+twenty-five shipped unbounded predicates state their lower bound with `arityMin` instead
+of carrying an exact binary classification.
 
 The mapping's rule runs one way: `(arity R 2)` concludes `(binary R)`, and no rule
 concludes an arity. `arity`, the fifteen exact-arity classes, `unbounded_arity` with its two
@@ -118,7 +118,7 @@ specializations and `arityMin` are forced-monotonic
 ([nmtms.md](nmtms.md#the-forced-monotonic-set)): each is never the loser of a nogood
 whatever strength it was written at, and a firing concluding one from an antecedent or a
 matched literal that is not forced-monotonic is held void. The minted `(arity R 2)` → `(binary R)` rule reads a forced-monotonic antecedent, so its
-firings stand. Every reader of an arity reads the exact-class membership beside the
+firings stand. Every view context of an arity reads the exact-class membership beside the
 `(arity P n)` binding: the inert-tuple test, the argument-position check, `describe`, the
 prover answering `admitsArgnum` and the integrity pass through `arity/relation-length`
 ([Arity](#arity)), and `kb/relation?` behind `disjointness-audit` through
@@ -144,7 +144,7 @@ The classification is read for its arity, and the relation-wide class answers th
 without the intersection: `(arity P 2)` derives `(binary P)` through the generator above,
 and `tax/exact-arity-classes` — the table the inert-tuple test and the quality readings
 share — holds all fifteen spellings, so `(binary P)`, `(binary_predicate P)` and
-`(binary_function F)` each declare an arity a reader enforces. A KB that wants the kind membership as well writes the
+`(binary_function F)` each declare an arity a view context enforces. A KB that wants the kind membership as well writes the
 `defnSufficient` itself, in its own context, and pays for it there.
 
 ## The closures are derived state
@@ -169,7 +169,7 @@ of them:
 ```
 
 `:moves` holds each node once, at the last generation an edge from it was activated,
-dropped or given other supporting contexts, so a reader holding an older generation
+dropped or given other supporting contexts, so a view context holding an older generation
 reads which closures moved since (`tax/moves-since`) without comparing them: the
 membership candidates read it ([What a declaration reaches back
 over](#what-a-declaration-reaches-back-over)). `:shrinks` logs, the same way, the lower
@@ -322,7 +322,8 @@ settled graph never has.
 `disjoint`, the disjoint metatypes and their members, the `sibling_disjoint` marks and
 their exemptions, the cover declarations, the predicate properties, `inverse`, `negates`,
 `genlInverse`, a compound `rewriteOf`'s target, the declared `arity`, `functionalInArg`,
-the commuting groups, `meetFunctionOf` and `distinctInArgAndRest`. Their supporters are in
+the commuting groups, `meetFunctionOf`, `distinctInArgAndRest`, `contextArgSubrelation` and each `natFormula` map
+naming a context ("The index of literal times"). Their supporters are in
 the same two families under each entry's `[kind key]`, `:cache-ctxs` is the twin of
 `:edge-ctxs` and `:cache-dirty` the twin of `:dirty`. `refresh-beliefs` reconciles each
 entry with the `cache-install` / `cache-uninstall` the writers use, so a defeated
@@ -351,7 +352,7 @@ claims rather than its vocabulary, and the check reads whichever of the moved re
 the supporter set is smaller, so a settle that moves neither pays the size of its own
 region rather than of the cache. A
 settle that *does* move one of them rescans it whole. For the rewrite rules that is a
-handful of schematic equations. For the equality partition it is every `sameAs` / `equals`
+handful of ground rewrite rules. For the equality partition it is every `sameAs` / `equals`
 / `rewriteOf` the KB asserts, and the scan is what recomputes `:out`, the relation-wide
 set of disbelieved supporters, from the current support keys — relation-global state
 rather than per-edge, which is what makes it a different question from the two above.
@@ -393,7 +394,7 @@ closure](defenses.md#the-closure-is-answered-on-demand-not-materialized)).
   `genl` edge whose reverse path the asserting context sees, and a `genlCx` edge that
   would close a cycle anywhere. A type cycle claims its types are coextensive, and one
   stray edge from a general type down to a specific one would make every type between
-  them coextensive. A context cycle changes what every reader sees, so its check reads
+  them coextensive. A context cycle changes what every view context sees, so its check reads
   every edge, and the context hierarchy is a partial order. A `genl` edge whose reverse
   path only another context sees is stored. A context that sees one of the two edges
   reads no cycle, and a context below both reads the types as coextensive
@@ -502,32 +503,32 @@ A read asked from context K uses exactly the edges K can see: an edge counts iff
 context (the supporter family's leaf is `[:genl a b ctx]`), the active edges carry theirs
 in `:edge-ctxs` (reconciled with belief by `refresh-relation`), and `genls` / `specs` /
 `genl?` / `disjoint?` / `has-prop?` / `inverse-of` each take a context argument. A nil
-context, a `?var`, or a reader that sees every asserting context takes the unscoped path,
-the answer of the `-global` reader or the one-shorter arity; a supporter with no recorded
+context, a `?var`, or a view context that sees every asserting context takes the unscoped path,
+the answer of the `-global` view context or the one-shorter arity; a supporter with no recorded
 context (a probe) constrains everywhere.
 
-**Believed** here is belief as that reader reads it, not the network's label. The
+**Believed** here is belief as that view context reads it, not the network's label. The
 supporter predicate the KB installs (`res/supporter-unhidden?`, through
-`install-supporter-visibility!`) applies both a believed `except` visible from the reader
+`install-supporter-visibility!`) applies both a believed `except` visible from the view context
 and a placed `defeat` in force there, together with everything resting only on such a
-handle. A reader that disbelieves an edge therefore stops reaching over it, and `genl?`
+handle. A view context that disbelieves an edge therefore stops reaching over it, and `genl?`
 from that context agrees with `believed?` of the edge's handle (docs/nmtms.md, "A defeat
 is scoped to its vantage").
 
 The predicate is asked only while `relation-filter-active?` holds for the relation: some
 target of a stored `except` or `defeat` is a supporter of the relation being read, or of
-`genlCx`, whose holes move every reader's ancestor set. A supporter whose support holds no
-such target is believed at a reader iff it is IN and stored in a context the reader sees.
+`genlCx`, whose holes move every view context's ancestor set. A supporter whose support holds no
+such target is believed at a view context iff it is IN and stored in a context the view context sees.
 The active edges and their `:edge-ctxs` record exactly that, so an except on an ordinary
 fact leaves every taxonomy read on the context-only walk. The read walk reads each
 supporter's justifications, any defeat's force and any except, and any write can move one
 of those. So **a scoped read that reads supporter belief is held for one stretch of the
-change clock under its reading**: the memo key carries the reader, the reading
+change clock under its reading**: the memo key carries the view context, the reading
 (`tax/*network-belief*`'s callback, `tax/*search*`) and the change clock
 (`observe/change-clock`), and equals a fresh read by construction. No write evicts one:
-any write retires every such entry, and the next read pays its own walk. A reader under a
+any write retires every such entry, and the next read pays its own walk. A view context under a
 settle's hold reads a negative clock, so it shares no entry with the writer.
-`context-down` is the read with no single reader, since each candidate descendant brings
+`context-down` is the read with no single view context, since each candidate descendant brings
 its own ancestor set, so under an except that reaches `genlCx` it filters the raw
 candidates by each one's own forward walk and memoizes the answer per context and reading,
 keyed by the change clock.
@@ -550,12 +551,12 @@ The filter keys on `vis = up(K) ∩ ctxs`, where `ctxs` is the relation's contex
 census: the contexts that state a fact of a functor installing one of its edges (`genl`
 and the three cover declarations, `tax/edge-installing-functors`), read from the
 children of each functor's predicate extent ([indexing.md](indexing.md)). The extent holds
-every stored fact of the functor, either polarity and whatever its label, so every edge's
-context set is a subset of the census, and two readers with the same `vis` induce the
+every stored fact of the functor, either polarity and whatever its label. Every edge's
+context set is a subset of the census, and two view contexts with the same `vis` induce the
 identical filtered edge set. `vis` is the memo key, and the scoped walk is memoized under
 it in the same closure cache as the global one (the census on the OpenCyc import
 [kbs.md](kbs.md) is the route to: ~450 asserting contexts, ~560 distinct vissets across
-~13k readers). Nothing holds the census: each scoped read takes the ancestor set from the
+~13k view contexts). Nothing holds the census: each scoped read takes the ancestor set from the
 closure cache and intersects it with the extents, which costs, per functor, one child
 count and, when it is not zero, min(|contexts stating it|, |ancestor set|) membership
 probes. A raw taxonomy,
@@ -578,7 +579,7 @@ pruned on a strict descent alone rejects the second, and then the scoped `genl?`
 a path the scoped `genls` — walking the very same visible edges — returns. What the
 filtered walk may **not** borrow is `reachable?`'s other half, answering true off a
 shared component: mutual reachability there is a fact about the *global* edge set, and
-the whole question a scoped read asks is which of those edges the reader can see. So a
+the whole question a scoped read asks is which of those edges the view context can see. So a
 component is a reason to keep walking and never an answer. (A `genl` cycle between types
 reaches the graph when its edges sit in contexts none of which sees the others, and by
 defeating an edge, asserting its reverse and reviving the first: the check reads the
@@ -587,29 +588,29 @@ forced-monotonic and is never defeated, so a context cycle comes only from a rec
 foreign store, which replays a stored cycle past the check.)
 
 The **`genlCx` closure itself is the stated exception and is not scoped by assertion
-context**; only an except on one of its edges removes the edge at a reader
+context**; only an except on one of its edges removes the edge at a view context
 ([contexts.md](contexts.md#except-removing-belief-down-a-context-subtree)). Visibility
 scoped by visibility would be circular, every `genlCx` edge is forced
 universal, and the interning above rests on it. So do the identity, storage, trigger,
 and stratification reads. The scoped-or-not split per check, and the deciding of clashes
 only a descendant can see whole, are docs/contexts.md's story.
 
-### The global readers, and who may use one
+### The global read functions, and who may use one
 
-Every one of those reads goes through a reader whose **name** ends in `-global` (E17
+Every one of those reads goes through a read function whose **name** ends in `-global` (E17
 matches the suffix), rather than through a shorter arity of the scoped one. The five
-closure readers are `genls-global`, `specs-global`, `genl?-global`, `context-up-global` and
+closure read functions are `genls-global`, `specs-global`, `genl?-global`, `context-up-global` and
 `genlCx?-global`. The reason is that the two agree far more often than
 they differ: a scoped read answers with the global closure itself, the identical object,
-for any reader that sees every context an edge was asserted from, which is most readers of
+for any view context that sees every context an edge was asserted from, which is most view contexts of
 most KBs. A caller that dropped the context by accident would therefore pass every test
 anybody wrote, and answer wrongly only once somebody restricted an edge.
 
 The flat-cache reads (`has-prop?`, `inverse-of`, `inverses-under`, `props-over`,
-`disjoint?`, the separation and cover reads) take the reader through their arity instead
+`disjoint?`, the separation and cover reads) take the view context through their arity instead
 of their name. With a concrete context they read the declarations that context believes;
 with none, nil or a `?var` they read every declaration the cache holds, including one a
-`defeat` or an `except` hides from every reader.
+`defeat` or an `except` hides from every view context.
 `props`, `commuting-groups` and `mention-marks` have no scoped arity,
 and a call to one is unscoped unless it is the argument of `seq`, `empty?` or `not-empty`,
 a test of whether the KB declares the mark anywhere.
@@ -622,12 +623,12 @@ E17 too. What is on it:
 
 | Caller class | Why it must not be scoped |
 |---|---|
-| a stored key, storage context or store census (`res/kb-sentex`, `checks/stored-spelling`, `nat-read/reifiable-function?`, `special/deduce-lifts`, `decide/forced-monotonic?`) | the argument-order fold, a reified spelling and a lift's context are stored once for every reader; the read walk hides the spelling a reader's belief rules out ([canonicalization.md](canonicalization.md)) |
-| assert-time refusals (`wff/genlCx-problems`, `checks`) | a `genlCx` cycle changes what every reader sees, so its refusal reads every edge; `wff/genl-problems` reads the asserting context's edges |
+| a stored key, storage context or store census (`res/kb-sentex`, `checks/stored-spelling`, `nat-read/reifiable-function?`, `special/deduce-lifts`, `decide/forced-monotonic?`) | the argument-order fold, a reified spelling and a lift's context are stored once for every view context; the read walk hides the spelling a view context's belief rules out ([canonicalization.md](canonicalization.md)) |
+| assert-time refusals (`wff/genlCx-problems`, `checks`) | a `genlCx` cycle changes what every view context sees, so its refusal reads every edge; `wff/genl-problems` reads the asserting context's edges |
 | the forward join and the trigger keys (`rules/trigger-keys`, `chain`, `inherit/moved-predicates`, `vantage`) | a firing is placed in a context the join decides, so the candidate fan cannot be scoped by one — the narrowing happens at placement |
 | the exception re-check triggers (`special`) | a trigger over-approximates in the direction the answer is: a declaration this edge cannot see still qualifies a rule in some context that can, and a missed trigger is a wrong belief where a spare one is a query |
 | settle's candidate discovery, and the nogood candidates the settle places (`membership/term-nogoods`, the `vaelii.impl.decide.tuple` rows) | an over-approximated candidate merely checks and yields nothing; the placement that follows reads the contexts that see a route |
-| a candidate filter in front of a scoped read (`special/offered-mark-over?`, `inherit/stated-claims`) | the filter answers a superset, and the read behind it takes the reader's context |
+| a candidate filter in front of a scoped read (`special/offered-mark-over?`, `inherit/stated-claims`) | the filter answers a superset, and the read behind it takes the view context |
 | `except`'s exception index and `except-hidden-fn`, and the read walk (`exc/defeat-hidden-fn`) | the visibility filter cannot be scoped by the filter it is itself derived from |
 | `integrity/taxonomy-reach` | a report on the whole taxonomy has no vantage to read from: `kb-quality`'s census reads it with a nil context, and a `kb-integrity` sweep passes its audit context and reads scoped |
 | `integrity/clash-partners` | a rule pair is decided from a common descendant of the two rules' contexts, a vantage belonging to neither, so the candidate fan cannot be scoped by either |
@@ -654,7 +655,7 @@ same check closed over one snapshot, for a caller asking it of many terms in a r
 Its reference is therefore `equality-partition` — the same from-scratch build the
 incremental union is checked against — handed only the visible edges and their
 preference claims, and `taxonomy_scoped_test` compares members *and* elected
-representative against it per reader after every edit of a random sequence.
+representative against it per view context after every edit of a random sequence.
 
 ### What a batch does to the depth potential
 
@@ -710,7 +711,7 @@ relation `:loose?` and leaves the `:scc` recompute to `restore-depths`: its repl
 `:scc` only through `reachable?`, which walks unpruned while loose, and its `settle` runs
 after `restore-depths`. A store replayed past the assert-time cycle checks can hold a
 large component, whose every internal edge would otherwise condense the relation again. A
-caller that binds the var calls `restore-depths` before any `placement-rep` reader runs.
+caller that binds the var calls `restore-depths` before any read function calling `placement-rep` runs.
 
 Depth *numbers* differ between an incremental build and a from-scratch repair — the
 first only ever grows a depth, the second computes each node's exact height above the
@@ -729,7 +730,7 @@ against the reference's membership for every ordered pair under the same edit st
 The scoped reads get the same treatment against the reference *filtered first*
 (`taxonomy_scoped_test`), and twice: over DAGs, and over edit streams whose edges point
 either way, which is the form the potential ranks by component. The second oracle holds
-three readers of one question to one answer — the closure, the reachability, and the
+three read functions of one question to one answer — the closure, the reachability, and the
 witness the reachability rests on — since a scoped `genl?` disagreeing with the scoped
 `genls` is the failure a DAG-only stream cannot produce.
 
@@ -806,6 +807,72 @@ reconcile — `recover`'s included — fills what it misses, a read outside a wr
 through without filling, and the cache is cleared wholesale at `supporter-cache-limit`
 (the `:taxonomy-supporters` row of the cache page).
 
+### The index of literal times
+
+A context named by an application over a time, such as `(CxTimeFn (YearFn 2026))`, is held
+under that time while its `natFormula` map is believed (`tax/add-extent`,
+`vaelii.impl.time-extents`). `tax/contexts-around` answers the contexts whose time contains
+a given one and `tax/contexts-within` those whose time lies in it. Two contexts share one
+index iff their expressions agree on every other argument. Neither read asks whether a
+declaration orders the contexts. `tax/slices-around` and `tax/slices-within` do: they keep
+the contexts a believed `contextArgSubrelation` orders at that position. Each such pair is
+a **step**, which every context read crosses as it crosses a `genlCx` edge, and no edge is
+stored for it. A proof that crosses a step rests on the two contexts' `natFormula` maps and
+one declaration ordering them (`tax/step-supporters`).
+
+Some pairs keep a stored edge ([context-nat.md](context-nat.md#the-structural-genlcx-producer)).
+Two contexts that differ at two positions are in no common index. A moment inside an
+`IntervalBeforeFn` or `IntervalAfterFn` time is ordered on the fact that such an interval has
+no gap, and a fact can be withdrawn. **A stored edge decides its pair.** While one is stored
+from one slice to another, believed or not (`:slice-held`), that pair is no step, so an
+`except` or a denial of the edge is not answered around by the index. A path through a
+third slice still carries sight.
+
+**A walk crosses the nearest steps alone.** Containment is transitive, so a slice's steps to
+the nearest times around it lead to every farther one (`tax/covering-steps`). The tree
+gives those in one walk (`te/nearest-around`, `te/nearest-within`), so a walk over `n`
+nested slices reads about `n` steps and not each slice's `n`. The short cut fails where a
+step on the way is off, so a slice beside a stored edge the index would answer, or in a
+loop, gives all its steps. A read of one path, which names its steps, still takes the
+direct one.
+
+**An `except` of an order hides its steps reader by reader.** The order stays in the index,
+as an excepted edge stays in the relation, so a reader's raw ancestor set, which decides
+the excepts in force for it, keeps the slices it no longer sees. A placed defeat takes the
+order out for every reader.
+
+Two slices the declared orders place each below the other have no step either way while
+`contextsOrderedBothWays` names them (`:slice-apart`,
+[context-nat.md](context-nat.md#two-contexts-ordered-both-ways)). A loop that a stated edge
+is part of turns off every step between its members
+(`:slice-loops`), since a context hierarchy is a partial order. The proofs that crossed one
+are dropped and their facts joined again (`special/drop-off-steps!`).
+
+**A step that comes or goes is a context move.** No edge moves, so the taxonomy logs the
+slices whose steps moved (`:slice-moved`, part of J5) beside the state the steps were last
+read from. A slice arriving or leaving logs itself and the slices next inside it, an order
+logs every slice of its function, and a loop its members. `tax/take-slice-moves!` compares
+the two states and gives the settle's drain
+([contexts.md](contexts.md#one-context-move)) the steps no other moved step leads to. A new
+slice between `n` others so moves the steps to the least slices around it and from the
+greatest inside it, and each is read without every other step that moved. The slices inside
+already saw what lies around the new one, unless a stored edge denies a step of theirs, so
+only the ones next to it are asked what they gain (`tax/arrival-gains`). The
+settle of the map a mint stores chains nothing, so it leaves the log to the producer's
+settle, which seeds as the write that minted the slice does (`special/*steps-due?*`).
+
+A **literal** time carries its bounds in its own term: a calendar term, a
+`DatetimeRangeFn` range, an `InstantFn` moment, and an `IntervalBeforeFn` or
+`IntervalAfterFn` of such a moment. A named interval's bounds are facts, so the index holds
+none, nor a calendar term with no end the calendar can name, `(YearFn 9999)`. A time in no
+zone and an absolute one have no order between them and are held in separate trees.
+
+Each tree is a search tree ordered by start and then end, each node holding the least and
+the greatest end below it. A containing time starts at or before the given one and ends at
+or after it, so a walk leaves out every branch whose greatest end falls short; the
+contained times mirror that with the least end. The heights of a node's two branches differ
+by at most one, so no arrival order makes a long walk.
+
 ### Side atoms, probe copies and symmetric entries
 
 `create-taxonomy` holds the relations in one atom with a watch that bumps
@@ -813,7 +880,7 @@ through without filling, and the cache is cleared wholesale at `supporter-cache-
 qualitative constraint network reads `context-up` and the `genl` spec closure) records
 itself under the change clock and no mutator can forget it. A `detached-copy` carries no
 watch. Three memos live in side atoms beside the main map, so a read that memoizes never
-contends with the writer or mutates a snapshot a concurrent reader holds:
+contends with the writer or mutates a snapshot a concurrent caller holds:
 `:closure-memo` (the exception-filter presence check, `visible-ctxs` and the filtered
 down-sets, per relation under its `:gen`, each entry holding the change clock it was
 computed at), `:closure-lru` (every closure, global and scoped, keyed with the relation's
@@ -827,7 +894,7 @@ Its `:index` is a fork of the original's (`mount/fork-families`).
 
 `*visible-neighbours-cache*` is a `{[dir-key vis n] neighbours}` atom a read-only pass over
 a still taxonomy binds, so each node's edges are context-filtered once per pass and not
-once per walk. It also holds the other reads a pass repeats (`pass-held`): a reader's
+once per walk. It also holds the other reads a pass repeats (`pass-held`): a view context's
 scope, the maximal common descendants of a context set and a placement's per-handle reads.
 
 `index-symmetric` stores `:inverse`, `:negates` and `:disjoint-index` as `{term -> #{partners}}`
@@ -850,9 +917,9 @@ edges arrive nested because that is what a hierarchy is, and what a load writes.
   vocabulary reads none of it otherwise (`lein perf`'s `genl-edge-under-no-merge-mark`).
   `entail-under-edge` runs only when an argument constraint is reached from the upper end. All
   take their extent through one `subtree-sentexes`, filtered by index cardinality first.
-  `subsumption-seeds` reads the subtree's believed handles only when a rule reads a term
-  at or above the upper end, as an antecedent or through a re-join family
-  (`special/rule-reads-above`, `lein perf`'s `genl-edge-under-no-rule-above`).
+  `subsumption-seeds` reads the subtree's believed handles only when a forward or lazy
+  rule reads a term at or above the upper end. That view context is an antecedent or a
+  re-join family (`special/rule-reads-above`, `lein perf`'s `genl-edge-under-no-rule-above`).
   `negative-subsumption-seeds` reads the lower end's spec closure only when a stored rule
   reads a negated antecedent (`genl-chain-child-first-in-one-batch`).
 
@@ -920,7 +987,7 @@ that edge without a walk (`direct-witness`), which is the path the breadth-first
 A caller asking many witnesses under one supporter-class reading hands `tax/reach-support`
 a router, a HashMap the walks share: each type's neighbours in name order, the edge ranks,
 the edge witnesses, and per target and threshold the fewest admitted edges from each type
-entered to the target. The path read off those lengths takes, from each type, the first
+entered to the target. The path derived from those lengths takes, from each type, the first
 neighbour in name order one edge nearer the target, which is the first shortest path the
 breadth-first walk names
 (`taxonomy_test/a-witness-read-off-held-route-lengths-names-the-path-the-walk-names`). A
@@ -940,7 +1007,7 @@ through general contexts covers the short one and is the one returned. Two route
 contexts neither of which sees the other are both returned, and a firing is placed once per
 route ([defenses.md](defenses.md#routes-in-sibling-contexts-each-carry-a-firing)). Each
 edge names the supporters no other supporter of it covers. The walk keeps one partial route
-per uncovered label at each node, so where every edge is stated in contexts one reader sees
+per uncovered label at each node, so where every edge is stated in contexts one view context sees
 it settles each node once. It takes no step to a type the depth potential shows has no
 path to the target, and a source whose one step ends at the target returns that step as
 the only route (`every-uncovered-route`). Its queue orders by `context-specificity` — the
@@ -1010,7 +1077,7 @@ entries, `orthogonal` and `siblingDisjointException`, separate nothing:
   The genl-relatedness exception is essential and not a special case: a type and its
   own supertype are both specializations of `C`, so without it the mark would separate
   a subtype from the very type it refines. It is read over the **whole** KB, not the
-  reader's context ancestor set — the same global test that reads a `(disjoint a b)` over a
+  view context's ancestor set — the same global test that reads a `(disjoint a b)` over a
   genl-related pair as a clash — which is what keeps the sibling arm monotone on
   the visibility of `genl` edges, so a descendant context never separates a pair the
   whole edge set knows overlaps.
@@ -1029,11 +1096,11 @@ entries, `orthogonal` and `siblingDisjointException`, separate nothing:
   `(orthogonal X Y)` says nothing of a subtype of `X` or `Y`, and a KB states each
   overlapping pair it means.
 
-  **What contradicts it is a clash.** A separation of the pair a reader sees — a
+  **What contradicts it is a clash.** A separation of the pair a view context sees — a
   `disjoint`, a `partition` or `separating` declaration, a `disjoint_metatype` or a
   `sibling_disjoint` parent, over `X` and `Y` or over a supertype of each — a `genl` edge
   between the two in either direction, or the one type named twice is a clash of the
-  declaration wherever a reader reads that
+  declaration wherever a view context reads that
   ([nmtms.md](nmtms.md#declarations-over-related-types)). The verdict is read by strength.
   A `:default` declaration against a `:default` separation or edge is a dilemma, and a
   `:monotonic` separation or edge defeats a `:default` declaration. A `:monotonic`
@@ -1072,7 +1139,7 @@ entries, `orthogonal` and `siblingDisjointException`, separate nothing:
   below them. A `sibling_disjoint` parent separates every pair of its specializations, so
   a subtype of `X` under it stays separated from `Y`.
 
-  **Read at the reader.** A reader is exempted only by an exception it believes
+  **Read at the view context.** A view context is exempted only by an exception it believes
   (`tax/exemption`): a context that sees it reads the pair apart,
   and a context above it or beside it reads the pair separated. With `(sibling_disjoint
   C)`, `(genl A C)`, `(genl B C)`, `(A X)` and `(B X)` in CxU and
@@ -1081,11 +1148,11 @@ entries, `orthogonal` and `siblingDisjointException`, separate nothing:
   `a-sibling-exception-exempts-its-pair-only-where-it-is-seen-in-every-order`). The
   exemption is the one read that makes `disjoint?` non-monotone on visibility: seeing
   more contexts can remove a separation. An unscoped read sees every exception. The
-  nogood families place a nogood whatever exception is stated, and a reader reads the
+  nogood families place a nogood whatever exception is stated, and a view context reads the
   exemption through its belief of each exception (`tax/believed-exemption`,
   [nmtms.md](nmtms.md#the-nogood-families)). Asserting an exception
-  releases a standing clash at the readers that believe it, and retracting one re-arms the
-  pair there: the placed nogood stays, and the reader reads the exception's belief
+  releases a standing clash at the view contexts that believe it, and retracting one re-arms the
+  pair there: the placed nogood stays, and the view context reads the exception's belief
   (`decide/exempt-at?`).
 
   **A defeated exception exempts nothing.** Beside a `:monotonic` `(not
@@ -1104,7 +1171,14 @@ entries, `orthogonal` and `siblingDisjointException`, separate nothing:
   **The exemption is the exception's alone.** A stated `orthogonal` exempts nothing, and
   the predicate `genl` edge carries no exemption from the exception up to it.
 
-**A separation answers a denial.** With `(S x)` believed at the reader,
+**A monotonic denial of a separation conflicts with a derived one.** A stored
+`(not (disjoint A B))` at `:monotonic` conflicts with a `(disjoint A B)` derived from a
+stated `disjoint` over `:monotonic` `genl` edges, as it conflicts with a stated
+`(disjoint A B)`. The conflict names the denial, the `disjoint` declaration and the
+`genl` edges, and retracting one support keeps the conflict while another route stands
+([nmtms.md](nmtms.md#the-nogood-families)).
+
+**A separation answers a denial.** With `(S x)` believed at the view context,
 and `S` separated from `T` there, `query` answers `(not (T x))` and `argue` of `(T x)`
 answers `:false` (`provers/DisjointnessNegationProver`, [inference.md](inference.md)).
 The denial is read at the query and never stored, so it leaves when the membership or the
@@ -1114,14 +1188,14 @@ memberships, and the declarations and `genl` edges each denial rests on. A forwa
 rule's negated antecedent reads the same denial with exceptions left out, and its firing
 rests on those witnesses
 ([inference.md](inference.md#a-negated-antecedent-reads-a-separations-denial)). A guard
-defeat holds the firing out at each reader that believes an exception over the pair.
+defeat holds the firing out at each view context that believes an exception over the pair.
 
 **The denial climbs only `:monotonic` edges**, since a default does not contrapose
 ([defenses.md](defenses.md#a-separations-denial-climbs-only-monotonic-edges)). The read
 holds both sides of the separation to one rule:
 
 - **`T`'s side.** Every `genl` edge from `T` up to the separated supertype holds at
-  `:monotonic`, read as the widest-bottleneck floor (`tax/reach-support` with a
+  `:monotonic`, taken as the widest-bottleneck floor (`tax/reach-support` with a
   `supporter-class`, [Strength of a subsumption path](#strength-of-a-subsumption-path)).
   With `(genl pa pb)` at `:default`, `(disjoint pc pb)` and `(pc Xy)`, `argue (pa Xy)`
   answers `:unknown`; with the edge at `:monotonic` it answers `:false`.
@@ -1129,12 +1203,12 @@ holds both sides of the separation to one rule:
   supertype through `:monotonic` edges as well
   (`ontology_test/the-watch-of-theseus-is-intermittent`).
 - **A declaration** (`disjoint`, `partition`, `sibling_disjoint`, `disjoint_metatype`,
-  `separating`) separates here at either strength while the reader believes it. A
+  `separating`) separates here at either strength while the view context believes it. A
   disjoint metatype's membership `(M T)` is an ordinary fact, so it separates here only at
   `:monotonic`. The part edges a
   `covering` installs carry the cover's class (`res/holding-class`), so a `:default`
   cover's part edges fall under the edge rule above.
-- **A `siblingDisjointException`** the reader sees exempts its pair from the read, as it
+- **A `siblingDisjointException`** the view context sees exempts its pair from the read, as it
   does from `disjoint?` (`tax/route-exempted?`).
 
 The cover family reads the same denial ([The coverage inference is conditional on
@@ -1171,7 +1245,7 @@ pair of binary predicates as types and places no clash.
 
 `disjoint? kb a b` decides disjointness via the genl closure. `assert` of a type
 membership `(T X)` stores it when `X` already holds a type disjoint from `T`, and the
-next settle places the two memberships as a nogood that each reader decides
+next settle places the two memberships as a nogood that each view context decides
 ([What each constraint does in each arrival order](#what-each-constraint-does-in-each-arrival-order)).
 Finding `X`'s existing types is a lookup on the argument root (`types-of`).
 
@@ -1223,12 +1297,12 @@ denied type has more specializations than the term has types, the cover arms of
 `term-nogoods` and `cover-routes` build each cover part's closure, and the sibling arm
 builds the closures of both types.
 
-Scoped, the cut is the same set built through the edges the reader sees
+Scoped, the cut is the same set built through the edges the view context sees
 (`separable-genls-at`). Read from an ancestor set, which carries no belief callback, it is
-held in the closure cache beside the unscoped cuts, as the membership nogoods a reader
-finds from a term ask it. A `genl` component every edge of which the reader sees is read
+held in the closure cache beside the unscoped cuts, as the membership nogoods a view context
+finds from a term ask it. A `genl` component every edge of which the view context sees is read
 as one unit, as the unscoped build reads each one. A concrete context, whose scope reads
-belief, and a type whose build meets a cycle through a component the reader sees only
+belief, and a type whose build meets a cycle through a component the view context sees only
 part of, read the scoped closure itself, uncut: it holds the same separable types, and
 cutting it would cost more than reading it.
 
@@ -1238,7 +1312,7 @@ A goal with an open argument — `(disjoint a ?t)` — asks the other question: 
 this candidate separated* but *which types are*. [why the answer is not found by
 testing every type](defenses.md#the-answer-is-not-found-by-testing-every-type)
 
-So it is read off the same frame, the other way round. `tax/separating-partners` is
+So it is derived from the same frame, the other way round. `tax/separating-partners` is
 every `y` a visible declaration separates `a` from: the pairs `a`'s supertypes carry
 in `:disjoint-index`, the other members of a disjoint metatype one of them belongs to,
 the specializations of a `sibling_disjoint` parent one of them stands beside, and the
@@ -1257,7 +1331,7 @@ test convicts is one the enumeration reaches.
 **Which context it is asked from is a separate question from what it may see.** The
 answer is scoped and stays scoped, but a pair whose halves sit either side of a
 `genlCx` edge is visible from neither of the two contexts they are written in
-alone, so the nogood is placed at the contexts that see both halves, and the readers at or
+alone, so the nogood is placed at the contexts that see both halves, and the view contexts at or
 below them read it ([nmtms.md](nmtms.md#the-nogood-families)).
 
 ### Auditing the hierarchy for missing disjointness
@@ -1269,7 +1343,7 @@ the other), `:disjoint` (a declaration, closed under `genl`), `:orthogonal` (a s
 disjointness holds, a shared instance the registry answers without rule expansion or a
 shared subtype that is not provably empty), `:unknown` (none of these is
 provable), or `:inconsistent` (two or more hold at once, such as genl-related and
-disjoint, or a stated `orthogonal` beside a `genl` edge or a separation the reader sees).
+disjoint, or a stated `orthogonal` beside a `genl` edge or a separation the view context sees).
 `genl?` reads the global closure. `disjoint?` and the `:orthogonal` witnesses are read
 from a `context` (default `CxUniverse`), because a read sees only that context and its
 `genlCx` ancestors and a `siblingDisjointException` exempts its pair only where it is
@@ -1339,7 +1413,7 @@ the count floor fails removals the two fractions pass.
 
 ### What a declaration reaches back over
 
-A declaration changes what already-stored content *means*, so a reader reads the content
+A declaration changes what already-stored content *means*, so a view context reads the content
 written before it, or the KB would answer differently depending on whether the separation
 or the memberships were written first, which is the invariant [nmtms.md](nmtms.md) opens
 with. Nine sentence shapes move what a membership clash means: `disjoint`,
@@ -1350,7 +1424,7 @@ with. Nine sentence shapes move what a membership clash means: `disjoint`,
 holding two memberships, or a membership and a denial (`membership/note-membership!`),
 whatever the KB declares, and the index lists each term of two unary predicates under
 each of its predicates. A declaration moves
-`tax/separation-inputs`, and the index reads the separations again over the type pairs of
+`tax/separation-inputs`, and the index fetches the separations again over the type pairs of
 the kept terms holding a type at or below one the declaration moves
 (`tax/separation-moves`, `membership/sync-memberships`): one separation test per such
 pair, so the cost is the kept terms under the declaration and not the extent below the
@@ -1365,7 +1439,7 @@ nogoods, and the placement pass places them off the index
 under the types it separates. `(M T)` is an ordinary unary membership whose functor is
 whatever the metatype is called, and it moves the metatype input of
 `tax/separation-inputs`, as `(disjoint A B)` moves the pair input. A `genlCx` edge moves
-which readers see both halves of a pair, and no candidate.
+which view contexts see both halves of a pair, and no candidate.
 
 The merge sweep a `genlCx` edge runs is bounded where the membership families are not:
 past `tax/*exposure-instance-budget*`, arrival order decides whether a merge is derived
@@ -1415,12 +1489,12 @@ Each part is a subtype of the whole, and the declaration **states** that edge ra
 demanding that one already exist. All three spellings install a `genl` edge per part
 through `tax/add-genl`, supported by the declaring sentex and carrying its context,
 exactly as a stated `(genl Part Whole)` does. Three consequences follow: `(Part1 X)`
-answers `(Whole X)` with no second declaration written by hand, every reader of the
+answers `(Whole X)` with no second declaration written by hand, every view context of the
 closure sees one taxonomy rather than two, and defeating or retracting the cover drops
 the edges with it. A cover asserted before its parts carry any other fact therefore
 settles to the state a cover asserted after them does.
 
-Every reader that asks which edges a datum put into or took out of the closure reads them
+Every view context that asks which edges a datum put into or took out of the closure reads them
 off `tax/installed-edges`, which names one edge for a `genl` sentence and one per part
 for a cover. A cover arriving after a rule on the whole and a fact on a part therefore
 seeds the rule over that fact (`subsumption-seeds`) and re-joins a rule reading `genl`
@@ -1470,7 +1544,7 @@ the memberships `(W X)`, `(S X)` and `(T X)` refute the cover, and the nogood is
 edges they climb are grounds. The write that completes it names those memberships as the
 sentexes it opposes (`checks/cover-problem`), so it is stored and placed, never
 refused, and the settle forms the same nogood from what is stored
-(`membership/term-nogoods`), so `contradictions` lists the cover `argue` reads as
+(`membership/term-nogoods`), so `contradictions` lists the cover `argue` means
 refuted (`order_independence_test/a-cover-a-separation-denies-every-part-of-is-one-nogood-in-every-order`).
 The separation answers here under the same soundness rule as at the query: an edge it
 climbs at `:default` rules out no part.
@@ -1494,12 +1568,12 @@ therefore read a partition exactly as they read a metatype. A forward rule's `(d
 records no separation at all, so two of its parts may overlap and `disjoint?` answers
 false for the pair.
 
-**Every reader of a separation reads all four spellings**, and each place that enumerates
+**Every view context of a separation reads all four spellings**, and each place that enumerates
 them is a place the four have to appear by name: `clashes/separations?`, the emptiness
 check `exposed-clashes` and the rule-clash pairing's unary conclusion pairs sit behind;
 `tax/separation-inputs`, which decides whether the membership candidates' separations
 still hold; `disjointness-witnesses`, whose emptiness a
-caller reads as *not disjoint at any reader*; `separation-routes`, which a placed nogood
+caller treats as *not disjoint at any view context*; `separation-routes`, which a placed nogood
 and a forward `disjoint` antecedent rest on. A presence check naming fewer
 spellings than the test behind it answers false on a KB `disjoint?` answers true in — and the pair the entry point stores is then never
 weighed, with `contradictions` and `exposed-clashes` both reporting nothing about it.
@@ -1738,7 +1812,7 @@ and is a defeasible ground of the membership nogood, as a type `genl` edge is.
   sub-predicate (`tax/inverses-under`). **A denial takes the other direction**:
   `(not (Q y x))` answers `(not (P x y))` and the denial of every predicate below `P`,
   through `tax/inverses-over`, which reads only a declaration and the `genl` edges the
-  reader holds at `:monotonic`, since a `:default` one does not contrapose
+  view context holds at `:monotonic`, since a `:default` one does not contrapose
   ([inference.md](inference.md), "Under a negation the fan reverses").
 - `(negates P Q)` — a *constraint* over two relations: no argument list satisfies both.
   The declaration is symmetric, context-scoped and forced-monotonic, and it is read down
@@ -1759,7 +1833,7 @@ and is a defeasible ground of the membership nogood, as a type `genl` edge is.
   the declaration for two types. Both are placed in the declaration's context and rest on
   the bindings stating the lengths (`arity/negates-clash`, `chain/sync-negates-lengths!`).
 - `(arity P n)` — the declared arity, one of the binding family's exact bindings.
-  `kb/relation?` reads it through `arity/declared-length`, scoped to the reader's context;
+  `kb/relation?` reads it through `arity/declared-length`, scoped to the view context;
   the arity check and `kb/relation-arity` read the family through `arity/relation-length`
   ([Arity](#arity)).
 - `(functional P)` — a *constraint*: two believed tuples `(P a b)` and `(P a c)` with
@@ -1787,7 +1861,7 @@ and is a defeasible ground of the membership nogood, as a type `genl` edge is.
 
   `(functionalInArg P 1)` on a *unary* predicate leaves an **empty** determinant: at most
   one filler, so every believed tuple of `P` is comparable to every other. A tuple finds the
-  others of its determinant with one trie read when the determinant's positions lead, or
+  others of its determinant with one trie fetch when the determinant's positions lead, or
   one intersection of their argument roots, whatever the position and the arity, and a
   determinant already holding two fillers takes a new tuple with no read at all
   ([nmtms.md](nmtms.md#the-nogood-families)).
@@ -1871,9 +1945,9 @@ and is a defeasible ground of the membership nogood, as a type `genl` edge is.
 not.** `tax/props-over` walks up for `asymmetric`, `functional`, `irreflexive`,
 `anti_symmetric` and `anti_transitive`, the `::prop-kind` marks in the `:props` sets.
 `functionalInArg` walks up through `tax/functional-in-arg-over`, which returns the
-`[pred n]` pairs a probe predicate is reached by. A reader reads `arity` off the candidate
+`[pred n]` pairs a probe predicate is reached by. A view context reads `arity` off the candidate
 index ([Arity](#arity)), falling back to the super-predicates' bindings where the predicate
-binds none of its own. `inverse` has a reader of its own, `tax/inverses-under`, which walks
+binds none of its own. `inverse` has a read function of its own, `tax/inverses-under`, which walks
 the hierarchy the other way.
 
 | mark | descends? | why |
@@ -1909,7 +1983,7 @@ context is [contexts.md](contexts.md#where-a-relation-property-is-read-from)'s t
   against: a clash among a sub's tuples is a clash among the super's, so `(fatherOf a b)`
   beside `(fatherOf b a)` breaks `(asymmetric parentOf)`. The generative marks
   (`transitive`, `symmetric`, `reflexive`, `transitiveInArg`) license tuples, so their
-  readers call `has-prop?` for the goal's own predicate
+  view contexts call `has-prop?` for the goal's own predicate
   (`inherit_test/the-licence-stays-with-the-predicate-it-names`,
   `provers_test/the-walk-reads-hops-through-the-subsumption-fan`). `props-over` and
   `inverses-under` each read one empty map on a KB declaring none, which keeps a closure
@@ -1921,19 +1995,19 @@ context is [contexts.md](contexts.md#where-a-relation-property-is-read-from)'s t
   KB as declaring nothing. `special/equate-under-context-edge`, which has no probe
   predicate, reads `functional-in-arg-predicates`.
 - **`arity/declared-length`** is nil when the visible declarations give two different
-  arities. Uniqueness is asked of what the reader sees, so a declaration a reader cannot
+  arities. Uniqueness is asked of what the view context sees, so a declaration a view context cannot
   see does not suppress the one it can; the read keeps the `(arity P n)` bindings that are
-  IN and visible from the reader's context. **`arg-declaration-props`** marks the subject of an argument
+  IN and visible from the view context. **`arg-declaration-props`** marks the subject of an argument
   constraint, so the check asks a set membership per super-predicate instead of an
   argument-root probe per assert; the set is global, and scoped retrieval decides which
-  declarations speak for a reader.
+  declarations speak for a view context.
 - **`commuting-groups`**, `meet-orders` and `distinct-positions` read the exact functor,
-  globally: each mark decides the stored key every reader shares (`res/kb-sentex`,
+  globally: each mark decides the stored key every view context shares (`res/kb-sentex`,
   `res/spelling-planner`), and a `genl` edge below a commutative predicate does not make
   the sub-predicate commutative (`constraint_descension_test`).
 - **`mention-marks`** reads `:modal` globally where `BeliefProjectionProver` reads it
   scoped: whether a belief projects is a policy of the granting context, while whether an
-  argument is a quotation is a fact about the sentence, and a reader-scoped answer would
+  argument is a quotation is a fact about the sentence, and a view-context-scoped answer would
   migrate a stored belief for one context and hold it for another.
 - **`signed-closure`** is memoized in the closure memo for one stretch of the change clock,
   since a hop's visibility reads belief. The walk costs 6 to 8 ms for a fan of 6,104 under
@@ -1993,7 +2067,7 @@ column of `vaelii.impl.special`'s table assigns each functor its check
   with itself. `assert` stores a declaration over two `genl`-related types whichever
   arrived first, and `try-assert` refuses the second-arriving sentence (`:violation
   :disjoint-related`). The settle places one nogood per declaration over the interval of
-  believed edges at each reader, and `conflicts` lists it when every member is
+  believed edges at each view context, and `conflicts` lists it when every member is
   `:monotonic` (decision 8 of [reference.md](reference.md#decisions);
   [nmtms.md](nmtms.md#declarations-over-related-types)).
 - `arg` / `genlArg` / `quotedArg` — a relation, a positive-integer position, and a type.
@@ -2007,7 +2081,7 @@ column of `vaelii.impl.special`'s table assigns each functor its check
   a position past the end matches no tuple.
 
 **A type position takes a name that can have instances.** Every position that names a
-type takes a symbol or a compound. It refuses an individual, read off its spelling, and
+type takes a symbol or a compound. It refuses an individual, derived from its spelling, and
 a **value**: any other term, such as a string, number, keyword, boolean, character, `nil`
 or a tagged literal (`#inst`, `#uuid`), each of which denotes itself and has no instances. The positions
 are both sides of `genl` and `disjoint`, a cover's whole and parts, the argument of
@@ -2057,7 +2131,7 @@ exactly as it refuses the same claim spelled `parentOf`. It has to: the matcher 
 goal's functor over its subtypes, so a stored sub-predicate fact answers every
 super-predicate query, and a refusal readable through only one of the two spellings
 fails at the job it exists for. All three constraints descend, both readings of them do
-(the refusal and the entailment), and one reader decides whose declarations speak for a
+(the refusal and the entailment), and one view context decides whose declarations speak for a
 tuple — `res/constraining-predicates`, which is the predicate's own `genl` closure as
 seen from the writing context. A `genl` edge the writer cannot see imports no
 constraint, for the reason its memberships are read the same way.
@@ -2088,7 +2162,7 @@ type unknown, and an unknown type stands.
 
 A tuple is held to the length its predicate is **bound** to, and a tuple that breaks it is
 held inert in the `:out` forced set ([nmtms.md](nmtms.md#the-forced-monotonic-set)). Four spellings
-bind, every one of them in the forced-monotonic set and read as storage: `(arity P N)`,
+bind, every one of them in the forced-monotonic set and taken as storage: `(arity P N)`,
 an exact-class membership (`tax/exact-arity-classes`: the relation-wide `unary` /
 `binary` / `ternary` and their six predicate and function specializations), an
 `unbounded_arity` membership (`unbounded_arity`, `unbounded_arity_predicate` or
@@ -2134,9 +2208,9 @@ A binding of any other term is held to the term's spelling
 ([naming.md](naming.md#a-length-binding-is-held-to-the-spelling)). Both read the written
 sentence alone, so arrival order cannot move either refusal. A relation's length is the same
 at every context, an exception to context scoping: the rule reads the bindings stated in
-any context and the `genl` edges above the relation over the unscoped closure. A reader
+any context and the `genl` edges above the relation over the unscoped closure. A view context
 therefore binds a length through an edge or a binding its ancestor set does not see.
-`kb/relation?` reads the believed arity from the reader's context instead, and falls back
+`kb/relation?` reads the believed arity from the view context instead, and falls back
 to an inherited length of two or more where no visible declaration answers. Two
 exact lengths of one relation bind nothing. `try-assert` refuses the second, and `assert`
 stores it with the pair as one `contradicts` (below). Open-world: a predicate nothing
@@ -2160,7 +2234,7 @@ declares the twenty-three binding functors `decontextualized_predicate`, so ever
 a copy in CxUniverse ([contexts.md](contexts.md#what-the-shipped-ontology-declares-it-of)).
 Each is also `forced_decontextualized_predicate`, so a binding stated in
 any context is stored in CxUniverse.
-The length is read off the bindings of every context and the `genl` edges of every
+The length is derived from the bindings of every context and the `genl` edges of every
 context, so a tuple is inert at every context, one that sees neither its binding nor the
 edges to it included.
 
@@ -2234,7 +2308,7 @@ declaration in either arrival order and `try-assert` refuses whichever write arr
 second ([api.md](api.md#refusing-a-clash)):
 
 - **A position the predicate does not have** — `(arg parentOf 5 animal)` where
-  `parentOf` is declared binary. The constraint would never fire, so it reads as
+  `parentOf` is declared binary. The constraint would never fire, so it means
   enforced while enforcing nothing. The arity comes from `(arity P N)` or from a
   `unary_predicate` through `quinary_predicate` membership. A forward rule
   concludes the class from `(arity P N)`, and the converse is a lazy-forward rule that
@@ -2243,7 +2317,7 @@ second ([api.md](api.md#refusing-a-clash)):
   **`unbounded_arity` releases this arm too**: such a predicate reads a tuple of any
   length from its declared
   arity upward, so a position past that length is one its tuples really do reach and a
-  constraint on it fires on the tuples long enough to have it. The release is read off
+  constraint on it fires on the tuples long enough to have it. The release is derived from
   the predicate's **own** memberships, since
   `arity/relation-length` already declines to bind when a super carries the mark.
 - **A constraint disagreeing with the predicate's `relation_kind`** — `genlArg` on an
@@ -2307,7 +2381,7 @@ does: `?kind` is asked for a kind at both ends.
 
 **A `genlArg` position asks for a `unary_predicate`**, which is what makes the two
 demands comparable at all — `disjoint` separates *memberships*, and a subtype demand is
-not one until it is read as the membership every type carries. **A position asks for
+not one until it is taken as the membership every type carries. **A position asks for
 what the `argAndRest` declarations covering it name**, as an `arg` at the position would,
 so `(args P T)` and `(arg P 1 T)` judge a rule alike, and `try-assert` refuses either one
 when it convicts a stored rule. On a `type_relation_predicate` that type is `predicate`,
@@ -2402,7 +2476,7 @@ Four restrictions keep the arm to the convictions it can prove:
   no records. Nothing under it could answer that repeat anyway: the neighbour probes go
   with `res/matches-visible`'s `cached?` false, so a walk neither consults the KB's solution
   cache nor fills it — a walk asks each node once, and the entries it would spend, one
-  per node, would clear that cache under a reader who does re-ask. Note that genl
+  per node, would clear that cache under a view context that does re-ask. Note that genl
   changes are **not** a dependency of the walk itself: subtype fan-out applies only to
   unary goals, and `(P x y)` is binary.
 - **Metatype membership is cached rather than stored**, so `disjointness-test` scans
@@ -2435,18 +2509,18 @@ clash at the contexts that see it whole ([nmtms.md](nmtms.md#the-nogood-families
 | `irreflexive`, and `anti_symmetric` over a converse that does not merge | stores the tuple; a nogood | same — the next settle places it, and a `genl` edge below the marked predicate or a `genlCx` edge into the tuple's sight does the same | the tuple's own arguments find the nogood |
 | an arity binding: `arity`, an exact-arity class, an unbounded-arity class, `arityMin` | stores the tuple; a nogood | same — and a `genl` edge that binds a sub-predicate's length, or a `genlCx` edge that brings a binding into a tuple's sight, does the same | the tuple's own length finds the nogood |
 | `arg` / `genlArg` / `interArg` / `interArgEqual`, the covering `args` / `argAndRest` and the homogeneity `interArgs` / `interArgAndRest`, over a symbol, under the entailing reading | stores the fact and derives the type | same — the derivation reaches back, and a conditional form's trigger type arriving last derives through the settle | a derived type disjoint from a held one is a clash, weighed at settle, which `try-assert` refuses ([argtypes.md](argtypes.md)) |
-| the same under the constraint-only reading, and a value in either reading | `assert` stores the fact and holds it inert; `try-assert` refuses it under either reading | same — the settle holds the stored fact inert, for the conditional forms whichever of the declaration, the trigger's type or the target's type arrives last. `try-assert` of the declaration refuses it over the stored tuples it breaks | convicted by a separation over `:monotonic` climbs, read off the stored state ([argtypes.md](argtypes.md#an-argument-that-fails-its-declared-type-is-held-inert)) |
+| the same under the constraint-only reading, and a value in either reading | `assert` stores the fact and holds it inert; `try-assert` refuses it under either reading | same — the settle holds the stored fact inert, for the conditional forms whichever of the declaration, the trigger's type or the target's type arrives last. `try-assert` of the declaration refuses it over the stored tuples it breaks | convicted by a separation over `:monotonic` climbs, derived from the stored state ([argtypes.md](argtypes.md#an-argument-that-fails-its-declared-type-is-held-inert)) |
 | `quotedArg` | holds the fact inert | same | convicted by the absence of a path over the syntactic lattice |
 | a predicate-level `genl` edge, under an *argument* constraint above it | the entailing reading stores what follows; the constraint-only reading holds it inert | same — the derivation and the hold both reach back | one ingredient further out |
 | a predicate-level `genl` edge, under a `functional` / `asymmetric` mark above it | stores what follows and weighs it on the marked predicate's terms — `tax/props-over` reads the mark at every predicate above the sentence's own functor | the edge is admitted, and it reaches back over the sub's stored facts: a nogood, plus the merges a `functional` mark now licenses (`special/equate-under-edge`) | the sub's tuples *are* the super's, so a clash among them is the super's |
-| a predicate-level `genl` edge, across two bound **arities** | stores the edge; a hard clash of the two bindings each reader reads | same | every member is forced-monotonic |
+| a predicate-level `genl` edge, across two bound **arities** | stores the edge; a hard clash of the two bindings each view context reads | same | every member is forced-monotonic |
 | an arity binding, over an `arg` / `genlArg` / `interArg` / `interArgEqual` / `argArg` naming a position past the length | stores the argument declaration, stranded | same — the binding strands the stored declaration | a stranded declaration constrains nothing; `kb-quality` lists it, and `try-assert` refuses the second write |
 | `instance_relation_predicate`, or a `genl` edge into it, over a `genlArg` on the predicate | stores the `genlArg` | same | `try-assert` refuses the last write |
 
 **A row's two halves answer one question about one KB, so they answer it in one
 vocabulary.** Both are true statements either way, which is what makes a disagreement
-between them expensive: a reader who meets one and greps for the other finds nothing, and
-a reader who meets both concludes there are two problems. So the halves owe each other the
+between them expensive: a person who meets one and greps for the other finds nothing, and
+a person who meets both concludes there are two problems. So the halves owe each other the
 predicate blamed, whether the constraint was inherited or declared outright, and which
 stored sentex convicted — `entry_point_and_report_test` is the test over these rows, the cells
 reading "nothing" included.
@@ -2491,7 +2565,7 @@ is the length that is not the last word, and it releases both readings: its tupl
 reach any length from the declared one upward, so a position past that length is one
 they really do have, and nothing of such a predicate's is stranded or refused however
 high the position. A stranded declaration is not a nogood either. A wrong-length *fact*
-is a claim a reader believes or withdraws, while a stranded declaration is inert and
+is a claim a view context believes or withdraws, while a stranded declaration is inert and
 reads the same an hour later, so it belongs to `kb-integrity`, whose
 `:stranded-declaration` category names them ([integrity.md](integrity.md));
 `kb-quality`'s `:declarations` reading counts the same entries.

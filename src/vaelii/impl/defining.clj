@@ -76,7 +76,7 @@
 (defn- leaf-walk
   "`{:leaves #{h} :marks #{k} :unsupported #{h}}`: one walk down from the handles `hs` to
   the premises their support bottoms out in.  Each handle's justifications are read once,
-  filtered to the valid ones its own context reads as `:supports`
+  filtered to the valid ones its own context treats as `:supports`
   (`exc/justification-verdicts`); `step` gives what each descends to.  `keep?` sees every
   node the walk meets (a handle, a justification, a mark of `step`'s) before it is used:
   a rejected node halts the walk there, neither descended nor kept.  A kept premise is a
@@ -117,7 +117,7 @@
         {:leaves leaves :marks marks :unsupported unsupported}))))
 
 ;; A guard-covered or blocked alternative contributes nothing, because only justifications
-;; the handle's own context reads as `:supports` (`exc/justification-verdicts`) are walked.
+;; the handle's own context treats as `:supports` (`exc/justification-verdicts`) are walked.
 ;; A firing's rule is a node like its antecedents: an asserted rule is a leaf, a deduced one
 ;; is walked.  `:computed` stands for the literals of a firing that names no antecedent.
 (defn asserted-leaves-such-that
@@ -157,7 +157,7 @@
       [(first (:antecedents j))]
       (walked-handles j))))
 
-;; An equation mentions its arguments rather than using them: read as a use, every equation
+;; An equation mentions its arguments rather than using them: taken as a use, every equation
 ;; would define `A` by `(equals A A)`.  So it is skeletal for defining.  Skeletality reads the
 ;; literal's predicate whatever its polarity (`sx/underlying-body`).
 (defn- equation?
@@ -205,7 +205,7 @@
   `special/storage-context` places in CxUniverse whatever context states it, its functor
   a `forced_decontextualized_predicate`?  The store keeps no record of the stating
   context, so that placement is scaffolding rather than a definition in CxUniverse.  The
-  placement is read KB-wide, as the store that holds the record reads it."
+  placement is read KB-wide, as the store that holds the record fetches it."
   [kb record]
   (let [body (some-> record sx/sentence-of sx/underlying-body)
         f    (when (sequential? body) (first body))]

@@ -29,7 +29,7 @@
   (docs/nmtms.md, \"The forced-monotonic set\"): `:mono`, `:out`, `:void` and `:held`.
   `blocked` and `superseded` are caller-computed sets replaced whole every settle, because
   the network holds no KB. `blocked` enters inside `valid?` and moves `in`; `superseded` is
-  subtracted at the read and moves nothing. A reader's verdict and an `except` are
+  subtracted at the read and moves nothing. A view context's verdict and an `except` are
   applied per reading context by `vaelii.impl.resolution`, not on this protocol.
 
   `roles` assigns every method one of seven roles (`:graph` `:attribute` `:blocked`

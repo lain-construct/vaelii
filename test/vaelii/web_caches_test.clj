@@ -62,7 +62,7 @@
            (boolean (re-find #"rates: " body))))))
 
 (deftest the-page-names-the-derived-state-it-does-not-list
-  ;; A reader who knows the refusal memory and the ledgers exist, and sees no mention of
+  ;; A person who knows the refusal memory and the ledgers exist, and sees no mention of
   ;; them, cannot tell an omission from a judgement — so the page names them as not caches.
   (let [body (:body (GET "/caches"))]
     (is (re-find #"none of it is a cache" body))
@@ -219,7 +219,7 @@
 
 (deftest something-links-to-it
   ;; A page with no anchor pointing at it is a page nobody reads, whatever it shows.
-  ;; These three are where a reader asking "why is this slow" lands.
+  ;; These three are where a view context asking "why is this slow" lands.
   (doseq [uri ["/stats" "/kbs" "/jobs"]]
     (testing uri
       (is (re-find #"href=\"/caches\"" (:body (GET uri)))))))

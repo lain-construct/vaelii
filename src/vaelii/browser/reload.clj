@@ -25,7 +25,7 @@
   **Form by form, not tools.namespace's `refresh`.**  `refresh` removes each namespace with
   `remove-ns` before it loads the file again, which re-evaluates every `defonce` in it and
   empties the state a loaded KB keeps there: the cache registry, the change feed's
-  listeners, the thaw guard's installed readers.  Loading into the existing namespace
+  listeners, the thaw guard's installed decoders.  Loading into the existing namespace
   keeps a `defonce`'s value, as `require :reload` does.
 
   **Only loaded namespaces reload.**  A dependent this process never loaded stays
@@ -33,7 +33,7 @@
   running server does not use.
 
   tools.namespace ships in the `:dev` profile only, so its dependency graph and ns-form
-  reader are resolved when `wrap-reload` builds the reloader, never at this namespace's
+  parser are resolved when `wrap-reload` builds the reloader, never at this namespace's
   load.  The standalone jar compiles this namespace and has no tools.namespace."
   (:require [clojure.java.io :as io]
             [clojure.string :as str])
@@ -59,7 +59,7 @@
   @owed)
 
 (defn held-decl?
-  "Is the ns form `decl` a held namespace's?  The key is read off the ns symbol's
+  "Is the ns form `decl` a held namespace's?  The key is derived from the ns symbol's
   metadata, the `(ns ^{…} name)` spelling every held namespace uses."
   [decl]
   (false? (:clojure.tools.namespace.repl/load (meta (second decl)))))

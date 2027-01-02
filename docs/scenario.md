@@ -104,4 +104,4 @@ calculi.
 Note what a scenario is *not*: path consistency is sound but not in general complete outside
 an algebra's tractable subclass, so a singleton-valued network that survives the pass is one
 no *local* reasoning refutes. For the algebras that ship, that is the strength of the
-claim, and it is the same strength every other answer read off the pass carries.
+claim, and it is the same strength every other answer derived from the pass carries.

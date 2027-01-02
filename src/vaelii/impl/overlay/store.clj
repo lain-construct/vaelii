@@ -32,7 +32,7 @@
 
   **Counts come from the index.**  A `RecordStore` exposes handle *sets* rather than
   counts, and everything counted — `sentex-count`, `count-in-context`,
-  `count-with-functor` — is read off the index, where the merge is the delta counters,
+  `count-with-functor` — is derived from the index, where the merge is the delta counters,
   the `[::count-delta K]` entries and the merged root sets (`vaelii.impl.overlay.kv`).
 
   **The fork's belief is rebuilt, not overlaid.**  The JTMS is not storage — it is a
@@ -117,6 +117,13 @@
   [h]
   [::base-content h])
 
+(defn- record-key
+  "Where the old base sentex map at handle `h` is kept once the fork names it: the
+  strength and rule fields `base-content` omits, plus `:inert` when its provenance carries
+  the inert mark, for the digest snapshot."
+  [h]
+  [::base-record h])
+
 ;; ---- the atom mirror + its write-through ------------------------------------
 ;; Each atom is a mirror of one bookkeeping key; every mutation writes both, and a mount
 ;; reads the atoms back out of the backend.  The atoms are what the read path touches, so
@@ -188,9 +195,22 @@
   (when-let [h (handle id)]
     (when (and (not @hidden?) (= h (cap/skip-reserved @minted h))
                (not (p/kv-member? meta-kv named-key h)))
-      (when-let [c (base-content base h)]
-        (p/kv-put meta-kv (content-key h) c)
-        (p/kv-add-to-set meta-kv named-key h)))))
+      (if-let [sx (p/get-sentex base h)]
+        (let [inert? (and (nil? (:strength sx))
+                          (true? (:inert (p/get-provenance base h))))]
+          (p/kv-put meta-kv (content-key h) (into [:sentex] (sentex-content sx)))
+          (p/kv-put meta-kv (record-key h)
+                    (cond-> (into {} (select-keys sx [:sentence :context :strength :antecedent
+                                                      :consequent :engines :defeasible :effect]))
+                      inert? (assoc :inert true)))
+          (p/kv-add-to-set meta-kv named-key h))
+        (when-let [j (p/get-justification base h)]
+          (let [of #(if-let [sx (and (integer? %) (p/get-sentex base %))]
+                      (sentex-content sx) %)]
+            (p/kv-put meta-kv (content-key h)
+                      [:justification (of (:informant j))
+                       (mapv of (:antecedents j)) (of (:consequence j))]))
+          (p/kv-add-to-set meta-kv named-key h))))))
 
 (defn name-base-handle!
   "Record the content of the base record at handle `h` for fork record store `rs`."
@@ -420,7 +440,7 @@
             (p/put-sentex overlay (assoc sx :id id))
             (p/unmark-premise! overlay id))))
       ;; The base's own mark cannot be removed, so it is released instead.  Whether the
-      ;; base holds one is read off the record's `:strength`, which is what a premise mark
+      ;; base holds one is derived from the record's `:strength`, which is what a premise mark
       ;; *is* on both record stores — `mark-premise` writes it there, and the disk store's
       ;; recovery rebuilds its whole premise set from it.
       (when (and (not @hidden?) (:strength (p/get-sentex base id)))
@@ -664,7 +684,7 @@
   "Refuse a mount over a base that has changed since this fork was last mounted — a newer
   starter, more files loaded at startup, the same files loaded in another order — once
   the fork has written anything.  A record at a handle the base now also holds would be
-  read as an override of a base record the fork never saw; a key the fork emptied stays
+  taken as an override of a base record the fork never saw; a key the fork emptied stays
   deleted, hiding what the base has since added under it; a tombstone or override at a
   handle the base now fills with another record applies to that record.  Each way, a base
   sentence answers `unknown` through the fork.  A fork that has written nothing mounts.
@@ -811,6 +831,12 @@
   [store h]
   (p/kv-get (:meta-kv store) (content-key h)))
 
+(defn named-record
+  "The old base sentex map the fork `store` recorded for handle `h` when it named it, or
+  nil."
+  [store h]
+  (p/kv-get (:meta-kv store) (record-key h)))
+
 (defn bookkeeping-sets
   "The fork `store`'s tombstone and released-mark sets, keyed `:sx-tombstoned`,
   `:jd-tombstoned`, `:pv-tombstoned` and `:released`."
@@ -831,9 +857,11 @@
   "Write `plan`, the target state a remap computed, into the fork `store`.  `:sentexes`,
   `:justifications` and `:provenance` map a handle to its overlay record, or nil to delete
   it.  `:premises` maps a handle to its premise mark, `:sets` a `bookkeeping-sets` key to
-  its new set, and `:named` a handle to its recorded content or nil.  Applying a plan twice
-  leaves what applying it once leaves."
-  [{:keys [overlay meta-kv] :as store} {:keys [sentexes justifications provenance premises sets named]}]
+  its new set, `:named` a handle to its recorded content or nil, and `:named-records` a
+  handle to its old base sentex map or nil.  Applying a plan twice leaves what applying it
+  once leaves."
+  [{:keys [overlay meta-kv] :as store} {:keys [sentexes justifications provenance premises sets
+                                               named named-records]}]
   (doseq [[h r] sentexes]
     (if r
       (p/put-sentex overlay r)
@@ -851,7 +879,9 @@
   (doseq [[h c] named]
     (if c
       (do (p/kv-put meta-kv (content-key h) c) (p/kv-add-to-set meta-kv named-key h))
-      (do (p/kv-remove-from-set meta-kv named-key h) (p/kv-delete meta-kv (content-key h))))))
+      (do (p/kv-remove-from-set meta-kv named-key h) (p/kv-delete meta-kv (content-key h)))))
+  (doseq [[h r] named-records]
+    (if r (p/kv-put meta-kv (record-key h) r) (p/kv-delete meta-kv (record-key h)))))
 
 (defn owe-follow!
   "Have the fork `store`'s catch-up (`follow-owed`, `begin-follow!`) record the base's
@@ -968,7 +998,7 @@
   what `refill!` returns.  The handle counter and the watermark are seeded from the
   base's `next-id`, as a mount seeds them.  Every record, tombstone, released mark and
   named base content the fork held is dropped, so nothing written against the old base is read
-  against the new one.  The base reads as hidden until `refill!` returns."
+  against the new one.  The base means hidden until `refill!` returns."
   [{:keys [overlay base base-index meta-kv counter base-top hidden? minted session-lo durable?
            sx-tombstoned jd-tombstoned pv-tombstoned released follow aliases]} refill!]
   (reset! hidden? true)

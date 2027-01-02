@@ -878,7 +878,7 @@
         (v/assert kb (list 'startOf B Bs2) C)
         (is (nil? (endpoints-of kb B C)))))))
 
-;; ---- the narrowing is a reader of the interval network -------------------
+;; ---- the narrowing is a view context of the interval network -------------------
 
 (defmacro ^:private with-allen
   "Run `body` with the Allen prover registered, restoring the registry afterwards."
@@ -1089,7 +1089,7 @@
     (testing "the Metre gap stated first gives the same belief at every step"
       (is (= (dissoc late :fired-before) (dissoc early :fired-before))))))
 
-(tu/deftest-kb the-narrowing-declares-what-moves-it-and-what-names-a-reader
+(tu/deftest-kb the-narrowing-declares-what-moves-it-and-what-names-a-view-context
   (testing "every predicate the closure reads is a trigger, the unit table included"
     (is (= '#{temporalDistance includesInstant startOf endOf dimensionOf conversionFactor}
            stp/allen-narrowing-sources)))
@@ -1099,7 +1099,7 @@
                (into (keys pt/instant-denotation))
                (into '#{time_point temporal}))
            (:trigger-predicates iv/allen)))
-    (testing "and a conversionFactor names no reader context"
+    (testing "and a conversionFactor names no view context"
       (is (contains? (:trigger-predicates iv/allen) 'conversionFactor))
       (is (not (contains? (:context-predicates iv/allen) 'conversionFactor)))
       (is (contains? (:context-predicates iv/allen) 'temporalDistance))

@@ -14,7 +14,7 @@
 #      carves into a release README saying `0.5.0`, which is exactly right and
 #      needs nobody to remember it.  A README fixed to a bare previous release
 #      is the one that carves wrong: it survives the strip untouched and ships a
-#      0.5.0 tree advertising 0.4.0, which is the single line a reader copies.
+#      0.5.0 tree advertising 0.4.0, which is the single line a view context copies.
 #      So the dev tree says snapshot everywhere and the cut says the release
 #      everywhere.
 #
@@ -27,7 +27,7 @@
 #   3. The release badge.  `.github/badges/release.svg` is *generated* from
 #      `defproject` by `scripts/update-badges.sh`, and being generated is what
 #      makes it drift: bumping the version does not run that script, and the
-#      badge is a picture at the top of the README — a reader has no way to
+#      badge is a picture at the top of the README — a view context has no way to
 #      tell `v0.5.0` painted there apart from the version the tree
 #      actually builds.  Held to `agrees` rather than to equality, for the
 #      reason the README coordinate is: on `develop` the badge names the release
@@ -54,7 +54,7 @@ FAILS=0
 # `X.Y.Z-SNAPSHOT`, or the carve has stripped every suffix and everything is
 # `X.Y.Z`.  **`develop` is deliberately not uniform.** `bump-develop.sh` rewrites
 # line 1 only, leaving the README install coordinate and the badge at the version
-# that shipped, and the reason is required: those two are what a reader copies to
+# that shipped, and the reason is required: those two are what a view context copies to
 # depend on vaelii, and `X.Y.(Z+1)-SNAPSHOT` is on nobody's Clojars.  A check that
 # demanded equality there would turn the branch every pull request targets red,
 # which is a worse failure than the drift it is looking for.
@@ -88,7 +88,7 @@ fi
 
 # ---- 1: every README install coordinate is the same version ----
 # Both spellings, not the first: the Leiningen vector and the deps.edn map are two
-# lines a reader copies, and fixing one is how the other goes stale.  `mapfile` is
+# lines a view context copies, and fixing one is how the other goes stale.  `mapfile` is
 # bash 4; macOS ships 3.2 as /bin/bash, so read the matches in a loop.
 README=${README_FILE:-README.md}
 found=0

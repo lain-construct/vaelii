@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.qcn-kb
   "The KB half every calculus over `vaelii.impl.qcn` shares: a calculus value
-  (`calculus`), the believed facts of one reader context read into a resident network,
+  (`calculus`), the believed facts of one view context context read into a resident network,
   the passes over it, entailment and refutation as prover solutions, the support an
   entailment rests on, and the delta a forward re-join runs over.  See docs/qcn.md."
   (:require [clojure.set :as set]
@@ -45,7 +45,7 @@
   `denotation` maps each stored predicate to the set of base relations it denotes, so its
   keys are the predicates the prover claims.
 
-  `narrowing` is the optional second reader — nil for a calculus that has none:
+  `narrowing` is the optional second view context — nil for a calculus that has none:
 
     {:fn         (fn [kb context nodes] → {:net … :support …} | nil)
      :over-nodes (fn [kb context nodes] → {:net … :support …} | nil)
@@ -53,7 +53,7 @@
      :node?      which terms are nodes, when not every node is a symbol
      :bindings   the dynamic vars `:fn` reads, whose values key the resident network
      :sources    every predicate whose arrival or departure moves what it answers
-     :contexts   the subset that puts a NODE in the network, so names a reader context
+     :contexts   the subset that puts a NODE in the network, so names a view context context
      :replacing-sources  the sources whose arrival replaces a constraint, not narrows it}
 
   `with-goal-nodes` runs both over a goal's nodes too; any key may be absent.
@@ -88,7 +88,7 @@
   "Every `[handles a b]` for which `(pred a b)` is believed at `context`,
   through the matcher's spec fan.  `handles` is the fact, then for a sub-predicate fact
   the `genl` edges of one path up to `pred` that `context` sees (`tax/reach-support`).
-  `[pos node]` keeps the facts holding `node` at argument `pos`, read off its argument
+  `[pos node]` keeps the facts holding `node` at argument `pos`, derived from its argument
   index."
   ([kb node? pred context] (asserted-pairs kb node? pred context nil))
   ([kb node? pred context [pos node]]
@@ -110,7 +110,7 @@
 
 (defn- refuted-pairs
   "Every `[handle a b]` for which `(not (pred a b))` is IN, stored in a context `context`
-  sees and not removed there (`exc/without-excepted`), read off `pred`'s own predicate extent with no spec fan (docs/qcn.md,
+  sees and not removed there (`exc/without-excepted`), derived from `pred`'s own predicate extent with no spec fan (docs/qcn.md,
   \"Negation\").  A fact about a spelling merge-retired for `context` is dropped, as the
   positive read drops one (`res/retired-for?`).  `[pos node]` reads the facts holding
   `node` at argument `pos` instead of the whole extent."
@@ -338,7 +338,7 @@
             (qcn/unsatisfiable-pairs net (:algebra calc))
             unsatisfiable-sources)))
 
-;; ---- which readers there are ---------------------------------------------
+;; ---- which view contexts there are ---------------------------------------------
 
 (defn- held-contexts
   "The contexts storing a fact on one of `preds` or on a sub-predicate of a predicate
@@ -358,7 +358,7 @@
        (tax/meet-closure tx (into #{} (keep #(:context (p/get-sentex (:records kb) %))) hs))))))
 
 (defn reader-contexts
-  "The reader contexts of `calc`: `held-contexts` over its `:context-predicates`, the
+  "The view context contexts of `calc`: `held-contexts` over its `:context-predicates`, the
   facts that put a node into a network."
   [kb calc]
   (held-contexts kb calc ::readers (:context-predicates calc)))
@@ -480,7 +480,7 @@
 
 (defn possible-among
   "A fn of two of `nodes` answering the base relations still possible between them given
-  everything believed in `context`, read off one pass over the network with `nodes`
+  everything believed in `context`, derived from one pass over the network with `nodes`
   added.  It answers `#{}` for every pair when a node lies in an unsatisfiable component."
   [calc kb context nodes]
   (let [[_ pc _ blocked] (tighten-for-goal kb calc context nodes)]
@@ -687,7 +687,7 @@
         (and (admits? x 0) (admits? y 1)))))
 
 (defn- solve-goal
-  "Solutions for a goal `(P a b)` or `(not (P a b))` in `context`, read off the
+  "Solutions for a goal `(P a b)` or `(not (P a b))` in `context`, derived from the
   path-consistent network: entailment `possible ⊆ denotation(P)` for the positive,
   refutation `possible ∩ denotation(P) = ∅` for the negative, nothing for a goal naming a
   node of an unsatisfiable component, whose nodes no variable binds (`split`).  A positive
@@ -842,8 +842,8 @@
   ;; a lifted goal and an open `calculus_predicate` have answers this network does not hold
   (completeness [_ _ goal _]
     (if (if-let [[p] (member-goal goal)] (not (pvar? p)) (claimed-literal calculus goal)) 100 50))
-  ;; a variable context fans over the readers (docs/defenses.md, "A variable context goal
-  ;; fans over readers rather than reading one unioned network")
+  ;; a variable context fans over the view contexts (docs/defenses.md, "A variable context goal
+  ;; fans over view contexts rather than reading one unioned network")
   (solve [_ kb goal context]
     (if-let [[p] (member-goal goal)]
       (solve-member calculus p)
@@ -953,7 +953,7 @@
 
 (defn- component-read
   "`absorb-rows` of the component of `calc`'s network visible from `context` that holds
-  `seed`: the facts naming a node reached so far, read off each node's argument index, until
+  `seed`: the facts naming a node reached so far, derived from each node's argument index, until
   no fact names a new node.  Its cost is what the component holds.  For a calculus with no
   narrowing, whose network is its facts alone."
   [kb calc context seed]
@@ -1114,7 +1114,7 @@
   :reads [:R3 :M1 :records]
   :holds-content? false
   :retired-by {:cleared :W} :computed :write :imaged? false :at [[:qcn-joined]]
-  :note "one re-join baseline per calculus and reader context, compared by identity; never trimmed"})
+  :note "one re-join baseline per calculus and view context context, compared by identity; never trimmed"})
 
 (caches/register-derived
  {:id :K4 :label "Path-consistency and support passes" :cache :path-consistency

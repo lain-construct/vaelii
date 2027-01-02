@@ -4,7 +4,7 @@
   "The justification reports say the same thing in either arrival order.
 
   `supporting-justifications`, `dependent-justifications` and the proof tree `why`
-  builds are read off id **sets** and off the antecedent vector a firing filled as the
+  builds are derived from id **sets** and off the antecedent vector a firing filled as the
   work happened — and a handle is allocated in assertion order, so each of them could
   report one body of knowledge two ways according to how it was loaded.  Belief is not
   at stake in any of it; these are reporting surfaces, and they are public ones.
@@ -271,7 +271,7 @@
       (is (apply = readings)
           "and the completion blamed is the content-least one, in either arrival order"))))
 
-;; ---- the one ordering key in this family that is read off the source ----
+;; ---- the one ordering key in this family that is derived from the source ----
 
 (deftest a-clash-reports-sides-are-keyed-on-content-alone
   ;; `[sentence context]` is total, so a handle tie-break in the key is unreachable and
@@ -284,9 +284,9 @@
     (is (not (str/includes? line ":handle"))
         (str "a handle is in the side-ordering key, which is arrival order: " line))))
 
-;; ---- a clash a reader decides --------------------------------------------
+;; ---- a clash a view context decides --------------------------------------------
 
-(deftest the-hard-clashes-a-reader-decides-read-the-same-in-either-order
+(deftest the-hard-clashes-a-view-context-decides-read-the-same-in-either-order
   ;; Two `:monotonic` self tuples under one `irreflexive` mark are two hard clashes
   ;; `conflicts` builds at the read (`clashes/read-clashes`), and the list is in content
   ;; order whichever tuple was written first.

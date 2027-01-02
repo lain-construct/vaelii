@@ -189,7 +189,7 @@ case "${1:-}" in
   --no-tty) SUITE_TTY=0; shift ;;
 esac
 
-# colours, the log readers, and — through it — the revision helpers
+# colours, the log helpers, and — through it — the revision helpers
 # shellcheck source=scripts/lib/suite-marks.sh
 . scripts/lib/suite-marks.sh
 # shellcheck source=scripts/lib/suite-configs.sh
@@ -696,7 +696,7 @@ RUN_NS_COUNT=$(selected_ns_count "$SELECTOR")
 FAILED=()
 n=${#CONFIGS[@]}
 
-# ---- the plan, for a reader watching this run go ------------------------------
+# ---- the plan, for a view context watching this run go ------------------------------
 #
 # A run that has started says nothing about itself until it ends: the ledger row
 # is written at exit, and the run directory holds only whichever configuration
@@ -741,7 +741,7 @@ n=${#CONFIGS[@]}
 # group names both.
 #
 # Appended as the run goes and not written with `summary.tsv` at the end, because
-# a reader watching a run is the only reader it has.  A relaunched configuration
+# a view context watching a run is the only view context it has.  A relaunched configuration
 # appends a second row; the group the first names is gone by then, so both stand.
 printf 'config\tpid\tpgid\tlog\n' > "$OUT_DIR/configs.tsv" 2>/dev/null || true
 state=(); pid=(); pgid=(); rev=(); logf=(); startt=(); secs=(); diskd=(); fin=(); prot=()
@@ -786,7 +786,7 @@ stop_all() {
   done
 }
 
-# One row per configuration into `summary.tsv`, so a later reader — or whoever ran
+# One row per configuration into `summary.tsv`, so a later view context — or whoever ran
 # this — does not have to parse the console.  Defined up here because the INT/TERM trap
 # writes it too: a run stopped part-way still finished the configurations it finished.
 write_summary() {
@@ -815,7 +815,7 @@ ledger_variant() {
 }
 
 # A stopped run files its row too.  Without one, the configurations it finished — a red
-# among them — are in no ledger, and a reader of the history sees a commit the matrix
+# among them — are in no ledger, and a view context of the history sees a commit the matrix
 # never ran at, when it ran there and failed.  `failed` where a configuration failed
 # before the stop, since that verdict stands whatever came after; `interrupted`
 # otherwise.  Nothing is filed for a stop before the first launch (`runlog_start` has
@@ -1039,7 +1039,7 @@ redraw() {
         paint " $m $cfg  $(ui_nums "$(ui_pad "$(ui_clip "${fin[i]}" "$w")" "$w")")  $DIM$sfx$OFF" ;;
       *)
         # `queued` and `skipped` are two different states: `--fail-fast` sets `skipped`
-        # on everything after the failure, and the closing frame is the one a reader keeps.
+        # on everything after the failure, and the closing frame is the one a view context keeps.
         w="queued"; [[ "${state[i]}" == skipped ]] && w="never started"
         [[ "${state[i]}" == stopped ]] && w="stopped"
         paint " ${DIM}·${OFF} ${DIM}${cfg}  ${w}${OFF}" ;;
@@ -1487,7 +1487,7 @@ fi
 # different verdicts, and the row for one must not read as the last run of the other.
 # The configuration set goes in the summary instead, because it is what the count is OVER — "all
 # green" over `routine` is a different sentence from "all green" over `full`, and a
-# reader of the row needs both numbers to tell them apart.
+# view context of the row needs both numbers to tell them apart.
 matrix_summary=$(printf '%d of %d configurations, config set %s, %d failed, %d skipped' \
                    "$n" "$CONFIG_TOTAL" "$CONFIG_SET_LABEL" "${#FAILED[@]}" "$((skipped + stopped))")
 (( YIELDED )) && matrix_summary="$matrix_summary, yielded to a queued request"
@@ -1508,7 +1508,7 @@ matrix_summary=$(printf '%d of %d configurations, config set %s, %d failed, %d s
 # configuration is a full configuration set and was still an owed run, and filing it as the
 # matrix moved it out of the owed column at the moment it finished — the column
 # it had been in for the twenty minutes it ran.  The row's own summary carries
-# the count and the configuration-set word, so a reader who wants to know how wide the run
+# the count and the configuration-set word, so a person who wants to know how wide the run
 # was reads it there.
 #
 # A subset that COVERS the routine configuration set keeps its own variant and names the

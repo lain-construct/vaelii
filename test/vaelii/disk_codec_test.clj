@@ -2,9 +2,9 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.disk-codec-test
   "The positional frame codec (`vaelii.impl.disk.codec`): every record shape must
-  round-trip through freeze → thaw → decode as **itself**, and a frame written before
+  round-trip through freeze → thaw → decode as **itself**. A frame written before
   the codec — a nippy-frozen record, which is what the existing durable stores hold —
-  must still read as itself.  The codec sits between the engine and the log, so a
+  must still be taken as itself.  The codec sits between the engine and the log, so a
   round-trip that loses or reshapes a field is a silent data-loss bug that no
   higher-level test would attribute here."
   (:require [clojure.test :refer [deftest is testing]]
@@ -178,7 +178,7 @@
 
 (deftest a-frame-tag-this-build-does-not-read-is-refused-by-name
   ;; The other direction of the same compatibility question: a positional frame whose tag
-  ;; is not one of this codec's must be refused rather than read as a literal whose fields
+  ;; is not one of this codec's must be refused rather than be taken as a literal whose fields
   ;; land in the wrong slots.  Refused *by name*, because `rebuild-premises!`
   ;; discriminates on the type: `:damaged-dictionary` and `:malformed-record` are crash
   ;; damage and tombstone the record, while this one rethrows — a build that cannot read a

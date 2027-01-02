@@ -58,7 +58,7 @@
     (is (not= d (si/forms-digest (.replace base "(def c \"Doc of c.\" 3)" "(def c \"Doc of c.\")")))
         "a def whose only string is its value keeps the string")))
 
-(deftest reader-minted-names-hash-alike-across-reads
+(deftest clojure-reader-minted-names-hash-alike-across-reads
   (testing "auto-gensyms and anonymous-fn arguments are renumbered in order of appearance"
     (is (= (si/forms-digest "(defmacro m [x] `(let [y# ~x] (map #(+ % y#) [1 2])))")
            (si/forms-digest "(defmacro m [x] `(let [w# ~x] (map #(+ % w#) [1 2])))"))
@@ -206,7 +206,7 @@
 
 (deftest every-defrecord-is-included
   (is (changes? [proto "(defrecord Rec [a])" "(defrecord Rec [a b])"])
-      "a record nothing names, which nippy or the EDN reader can construct by class name"))
+      "a record nothing names, which nippy or the EDN parser can construct by class name"))
 
 (deftest an-fdef-of-a-reached-var-is-included
   (is (changes? [lib "(s/fdef helper :args (s/cat :kb int?))" "(s/fdef helper :args (s/cat :kb any?))"]))

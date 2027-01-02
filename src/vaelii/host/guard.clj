@@ -78,7 +78,7 @@
 (defn url-origin
   "The `scheme://authority` a URL names, or `::opaque` when it names none — a
   sandboxed frame sends `Origin: null`, which is a real origin claim that matches
-  nothing and must not be read as \"no header\"."
+  nothing and must not be taken as \"no header\"."
   [url]
   (or (try (let [u (java.net.URI. (str url))]
              (when (and (.getScheme u) (.getAuthority u))
@@ -140,7 +140,7 @@
   "The daemon's shared bearer token, `VAELII_API_TOKEN`, or nil when it is unset or
   blank.  **Read here rather than at either end of the wire**, for `max-body-bytes`'
   reason: the daemon that requires the token and the client that presents it are two
-  readers of one variable, and two readings of \"set\" is one of them wrong.  A
+  view contexts of one variable, and two readings of \"set\" is one of them wrong.  A
   whitespace-only value is *unset*, and anything else is the token byte for byte,
   untrimmed, because trimming a secret silently changes it (docs/operations.md)."
   []
@@ -192,14 +192,14 @@
 
 (defn read-token-table
   "The token table in the EDN file at `path`, checked (`check-token-table`).  A file that
-  does not exist, does not read as EDN, or holds no valid table is refused
+  does not exist, does not parse as EDN, or holds no valid table is refused
   (`:bad-token-table`)."
   [path]
   (let [f (java.io.File. (str path))]
     (when-not (.isFile f)
       (bad-table! path "names no readable file"))
     (check-token-table (try (edn/read-string (slurp f))
-                            (catch Exception _ (bad-table! path "does not read as EDN")))
+                            (catch Exception _ (bad-table! path "does not parse as EDN")))
                        path)))
 
 (defn token-table

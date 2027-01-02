@@ -27,7 +27,7 @@
     (let [goal [(list parentOf Ann '?y) (list dog '?y)]]
       (testing "the shared variable joins — Cid is a child but not a dog"
         (is (= [{'?y Bob}] (vec (v/query kb goal CxQ)))))
-      (testing "and `prove`, the other reader that takes a conjunction, agrees"
+      (testing "and `prove`, the other view context that takes a conjunction, agrees"
         (is (= (set (v/prove kb goal CxQ))
                (set (v/query kb goal CxQ)))))
       (testing "`query?` reads the same conjunction rather than testing a vector"
@@ -263,7 +263,7 @@
       (let [[a4 n4]   (cost 4 ask)
             [a16 n16] (cost 16 ask)]
         (is (= [true true] [a4 a16]) nm)
-        (is (= n4 n16) (str nm ": " n4 " leaf reads at 4 derivations, " n16 " at 16"))))))
+        (is (= n4 n16) (str nm ": " n4 " leaf fetches at 4 derivations, " n16 " at 16"))))))
 
 (tu/deftest-kb each-debugger-entry-point-accepts-what-it-actually-reads
   ;; A key set wider than its entry point is the silent default one level in

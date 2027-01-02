@@ -18,15 +18,15 @@
 
 ;; ---- the membership families ---------------------------------------------
 ;;
-;; A `disjoint` nogood is two memberships of one term whose types a separation a reader
+;; A `disjoint` nogood is two memberships of one term whose types a separation a view context
 ;; sees holds apart, a `supertype` nogood is a membership beside a denial of a strict
 ;; supertype of its type, and a `covering` nogood is a membership under a cover's whole
 ;; with one denial of each part or of a supertype of it.  All three are keyed by the term, so the
 ;; candidate index keeps each term holding two memberships, or a membership and a denial,
-;; under `::mem` as `{x {h [type context positive?]}}`, read off the term's unary predicate set
-;; once and kept in step after; its memberships and denials by type are read off it
-;; (`types-of`, `denials-of`).  The kept terms under a type are
-;; read off the index (`reads/as-stored-unary-kept-terms`, `reads/as-stored-unary-denied-terms`,
+;; under `::mem` as `{x {h [type context positive?]}}`, derived from the term's unary predicate set
+;; once and kept in step after, its memberships by type under `::types`, `{x {t #{h}}}`, and its
+;; denials by type under `::denials`; `types-of` and `denials-of` read those two.  The kept terms under a type are
+;; derived from the index (`reads/as-stored-unary-kept-terms`, `reads/as-stored-unary-denied-terms`,
 ;; `listed-under`).  `::sep` holds, per kept term, the pairs of its types the unscoped taxonomy separates with no exception read, `{x #{[ta tb]}}`.  `::reach` holds, per kept term, its types a separation reaches, `{x #{t}}`.
 ;; A pair is tested when its second type arrives at the term, and again when a separating declaration or a `genl` edge moves over one of its types
 ;; (`sync-memberships`), which reads no membership.  A term holding a separated pair, or a
@@ -34,7 +34,7 @@
 ;; and denials are the family's candidates under `:membership`.
 ;; `::moved` and `::left` hold the terms whose nogoods the settle places again (`take-moved!`).  Recover keeps the terms of two unary
 ;; predicates (`reads/as-stored-unary-multi-terms`) and of a unary body stored in both polarities
-;; that hold two memberships or a membership and a denial, read off their unary predicate sets (`recovered-terms`).
+;; that hold two memberships or a membership and a denial, derived from their unary predicate sets (`recovered-terms`).
 
 (defn- membership-of
   "`[x t positive?]` for a stored fact `sx` whose sentence is `(t x)` or `(not (t x))`
@@ -81,7 +81,7 @@
 (defn- separation-tests
   "`(fn [a])` → nil when no separation reaches the type `a` over the unscoped taxonomy
   (`tax/separation-test`), else `(fn [b])` → whether it separates `a` and `b` with no
-  exception read: a reader reads an exception's exemption (`exempt-at?`).  The unscoped
+  exception read: a view context reads an exception's exemption (`exempt-at?`).  The unscoped
   test is symmetric, so `a`'s test alone decides each pair.  Each type's test is built
   once per call, so a sync over many terms holding one type reads its separation frame
   once."
@@ -125,18 +125,14 @@
   (boolean (or (plain t) (diachronic t))))
 
 (defn- types-of
-  "`{type #{handle}}` of the positive memberships of term `x` in the candidate index `c`,
-  read off `::mem`."
+  "`{type #{handle}}` of the positive memberships of term `x` in the candidate index `c`."
   [c x]
-  (reduce-kv (fn [m h [t _ pos]] (if pos (update m t (fnil conj #{}) h) m))
-             {} (get-in c [::mem x])))
+  (get-in c [::types x]))
 
 (defn- denials-of
-  "`{type #{handle}}` of the denials of term `x` in the candidate index `c`, read off
-  `::mem`."
+  "`{type #{handle}}` of the denials of term `x` in the candidate index `c`."
   [c x]
-  (reduce-kv (fn [m h [t _ pos]] (if pos m (update m t (fnil conj #{}) h)))
-             {} (get-in c [::mem x])))
+  (get-in c [::denials x]))
 
 (defn- untest
   "`c` with type `t` of term `x` dropped from `::reach`, and the separated and
@@ -180,26 +176,30 @@
              c bs))))
 
 (defn- add-entry
-  "`c` with the entry `e` of handle `h` added to term `x` under `::mem`: a membership,
-  its type tested against the term's others when it is new to the term (`test-type`), or
-  a denial."
+  "`c` with the entry `e` of handle `h` added to term `x` under `::mem`: a membership
+  under `::types`, its type tested against the term's others when it is new to the term
+  (`test-type`), or a denial under `::denials`."
   [tests c x h [t _ pos :as e]]
-  (if-not pos
-    (assoc-in c [::mem x h] e)
-    (let [fresh? (empty? (get (types-of c x) t))
-          c      (assoc-in c [::mem x h] e)]
-      (if fresh? (test-type tests c x t) c))))
+  (let [c (assoc-in c [::mem x h] e)]
+    (if-not pos
+      (update-in c [::denials x t] (fnil conj #{}) h)
+      (let [fresh? (empty? (get-in c [::types x t]))
+            c      (update-in c [::types x t] (fnil conj #{}) h)]
+        (if fresh? (test-type tests c x t) c)))))
 
 (defn- remove-entry
   "`c` with handle `h`'s entry removed from term `x` under `::mem`: a membership's type
-  leaves the term, with the separated pairs holding it (`untest`), when no other
-  membership of `x` holds it."
+  leaves the term with its separated pairs (`untest`) when no other membership holds it,
+  and a denial's type when no other denial holds it."
   [c x h]
   (if-let [[t _ pos] (get-in c [::mem x h])]
-    (let [c (update-in c [::mem x] dissoc h)]
-      (if pos
-        (if (seq (get (types-of c x) t)) c (untest c x t))
-        c))
+    (let [c   (update-in c [::mem x] dissoc h)
+          k   (if pos ::types ::denials)
+          hs  (disj (get-in c [k x t]) h)]
+      (cond
+        (seq hs) (assoc-in c [k x t] hs)
+        pos      (untest (update-in c [::types x] dissoc t) x t)
+        :else    (update-in c [::denials x] dissoc t)))
     c))
 
 (defn- denied?
@@ -218,7 +218,7 @@
 (defn- drop-term
   "`c` with term `x` and every row naming it dropped."
   [c x]
-  (-> c (update ::mem dissoc x)
+  (-> c (update ::mem dissoc x) (update ::types dissoc x) (update ::denials dissoc x)
       (update ::sep dissoc x) (update ::dsep dissoc x) (update ::reach dissoc x)))
 
 (defn combinations
@@ -231,7 +231,7 @@
   for a held membership of type `s`.  `neg` and `pos` are sequences of `[handle type]`.
   A denial of a type at or above `p` denies it when `(reach? p q)`.  A membership of
   another type denies it when `(apart? s' p)`.  `term-nogoods` reads the unscoped
-  closures and separations; `checks/cover-problem` reads the reader's soundness rule."
+  closures and separations; `checks/cover-problem` reads the view context's soundness rule."
   [neg pos s p reach? apart?]
   (concat (keep (fn [[d q]] (when (reach? p q) d)) neg)
           (keep (fn [[d s']] (when (and (not= s' s) (apart? s' p)) d)) pos)))
@@ -239,10 +239,10 @@
 (defn- term-nogoods
   "The membership nogoods of term `x` (`::mem`), each `{:members #{h} :kind k}`: two
   memberships of a pair of types a separation holds apart (`::sep`, a superset over every
-  reader), `:disjoint`; a membership beside a denial of a strict supertype of its type, `:supertype`; and a
+  view context), `:disjoint`; a membership beside a denial of a strict supertype of its type, `:supertype`; and a
   membership under a cover's whole with, for each part, a denier of it, `:cover`, one
-  nogood per choice of deniers, less a member set the `:disjoint` or `:supertype` arm
-  already holds.  A denier of a part is a denial of the part or of a supertype of it, or a
+  nogood per choice of deniers holding one per `[type polarity]` (or each, of a lone type an
+  exception can exempt), less a set the other arms hold.  A denier of a part is a denial of the part or of a supertype of it, or a
   membership of another type a declaration separates from the part
   (`tax/pair-separated?`, unscoped and with no exception read): the separation's denial
   (`res/separation-denials`), whose soundness rule the placement reads
@@ -277,19 +277,25 @@
      dis
      sups
      (when (cover-candidate? tax c x)
-       (let [m   (get-in c [::mem x])
-             pos (filterv #(nth (val %) 2) m)
-             neg (filterv #(not (nth (val %) 2)) m)
-             neg-pairs (map (fn [[d [q]]] [d q]) neg)
-             pos-pairs (map (fn [[d [s']]] [d s']) pos)
+       (let [m      (get-in c [::mem x])
+             pos    (filterv #(nth (val %) 2) m)
+             by-key (group-by (fn [h] (let [[t _ p?] (get m h)] [t p?])) (keys m))
+             keyed  (fn [p?] (for [[t p' :as k] (keys by-key) :when (= p? p')] [k t]))
+             neg-keys (keyed false)
+             pos-keys (keyed true)
              reach? (fn [p q] (contains? (above p) q))]
          (distinct
           (for [[h [s]]   pos
                 [_ parts] (distinct ((:covers-over-global w) s))
                 :let [per (for [p (distinct parts)]
-                            (cover-deniers neg-pairs pos-pairs s p reach? sep?))]
+                            (cover-deniers neg-keys pos-keys s p reach? sep?))]
                 :when (every? seq per)
-                combo (combinations per)
+                ks    (distinct (map set (combinations per)))
+                combo (let [[[t p?] & more] (seq ks)]
+                        (if (and p? (not more) (next (by-key [t p?]))
+                                 (tax/exception-between? tax (above s) (above t)))
+                          (combinations (map (constantly (by-key [t p?])) per))
+                          (combinations (map by-key ks))))
                 :let [ms (into #{h} combo)]
                 :when (not (held ms))]
             {:members ms :kind :cover})))))))
@@ -375,23 +381,23 @@
           (tax/coverings (:tax w)))))
 
 (defn- membership-synced?
-  "Is `c`'s membership index read under the taxonomy as it stands: the declarations
-  (`tax/separation-inputs`, exceptions left out), each table the identical value, and the
+  "Is `c`'s membership index fetch under the taxonomy as it stands: the declarations
+  (`tax/separation-inputs`), each table the identical value, and the
   `genl` generation?
   A table equal and not identical answers false, and `sync-memberships` takes the
   taxonomy's (docs/nmtms.md, \"How a settle finds the clashes\")."
   [tax c]
   (let [seen (::sep-inputs c)]
     (and (some? seen) (some? (::reach c))
-         (let [st (tax/separation-inputs tax false)]
+         (let [st (tax/separation-inputs tax)]
            (and (= (count st) (count seen)) (every? true? (map identical? st seen))))
          (= (tax/relation-gen tax :genl) (::genl-seen c)))))
 
 (defn reached-types
-  "The types of term `x` a separation reaches, read off the candidate index (`::reach`),
+  "The types of term `x` a separation reaches, derived from the candidate index (`::reach`),
   or nil when the index does not keep `x` with two types or more, or is not read under the
   taxonomy as it stands (`membership-synced?`).  Every type of a stored membership of `x`
-  that any reader's separation keeps apart from another type is in it."
+  that any view context's separation keeps apart from another type is in it."
   [kb x]
   (let [c @(reasoning/nogood-candidates kb)]
     (when (and (next (keys (types-of c x)))
@@ -413,7 +419,7 @@
   is not a full one.  On a full test every term holding nogoods is placed again too."
   [kb w c]
   (let [tax    (:tax w)
-        st     (tax/separation-inputs tax false)
+        st     (tax/separation-inputs tax)
         old    (::sep-inputs c)
         g      (tax/relation-gen tax :genl)
         seen   (::genl-seen c)
@@ -433,7 +439,7 @@
                                         [t & bs] rs]
                                    (if bs (recur (test-type test c x t bs) bs) c))))
                              (assoc c ::sep {} ::dsep {} ::reach {})
-                             (into {} (map (fn [x] [x (types-of c x)])) (keys (::mem c))))
+                             (::types c))
                   (keys (::mem c))]
                  (let [ends   (cond-> (set lows) decl? (into (tax/separation-moves old st)))
                        hits   (holding c (listed-under kb w ends [:kept]))
@@ -631,7 +637,7 @@
        (into (sorted-set) (keep (fn [[_ t pos]] (when-not pos t))) es)])))
 
 (defn kind-of
-  "The kind of the membership nogood over the member handles `ms`, read off their
+  "The kind of the membership nogood over the member handles `ms`, derived from their
   sentences and the unscoped `genl` closure in `w` (`decide/unscoped-closures`):
   `:disjoint` for two memberships of one term in distinct types a declaration separates
   (`tax/pair-separated?`); `:diachronic` for two only a `diachronicallyDisjoint` one
@@ -706,7 +712,7 @@
 
 (defn- cover-routes
   "The routes of a cover nogood over the held types `pos` and the denied types `neg`
-  (`routes`), read off every stored cover: for each held type `s` and each cover over a
+  (`routes`), derived from every stored cover: for each held type `s` and each cover over a
   whole above it, one route per choice of a denier for each part.  A part denied itself
   takes that denial.  Any other part takes each denial of a supertype of it, the
   subsumption a link and a `:strict-links` (a `:default` edge does not contrapose,
@@ -836,9 +842,9 @@
           (routes w recs ng))))
 
 (defn- cover-convicted-at?
-  "Does a reader read a cover refuted by the held types `pos` and the denied types `neg`
+  "Does a view context read a cover refuted by the held types `pos` and the denied types `neg`
   of one term?  It does for a held type `s` under a cover's whole when each part is
-  covered by a denial of it or of a supertype of it, or by another held type the reader
+  covered by a denial of it or of a supertype of it, or by another held type the view context
   separates from it (`apart?`)."
   [tax pos neg apart?]
   (boolean
@@ -852,13 +858,13 @@
          pos)))
 
 (defn exempt-at?
-  "Does a `siblingDisjointException` exempt the membership nogood `members` at a reader
-  with ancestor set `up`: does the reader read a separation without the exception and
+  "Does a `siblingDisjointException` exempt the membership nogood `members` at a view context
+  with ancestor set `up`: does the view context read a separation without the exception and
   none with it?  Two memberships are exempted when `tax/disjointness-test` over `up`
-  without an exemption separates their types and with the reader's exceptions it does
+  without an exemption separates their types and with the view context's exceptions it does
   not; a diachronic separation is not exempted.  Two or more memberships refuting a cover
   are exempted when `cover-convicted-at?` holds without the exception and not with it.
-  An exception exempts a pair only where the reader believes and sees it
+  An exception exempts a pair only where the view context believes and sees it
   (`tax/believed-exemption`); `hidden?` names the handles it does not believe or see."
   [tax recs members up hidden?]
   (boolean
@@ -918,6 +924,7 @@
   :computed :read :imaged? :state
   :at [[:nogood-candidates :membership]
        [:nogood-candidates ::mem]
+       [:nogood-candidates ::types] [:nogood-candidates ::denials]
        [:nogood-candidates ::sep] [:nogood-candidates ::dsep] [:nogood-candidates ::reach]
        [:nogood-candidates ::sep-inputs]
        [:nogood-candidates ::ngs]
@@ -932,4 +939,4 @@
                       :context-edge-beside-membership-nogoods :installed-image-reads
                       :membership-beside-held-types :membership-placement-over-a-fetch-cache
                       :cover-beside-kept-denials :cover-subsumed-by-a-separation]}
-  :note "the unary members, each kept term's memberships and denials under `::mem`, and its separated and diachronically separated type pairs, read off a term's unary predicate set at its first write and at recover, and the kept terms under a type off the index; synced at a read by the separating declarations of `tax/separation-inputs` and the relation moves (J5). `:membership` holds the candidate handles for the journal's O(1) `:handles`/`:holds?` read; recomputing it from `::ngs` scans the whole index on every journaled handle, and no perf check fails without it."})
+  :note "the unary members, each kept term's memberships and denials under `::mem`, its memberships by type under `::types` and its denials by type under `::denials`, and its separated and diachronically separated type pairs, derived from a term's unary predicate set at its first write and at recover, and the kept terms under a type off the index; synced at a read by the separating declarations of `tax/separation-inputs` and the relation moves (J5). `:membership` holds the candidate handles for the journal's O(1) `:handles`/`:holds?` read; recomputing it from `::ngs` scans the whole index on every journaled handle, and no perf check fails without it. `::types` and `::denials` give `add-entry`, `test-type` and `denied?` the term's types and denials without scanning `::mem`, which the two membership checks fail without in a full run."})

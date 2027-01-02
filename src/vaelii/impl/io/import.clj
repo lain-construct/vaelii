@@ -6,7 +6,7 @@
   and schema, and every other file is a nippy stream. Every sentence is re-canonicalized
   through `res/kb-sentex`; handles are preserved for a dump of ours; the dumped index is
   replayed only when it is proved to fit, and the summary says which happened and why. A frame
-  that is not of our dialect goes to a foreign reader (`vaelii.impl.foreign`). Out of scope:
+  that is not of our dialect goes to a foreign format plugin (`vaelii.impl.foreign`). Out of scope:
   the `:pg-memory` variant. See docs/storage.md, \"Importing a dump\"."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
@@ -22,6 +22,7 @@
             [vaelii.impl.io.fingerprint :as fp]
             [vaelii.impl.io.frames :as frames]
             [vaelii.impl.io.snapshot :as snapshot]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.kv :as kv]
@@ -59,17 +60,17 @@
 (defn read-edn-manifest
   "The EDN manifest in `f`, read under the manifest byte bound — `dfiles/read-edn-manifest`,
   which sits in `vaelii.impl.disk.files` so that the store sentinels `open-kb` reads go
-  through the same reader."
+  through the same view context."
   [f]
   (dfiles/read-edn-manifest f))
 
 ;; The stream names live in `vaelii.impl.io.frames`, shared with the export writer —
 ;; the two halves of the round trip must agree on the layout, so it is stated once.
 
-;;; ── stream readers ────────────────────────────────────────────────────
+;;; ── stream parsers ────────────────────────────────────────────────────
 ;;; The chunked and single-stream nippy framing itself lives in `vaelii.impl.io.frames`, shared
 ;;; with the export writer and the snapshot sink; what stays here is the dump-specific
-;;; policy of choosing a reader from a dump's own `meta.edn` (`stream-reader-for`).
+;;; policy of choosing a parser from a dump's own `meta.edn` (`stream-reader-for`).
 
 (defn- check-frame-count!
   "Refuse a stream that ended early (`:truncated-dump`). A torn chunk is indistinguishable from
@@ -119,16 +120,28 @@
   (when-let [p (or (sx/dot-problem :sentence sentence) (sx/connective-problem sentence)
                    (checks/term-shape-problem sentence))]
     (throw (ex-info (:message p) (dissoc p :message))))
-  ;; `entry/assert-one`'s test for a rule; the shape checks run on each stored form
-  ;; before the constructor, as `assert` runs them
-  (let [rule? (rules/rule-sentence? (rules/inner-rule sentence))
-        forms (if (and rule? (nil? (first (rules/split-exceptWhen sentence))))
-                (rules/expand-rule sentence)
-                [sentence])]
+  (let [sentence (if (some? (nth (sx/peel-rule-wrapper sentence) 2))
+                   (first (sx/peel-exception-strength sentence))
+                   sentence)
+        meta?    (sx/exceptWhen-meta? sentence)
+        conjuncts (when meta? (sx/exception-conjuncts (second sentence)))
+        sentence (if meta?
+                   (sx/exceptWhen-meta conjuncts (sx/exceptWhen-rule-handle sentence))
+                   sentence)
+        ;; `entry/assert-one`'s test for a rule; the shape checks run on each stored form
+        ;; before the constructor, as `assert` runs them
+        rule?    (rules/rule-sentence? (rules/inner-rule sentence))
+        forms    (if (and rule? (nil? (first (rules/split-exceptWhen sentence))))
+                   (rules/expand-rule sentence)
+                   [sentence])]
     (let [[exc inner] (rules/split-exceptWhen sentence)]
-      (when-let [p (and exc (not (sx/sentex-handle? inner)) (rules/exceptWhen-not-a-rule exc inner))]
+      (when-let [p (and (some? exc) (not (sx/sentex-handle? inner)) (rules/exceptWhen-not-a-rule exc inner))]
         (throw (ex-info (:message p) (dissoc p :message)))))
     (when rule? (run! checks/check-rule-shape forms))
+    (when meta?
+      (rules/check-disjunction! sentence)
+      (sx/check-exception-not-empty conjuncts)
+      (rules/check-exception-functors conjuncts sentence))
     ;; a nil taxonomy skips the arms that read stored content, which a later frame can hold
     (when-not rule? (special/check-wff nil sentence context))
     (mapv (fn [form]
@@ -175,15 +188,15 @@
            " — they are not stored, and anything resting on one is dropped with it"))))
 
 (def ^:dynamic *wrap-reader*
-  "A fn from the stream reader `stream-reader-for` chooses to the reader the import reads
-  every stream file through, or nil for the chosen reader itself.  A reader takes `[file
+  "A fn from the stream parser `stream-reader-for` chooses to the parser the import reads
+  every stream file through, or nil for the chosen parser itself.  A parser takes `[file
   compression]` and answers the file's frames.  The test fixtures bind it to answer the
   frames of a dump they restore many times from a vector thawed once per JVM
   (`vaelii.test-util/restore!`)."
   nil)
 
 (defn- stream-reader-for
-  "The reader for a dump's stream files. Our own dumps state their framing; a foreign dump's
+  "The parser for a dump's stream files. Our own dumps state their framing; a foreign dump's
   is inferred from its version line (v6+ chunked, v4/v5 single-stream). A `:framing` this
   build does not know is refused up front, as an unknown `:compression` is."
   [meta]
@@ -199,8 +212,8 @@
 (defn- closing-every-stream
   "`(f read-fn')` — `read-fn'` being `read-fn` that records the close function of every
   stream it opens (`frames/stream-closer`) — and every recorded stream closed when `f`
-  returns or throws.  This is how the streams a foreign reader's `:replay-belief!` opens
-  through the `:read-fn` it is handed are closed: the reader need not close them, and must
+  returns or throws.  This is how the streams a foreign format plugin's `:replay-belief!` opens
+  through the `:read-fn` it is handed are closed: the view context need not close them, and must
   not read one after it returns (docs/foreign.md).  The records hold each stream and not
   its seq, so the frames a walk has passed stay collectable."
   [read-fn f]
@@ -216,7 +229,7 @@
                (catch Throwable t
                  (trove/log! {:level :warn :id ::stream-not-closed
                               :msg (str "import-dump could not close a stream the foreign"
-                                        " reader opened: " (.getMessage t))}))))))))
+                                        " view context opened: " (.getMessage t))}))))))))
 
 ;;; ── meta + checks ─────────────────────────────────────────────────────
 
@@ -231,16 +244,16 @@
     (read-edn-manifest f)))
 
 (defn- dump-reader-field
-  "The `field` of the `:engine-dump` reader map, or a refusal **by name** when the reader
-  resolves but declares no such field.  A dump reader offers `{:name :versions :decode-frame
+  "The `field` of the `:engine-dump` reader map, or a refusal **by name** when the plugin
+  resolves but declares no such field.  A dump parser offers `{:name :versions :decode-frame
   :replay-belief!}` (docs/foreign.md); a plugin that ships a map missing one is refused with
   `:no-foreign-reader` here rather than dereferenced as nil several frames on — the same
   treatment `frame-decoder`'s `if-let` already gives `:decode-frame`.  `foreign/reader!`
   throws first when nothing reads the kind at all, so this only guards the field-absent case."
   [field]
   (or (field (foreign/reader! :engine-dump))
-      (throw (ex-info (str "the :engine-dump foreign reader is on the classpath but its reader"
-                           " map declares no " field " — a dump reader offers"
+      (throw (ex-info (str "the :engine-dump foreign plugin is on the classpath but its view context"
+                           " map declares no " field " — a dump parser offers"
                            " {:name :versions :decode-frame :replay-belief!}"
                            " (see vaelii.impl.foreign)")
                       {:type :no-foreign-reader :kind :engine-dump :missing field}))))
@@ -248,7 +261,7 @@
 (defn- assert-supported-version!
   "Check the version against the numbering its own dialect uses — the two overlap, so one
   set would read our v1 as an unsupported foreign v1.  A foreign dump's numbering belongs
-  to its reader, so it is asked (and its absence is what refuses the dump)."
+  to its parser, so it is asked (and its absence is what refuses the dump)."
   [meta]
   (let [ours      (ours? meta)
         supported (if ours
@@ -306,7 +319,7 @@
 (defn- frame-decoder
   "A `frame -> {:id :context :sentence :strength …}` decoder for this import. A map carrying
   `:sentence`, or a `RuleSentex`'s fields (an `:antecedent` beside a `:varmap`), is ours;
-  anything else goes to the foreign reader, resolved once in a `delay`, and the import
+  anything else goes to the foreign format plugin, resolved once in a `delay`, and the import
   refuses with `:no-foreign-reader` when it is absent. An `:antecedent` alone does not make
   a frame ours. The discrimination is on the frame, not on `meta.edn`'s `:dialect`."
   []
@@ -319,7 +332,7 @@
         (if-let [decode @foreign-decode]
           (decode frame)
           (throw (ex-info (str "this build reads only vaelii export dumps — the frame is "
-                               "not one, and no foreign reader is present "
+                               "not one, and no foreign format plugin is present "
                                "(see vaelii.impl.foreign)")
                           {:type :no-foreign-reader :kind :engine-dump})))))))
 
@@ -523,7 +536,7 @@
   "`sx-meta` and `old->new` with every dump id whose record `rewrite-embedded-handles!` deleted
   taken out of both, and the set of ids that removes: `{:sx-meta m :old->new m :orphaned
   #{dump-id}}`. A reference that fails to resolve is dropped and counted by
-  `import-justifications!` and a foreign reader's `replay-belief!`, and the premise marks
+  `import-justifications!` and a foreign format plugin's `replay-belief!`, and the premise marks
   read `sx-meta`."
   [sx-meta old->new deleted]
   (if (empty? deleted)
@@ -555,7 +568,7 @@
 ;;; ── what rests on what ────────────────────────────────────────────────
 ;;
 ;; Our own dump states justifications and premises directly. A foreign dialect's account is
-;; read by its own reader (`vaelii.impl.foreign`), which is handed the id map.
+;; read by its own parser (`vaelii.impl.foreign`), which is handed the id map.
 
 (defn- assert-no-naf-justifications!
   "Refuse a dump whose `Justification` frame carries a non-empty `:out`
@@ -765,7 +778,9 @@
           (let [n (snapshot/install-entries!
                    (:index kb)
                    (sequence (comp (map #(do (vswap! read-n inc) %))
-                                   (remove #(and records-only? (kv/justification-family-entry? %))))
+                                   (remove #(and records-only?
+                                                 (or (kv/justification-family-entry? %)
+                                                     (kv/content-digest-family-entry? %)))))
                              stream)
                    expected)
                 n (if records-only? @read-n n)]
@@ -921,6 +936,7 @@
                      ;; the inline pass indexed each record; the supporter families are
                      ;; posted from the stored declarations once every record is in
                      (do (special/post-taxonomy-supporters! kb) {:index :inline}))]
+    (theory/rebuild-digest-index! kb)
     (trove/log! {:level :info :id ::records-loaded
                  :msg (format "import: loaded %,d sentexes (no belief), index %s"
                               (long (:sentexes result)) (name (:index idx)))})
@@ -984,7 +1000,7 @@
     (throw (ex-info (str "unknown :belief? value " (pr-str (:belief? opts))
                          " — import-dump reads "
                          (str/join ", " (map pr-str (sort-by pr-str (keys belief-modes))))
-                         ".  A value nothing recognises would otherwise read as truthy"
+                         ".  A value nothing recognises would otherwise be taken as truthy"
                          " and run the recover.")
                     {:type :unknown-option :mismatch :bad-value :option :belief?
                      :value (:belief? opts)
@@ -1047,10 +1063,10 @@
 (defn- land-belief-records!
   "The writes of a `{:belief? true|:stored}` import, in order: the sentex pass, the
   embedded-handle rewrite, the justification and provenance passes and the premise marks
-  for a dump of ours, or the foreign reader's `replay-belief!` for one that is not.
+  for a dump of ours, or the foreign format plugin's `replay-belief!` for one that is not.
   Everything after this in `import-dump` is the index install and the recover.
 
-  A foreign reader's `replay-belief!` is looked up before the first write, since the
+  A foreign format plugin's `replay-belief!` is looked up before the first write, since the
   reader map is in hand and a map without one refuses the dump whatever its frames hold.
   Returns what the summary reads."
   [kb dir meta compression read-fn decode ours? tick jprint drop-principal?]
@@ -1086,7 +1102,7 @@
                    (rewrite-embedded-handles! kb embedding old->new))
         ;; ...and before anything reads the id map again, since the pass above deleted
         ;; records the map still names.  The two shadow the maps they are derived from, so
-        ;; no reader below can reach a dump id whose record this import has removed.
+        ;; no view context below can reach a dump id whose record this import has removed.
         {:keys [sx-meta old->new orphaned]}
         (forget-deleted sx-meta old->new (:deleted rewrite))
         ;; a merged record is not gone: its dump ids name the survivor from here on
@@ -1115,7 +1131,7 @@
                           (:provenance-count meta) drop-principal?)
              :dropped    dropped
              :dropped-orphaned dropped-orphaned})
-          ;; a foreign dialect's account, read by its own reader
+          ;; a foreign dialect's account, read by its own parser
           (closing-every-stream
            read-fn
            (fn [read-fn]
@@ -1160,7 +1176,7 @@
 
 (defn import-dump
   "Import a vaelii export dump from `dir` into the empty `kb`: one `vaelii.impl.io.export`
-  wrote, or a foreign dialect this build has a reader for (`vaelii.impl.foreign`). Reads
+  wrote, or a foreign dialect this build has a parser for (`vaelii.impl.foreign`). Reads
   `meta.edn` first; the version is checked against its dialect's numbering and the
   destination must be empty (`:pg-memory` and an unknown variant throw).
 
@@ -1219,6 +1235,7 @@
                            #(import-records-only! kb dir meta compression read-fn decode
                                                   (ours? meta) report-every on-progress))]
               (check-frame-count! :sentexes (:frames summary) (:sentex-count meta))
+              (observe/note-change (:clock kb))
               (trove/log! {:level :info :id ::import-complete
                            :msg  (format "import: done, %,d sentexes indexed, no belief"
                                          (long (:sentexes summary)))
@@ -1239,6 +1256,8 @@
               ;; store as a restart would.
               (let [idx (install-index! kb dir compression read-fn (read-index-meta dir)
                                         fingerprint kept? on-progress false)
+                    _   (do (theory/rebuild-digest-index! kb)
+                            (observe/note-change (:clock kb)))
                     img (when (true? belief?)
                           (dump-belief! kb dir (and ours? kept?) fingerprint jprint))]
                 (let [summary (merge

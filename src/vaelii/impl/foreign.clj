@@ -3,12 +3,12 @@
 (ns vaelii.impl.foreign
   "Formats vaelii **reads and does not write**, and the plugin extension point they arrive through.
 
-  A foreign reader is a bridge, not a feature: an engine-dialect dump and a translated
+  A foreign format plugin is a bridge, not a feature: an engine-dialect dump and a translated
   OpenCyc corpus are how knowledge that predates this build gets in, and each one is
   finished the day its corpus has been converted once into the format we do write
   (`vaelii.impl.io.export`).  Carried in-tree it would be code that must keep compiling,
   keep passing tests, and keep being read by whoever changes a record shape, in exchange
-  for nothing.  So no reader ships here.  This engine reads its own dump format and
+  for nothing.  So no format plugin ships here.  This engine reads its own dump format and
   nothing else, and the bridges are **separate artifacts** that teach it a format when
   they are on the classpath — `vaelii-foreign` is the one we publish.
 
@@ -26,14 +26,14 @@
   the symbols in it are resolved with `requiring-resolve` **on use** — a plugin's
   namespaces are loaded when something actually asks for its format, and no reference to
   one exists in this build's compile-time graph.  `register` is the same registration
-  done in code, for an embedding application that has the reader in hand.
+  done in code, for an embedding application that has the plugin in hand.
 
-  Nothing else in this repo names a reader namespace, and nothing here has to change to
+  Nothing else in this repo names a parser namespace, and nothing here has to change to
   add or drop a format.  A build with no plugin refuses a foreign dump or corpus **by
   name** instead of half-reading it, which is this file's job.
   `foreign_contract_test` is what keeps all of that true.
 
-  ## Asking for a reader
+  ## Asking for a format plugin
 
   A caller asks by kind and gets a map of functions, or nil:
 
@@ -42,7 +42,7 @@
 
   `reader` for a path that has a fallback (the importer reads its own dialect either
   way), `reader!` for one that does not (there is no other way to load a corpus).  What
-  a reader map holds is the reader's own business — the extension point carries capability, not a
+  a reader map holds is the plugin's own business — the extension point carries capability, not a
   protocol, because two foreign formats have nothing in common but being on the way
   out."
   (:require [clojure.edn :as edn]
@@ -66,12 +66,12 @@
   (let [m (try (with-open [r (io/reader url)]
                  (edn/read (PushbackReader. r)))
                (catch Exception e
-                 (throw (ex-info (str "a foreign manifest at " url " does not read as"
+                 (throw (ex-info (str "a foreign manifest at " url " does not parse as"
                                       " EDN: " (.getMessage e))
                                  {:type :bad-foreign-manifest :url (str url)} e))))]
     (when-not (map? m)
-      (throw (ex-info (str "a foreign manifest is a map of kind -> reader var — " url
-                           " reads as " (pr-str (type m)))
+      (throw (ex-info (str "a foreign manifest is a map of kind -> view context var — " url
+                           " means " (pr-str (type m)))
                       {:type :bad-foreign-manifest :url (str url) :read m})))
     (doseq [[kind sym] m]
       (when-not (and (keyword? kind) (qualified-symbol? sym))
@@ -85,7 +85,7 @@
   "Fold every discovered entry into one `kind -> symbol` map.  Two plugins claiming the
   same kind is a misconfiguration rather than an error — one of them still reads the
   format — so it warns and keeps the **lexicographically smaller symbol**, a tie-break on
-  content so that which reader wins never depends on classpath order."
+  content so that which plugin wins never depends on classpath order."
   [entries]
   (reduce (fn [acc [kind sym url]]
             (if-let [prior (get acc kind)]
@@ -119,12 +119,12 @@
 
 (defonce ^{:private true
            :doc "Formats registered in code, which take precedence over the discovered ones: a caller
-  holding the reader is more specific than a manifest that happens to be on the path."}
+  holding the plugin is more specific than a manifest that happens to be on the path."}
   registered
   (atom {}))
 
 (defn rescan
-  "Forget the cached classpath scan, so the next lookup reads the manifests again."
+  "Forget the cached classpath scan, so the next lookup scans the manifests again."
   [] (reset! discovered nil) nil)
 
 (defn formats
@@ -174,11 +174,11 @@
       ;; at :debug sends the operator to reinstall what is already there
       (catch java.io.FileNotFoundException e
         (trove/log! {:level :debug :id ::unavailable
-                     :msg  (str "no reader for " kind ": " (.getMessage e))})
+                     :msg  (str "no format plugin for " kind ": " (.getMessage e))})
         nil)
       (catch Exception e
         (trove/log! {:level :warn :id ::broken-reader
-                     :msg  (str "the reader for " kind " is on the classpath and failed"
+                     :msg  (str "the format plugin for " kind " is on the classpath and failed"
                                 " to load: " (.getMessage e))
                      :error e})
         nil))))
@@ -197,12 +197,12 @@
                        :available (into #{} (filter reader) (keys (formats)))}))))
 
 (defn directory-loader!
-  "The `:load-dir!` fn of the reader for `kind`, or throw `:no-foreign-reader` — for a
-  build with no plugin for `kind` (`reader!`'s refusal), and for a reader that loads no
+  "The `:load-dir!` fn of the plugin for `kind`, or throw `:no-foreign-reader` — for a
+  build with no plugin for `kind` (`reader!`'s refusal), and for a plugin that loads no
   directory.  `vaelii.core/load-foreign!` calls it."
   [kind]
   (or (:load-dir! (reader! kind))
-      (throw (ex-info (str "the " (name kind) " reader loads no directory")
+      (throw (ex-info (str "the " (name kind) " format plugin loads no directory")
                       {:type :no-foreign-reader :kind kind
                        :available (into #{} (filter reader) (keys (formats)))}))))
 
@@ -212,7 +212,7 @@
   `reader!`'s throw to find out.
 
   Nothing in the engine asks it, and that is a decision rather than an oversight: the
-  catalog offers a found KB whether or not a reader is present, because a KB this build
+  catalog offers a found KB whether or not a format plugin is present, because a KB this build
   cannot read produces a load that fails saying so and not a KB that quietly stops
   being listed (docs/foreign.md, \"Who asks\").  So this is published for a caller outside
   the engine, and every call site in here takes `reader` or `reader!` instead."
@@ -226,4 +226,4 @@
   :holds-content? false
   :retired-by {} :computed :read :imaged? false :var #'discovered
   :value (fn [_] @discovered)
-  :note "the reader formats the classpath manifests declare; `rescan` replaces it"})
+  :note "the format plugins the classpath manifests declare; `rescan` replaces it"})

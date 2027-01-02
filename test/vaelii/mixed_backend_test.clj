@@ -16,7 +16,7 @@
   it skips), and the thorough regression test is the whole suite under
   `VAELII_TEST_BACKEND=disk-memory` / `=disk-dense` / `=disk-columnar`.
 
-  The **backend list's other two readers** are tested at the bottom of this namespace: the
+  The **backend list's other two view contexts** are tested at the bottom of this namespace: the
   suite's configuration list, which is bash, and docs/storage.md's table, which is prose.
   Neither can be reached from `kb`'s own load-time validator, and a backend missing from
   either ships untested or undocumented without a single test going red."
@@ -413,7 +413,7 @@
                           (v/open-kb {:backend :memory-disk})))))
 
 (deftest the-reserved-names-are-refused-and-say-what-to-take
-  ;; `:disk` and `:pg-disk` read as *both halves out of core*, which no pairing here is:
+  ;; `:disk` and `:pg-disk` taken as *both halves out of core*, which no pairing here is:
   ;; the log index holds its whole map in RAM and the log buys durability.  So they name
   ;; nothing, and are refused rather than pointed at the pairing they sound like — an
   ;; index axis names a directory layout, and a name that answers to two of them opens a
@@ -678,7 +678,7 @@
           "and nothing took the directory's lock on the way out")
       (finally (tu/rm-rf! dir)))))
 
-;; ---- the backend list's readers outside this process ---------------------
+;; ---- the backend list's view contexts outside this process ---------------------
 
 (def ^:private suite-config-file "scripts/lib/suite-configs.sh")
 (def ^:private storage-doc "docs/storage.md")
@@ -686,7 +686,7 @@
 (defn- suite-backends
   "The `ALL_BACKENDS` array of `scripts/lib/suite-configs.sh`, as keywords.  Read out of
   the file rather than duplicated here: that file calls itself \"one table, three
-  readers\", and a fourth copy in a test would be the drift it was written against."
+  view contexts\", and a fourth copy in a test would be the drift it was written against."
   []
   (let [body (second (re-find #"(?s)ALL_BACKENDS=\(([^)]*)\)" (slurp suite-config-file)))]
     (into #{} (map keyword) (str/split (str/trim body) #"\s+"))))
@@ -718,7 +718,7 @@
 (defn- documented-backends
   "The `:backend` column of docs/storage.md's backend table, as keywords.  Scoped to the
   rows under that table's header, so the file's several other tables — the throughput
-  figures name `:sqlite` and `:pg-memory` too — are not read as claims about which
+  figures name `:sqlite` and `:pg-memory` too — are not taken as claims about which
   backends exist."
   []
   (->> (str/split-lines (slurp storage-doc))

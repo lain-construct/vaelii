@@ -91,7 +91,7 @@
     (v/assert kb (list 'genlCx CxStatus 'CxWell) 'CxUniverse {:strength :monotonic})
     (let [h (v/assert kb (list flies Tweety) CxStatus {:strength :default})]
       (v/assert kb (list 'not (list flies Tweety)) CxStatus {:strength :monotonic})
-      (testing "a defeated sentex is stored, IN in the network and withdrawn at its reader"
+      (testing "a defeated sentex is stored, IN in the network and withdrawn at its view context"
         (let [status (v/belief-status kb h CxStatus)]
           (is (:stored? status))
           (is (true? (:in? status)))
@@ -183,7 +183,7 @@
    :believed-at? (fn [kb hs c] (boolean (some #(res/believed-at? kb % c) hs)))})
 
 (defn- believing
-  "`{reader #{key …}}`: the keys of `cxs`, `{key context}`, at which each belief reader
+  "`{reader #{key …}}`: the keys of `cxs`, `{key context}`, at which each belief view context
   answers one of `hs` believed."
   [kb hs cxs]
   (into {} (for [[r f] (belief-readers)]
@@ -220,8 +220,8 @@
     (go [] (set (keys writes)))))
 
 (defn- target-records
-  "The handles of `target`: a write key, read as that write's handle, or `[:sentence s]`,
-  read as every record of `s` in `cxs` and CxUniverse."
+  "The handles of `target`: a write key, taken as that write's handle, or `[:sentence s]`,
+  taken as every record of `s` in `cxs` and CxUniverse."
   [kb hs target cxs]
   (if (keyword? target)
     #{(hs target)}
@@ -229,7 +229,7 @@
 
 (defn- check-row!
   "Assert `writes` in every order (`orders`) and read `target` at each context of `cxs`
-  with every belief reader: believed at the keys `want`, at `without` once the write
+  with every belief view context: believed at the keys `want`, at `without` once the write
   `toggle` is retracted, and at `want` once it is restated.  A write-key target is also
   read with no context, believed iff `want` holds `home`.  Retracts every write after
   each order."
@@ -389,7 +389,7 @@
 (tu/deftest-kb the-denial-of-a-stated-genlCx-edge-loses-and-the-edge-stays-believed
   ;; `genlCx` is a `decide/held-members` baseline forced-monotonic member, so a stated
   ;; edge is never the loser of a clash: its denial is, and a monotonic denial takes the
-  ;; placed defeat.  The edge reads believed at every reader, and the withdrawal read
+  ;; placed defeat.  The edge reads believed at every view context, and the withdrawal read
   ;; answers false there.
   (tu/with-terms [CxA CxB]
     (v/assert kb (list 'genlCx CxA 'CxUniverse) 'CxUniverse M)
@@ -437,7 +437,7 @@
              (range n)))))
 
 (defn- replay!
-  "Assert `writes` (`world-writes`) into `kb` in `order`, the contexts read off `cxs`, and
+  "Assert `writes` (`world-writes`) into `kb` in `order`, the contexts derived from `cxs`, and
   answer `{index handle}`; a refused write answers no handle."
   [kb writes order cxs]
   (reduce (fn [hs i]
@@ -491,7 +491,7 @@
              (run! #(v/retract! kb %) (rseq es)))))))
 
 (defn- world-findings
-  "The definition's violations in the world `seed` draws.  A finding names two readers that
+  "The definition's violations in the world `seed` draws.  A finding names two view contexts that
   disagree, or a context believing a record it does not see, or a read naming no context
   that differs from the record's own context's.  An except stated at X must hide its
   target where X is seen and move nothing where X is not.  Retracting that except and

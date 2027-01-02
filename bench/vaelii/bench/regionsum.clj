@@ -77,7 +77,7 @@
   [^String dir]
   (v/open-kb {:records :disk :index :memory :dir dir :recover? false}))
 
-;; ---- the probe: phase 3, one add at a time, region size read off touched -------
+;; ---- the probe: phase 3, one add at a time, region size derived from touched -------
 
 (defn- region-probe
   "Replay `rebuild-tms`'s phases 2 and 3 over a cold reopen, adding justifications in

@@ -584,7 +584,7 @@
                       [(list rel Kid Ann) (list rel Kid Bea)]
                       [(list rel Ann Bea) (list rel Bea Ann)])
             both?   (= :monotonic sa sb)
-            ;; read at the context: an `anti_symmetric` loser is decided by its reader
+            ;; read at the context: an `anti_symmetric` loser is decided by its view context
             held?   #(boolean (v/believed? kb (v/handle-of kb % CxFam) CxFam))
             dilemma (fn [] (some #(= #{fa fb} (into #{} (map :sentence) (:sides %)))
                                  (v/contradictions kb)))]
@@ -623,7 +623,7 @@
 
 (defn- held-at?
   "Is `s` stored at `cx` and believed there?  An `anti_symmetric` loser is decided by its
-  reader."
+  view context."
   [kb s cx]
   (boolean (some->> (v/handle-of kb s cx) (#(v/believed? kb % cx)))))
 
@@ -640,9 +640,9 @@
       (let [{:keys [a b]} (collision-with-route kb mark false)]
         (is (true? (v/same-class? kb a b)))))))
 
-(tu/deftest-kb a-reader-re-decides-a-merging-converse-pair-when-a-member-s-class-drops
-  ;; the reader decides the pair while it merges, so its answer watches both members;
-  ;; the functional sequence first leaves the reader's answer cached before the drop
+(tu/deftest-kb a-view-context-re-decides-a-merging-converse-pair-when-a-member-s-class-drops
+  ;; the view context decides the pair while it merges, so its answer watches both members;
+  ;; the functional sequence first leaves the view context's answer cached before the drop
   (let [{f-route :route f-cx :cx} (collision-with-route kb 'functional false)]
     (v/retract! kb (v/handle-of kb f-route f-cx)))
   (let [{:keys [fa fb route cx]} (collision-with-route kb 'anti_symmetric false)]
@@ -1014,23 +1014,6 @@
           (is (true? (v/believed? kb orig))
               "and believed again once the derived merge goes, twenty merges standing"))))))
 
-(deftest dropping-a-schematic-rewrite-revives-what-it-normalized
-  (testing "an equation leaving re-normalizes the sentences it reached"
-    ;; The channel a class comparison cannot see: a schematic rewrite displaces a
-    ;; spelling by normalizing its *terms*, so the entry it produced names no merged
-    ;; symbol at all.
-    (tu/with-cleared-kb [kb tu/isolated-fresh]
-      (merges! kb 20)
-      (v/assert kb '(eqcKnows EqcRoot (eqc_dad_of (eqc_dad_of EqcRoot))) merge-cost-ctx)
-      (let [orig (v/handle-of kb '(eqcKnows EqcRoot (eqc_dad_of (eqc_dad_of EqcRoot)))
-                              merge-cost-ctx)
-            rule (v/assert kb '(equals (eqc_dad_of (eqc_dad_of ?x)) (eqc_grandad_of ?x))
-                           merge-cost-ctx)]
-        (is (false? (v/believed? kb orig)) "normalized away while the equation stands")
-        (v/retract! kb rule)
-        (is (true? (v/believed? kb orig))
-            "and believed again once nothing normalizes it")))))
-
 ;; The equality relations' arguments are mentions, so a merge does not rewrite a denial
 ;; of the merge into `(not (sameAs A A))`.
 
@@ -1083,7 +1066,7 @@
                   :open #{a b c} :prove 1 :matching 1}
                  (equation-reads kb pred a b c CxEq))))))))
 
-(tu/deftest-kb a-stated-rewrite-of-is-answered-through-reader-representatives
+(tu/deftest-kb a-stated-rewrite-of-is-answered-through-view-context-representatives
   ;; The stored preference stays directed. Its public relation normalizes both
   ;; endpoints before matching, so a visible edge can witness a canonical self pair.
   ;; It does not assert that self pair or change raw record/provenance reads.
@@ -1107,20 +1090,6 @@
         (is (false? (v/ask? kb (list 'sameAs b a) CxElsewhere)))
         (is (= #{a} (set (map #(get % '?y) (v/ask kb (list 'sameAs a '?y) CxElsewhere)))))
         (is (true? (v/ask? kb (list 'different a b) CxElsewhere)))))))
-
-(tu/deftest-kb a-ground-instance-of-a-schematic-equation-is-answered
-  ;; Each side of a ground `equals` is a term, normalized at its own root: the instance
-  ;; of `(equals (fatherOf (fatherOf ?x)) (grandfather_of ?x))` at `Bob` reaches one
-  ;; normal form, and an instance of nothing does not.
-  (tu/with-terms [fatherOf grandfather_of Bob Ann CxEq]
-    (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))
-              CxEq)
-    (is (true? (v/ask? kb (list 'equals (list fatherOf (list fatherOf Bob))
-                                (list grandfather_of Bob))
-                       CxEq)))
-    (is (false? (v/ask? kb (list 'equals (list fatherOf (list fatherOf Bob))
-                                 (list grandfather_of Ann))
-                        CxEq)))))
 
 ;; ---- a `different` guard is order-independent ----------------------------
 

@@ -135,7 +135,9 @@ without the other. Match-time probing does not close that: it makes both records
 which reports the fact twice rather than once.
 
 So the declaration migrates what is stored (`integrate/commute-existing`), which is the
-one retroactive arm that writes records rather than deriving content. A row with no mirror
+one retroactive arm that writes records rather than deriving content. A re-spelled row is
+seeded as new content for the rules keyed on its predicate; its installed edges are
+unchanged, so it adds no subsumption seeds. A row with no mirror
 stored is **re-spelled where it lies** — same handle, same TMS node, same premise mark,
 same justifications (`kb/respell-sentex!`, the store's third mutation beside
 `create-sentex` and `integrate/sentex-removed!`). A mirrored pair **folds into one row**:
@@ -244,53 +246,53 @@ from the start.
 the KB back at the same handles, so a preview of retracting a mark reads the rows as still
 folded.
 
-### A mark a reader does not believe
+### A mark a view context does not believe
 
-A mark is read from every context, so a mark leaving every reader at once is the case
+A mark is read from every context, so a mark leaving every view context at once is the case
 above. A placed `defeat` or an `except` of a mark's statement takes it away from the
-readers that see the defeat and from no other reader, and those readers read a fact on the
+view contexts that see the defeat and from no other view context, and those view contexts read a fact on the
 predicate as written. The four permuting marks stay visible from every context ([CxUniverse is the
 implicit root](contexts.md#cxuniverse-is-the-implicit-root)), so whether a
-reader believes one is read from the defeats and excepts it sees
+view context believes one is read from the defeats and excepts it sees
 (`res/supporter-unhidden?`).
 
-The store holds the spellings the readers of each fact read
-(`res/spelling-planner`). The readers are the fact's context and the contexts where it
+The store holds the spellings the view contexts of each fact read
+(`res/spelling-planner`). The view contexts are the fact's context and the contexts where it
 meets a context stating a `defeat` or an `except` that reaches a statement of the mark
 (`res/spelling-readers`, over `tax/meet-closure`), kept where they see the fact's
 context:
 
-| the readers of `(P Bea Ada)` written in `Cf` | stored |
+| the view contexts of `(P Bea Ada)` written in `Cf` | stored |
 |---|---|
-| every one believes the mark (nothing defeats it, or the defeat is placed where no reader of `Cf` sees it) | `(P Ada Bea)` alone, holding the premise and the spelling record, as above |
+| every one believes the mark (nothing defeats it, or the defeat is placed where no view context of `Cf` sees it) | `(P Ada Bea)` alone, holding the premise and the spelling record, as above |
 | none believes it (the defeat is placed at `Cf` or above it) | `(P Bea Ada)` alone, as written |
 | some do and some do not (the defeat is placed below `Cf`) | `(P Bea Ada)` holding the premise, and `(P Ada Bea)` in `Cf` justified by `[(P Bea Ada) mark]` under informant `respell` |
 
 - **Store keys.** Each row is keyed by its own spelling: the as-written row by the
-  spelling written, the `respell` row by the sort under the marks its readers believe.
+  spelling written, the `respell` row by the sort under the marks its view contexts believe.
   Dedup reads the key the spelling has, so a second assertion of `(P Bea Ada)` finds the
   as-written row, and one of `(P Ada Bea)` finds the sorted row. `res/*spelled-by*` tells
   `res/kb-sentex` which marks spell the literal for the store and for a lookup.
-- **What a reader reads.** The read walk hides a `respell` row from a reader that does
+- **What a view context reads.** The read walk hides a `respell` row from a view context that does
   not believe the mark, since the row rests on it. A read hides the as-written row from a
-  reader that believes the mark, and drops a match read in an argument order the marks
-  the reader believes do not license (`res/without-unbelieved-spellings`, beside
+  view context that believes the mark, and drops a match read in an argument order the marks
+  the view context believes do not license (`res/without-unbelieved-spellings`, beside
   `res/without-retired`). A ground goal is probed at its written spelling as well as at
   the sorted one (`res/raw-match`, `matches-hierarchical`). `has-prop?` of `:symmetric` or
   `:commutative` with a context answers whether that context believes a statement, so the
   symmetric prover reads the mirror only where the mark is believed. `handle-of` looks a
-  sentence up under the marks its context believes. Which marks a reader believes is read
+  sentence up under the marks its context believes. Which marks a view context believes is read
   with the placed defeats applied under the network reading as well (`res/entries-at`),
   since the store spells a fact by those marks.
-- **Several commuting groups.** A reader that believes some of a predicate's groups reads
+- **Several commuting groups.** A view context that believes some of a predicate's groups reads
   a fact sorted by those groups alone. More than one spelling read puts the premise at the
   spelling written, and each other spelling read is a `respell` row.
 - **Class.** A `respell` justification confers the as-written row's class
   (`jtms/class-antecedents`). The marks it rests on decide whether it is valid and cap
-  nothing, as a premise rule informant caps nothing. A reader that believes the mark
+  nothing, as a premise rule informant caps nothing. A view context that believes the mark
   therefore reads the sorted row, and every firing over it, at the class a KB with no
   defeat reads, so a defeat below a context moves no class there
-  ([nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage)). A reader that does not believe
+  ([nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage)). A view context that does not believe
   the mark reads neither the row nor what rests on it alone. Its verdicts read the classes
   the members' support carries with the mark's defeats in force there forced OUT
   (`exc/mark-defeated`, [nmtms.md](nmtms.md#why-a-read-runs-no-rounds)).
@@ -298,17 +300,17 @@ context:
   predicates whose mark statements rest on its target (`special/note-mark-reach!`), and a
   write storing a fact on such a predicate queues its row (`integrate/note-premise-spelling!`).
   A `genlCx` edge stored or removed while a `defeat` or an `except` is stored queues every
-  predicate whose readers disagree (`special/note-split-marks!`), since the edge moves which
-  readers see the defeat.
-  The settle draining `:respell` brings the rows to the spellings their readers read
+  predicate whose view contexts disagree (`special/note-split-marks!`), since the edge moves which
+  view contexts see the defeat.
+  The settle draining `:respell` brings the rows to the spellings their view contexts read
   (`chain/respell-rows!`), at a cost linear in the rows of the moved predicate. A KB where
-  every reader believes every mark queues nothing.
+  every view context believes every mark queues nothing.
 
-`order_independence_test`'s `a-permuting-mark-defeated-below-the-facts-is-read-per-reader`
-asserts both readers over sampled arrival orders, and
-`a-defeated-permuting-mark-leaves-each-spelling-as-written` the case where no reader
+`order_independence_test`'s `a-permuting-mark-defeated-below-the-facts-is-read-per-view-context`
+asserts both view contexts over sampled arrival orders, and
+`a-defeated-permuting-mark-leaves-each-spelling-as-written` the case where no view context
 believes the mark. `a-defeat-below-a-split-fact-moves-no-class-above-it` and
-`a-firing-over-a-split-fact-takes-its-class-per-reader` assert the class each reader reads,
+`a-firing-over-a-split-fact-takes-its-class-per-view-context` assert the class each view context reads,
 with a `^:slow` twin of each walking every arrival order.
 
 ## Commuting arguments sorted — the same sort at any arity
@@ -396,7 +398,7 @@ one variable in it probes `g` times. Where the fan really is factorial the *answ
 is too: `g` distinct variables match one stored fact `g!` ways, each a different binding,
 which is `(siblingOf ?a ?b)` matching a stored pair twice, at a longer arity.
 
-The mark is read off the literal's **exact functor**, like `symmetric`'s, and a `genl`
+The mark is derived from the literal's **exact functor**, like `symmetric`'s, and a `genl`
 edge below a commutative predicate does not make the sub-predicate commutative. A late
 declaration reaches the facts already stored through the same `integrate/commute-existing`
 migration described above.
@@ -466,19 +468,19 @@ compound read that one list.
   (`[:mention p]`), and `chain/reconcile-spellings!` splits or folds the rows naming the
   predicate and a marked functor (`integrate/rows-a-mention-spells`, one posting
   intersection per marked functor) from the spellings record.
-- **A reader the mention does not reach reads the compound under its marks.** A mention
+- **A view context the mention does not reach reads the compound under its marks.** A mention
   position whose declaration is not stated in CxUniverse and held in every context is
-  read per reader. A read (`res/visible-matches`) also probes every order of each
-  compound at that position (`res/mention-probes`), and keeps a match only where the
-  stored row and the goal spell the position alike under the declarations the reader
+  read per view context. A read (`res/visible-matches`) also probes every order of each
+  compound at that position (`res/mention-probes`). Such a read keeps a match only where the
+  stored row and the goal spell the position alike under the declarations the view context
   sees and believes (`res/without-unread-mentions`). Only the arguments are compared, so
   a `genl` sub-predicate's row is compared by its arguments and a `genlInverse` one with
-  its two exchanged. A sibling of the declaring context, and a reader that does not
+  its two exchanged. A sibling of the declaring context, and a view context that does not
   believe the declaration, match `(noteOf (PairFn Bob ?x) "n")` against a stored `(noteOf
   (PairFn Ann Bob) "n")`. A forward rule's trigger and join match the same probes
   (`chain/trigger-bindings`, `chain/join-matches`), and a firing over a probed order names
   the marks licensing that order (`chain/probed-read-marks`). The placement keeps a firing
-  only where its reader matches each such antecedent (`chain/mention-unread?`). Below the
+  only where its view context matches each such antecedent (`chain/mention-unread?`). Below the
   placement, a context that sees a declaration and reads the antecedent as written takes
   a guard defeat the declaration blocks (`chain/mention-guard-placements`). A declaration
   arriving, leaving or moving in belief re-decides each rule applying its predicate to a
@@ -493,22 +495,22 @@ compound read that one list.
   `commute-existing` and `chain/reconcile-spellings!` walk that set. A firing the leaving
   split moves has its antecedents read again by the agenda, since a fold of two
   conclusions keeps one justification for two bindings.
-- **A mark on a function is read per reader.** The per-reader spelling of
-  [A mark a reader does not believe](#a-mark-a-reader-does-not-believe) reads the marks of
-  each functor in the literal that some reader does not believe (`res/split-functors`):
+- **A mark on a function is read per view context.** The per-view-context spelling of
+  [A mark a view context does not believe](#a-mark-a-view-context-does-not-believe) reads the marks of
+  each functor in the literal that some view context does not believe (`res/split-functors`):
   the literal's own predicate and each function applied below it. With `(commutative
   PairFn)` in CxUniverse and its denial in a context below, that context reads `(holds
   (PairFn Bea Ada))` as written, and the `respell` row `(holds (PairFn Ada Bea))` serves
-  the readers that believe the mark. A ground goal is probed in every argument order of
+  the view contexts that believe the mark. A ground goal is probed in every argument order of
   each compound applying such a functor (`res/as-written-probes`,
   `sentex/reader-arrangements`), and `res/probe-spelling` leaves those compounds as
-  written. A `reifiable_function` application is read per reader through its constant:
+  written. A `reifiable_function` application is read per view context through its constant:
   the use names the constant of its written order, and a `respell` row naming the sorted
-  constant serves the readers that believe the mark
+  constant serves the view contexts that believe the mark
   ([nat.md](nat.md#a-reifiable-mark-moving)). `order_independence_test`'s
-  `a-mark-on-a-function-defeated-below-the-facts-is-read-per-reader` and
-  `a-permuting-mark-on-a-reifiable-function-defeated-below-the-facts-is-read-per-reader`
-  assert both readers over sampled arrival orders.
+  `a-mark-on-a-function-defeated-below-the-facts-is-read-per-view-context` and
+  `a-permuting-mark-on-a-reifiable-function-defeated-below-the-facts-is-read-per-view-context`
+  assert both view contexts over sampled arrival orders.
 
 A store written before compounds below the literal were sorted holds them as written, and
 a ground lookup of such a row by its written spelling misses it. `export-text!` then
@@ -535,8 +537,8 @@ Bob)` does.
 - **The head's marks are read.** The marks are those of the functors the head applies,
   as the lookup fan reads each fan member's own functor (`res/raw-match-with` under
   `res/fanned-match`). A goal on `P` that a head on a symmetric spec of `P` answers
-  reads the spec's mark. The marks are read as the asking context believes them
-  (`res/believed-marks`, [A mark a reader does not believe](#a-mark-a-reader-does-not-believe)).
+  reads the spec's mark. The marks are taken as the asking context believes them
+  (`res/believed-marks`, [A mark a view context does not believe](#a-mark-a-view-context-does-not-believe)).
 - **One unifier off a plain head.** A head and goal applying no functor that carries a
   `symmetric` mark or a commuting group take `res/subsuming-unify`'s one positional
   unifier, after two map reads on a KB declaring neither.
@@ -589,7 +591,7 @@ from `meetFunctionOf`, so the one declaration gives all four arms.
   `integrate/commute-existing` and `chain/reconcile-spellings!` as a commutativity mark
   does. A pattern holding a variable inside such an application keeps its written shape,
   so `(holds (F ?x (F B C)))` matches no stored `(holds (F A B C))`, and a `defeat` of a
-  term mark moves no reader's spelling.
+  term mark moves no view context's spelling.
 
 ### A meet a stated inclusion absorbs
 
@@ -601,7 +603,7 @@ argument by such a fact. The fact is `(R a b)` for the declared order `R` or an 
 `genl`-below it, or `(includesInstant b a)` for `subtimeOf` (`special/inverse-inclusions`). Each
 justification holds the declaration, one fact per other argument and one literal naming
 `E`, and the rewrite is placed where they meet. The compound `rewriteOf` is a ground
-rewrite rule ([equational.md](equational.md#part-b--schematic-equational-rules)), so the
+rewrite rule ([equational.md](equational.md)), so the
 equality migration restates each literal naming `E`, a slice's `natFormula` map included,
 as a twin naming `a`. A slice whose map the twin restates to another slice's expression
 merges with that slice, the collision repair a merge owes
@@ -704,6 +706,10 @@ Each is keyed by its own consequent predicate, which is what the rule index need
 backward goal on `C2` reaches a rule filed under `C2`, and a rule filed under the
 compound `and` would be reachable by no goal at all.
 
+A priority soft constraint splits its wrapped consequent the same way: `(set/softConstraint
+2 (implies A (and C1 C2)))` stores two soft constraints whose consequents are
+`(softPriority 2 C1)` and `(softPriority 2 C2)`, so each piece keeps the marker.
+
 **A disjunctive antecedent distributes per alternative** (`rules/expand-antecedent`):
 
 ```clojure
@@ -737,10 +743,10 @@ own** — its own variable numbering, its own antecedent order — and carries i
 handle, TMS node and justifications. Each **dedups against an individually asserted
 twin**: writing `(implies A C)` out after the disjunctive rule finds the stored one and
 joins its slots exactly as any re-assert does ([nmtms.md](nmtms.md)). `why` on a
-conclusion names the alternative that fired, which is the rule a reader can go and
+conclusion names the alternative that fired, which is the rule a person can go and
 retract.
 
-`canonical-sentex` is the one reader that stops short of the expansion, and deliberately:
+`canonical-sentex` is the one read function that stops short of the expansion, and deliberately:
 it answers for the sentence **as written**, so a rule that polycanonicalizes has no single
 canonical sentex to hand back — the canonical forms are its expansions', one each. Ask it
 of each alternative when that is what you want. (This is the same for both causes: a

@@ -53,7 +53,7 @@
 (set/monotonic (conversionFactor Day Second 86400))
 
 (comment derivativeOf
-         "(derivativeOf ?rate ?quantity) means that ?rate is the rate at which ?quantity changes. So (derivativeOf NetInflow WaterLevel) says the net inflow is how fast the water level rises. What joins a sign to a trend: the trend of a quantity IS the sign of its rate, so the two are one value read at either end of this edge; a rate whose sign is known gives the trend, and a stated trend fixes the sign of the rate, which can then be an addend of something else. A rate is a quantity like any other, so the rate of a sum is stated as a sum of the rates rather than read off the sum.")
+         "(derivativeOf ?rate ?quantity) means that ?rate is the rate at which ?quantity changes. So (derivativeOf NetInflow WaterLevel) says the net inflow is how fast the water level rises. What joins a sign to a trend: the trend of a quantity IS the sign of its rate, so the two are one value read at either end of this edge; a rate whose sign is known gives the trend, and a stated trend fixes the sign of the rate, which can then be an addend of something else. A rate is a quantity like any other, so the rate of a sum is stated as a sum of the rates rather than derived from the sum.")
 (implementationNote derivativeOf "The sign prover carries the value across the edge in both directions.")
 (set/monotonic (instance_relation_predicate derivativeOf))
 (set/monotonic (time_varying_relation derivativeOf))

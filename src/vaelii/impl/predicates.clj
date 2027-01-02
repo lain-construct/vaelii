@@ -191,7 +191,7 @@
     must recognize the same spellings, and neither fails loudly when it does not.  A third
     spelling is added here and the lanes follow.
   - `:argument-constraint` is the four declarations that constrain a predicate's argument
-    positions.  They are read as one (the descension asks per super-predicate whether it
+    positions.  They are taken as one (the descension asks per super-predicate whether it
     declares anything, `special/entail-existing` sweeps three of them, `checks` pairs two) and
     each is written at its own arity.
 
@@ -322,7 +322,7 @@
 (defn- enforced
   "`spec` plus `where`: the prose naming the code path that reads the term, which
   `vocabulary/classification` answers with and `core/interpreted` hands a KB author.  The prose
-  is written by hand, since no facet set can name the path.  The class is read off `:facets` by
+  is written by hand, since no facet set can name the path.  The class is derived from `:facets` by
   `classification`, so a term the engine reads cannot be called inert by different prose.
   Nil-tolerant: grammar terms outside the audit's population pass through, and
   `vocabulary/audit` notices a population term this file answers with nothing."
@@ -431,14 +431,14 @@
                                       " reads the stored declaration, or a stored"
                                       " siblingDisjointException through the predicate genl edge,"
                                       " back as a nogood of itself whenever a genl edge or a"
-                                      " separation a reader sees contradicts it, beside the"
+                                      " separation a view context sees contradicts it, beside the"
                                       " :default statements of what contradicts a :default one."))
                 (str "decide/related — a nogood of the declaration over a pair a"
-                     " reader reads genl-related or separated; and core/subsumption-statuses —"
+                     " view context reads genl-related or separated; and core/subsumption-statuses —"
                      " a stated pair reads :orthogonal with no shared instance"))]
      ['siblingDisjointException
       (enforced (assoc (pair :sib-exception :type)
-                       :notes (str "its retract moves the separations a reader reads, which the"
+                       :notes (str "its retract moves the separations a view context reads, which the"
                                    " membership candidates read again (membership/sync-memberships);"
                                    " that is a reach in the removal direction, which :reach (an"
                                    " arriving declaration) does not name. A genl of orthogonal,"
@@ -446,7 +446,7 @@
                                    " entails."))
                 (str "taxonomy/add-sib-exception — exempts one pair from the separation marks"
                      " (sibling_disjoint, disjoint_metatype, a partition or separating declaration),"
-                     " read at the reader in disjointness-test"))]
+                     " read at the view context in disjointness-test"))]
 
      ;; ---- exhaustion: the parts that cover a whole ------------------------
      ;;
@@ -488,7 +488,7 @@
                                   " on the next pass, find no violation, and revive it.")
                              :notes (str "covering's storage exactly, with the separating flag"
                                          " set: one key and one table, so the coverage half"
-                                         " needs no second reader and no genl edge between the"
+                                         " needs no second view context and no genl edge between the"
                                          " two spellings."))
                 (str "taxonomy/add-cover — the same part list, read additionally by"
                      " disjointness-test, which separates the parts the way it separates"
@@ -633,7 +633,7 @@
                         :facets  #{:reach :convicts}
                         :family  nil
                         :clash-checks length-clash-checks
-                        :notes   (str "binds a relation's length, read as storage beside the"
+                        :notes   (str "binds a relation's length, taken as storage beside the"
                                       " exact-arity classes: a tuple breaking it is held inert in"
                                       " the :out forced set, and two related predicates whose"
                                       " bindings differ store a contradicts of the bindings.  Not"
@@ -884,7 +884,9 @@
                                           "taxonomy prop :reifiable — the presence check that turns the nat reify pass on")]
      ['unreifiable_function     (enforced (prop :unreifiable :arg :function)
                                           "taxonomy prop :unreifiable — kept structural for a prover to compute")]
-     ['contextArgSubrelation   (enforced (wff-only [:function :position :predicate])
+     ['contextArgSubrelation   (enforced (assoc (wff-only [:function :position :predicate])
+                                                :storage [:pred-position :slice-orders]
+                                                :facets  #{:cached :derived})
                                          (str "context-nat producer — sibling F-contexts differing at one arg are"
                                               " ordered by the sub-relation on that arg, materializing genlCx"))]
      ['contextArgGenlCx        (enforced (wff-only [:function :position])
@@ -934,8 +936,8 @@
                                   " the equality arms are reached by name from the"
                                   " derivation path instead. Two compound shapes are not"
                                   " a symbol merge and each arm dispatches on them — a"
-                                  " NAT reify-to-term declaration, and a schematic"
-                                  " equational rule."))
+                                  " NAT reify-to-term declaration, and a ground"
+                                  " rewrite rule."))
                (get '{rewriteOf "nat for a compound right side, the equality partition for a symbol"
                       sameAs    "the equality partition — a merge of the two classes, answered from the closure by provers/EqualityProver"
                       equals    "the equality partition — a merge of the two classes, answered from the closure by provers/EqualityProver"}
@@ -1057,7 +1059,7 @@
                                    (str "genlArg's reason: the inference it licenses is a"
                                         " stored membership, which reaches an exception"
                                         " through that membership's own fact trigger.")}
-                                  :notes (str "arg with the type read off the constrained"
+                                  :notes (str "arg with the type derived from the constrained"
                                               " sentence's argument ?m: checks/arg-arg-rows"
                                               " reads each declaration as arg rows per"
                                               " sentence, so the conviction, the entailment"
@@ -1324,7 +1326,7 @@
                                  :notes (str "an overlap of two stored lengths, computed by"
                                              " the :duration prover, which reads no stored one."))]]
 
-    (map (fn [f] [f (enforced (operator {:args [:term :term :sentence]})
+    (map (fn [f] [f (enforced (operator {:args [:term :term :sentence] :variadic :term})
                               "the aggregate prover")])
          '[agg/count agg/sum agg/min agg/max agg/avg])
 
@@ -1380,7 +1382,7 @@
     (map (fn [[t why]]
            [t (enforced (collection :notes why)
                         "impl/provers.clj — shape-kinds, stated-kinds, expression-kind-predicates, ExpressionKindProver")])
-         '[[unrepresented_term "the expression kind the value kinds sit under, placed under linguistic so every value kind reads as nowhere_never and disjoint from relation. A quoted value reaches it through genl."]
+         '[[unrepresented_term "the expression kind the value kinds sit under, placed under linguistic so every value kind means nowhere_never and disjoint from relation. A quoted value reaches it through genl."]
            [formula "a predication, an operator applied to formulas, or a quantifier binding variables in one. A quoted form under a connective or quantifier head reaches it, and so does a quoted application of a stored predicate."]
            [sentence "a closed formula, which checks/check-ground enforces on the way in. shape-kinds names it of a closed quoted form under a connective or quantifier head."]
            [non_atomic_term "a function applied to as many closed terms as it takes — the NAT of docs/nat.md, named as a collection. Reification reads the declaration on the function, never this; ExpressionKindProver answers it of a quoted form."]])
@@ -1455,8 +1457,8 @@
            [wff_constraint "ontology, not grammar: one part of the partition of wff_predicate, whose sentences constrain which terms may fill a relation's argument positions. vocabulary/audit reads its members through wff_predicate's genl edge to definitional_predicate; no engine check names it."]
            [wff_satisfaction_predicate "ontology, not grammar: the other part of the partition of wff_predicate, whose sentences state what a term satisfies, such as the value of a function's application. vocabulary/audit reads its members through wff_predicate's genl edge to definitional_predicate; no engine check names it."]
            [algebraic_predicate_property "ontology, not grammar: a definitional_predicate naming an algebraic property of a relation, over all its positions or named ones, such as transitivity or functionalInArg. vocabulary/audit reads its members through the genl edge to definitional_predicate; no engine check names it."]
-           [spatiality_type "ontology, not grammar: the at_least_metatype holding spatial and aspatial. The orthogonalMetatypes and partitionedByType rules read its memberships as any membership is; no engine check names it."]
-           [temporality_type "ontology, not grammar: the at_least_metatype holding temporal and atemporal. The orthogonalMetatypes and partitionedByType rules read its memberships as any membership is; no engine check names it."]
+           [spatiality_type "ontology, not grammar: the at_least_metatype holding spatial and aspatial. The orthogonalMetatypes and separatedByType rules read its memberships as any membership is; no engine check names it."]
+           [temporality_type "ontology, not grammar: the at_least_metatype holding temporal and atemporal. The orthogonalMetatypes and separatedByType rules read its memberships as any membership is; no engine check names it."]
            [arity_type "ontology, not grammar: the at_least_metatype of the relation-level arity types, e.g. binary and unbounded_arity. The typeOrthogonal rule reads its memberships as any membership is; no engine check names it."]
            [time_invariant_relation "ontology, not grammar: a relation no instance of which could lose it and still exist (OntoClean +R), one part of the rigidity partition of relation. checks/existence-bounded-positions reads a unary predicate's membership in it, which bounds each fact of the predicate by its argument's existence (docs/time.md)."]
            [time_agnostic_relation "ontology, not grammar: a relation some instances of which could lose it and still exist and some not (OntoClean -R), one part of the rigidity partition of relation. No engine check names it."]
@@ -1594,7 +1596,7 @@
       (enforced (collection
                  :clash-checks {:declaration :arity}
                  :notes (str "the function specialization of unbounded_arity; it shares the"
-                             " relation-wide taxonomy. No function WFF reader consumes it."))
+                             " relation-wide taxonomy. No function WFF read consumes it."))
                 "sentex/arity-binding — a :var binding, read by arity/relation-length")]
      ['at_least_binary
       (enforced (collection :notes (str "derived by core.txt rules from arity or arityMin greater"
@@ -1727,7 +1729,7 @@
                          :notes   (str "asserted, unlike defeat: (except (sentexHandle H)) hides H"
                                        " from its context and every context that sees it, and"
                                        " retracting it restores H.")}
-                        (str "except/visible-exception-index — the excepts stated in a reader's"
+                        (str "except/visible-exception-index — the excepts stated in a view context's"
                              " ancestor contexts hide each named handle from it; on arrival or"
                              " removal special/recheck-except sweeps the firings resting on H"))]]
 
@@ -1759,10 +1761,16 @@
                                 "the evaluable prover — a step-limited whole-string regex match")]
 
      ;; ---- the reified-term vocabulary -------------------------------------
-     ['natFormula (enforced {:shape {:args [:term :term]} :storage [:none] :checked false
-                             :family nil :facets #{}
-                             :notes "the constant-to-expression half of the reified-term map."}
-                            "nat — the constant-to-expression half of the reified-term map")]
+     ['natFormula (enforced {:shape   {:args [:term :term]}
+                             :storage [:keyed-pair :extents]
+                             :checked false
+                             :facets  #{:cached :derived}
+                             :family  nil
+                             :notes   (str "the constant-to-expression half of the reified-term map."
+                                           " Only a map naming a context is cached, under each"
+                                           " literal time its expression holds.")}
+                            (str "nat — the constant-to-expression half of the reified-term map;"
+                                 " taxonomy/add-extent holds a context by its literal times"))]
      ['result (enforced {:shape {:args [:function :type]} :storage [:none] :checked false
                          :family nil :facets #{}
                          :notes "materialized as a membership on each minted constant."}
@@ -1819,7 +1827,7 @@
                          :family nil :facets #{}
                          :notes (str "derived by the engine only: checks/check-no-defeat refuses it"
                                      " in every asserted literal.")}
-                        (str "reads/as-stored-naming — the trie read by the handle each defeat"
+                        (str "reads/as-stored-naming — the trie fetch by the handle each defeat"
                              " removes from belief"))]
 
      ['contradicts (enforced {:shape {:args [:term] :variadic :term} :storage [:none] :checked false
@@ -1835,26 +1843,26 @@
       (inert (collection
               :notes (str "a link, not a rule. Moving a claim between the type and"
                           " instance levels needs a quantifier nothing here"
-                          " supplies, so the pairing is recorded for a reader and"
+                          " supplies, so the pairing is recorded for a view context and"
                           " inferred from by nobody."))
              (str "a link, not a rule. Moving a claim between the type and instance"
                   " levels needs a quantifier reading nothing here fixes, so the pairing"
-                  " is recorded for a reader and inferred from by nobody."))]
+                  " is recorded for a view context and inferred from by nobody."))]
 
      ;; ---- curation vocabulary: documentation, read like comment ------------
      ;;
-     ;; `comment`'s neighbours: prose a curator writes for a reader, stored and retracted
-     ;; like any fact and read for inference by nothing.  Inert is the decision rather than
-     ;; the omission — the grammar documents itself in its own representation, and a
+     ;; `comment`'s neighbours, stored and retracted like any fact.  Bar typeGenl and
+     ;; successorTypeOrder, nothing reads them for inference.  Inert is the decision rather
+     ;; than the omission — the grammar documents itself in its own representation, and a
      ;; cross-reference earns a stored sentex whether or not a check ever keys on it.
      ['typeGenl
       (inert {:shape {:args [:term :term]} :storage [:none] :checked false
               :family nil :facets #{}
               :notes (str "higher-order genl: (typeGenl ?classifier ?genl) means every instance"
-                          " of ?classifier genls to ?genl. Not yet engine-enforced; intended to"
-                          " derive (genl ?x ?genl) from (?classifier ?x) once rule support lands.")}
-             (str "aspirational: a higher-order genl constraint whose rule-based derivation"
-                  " depends on engine support for higher-order patterns. No inference path."))]
+                          " of ?classifier is a spec of ?genl. core.txt states that meaning as a"
+                          " set/inertRule beside the declaration.")}
+             (str "inert rule: the rule stating typeGenl's meaning is inert (#362)."
+                  " transitiveInArgInverse carries a typeGenl fact down genl in argument 1."))]
      ['successorTypeOrder
       (inert {:shape {:args [:term :term]} :storage [:none] :checked false
               :family nil :facets #{}
@@ -1863,7 +1871,7 @@
                           " (genlInverse successorTypeOrder typeGenl) reads each fact as the"
                           " typeGenl fact with its arguments swapped.")}
              (str "ontology, not grammar: no engine check names it. Its one inference path"
-                  " is the genlInverse edge to typeGenl, which is itself inert."))]
+                  " is the genlInverse edge to typeGenl (the typeGenl entry above)."))]
      ['typeOrthogonal
       (enforced {:shape {:args [:type :type]} :storage [:none] :checked false
                  :family nil :facets #{}
@@ -1913,26 +1921,38 @@
      ['partitionedByType
       (enforced {:shape {:args [:type :type]} :storage [:none] :checked false
                  :family nil :facets #{}
+                 :notes (str "enforced by the generic chain, not by name: core.txt's"
+                             " (genl partitionedByType separatedByType) lets the separatedByType"
+                             " rules read the fact, so it places and separates as a"
+                             " separatedByType fact does. The coverage half has no rule, and"
+                             " a covering stated beside the fact carries it.")}
+                (str "generic rule generators (docs/generators.md), through the separatedByType"
+                     " rules: a fact places every member of the classifier under the whole and"
+                     " separates the members; coverage pends the engine reading it from the"
+                     " classifier's members"))]
+     ['separatedByType
+      (enforced {:shape {:args [:type :type]} :storage [:none] :checked false
+                 :family nil :facets #{}
                  :notes (str "enforced by the generic chain, not by name: a core.txt generator"
-                             " generates a membership rule concluding (genl ?part ?whole), and a"
-                             " core.txt rule concludes (disjoint_metatype ?classifier), which"
-                             " separates every two members. The coverage half has no rule, and"
-                             " a partition stated beside the fact carries it.")}
+                             " generates a membership rule concluding (genl ?part ?whole), and"
+                             " a core.txt rule concludes (disjoint_metatype ?classifier), which"
+                             " separates every two members. (genlInverse separatedByType"
+                             " typeGenl) answers each fact as a typeGenl fact. No engine code"
+                             " names it.")}
                 (str "generic rule generators (docs/generators.md): a fact places every member"
-                     " of the classifier under the whole and separates the members; coverage"
-                     " pends the engine reading it from the classifier's members"))]
+                     " of the classifier under the whole and separates the members"))]
      ['argN
       (enforced {:shape {:args [:term :integer :sentence]} :storage [:none] :checked false
                  :family nil :facets #{:answers}
                  :notes (str "a position inside a written formula, 0 the relation or operator."
-                             " The answer is read off the formula as written and never stored.")}
+                             " The answer is derived from the formula as written and never stored.")}
                 (str "provers/ArgPositionProver — reads (argN term n formula) off the formula"
                      " as written, binding the term and the position; a forward join takes"
                      " the answer with no support of its own"))]
      ['termsRelated
       (enforced {:shape {:args [:term :term] :variadic :term} :storage [:none] :checked false
                  :family nil :facets #{}
-                 :notes (str "documentation: a grouping for a reader, drawing no inference, as"
+                 :notes (str "documentation: a grouping for a view context, drawing no inference, as"
                              " comment's prose draws none.")}
                 (str "core/describe's :links part and the browser's term pages, which show the"
                      " cluster in the block of each term it names; nothing infers from it"))]
@@ -2238,7 +2258,7 @@
                                         " a nat/ or cx/ reified constant that is no skolem"
                                         " is a built-in member, a future kind joins by genl."))
                 (str "read by provers/determinateness: a member is a proxy_term the"
-                     " different prover and the predAllSpecified audit read as determinate"))]
+                     " different prover and the predAllSpecified audit taken as determinate"))]
      ['proxy_term
       (enforced (collection :facets #{:answers}
                             :notes (str "the determinacy category placeholder_term and"
@@ -2428,10 +2448,10 @@
   entries)
 
 (def table
-  "`entries` as the lookup map every reader below dispatches through."
+  "`entries` as the lookup map every read function below dispatches through."
   (into {} entries))
 
-;; ---- the readers ---------------------------------------------------------
+;; ---- the view contexts ---------------------------------------------------------
 
 (defn entry
   "The spec for `term`, or nil for one this grammar does not cover.
@@ -2453,12 +2473,12 @@
 
 (defn mark-shape
   "`:mark` for a one-place mark `(F P)`, `:mark-in-arg` for the two-place `(F P n)` — a
-  term's written shape read as the distinction every lane that recognizes a mark at its
+  term's written shape taken as the distinction every lane that recognizes a mark at its
   own arity dispatches on.
 
   Derived from the declared argument list rather than stated, so a spelling cannot be
   recognized at an arity its own arguments contradict.  The marked predicate is argument 1
-  of either, which is what lets a reader that only wants the predicate ignore the shape."
+  of either, which is what lets a view context that only wants the predicate ignore the shape."
   [term]
   (if (= 1 (count (:args (shape-of term)))) :mark :mark-in-arg))
 
@@ -2468,8 +2488,8 @@
   (into #{} (comp (filter #(contains? (:facets (second %)) facet)) (map first)) entries))
 
 (defn family
-  "Every spelling in family `fam`, as a set — the family read as the thing it is, which
-  is what a reader that acts on all of them wants.  `by-family` adds the written shape,
+  "Every spelling in family `fam`, as a set — the family taken as the thing it is, which
+  is what a view context that acts on all of them wants.  `by-family` adds the written shape,
   which only the functional family distinguishes."
   [fam]
   (into #{} (comp (filter #(= fam (:family (second %)))) (map first)) entries))
@@ -2480,10 +2500,10 @@
 
   The shape is *derived* from the argument list rather than stated, so a spelling cannot
   be enrolled in the family under a shape its own arguments contradict.  The marked
-  predicate is argument 1 of either, which is what lets a reader that only wants the
+  predicate is argument 1 of either, which is what lets a view context that only wants the
   predicate ignore the shape entirely — and what a family whose spellings are written at
   three arities and five (`:argument-constraint`) has no use for, `family` being the
-  reader for that one."
+  read function for that one."
   [fam]
   (into {} (map (juxt identity mark-shape)) (family fam)))
 
@@ -2505,7 +2525,7 @@
 
 (defn prop-kinds
   "The `tax/props` keywords the grammar declares, as a set — what `spec/::prop-kind`
-  enumerates, read off the declarations that maintain them."
+  enumerates, derived from the declarations that maintain them."
   []
   (into #{} (vals (by-storage :prop))))
 
@@ -2522,7 +2542,7 @@
   (by-facet :query-only))
 
 (def belief-free
-  "The terms no inference reads: every `:inert` term, and `comment`, whose readers (gloss,
+  "The terms no inference reads: every `:inert` term, and `comment`, whose view contexts (gloss,
   `vocabulary/audit`, the browser's term pages) show its prose.  A literal of one moves
   belief as a literal of a predicate this table does not cover moves it."
   (conj (by-facet :inert) 'comment))

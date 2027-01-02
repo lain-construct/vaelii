@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.exposure-test
   "Two memberships each admissible where stated, whose types some context can jointly
-  see as disjoint, are a real contradiction.  Every reader that sees the pair whole
+  see as disjoint, are a real contradiction.  Every view context that sees the pair whole
   decides it, and no writer is refused on grounds it cannot see.
 
   Three routes bring one clash into joint sight — the membership arriving last, the
@@ -253,7 +253,7 @@
 
 ;;; ── a declaration arriving over many memberships ───────────────────────
 ;;
-;; A reader finds a membership clash from the term its memberships name
+;; A view context finds a membership clash from the term its memberships name
 ;; (`membership/term-nogoods`), so the terms holding one side only are no candidates and a
 ;; declaration arriving reads none of them.
 
@@ -335,7 +335,7 @@
       (is (= #{Pip Quo} (into #{} (map (comp :term :detail)) (v/exposed-clashes kb)))
           "two terms hold a separated pair; the 24 fillers hold one side only")
       (is (= truth decided)
-          "and the readers decide exactly what the complete question finds")
+          "and the view contexts decide exactly what the complete question finds")
       (is (empty? (v/violations kb))
           "every pair the oracle names has a vantage, so none is left to report"))))
 
@@ -373,7 +373,7 @@
         "only the term that also holds a second member clashes")))
 
 (tu/deftest-kb a-functional-declaration-arriving-last-decides-its-pair-among-many-tuples
-  ;; A tuple mark offers its predicate's stored tuples to the candidates a reader decides
+  ;; A tuple mark offers its predicate's stored tuples to the candidates a view context decides
   ;; (`special/offer-marked-existing`), so the pair written after twenty unrelated tuples
   ;; is decided.
   (tu/with-terms [ownerOf Last]
@@ -604,7 +604,7 @@
   ;; The arrival order the region alone cannot see: visibility itself moves, so a pair
   ;; whose halves are already stored and already believed becomes jointly visible without
   ;; either half being relabelled. Neither is in the moved region, so the `genlCx`
-  ;; edge moves the reader's view, and the reader reads the pair off the candidate index
+  ;; edge moves the context's view, and the view context reads the pair off the candidate index
   ;; (`chain/place-memberships!`).
   (tu/with-terms [CxA CxB CxW birthYear Tom]
     (let [one (list birthYear Tom 1970)
@@ -655,7 +655,7 @@
 ;; into one sight.  The other shape is a pair already **together** in one context `w` and
 ;; a `(genlCx w c)` edge that reveals the tuple mark standing in `c`: `w` gains sight of
 ;; the declaration, not of a second fact.  The candidate index holds the tuples whatever
-;; their contexts, so the reader `w` decides the pair once it reads the mark.  Each of
+;; their contexts, so the view context `w` decides the pair once it reads the mark.  Each of
 ;; the four tuple marks has a witness of this shape below: `functional` and `asymmetric`
 ;; at arity 2, `anti_transitive` as a three-member triple, and `functionalInArg` at the
 ;; final position of a ternary.
@@ -857,7 +857,7 @@
 
 (tu/deftest-kb a-genl-edge-under-no-marked-predicate-is-not-a-trigger
   ;; `genl` is the commonest edge in an ontology, so an edge with no mark above it must
-  ;; cost the pass a `props-over` read and no sweep at all.  Read off the budget, which is
+  ;; cost the pass a `props-over` read and no sweep at all.  Taken from the budget, which is
   ;; the one observable: an edge that swept would spend it on the six facts below it and
   ;; file a cut notice saying so.
   (tu/with-terms [CxSrc birthYear plainOf otherOf]

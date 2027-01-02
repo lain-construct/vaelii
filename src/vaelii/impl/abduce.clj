@@ -79,7 +79,7 @@
 
 (defn- edge-handles
   "The handles of every `genlCx` edge with `actx` at argument 1 — one from `open`, plus
-  any a `{:keep? true}` caller hung on it.  Read off the argument root, so the teardown
+  any a `{:keep? true}` caller hung on it.  Taken from the argument root, so the teardown
   needs nothing but the context name, and all of them, so none is left standing."
   [kb actx]
   (->> (reads/as-stored-with-arg-global (:index kb) 1 actx)

@@ -39,7 +39,7 @@
   its mutation in this, so neither `Tms` representation can forget a bump.  The clock moves
   on both sides: a cache installs an entry only when the clock still reads the value it read
   before computing (`literal-cache/lookup`, `provers/cached-reach`), the first move keeps a
-  read inside the mutation from an older entry, and the second retires entries a reader
+  read inside the mutation from an older entry, and the second retires entries a view context
   thread computed mid-mutation (`kb_concurrency_test`)."
   [tms & body]
   `(let [c# (-clock ~tms)]
@@ -75,7 +75,7 @@
     (if (integer? inf) (f acc inf) acc)))
 
 (def respell-informant
-  "The informant of a justification storing a spelling a reader reads of a fact, from the
+  "The informant of a justification storing a spelling a view context reads of a fact, from the
   row holding the fact as written and the marks that sort it (`chain/respell-rows!`).  Its
   first antecedent is the row and the rest are the marks: every one must be IN for the
   justification to be valid, and only the row caps the class it confers
@@ -118,7 +118,7 @@
   277 B per justification at 3.6 justifications per node.  It also normalizes (antecedents to a
   vector without the informant, strength defaulted) so both representations store equal
   values. `:bindings` is nil, not dropped. `:subsumptions` and optional `:reading`
-  stay for `just-key`; a reader policy must explicitly interpret the latter."
+  stay for `just-key`; a view context policy must explicitly interpret the latter."
   [j]
   (->just (:id j) (:informant j) (:antecedents j) (:consequence j) nil (:strength j)
           (:subsumptions j) (:reading j)))
@@ -129,7 +129,7 @@
 (defn remap-reading
   "Remap a source reading's antecedent ids during import or a row fold. If several
   old sources become the SAME handle, an ordinary strict source wins on each axis.
-  Reader contexts and other non-handle evidence are preserved. Nil remains nil."
+  The view contexts and other non-handle evidence are preserved. Nil remains nil."
   ([reading antecedents remap] (remap-reading reading antecedents remap false))
   ([reading antecedents remap informant?]
    (when (seq reading)
@@ -513,7 +513,7 @@
     ;; collapses a recursive forward load from O(derived^2) to O(derived): the closure is walked once,
     ;; when the fact is first derived.  Any real change takes the full resettle.
     ;;
-    ;; The consequence still enters `touched`, since a second witness moves what a reader published
+    ;; The consequence still enters `touched`, since a second witness moves what a view context published
     ;; about the datum without moving a label.  Noting one handle is O(1); polling every standing pair
     ;; is O(standing) per settle (`lein perf`'s `negation-arbitration`: a 19% worse growth ratio at 800
     ;; standing dilemmas).  `touched-in` takes it only when no earlier relabel since the reset has
@@ -608,7 +608,7 @@
   [datum...] :removed-justifications [jid...] :removed-supports [[consequence informant]...]}]`;
   the map is absent when nothing was removed.  A survivor that lost a justification, and each
   of `raised`, has its depth re-solved (`redepth*`).  The caller must have relabelled
-  `suspects`: this reads `:in`.  Region-local: justifications are read off the dead nodes'
+  `suspects`: this reads `:in`.  Region-local: justifications are derived from the dead nodes'
   `:supports` / `:consequences`.  This is also the collector for an excepted conclusion
   (docs/exceptions.md, \"Garbage collection, not defeat\")."
   [state suspects raised]
@@ -1006,7 +1006,7 @@
 (defn touched-new
   "The datums whose **node was created since the last reset** — the ones that had no label to move
   because they had no node.  `touched-in` cannot say this: a brand-new datum and a
-  stored one that has been OUT since the settle before both read as \"not believed at
+  stored one that has been OUT since the settle before both mean \"not believed at
   the last reset\", and they are the two halves `revived` has to keep apart."
   [tms] (-touched-new tms))
 
@@ -1047,8 +1047,8 @@
   [tms] (-reset-touched tms) tms)
 
 (defn touch-mark
-  "A mark of this point in the touched set, for a reader that asks the touched set more
-  than once between resets: `touched-since` answers what was recorded after it.  Each reader keeps
+  "A mark of this point in the touched set, for a view context that asks the touched set more
+  than once between resets: `touched-since` answers what was recorded after it.  Each view context keeps
   its own mark."
   [tms] (-touch-mark tms))
 
@@ -1091,13 +1091,13 @@
   [tms datum] (-dependents tms datum))
 
 (defn support-count
-  "How many justifications conclude `datum`: `(count (supports tms datum))`, read off the
+  "How many justifications conclude `datum`: `(count (supports tms datum))`, derived from the
   network's count rather than a built id set."
   ^long [tms datum] (long (-support-count tms datum)))
 
 (defn dependent-count
   "How many justifications use `datum` as an antecedent: `(count (dependents tms datum))`,
-  read off the network's count rather than a built id set."
+  derived from the network's count rather than a built id set."
   ^long [tms datum] (long (-dependent-count tms datum)))
 
 (defn justification [tms jid] (-justification tms jid))
@@ -1430,7 +1430,7 @@
 (defn- note-route-gain
   "Hand `datum` to the bound `observe/*route-gain-sink*` when the sink mirrors `tms` and
   `datum` is believed and not a premise.  An `except` hides a premise only by naming it, so
-  a route a premise gains shows it to no further reader."
+  a route a premise gains shows it to no further view context."
   [tms datum]
   (when-let [{mirrors? :mirrors? note :note} observe/*route-gain-sink*]
     (when (and (mirrors? tms) (not (-premise? tms datum)) (in? tms datum))
@@ -1555,7 +1555,7 @@
   tms)
 
 (defn justification-confers
-  "The class justification `jid` confers on its consequence (`conferred-class`), read off
+  "The class justification `jid` confers on its consequence (`conferred-class`), derived from
   the current labels, or nil when it is not valid: an antecedent or its rule informant
   OUT, blocked, or void."
   [tms jid]
@@ -1577,7 +1577,7 @@
   as they were before the hold's first move, and once `observe/open-hold!` registers `h`, a
   thread other than its owner reads belief, the blocked and superseded sets, and
   on the reference every read, from those.  A settle holds its network this way, so a
-  reader beside it reads the belief the settle began from until the settle publishes what
+  view context beside it reads the belief the settle began from until the settle publishes what
   it decided (`vaelii.impl.settle/settle`)."
   [tms h] (-hold tms h))
 
@@ -1630,7 +1630,7 @@
 
 (defn region-in
   "The datums of `scope`, a part of `region` closed forward within it, that stay believed
-  with `extra` forced OUT and `invalid` (justification ids) read as invalid, every datum of
+  with `extra` forced OUT and `invalid` (justification ids) taken as invalid, every datum of
   `region` outside `scope` read at its label in `base` and every datum outside `region`
   at its live one, added to `base`: `grounded-in-region*`'s fixpoint over `scope`, each
   justification read by `region-valid-fn`."
@@ -1647,7 +1647,7 @@
                           scope)
         ;; those resting on each handle, which a handle concluded IN queues again: its
         ;; other dependents conclude outside the scope, and a handle of a support read
-        ;; at a reader can have far more of them than the support has handles
+        ;; at a view context can have far more of them than the support has handles
         waiting     (persistent! (reduce (fn [m j] (reduce-rests-on #(assoc! %1 %2 (conj (get %1 %2 []) j)) m j))
                                          (transient {}) cands))]
     (loop [in seed, stack cands]
@@ -1681,7 +1681,7 @@
   datum from `in?`, which keeps `classify-local` linear in the number of dilemmas
   (`grounded_in_region_test`).  Built on the protocol reads, so both representations answer it
   without a method.  `belief-only` maps a justification to the antecedent(s) read at the current
-  label (`exc/belief-only-antecedent`); `invalid` is a set of justification ids read as invalid.
+  label (`exc/belief-only-antecedent`); `invalid` is a set of justification ids mean invalid.
   See docs/labeling.md."
   ([tms extra] (grounded-in-region* tms extra nil nil))
   ([tms extra belief-only] (grounded-in-region* tms extra belief-only nil))
@@ -1801,7 +1801,7 @@
   :value (fn [kb] (select-keys (snapshot (tms-of kb))
                                [:touched :touched-in :touched-new :touched-out
                                 :touched-down :touched-up]))
-  :note "the handles relabelled since the last settle exit, with the reader marks into it; `reset-touched!` at the settle exit empties it and moves the mark generation"})
+  :note "the handles relabelled since the last settle exit, with the view context marks into it; `reset-touched!` at the settle exit empties it and moves the mark generation"})
 
 (caches/register-derived
  {:id :M3 :label "Belief hold" :kind :index :keyed-by :global :reads [:M1]

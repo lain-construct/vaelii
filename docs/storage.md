@@ -63,7 +63,7 @@ the key's tail (`[:argument-slot pos term]` is `f` `:argument-slot`, path `[pos 
 | `(family-apply! idx ops)` | see below | see below |
 
 `ctxs` is a set or `p/every-context`, and nil throws `:bad-args`, so a read past a
-reader's ancestor set names the sentinel at its call site.
+view context's ancestor set names the sentinel at its call site.
 
 `family-apply!` takes `[:post f leaf-path h]` and `[:retire f leaf-path h]` and lands them
 as one `kv-batch`. A count-trie post adds `h` to the leaf, the context to the node's
@@ -101,12 +101,12 @@ number because the two move independently. The worked case is `kb/find-sentex-ha
 which asks the trie where one sentence is stored. Asked with `p/lookup`, a variable in the
 path is a **wildcard**: the walk fans over every stored sentex of the same shape and the
 caller reads the record behind each to find the one that is actually this sentence — one
-index read by `:reads`, unimpeachable, and a few milliseconds per call at 800 candidates.
+index fetch by `:reads`, unimpeachable, and a few milliseconds per call at 800 candidates.
 `p/leaf-at` is the exact read that answers the same question in one, at ~10 µs and one
-record read per sentex at that one leaf (none for a ground sentence), and the `:reads` count is identical either way. On the durable store
+record fetch per sentex at that one leaf (none for a ground sentence), and the `:reads` count is identical either way. On the durable store
 each of those
 fetches is a positional slot read, a positional frame read and a nippy thaw past the LRU —
-orders above what any index read costs. `test/vaelii/record_fetch_cost_test.clj` is the
+orders above what any index fetch costs. `test/vaelii/record_fetch_cost_test.clj` is the
 regression test: a non-ground `handle-of` must fetch **no** records, whatever the extent of the
 pattern's shape.
 
@@ -293,7 +293,7 @@ exclusively (the *write* lock, the same mutual exclusion the monitor gave). A si
 `fetch` (`get-sentex`/`get-justification`/`get-provenance`) takes the *read* lock instead:
 two positional reads are safe against each other, so the lock only has to serialize a read
 against a concurrent append + slot rewrite, never one read against another. Fetches from
-two reader threads therefore run in parallel rather than funnelling through one monitor;
+two view context threads therefore run in parallel rather than funnelling through one monitor;
 the engine's own bulk sweeps — `export!`, `reindex`, the `recover` read side — each fetch
 on one thread. `fetch` never takes the write lock, so a
 read cannot upgrade and deadlock against itself.
@@ -328,7 +328,7 @@ came back.
 
 ### `BulkLoading` — the protocol an import writes its records through
 
-A record at a time is the wrong unit for a corpus. `import!` reads a dump frame by frame,
+A record at a time is the wrong unit for a corpus. `import!` loads a dump frame by frame,
 and a frame stored one at a time is one `put-sentex` — a map assoc on the RAM store, a WAL
 append on `:disk`, and a **round trip** on a store across a socket. So the third optional
 capability is a bulk write: `open-sentex-sink` / `open-justification-sink`, each answering
@@ -481,7 +481,7 @@ map is in RAM and whose log buys the restart.
 - **Disk records** (`vaelii.impl.disk.record-store`) — an on-disk log-structured store in a directory
   (`:dir`, or derived from the space number). Durable across a process restart and
   crash-safe, with no server. Selected for the whole suite with
-  `VAELII_TEST_BACKEND=disk-log lein test` (durability parity check: identical results).
+  `VAELII_TEST_BACKEND=disk-log lein test-parallel` (durability parity check: identical results).
   Detailed below.
 - **SQLite records** (`com.vaelii/sqlite`, the `vaelii.sqlite.record-store` adapter) — an
   embedded-SQLite store in a single file (`<dir>/records.sqlite`) under `:dir`, durable
@@ -534,10 +534,11 @@ seven sweeps concurrently, which is the same coverage in a fraction of the wall
 clock, since a durable run's store is `<vaelii.disk.dir>/space-<n>` and each gets its
 own directory. A bare matrix run is the **routine** configuration set, which stands two of the
 three durable-records-with-a-derived-index pairs down — one claim written three times,
-and `mixed_backend_test` holds the protocol in an ordinary `lein test` — and `full` is all
+and `mixed_backend_test` holds the protocol in the default suite — and `full` is all
 sixteen. `./scripts/test-matrix.sh --owed` runs what the changed files owe and prints
-why, from the map in `scripts/lib/suite-configs.sh`. `backend_parity_test` also runs one scripted KB
-session across every pair in an ordinary `lein test`, so a divergence fails without
+why, from the map in `scripts/lib/suite-configs.sh`; the full matrix is for a release, a
+tag, or a change to the record/index interface. `backend_parity_test` also runs one scripted KB
+session across every pair in the default suite, so a divergence fails without
 anyone remembering to.
 
 `:overlay` is the one selection that is not a store: it is a **decorator** over whatever
@@ -619,8 +620,8 @@ a dry run silent about exactly the operation that cannot be taken back.
 warned about. A `retract!` deletes its record, reports `{:removed-sentexes 1}`, and leaves
 every stored justification naming that handle as an antecedent pointing at nothing; a
 re-`assert` of a stored sentence mints a second handle for it. The dangling justification
-is the worse of the two, since `recover` skips one — so the loss reads as silent disbelief
-rather than as a phantom, and neither is visible to a reader afterwards.
+is the worse of the two, since `recover` skips one — so the loss means silent disbelief
+rather than as a phantom, and neither is visible to a view context afterwards.
 
 #### The image (`:disk-snapshot`)
 
@@ -638,7 +639,7 @@ trigger moves in the same transaction as every write. So `{:index :snapshot}` ov
 **It is a representation, and it is not a promise that the image is valid.** Those are
 two different things and the name carries only the first. What `{:backend
 :disk-snapshot}` says is that this KB's index is meant to be read from bytes rather than
-rebuilt — recorded in the opts map, where a reader of the KB's own configuration can see
+rebuilt — recorded in the opts map, where a person reading the KB's own configuration can see
 it. What it does *not* say is that an image will be there: the fingerprint is checked on
 every open, any doubt discards it, and the KB reindexes and answers correctly. The
 difference a name makes is that such an open **warns**, naming the mismatch class, rather
@@ -1005,7 +1006,7 @@ keyword, because a var in either would put every write, or every read, into the 
 Some forms run without a symbol naming them, each included by its own rule: a `defmethod`
 of a reached `defmulti` and every `defmethod` of a multimethod outside the set; a
 `deftype`, `extend-type`, `extend-protocol` or `extend` that names a reached protocol, and
-every extension of a protocol outside the set; every `defrecord` (nippy and the EDN reader
+every extension of a protocol outside the set; every `defrecord` (nippy and the EDN parser
 construct one from its class name alone); every top-level form that defines no var, in
 every namespace of the set (a registration, `alter-var-root` or `set!` runs at load); and
 a `clojure.spec` `fdef` of a reached var. A reached macro contributes its whole form, and a reached
@@ -1015,7 +1016,7 @@ four is marked belief-neutral: `caches/limit-of` returns the bound a cache appli
 value flows into the code that calls it, so none of the four is called in statement position only.
 
 **What is hashed.** Each form is hashed without comments, `(comment …)` blocks, docstrings
-and reader position metadata, so a prose edit leaves the digest unchanged, and an edit to
+and view context position metadata, so a prose edit leaves the digest unchanged, and an edit to
 code or compiler-read metadata (`^:dynamic`, `^:const`, a type hint) changes it when the
 form is reached. The digest takes each form under its namespace and var, so moving a
 definition changes it. Syntax-quote auto-gensyms and anonymous-fn arguments are renumbered
@@ -1222,11 +1223,11 @@ still believes**. That is [the single-writer contract](#the-single-writer-contra
 server does not weaken it by one clause. The `:disk` backend can enforce it with a file
 lock; a database has no such thing to take, so on this backend the contract is a rule the
 operator keeps rather than one the store fails fast on. "Several application servers on
-one KB" is the thing a Postgres backend suggests to every reader, and it is not this.
+one KB" is the thing a Postgres backend suggests to every view context, and it is not this.
 
 A second process may **read** after `recover`, and `recover` is roughly 8 s per 313k
 records on the `:disk` store — call it **the better part of an hour at 100M**, and that
-figure is a local store's, not a reader's over a network — so that is a snapshot reader
+figure is a local store's, not a view context's over a network — so that is a snapshot view context
 rather than a replica.
 
 ### The round trip, and what is done about it
@@ -1388,7 +1389,7 @@ frames plus fixed-width 24-byte `.idx` slots keyed by integer id.
   already makes for the live handles.  A slot that does not speak — one written before
   the bits existed — sends that one handle to its record, and the record wins wherever
   both do, which is what keeps the bits a cache rather than a second truth.  Two bits
-  and not one for the same reason: a legacy slot reads as 0, and 0 has to mean *unknown*
+  and not one for the same reason: a legacy slot means 0, and 0 has to mean *unknown*
   rather than *not a premise*, so no store needs rewriting and no version needs bumping.
   Two bits further along (bits 2..3) carry the premise's **strength rank**, so
   `premise-strength` — the one field `recover` reads per premise, and the whole record
@@ -1436,7 +1437,7 @@ frames plus fixed-width 24-byte `.idx` slots keyed by integer id.
   `validate-idx-tail!` does, by tombstoning a record whose ids the dictionary lacks.
   The same walk tombstones a record whose tokenized body holds a code this codec does
   not write (`:malformed-record`), and logs each count at `:warn` under its own
-  message.  Both are read as crash damage.  A frame tag this build does not read
+  message.  Both are taken as crash damage.  A frame tag this build does not read
   (`:unknown-frame`) is not: the open rethrows it, because a build that cannot read a
   log must not delete it.  Only symbols and
   keywords are interned — numbers and strings ride beside the id stream as literals, so
@@ -1459,7 +1460,7 @@ frames plus fixed-width 24-byte `.idx` slots keyed by integer id.
   counter (below) is what detects that prefix.
   Replay folds each frame through the same `apply-op` that applies a live op; `compact!`
   rewrites the log as one `[:put k v]` op per live key, so every frame is a uniform op
-  and the reader needs no snapshot-vs-delta discrimination.  Compaction is this store's
+  and the consumer needs no snapshot-vs-delta discrimination.  Compaction is this store's
   snapshot cadence — it bounds replay length and reclaims the delta frames, triggered
   off a delta-accumulation ratio (`dead-ratio` = frames beyond one-per-live-key).
 
@@ -1485,7 +1486,7 @@ larger cost by an order of magnitude.  A skewed stream's head is much smaller
 than the cache, which is why the refill lands well inside one 25,000-query span: the sweep displaces
 65,536 entries, of which a few thousand are ones anything asks for again.
 
-**A closure sweep is the reader with no reuse inside it.**  A transitive-predicate walk
+**A closure sweep is the view context with no reuse inside it.**  A transitive-predicate walk
 fetches one record per edge it crosses and visits each node once, so nothing it reads it
 reads twice — the skew the cache is sized for is absent by construction.  Under the
 capacity that adds no work (a walk over 20,000 records is 1% fetch, and the `:disk`
@@ -1619,7 +1620,7 @@ one another thread can catch mid-pair.
   them — on the read side as well, since the live-handle set is a bitmap mutated in
   place and a read taken beside a concurrent add reads a structure mid-edit. A store, a
   kill, a batch and the compactor's reconcile each take it once and do both halves inside
-  it, so no reader finds an id live whose slot says tombstone, or a cleared delta set
+  it, so no view context finds an id live whose slot says tombstone, or a cleared delta set
   under a writer folding an id into it. The cost is an `addLong` and a map put inside a
   monitor already held for two file writes.
 - **A monitor of the store's own** covers the three that belong to no kind and move
@@ -1828,7 +1829,7 @@ no write is refused over it.
 
 **An `assert-inert` record carries an `:inert` mark.**  `assert-inert` stores a record with no
 premise mark and no justification, and writes `:inert true` into a new record's
-provenance, so the scan leaves the record out.  Two cases still read as unsupported:
+provenance, so the scan leaves the record out.  Two cases still count as unsupported:
 
 - an `assert-inert` record an earlier build wrote, before `assert-inert` marked its
   records, until `mark-inert!` marks it;
@@ -1995,8 +1996,10 @@ handles. `digest` is a checksum of the sentex's content: `"sha256:"` and the 64 
 hex characters of a SHA-256 over the sentex's context, its sign and its canonical sentence
 (`vaelii.impl.io.digest`). The canonical sentence is the stored one, so two KBs that share
 the taxonomy a symmetric argument order is sorted against compute one digest for one
-sentex at whatever handles they hold it. A digest locates nothing: no index is keyed by
-it, and a text KB names a sentex by its content, `(ist Cx S)`.
+sentex at whatever handles they hold it. The `:content-digest` index family of a KB is
+keyed by the base content digest and maps it to the handles of the theory records carrying
+it ([sync.md](sync.md#the-digest-index)); a text KB names a sentex by its content,
+`(ist Cx S)`.
 
 - **The encoding is a closed byte format**, one type-tag byte and a self-delimiting payload
   per value (`encode!`'s table). It reads no print variable. A symbol and the string with
@@ -2058,7 +2061,7 @@ freeze/thaw pair the disk backends run, and refused if either throws
 (`encodable_test` and `check_test` assert the boundary).
 
 **That thaw is the guarded one** (`vaelii.impl.io.thaw`), which is what makes the front
-entry point and the file readers hold one opinion rather than two that agree today. A leaf whose
+entry point and the file read functions hold one opinion rather than two that agree today. A leaf whose
 class round-trips only through Java serialization — `java.time.LocalDate` and the other
 `java.time` locals, a `Throwable`, a joda `DateTime` — is refused `:not-encodable` where
 it is written, rather than stored and then refused on the way back off disk one restart
@@ -2091,14 +2094,14 @@ follow. A store directory and a dump are whatever an operator copied.
 directory is. A **missing** `format.edn` is written with the current version — a
 pre-sentinel directory is by definition today's layout — but a **damaged** one is refused
 (`:unreadable-store`), because a sentinel cut mid-write is a directory whose records were
-being written at the same moment. A damaged `layout.edn` reads as `:stale` instead and
+being written at the same moment. A damaged `layout.edn` means `:stale` instead and
 the index is rebuilt from the records: it answers whether the entries can be *proved* to
 match this build's key shape, and a torn sentinel proves nothing.
 
 Both are read under the manifest byte bound (`dfiles/read-edn-manifest`), as are an
 index directory's `records.edn` and a belief image's `manifest.edn`. A `format.edn` past
 the bound is `:manifest-too-large` at `open-kb`, as it is at the catalog; a `layout.edn`
-past it reads as `:stale`, the answer a torn one gets.
+past it means `:stale`, the answer a torn one gets.
 
 The engine writes each of these EDN manifests, `reasoners.edn` and `load-key.edn`
 ([operations.md](operations.md#restarting-over-a-built-store)) to a temp file,
@@ -2108,7 +2111,7 @@ A crash mid-write leaves the previous manifest or the new one, never a torn file
 ## The canon gotcha
 
 `LazySeq`, `PersistentList`, and vector can be `=` yet freeze to **different**
-nippy bytes — and even two `=` `PersistentList`s (a reader literal vs one built
+nippy bytes — and even two `=` `PersistentList`s (a view context literal vs one built
 by `apply list`) differ. More basically, an in-memory map keys on `=`/`hash`, and a
 `LazySeq` and a `PersistentList` that are `=` still must key identically. So every
 sentence is canonicalized to a single `PersistentList` shape by `sentex/canon` (in
@@ -2161,7 +2164,7 @@ declines and recovers from the records under this build (`true` is an alias for 
 `:background` installs it and rebuilds behind it ("Rebuilding behind an image"); `:warn` leaves them empty and says
 so, `false` leaves them empty in silence, and both leave the repair to a `core/recover`
 call of the caller's own. Nothing else is a setting — a value `recover-modes` does not
-name is refused (`:unknown-option`) rather than read as the warn branch, since a KB that
+name is refused (`:unknown-option`) rather than taken as the warn branch. A KB that
 silently took `:warn` answers `[]` to everything and is indistinguishable from an empty store. Either
 way recovery is these two steps:
 
@@ -2350,7 +2353,7 @@ checks under the KB's `:naming` policy (`:naming`), and the well-formedness `che
 off the sentence alone (`:not-well-formed`). `:record-edit-unsupported` refuses another
 functor or arity, a compound argument, a `genl` between predicates or minted constants (a
 forced-monotonic edge that carries declarations down, and a minted constant's role is
-read off belief), a predicate the store marks symmetric, commutative
+derived from belief), a predicate the store marks symmetric, commutative
 or forced-decontextualized, a context the index does not name (not the root, holding no
 record and named by no `genlCx` edge), and a sentence stored as an inert record. On a
 store whose index was never built (`:no-index`), an addition is refused `:unrecovered-kb`:
@@ -2565,7 +2568,7 @@ index is a cache (`reindex`) and the taxonomy and the TMS labels are recomputed
 (`recover`). **`meta.edn` is written last** and doubles as the completion marker:
 `vaelii.browser.catalog/classify` keys on it, so a half-written or cancelled export is not
 offered as loadable. A rule frame adds `:sentence`, the `implies` form `sentex/sentence-of`
-builds, so the format a reader parses is the same whichever build wrote it. A handle whose
+builds, so the format parsed is the same whichever build wrote it. A handle whose
 record has gone is skipped, so `meta.edn`'s count is the stream's. Provenance frames cover
 justification handles as well as sentex ones, since provenance is keyed by handle.
 
@@ -2575,7 +2578,7 @@ so both sides use constant memory. `meta.edn` states the framing, because the en
 dumps number their own format. `:compression` is `:gzip` (the default), `:xz` or `:none`.
 Measured on a 47k-sentex generated corpus, `:none` is 5.2 MB in 0.3 s, `:gzip` 463 kB in
 1.0 s and `:xz` 331 kB in 2.4 s. The encoder is per chunk, and `frames` sizes the xz
-dictionary to a chunk (`xz-dict-bytes`), 24 MB where the default is 93. The reader also
+dictionary to a chunk (`xz-dict-bytes`), 24 MB where the default is 93. The view context also
 reads `:zstd` from a dump another tool wrote, and the writer does not emit it.
 
 **`:variant :records+index`** also writes the index in the `[structured-key value]`
@@ -2599,7 +2602,7 @@ its own dialect's numbering (`export-format`, `supported-export-versions`), the 
 must be empty, and only the `:records` and `:records+index` variants are read.
 `:pg-memory` and an unknown variant throw. A frame carrying `:sentence`, or a rule's fields
 (an `:antecedent` beside a `:varmap`), is of our dialect and is decoded in process. Any other
-frame goes to a foreign reader (`vaelii.impl.foreign`), resolved once and possibly absent
+frame goes to a foreign format plugin (`vaelii.impl.foreign`), resolved once and possibly absent
 (`:no-foreign-reader`). The discrimination is on the frame, never on `meta.edn`'s
 `:dialect`, so a mixed dump stays readable. An `:antecedent` alone does not make a frame
 ours, because the engine dialect's field map carries one on every frame. A dump's own
@@ -2689,7 +2692,7 @@ skipped rule takes every justification, provenance entry and meta-sentex naming 
 `:expanded` counts a rule frame `assert` would expand to one record per form. `:sentexes`
 and `:frames` differ by the refusals, `:collapsed` and the further forms `:expanded` counts.
 `:on-progress` is called every `report-every` frames with `{:phase :done :total}`, over the
-phases `:sentexes`, `:justifications` (or a foreign reader's), then `:index-entries` or
+phases `:sentexes`, `:justifications` (or a foreign format plugin's), then `:index-entries` or
 `:reindex`; a callback that throws cancels the import where it stands.
 
 **The `{:belief? false}` inline pass** (`bulk-load-records-only!`) indexes each record as it
@@ -2785,15 +2788,15 @@ writes:
   sequences are not serializable (find-or-create and the settle pipeline are
   check-then-act), so concurrent *writing* still needs a single writer: two threads
   asserting one sentence can store it at two handles, both believed, and the store keeps
-  both across `recover`. A reader thread
+  both across `recover`. A view context thread
   beside a writer thread (the web browser over a REPL's KB) is the supported shape, and
-  **both** TMS representations give that reader a consistent snapshot — the reference out of
+  **both** TMS representations give that view context a consistent snapshot — the reference out of
   its persistent-map snapshot, the dense one out of an optimistic read validated
   against the writer's, so neither ever shows a partially-applied relabel
   (`jtms_concurrency_test`).
 
   **A settle is published once.** A settle is a run of TMS calls: it empties the standing
-  nogoods before it finds them again, so between its first call and its last a reader
+  nogoods before it finds them again, so between its first call and its last a view context
   could read a standing loser believed, on every settle, including one for an unrelated
   fact. While a settle runs it **holds**
   the belief it began from (`vaelii.impl.settle/settle`): the network records each label
@@ -2802,16 +2805,16 @@ writes:
   blocked and superseded sets, and the placed nogoods. When the
   settle ends it publishes what it decided in one step, which is one swap of the KB's open
   holds (`vaelii.impl.observe`). The registry of open holds is the KB's own, so a thread
-  inside one KB's settle reads another KB's settle as any other reader does. A reader beside the writer therefore reads, for every
+  inside one KB's settle reads another KB's settle as any other view context does. A view context beside the writer therefore reads, for every
   settle, the belief before it and then the belief after it, and never one in between
   (`kb_concurrency_test`). Three things keep that exact:
   - **The caches.** A thread reading a hold's belief reads the change clock as
     `-1 - clock` (`observe/change-clock`), so no clock-keyed cache hands it an entry the
     writer derived from the network it is deciding, and none hands the writer one derived
-    from the belief the reader holds.
+    from the belief the view context holds.
   - **The taxonomy is read live.** Its closures are memoized where the writer reads them,
     so the two visibility callbacks read what the writer holds now (`observe/live`), and
-    `genl?`, `isa?` and the scoped closures answer a reader beside a settle from the
+    `genl?`, `isa?` and the scoped closures answer a view context beside a settle from the
     closures as the settle moves them. The hold covers belief, not the closures.
   - **The reasoning image.** Its manifest covers the records, and a settle moves belief
     without writing one, so `reasoning-image/save!` declines while a settle holds the
@@ -2822,20 +2825,20 @@ writes:
   two reads to one state. A match stored after the postings are read is missing from the
   answer, and so is a match that leaves belief before its check. A writer that moves a
   counter with `assert (cnt N+1)` and then `retract! (cnt N)` holds one or two believed
-  counters in every state, and a reader's one `sentexes-matching` for `(cnt ?n)` can
+  counters in every state, and a view context's one `sentexes-matching` for `(cnt ?n)` can
   still answer none. Both reads are lazy over live state, so a caller bounds an open read
   by taking from its seq and pays for the records it takes
   ([api.md](api.md#choosing-a-query-function)). One state per read would need every answer
   realized whole and re-run whenever a write lands inside it, or a versioned store, and
   the engine has neither. A caller that needs one state per read reads on the writer's
   thread, or between writes it orders itself. An assert or a retraction publishes the TMS
-  calls it makes before its settle one at a time, and an `edit!` is visible to that reader
-  add by add; its effect as one change is its one `watch` event.
+  calls it makes before its settle one at a time, and an `edit!` is visible to that caller
+  add by add. Its effect as one change is its one `watch` event.
 
   **A cache entry is one state's.** Every TMS entry point moves the change clock before
   and after its mutation (`vaelii.impl.jtms`, `moving`). The literal-match cache and the
   closure cache install an entry only when the clock reads the same before and after
-  computing it (`literal-cache/lookup`, `provers/cached-reach`). A reader thread that
+  computing it (`literal-cache/lookup`, `provers/cached-reach`). A view context thread that
   computes across a TMS call therefore installs nothing in either, and neither the writer
   nor a later read is served an answer about the network before the call.
 
@@ -2846,7 +2849,7 @@ writes:
   publishes through no barrier: a second thread may read an array reference, a
   capacity, the CSR-mode flag or a half-installed mapped section from before a growth,
   a compaction or a snapshot install, with no happens-before edge to stop it. The atom-
-  and lock-based backends give the incidental reader a consistent snapshot; these two do
+  and lock-based backends give the incidental view context a consistent snapshot; these two do
   not, and keeping such a read on the writer's thread or behind a synchronizer is the
   caller's. Two writer threads on them do worse than tear: they can leave an
   open-addressing map with no empty slot, and both threads then probe it without end. The walk reads these fields at every frontier node, the index's hottest
@@ -2867,7 +2870,15 @@ writes:
   the operator — a database has no exclusive-open to take — so one writing process per
   database (or per `:schema`) is a rule that has to be kept rather than one that is
   enforced. A second process may read after its own `recover`, which is a snapshot
-  reader and not a replica: [Postgres records](#postgres-records-pg-memory-pg-disk-log).
+  view context and not a replica: [Postgres records](#postgres-records-pg-memory-pg-disk-log).
+
+**A fork is a KB with its own writer.** The contract is per KB: a fork's own half has
+one writer, and the base has one writer. In the fork pattern the merger is the base's
+single writer. `merge!` writes the base from the caller's thread and takes the fork's
+rebase write lock and no lock on the base. The caller runs one merge at a time, and no
+direct base write runs beside a merge. Two threads calling `merge!` on two forks at once
+are two writers on the base, which this contract forbids. The overlay's
+[Merge](overlay.md#merge) section states the merge.
 
 **What the contract does not cover is a second *batch*.** The in-memory index's bulk-write
 path (`vaelii.impl.memory/with-bulk-writes`) accumulates on a transient taken off a state
@@ -2958,7 +2969,7 @@ not cost the same. A write into an unrecovered KB is wrong in ways nothing later
 
 Both hazards are declared where the KB comes to hold what it holds (`open-kb` over a populated
 store, `note-hazards!` in a loader), and not probed for. A probe ("the store holds records and
-the TMS holds no node") reads true of a healthy KB holding only inert sentexes, which mint a record
+the TMS holds no node") evaluates to true of a healthy KB holding only inert sentexes, which mint a record
 and no node, and one assert into a KB with no belief erases the evidence. The cost: a KB opened
 over an empty store that another KB then fills has no declaration, so the pairing is guarded or
 unguarded by which end opened first.

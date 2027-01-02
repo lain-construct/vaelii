@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/lib/perf-report.sh — the live frame of a `lein perf` run and its closing
-# summary, both read off the run's log.  `scripts/perf.sh` draws it on a terminal and `lein gate`'s perf
+# summary, both derived from the run's log.  `scripts/perf.sh` draws it on a terminal and `lein gate`'s perf
 # stage draws it under its own banner; both read the same markers.
 #
 # `vaelii.bench.perf` prints its markers on stderr, which both callers merge into the log:

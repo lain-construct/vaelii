@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.journal
   "A journal of the handles each update of a persistent map can move, kept in the map and
-  written in the update that moves them, so a reader reads what moved since its last
+  written in the update that moves them, so a view context reads what moved since its last
   position instead of the whole map: the candidate index's candidates and the flat-cache
   keys the taxonomy's `:cache-moves` journals; and an
   index of a map's handles by context read again off its journal (`indexed`).  See
@@ -10,7 +10,7 @@
 
 (def ^:private bound
   "The most handles the journal holds.  An update past it starts a new journal, and a
-  reader whose position is not in the new one reads the whole map once."
+  view context whose position is not in the new one reads the whole map once."
   16384)
 
 (defn- started
@@ -89,7 +89,7 @@
 
 (defn at
   "The handles `indexed` keeps under the contexts of the set `up` or under no context, as
-  a set: read off whichever of the index's contexts and `up` holds fewer, and the one set
+  a set: derived from whichever of the index's contexts and `up` holds fewer, and the one set
   kept under a context itself when no other context contributes."
   [c up]
   (let [by   (:by (::at c))
@@ -104,6 +104,6 @@
                              (transient big) sets))))))
 
 (defn without
-  "`c` with no journal and no index read off it, as an image holds it."
+  "`c` with no journal and no index derived from it, as an image holds it."
   [c]
   (dissoc c ::journal ::at))

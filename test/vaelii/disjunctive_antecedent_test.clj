@@ -115,7 +115,7 @@
 ;; ---- 6. why names the alternative that fired ----------------------------
 ;; DECISION: the expansion is what is stored, so it is what the justification names.
 ;; An explanation quoting the disjunctive rule as written would be quoting a sentence no
-;; handle holds, and the reader could not retract what it named.
+;; handle holds, and the view context could not retract what it named.
 
 (tu/deftest-kb why-shows-the-expanded-rule-that-fired
   (tu/with-terms [dog cat fed Muffet CxPets]

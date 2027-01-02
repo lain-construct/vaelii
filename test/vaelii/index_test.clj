@@ -372,17 +372,21 @@
           (is (not (rules/backward-sentex? s))))))))
 
 (tu/deftest-kb the-rule-extent-files-a-rule-under-each-engine-kind-it-holds
-  (let [p (tu/tmp-type) q (tu/tmp-type) r (tu/tmp-type) ctx (tu/tmp-ctx)
+  (let [p (tu/tmp-type) q (tu/tmp-type) r (tu/tmp-type) s (tu/tmp-type) ctx (tu/tmp-ctx)
         ix    (:index kb)
         rule  (fn [a c] (rules/rule-sentence [(list a '?x)] (list c '?x)))
         lazy  (v/assert kb (list 'set/lazyForwardRule (rule p q)) ctx)
         one   (v/assert kb (list 'set/oneJustificationRule (rule q r)) ctx)
+        back  (v/assert kb (list 'set/backwardRule (rule r s)) ctx)
         kinds (fn [h] (set (filter #(contains? (set (reads/as-stored-rules-in-global ix %)) h)
-                                   [:rule :solve :lazy :one-justification])))]
-    (is (= #{:rule :lazy} (kinds lazy)))
-    (is (= #{:rule :one-justification} (kinds one)))
+                                   [:rule :solve :lazy :one-justification :backward])))]
+    (is (= #{:rule :lazy :backward} (kinds lazy)))
+    (is (= #{:rule :one-justification :backward} (kinds one)))
+    (is (= #{:rule :backward} (kinds back)))
     (v/retract! kb one)
-    (is (= #{} (kinds one)))))
+    (is (= #{} (kinds one)))
+    (v/retract! kb back)
+    (is (= #{} (kinds back)))))
 
 (tu/deftest-kb a-backward-only-rule-does-not-forward-fire
   ;; the antecedent index is now complete, so forward chaining must filter on the
@@ -408,7 +412,7 @@
 ;;
 ;; Rule granularity, and no truth value: it answers "which rules might need
 ;; re-checking", never "does the exception hold".  The predicates are passed in
-;; rather than read off the rule, so these drive the protocol directly with handles
+;; rather than derived from the rule, so these drive the protocol directly with handles
 ;; standing in for rules — what the index stores is a handle either way.
 
 (tu/deftest-kb an-exception-is-posted-under-every-predicate-it-mentions

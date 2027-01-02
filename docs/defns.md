@@ -206,7 +206,7 @@ or a `disjoint` declaration and an explicit `not` for a genuine exclusion
 An argument declaration judges a literal value by its kind
 ([argtypes.md](argtypes.md#the-quoted-twin)), so a type with no `genl` edge to a value
 kind convicts every value under it. A `:monotonic` definition of the type decides the
-value first. `checks/value-outside?` reads it through one reader,
+value first. `checks/value-outside?` reads it through one read function,
 `provers/value-definition`, for `arg` and `quotedArg` under both readings and in the
 settle's refresh:
 
@@ -244,7 +244,12 @@ sentence, so they are mixed and marked neither `instance_relation_predicate` nor
 `type_relation_predicate`, the way `result` is ([argtypes.md](argtypes.md)).
 
 The condition carries the member variable `?x`, so a `defn*` fact is not ground — and it
-is exempted from the ground check the way a schematic equation is
-([equational.md](equational.md)): it is stored to retract and belief-follow, and the
+is exempted from the ground check: it is stored to retract and belief-follow, and the
 variable belongs to the rule the fact expands into, where `check-range-restricted`
 governs it.
+
+A rule that matches the `defn*` fact itself binds the condition term, `?x` included, as
+a value. A conclusion that keeps `?x` is an open sentence. The forward chainer drops
+such a conclusion with a `:not-ground` violation, since the member variable is not a head
+existential of the firing rule and a derived fact is closed as an asserted one is. A rule
+that concludes a ground sentence from the definition fact fires normally.

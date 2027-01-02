@@ -120,7 +120,7 @@
          #(contains? @up %))))))
 
 (defn consequent-key
-  "`consequent-predicate` of a rule whose consequent pattern is `c0`, read off the
+  "`consequent-predicate` of a rule whose consequent pattern is `c0`, derived from the
   consequent itself — which a rule record holds as its `:consequent`."
   [c0]
   (let [c (let [inner (peek (sx/peel-rule-wrapper c0))]
@@ -139,24 +139,24 @@
 ;; antecedent and consequent predicates whatever its engines (`special/index-rule-sentex`).
 
 (defn forward-sentex?
-  "Does this stored rule sentex forward-chain?  Read off the record's `:engines`, which
+  "Does this stored rule sentex forward-chain?  Taken from the record's `:engines`, which
   its `set/*Rule` wrapper set."
   [sentex] (contains? (:engines sentex) :forward))
 
 (defn backward-sentex?
-  "Does this stored rule sentex backward-chain?  Read off the record's `:engines`, as
+  "Does this stored rule sentex backward-chain?  Taken from the record's `:engines`, as
   `forward-sentex?` is."
   [sentex] (contains? (:engines sentex) :backward))
 
 (defn lazy-sentex?
   "Does a forward join prove this stored rule sentex's conclusion on demand
-  (`set/lazyForwardRule`)?  Read off `:engines`; a rule that also forward-chains stores
+  (`set/lazyForwardRule`)?  Taken from `:engines`; a rule that also forward-chains stores
   its conclusions, so it is not lazy."
   [sentex] (let [e (:engines sentex)] (and (contains? e :lazy) (not (contains? e :forward)))))
 
 (defn solve-sentex?
   "Does a `do/label` solve read this stored rule sentex — a choice, constraint or
-  cardinality rule, or a `set/solveRule`?  Read off `:engines`, as `forward-sentex?` is."
+  cardinality rule, or a `set/solveRule`?  Taken from `:engines`, as `forward-sentex?` is."
   [sentex] (contains? (:engines sentex) :solve))
 
 (defn chains?
@@ -253,7 +253,7 @@
   (cond
     (sx/unknown? q)      (mapcat watched-literals (sx/naf-query-conjuncts q))
     (sx/there-exists? q) (watched-literals (nth q 2))
-    ;; a nested one, which no entry point desugars: what it reads is its NAF form's
+    ;; a raw one a caller has not desugared: what it reads is its NAF form's
     (and (sx/forall? q) (sx/implies? (nth q 2))) (watched-literals (sx/desugar-forall-literal q))
     (sx/aggregate? q)    (watched-literals (sx/aggregate-body q))
     (sx/conjunction? q)  (mapcat watched-literals (sx/conjuncts q))
@@ -314,7 +314,7 @@
 (defn aggregate-queries
   "The body queries of a rule's aggregate antecedents, whole, for the settle-time firing
   filter.  None is ground, so the filter keeps every firing of an aggregate rule.  A
-  reader that needs the conjuncts peels them with `watched-literals`."
+  view context that needs the conjuncts peels them with `watched-literals`."
   [sentex]
   (map sx/aggregate-body (aggregate-antecedents sentex)))
 
@@ -334,12 +334,12 @@
   "The queries a raw rule *sentence*'s re-check conditions read: every conjunct of its
   `unknown` antecedents, and its aggregate antecedents, which `watched-literals` peels to
   their census bodies.  The closed-extent, separation-denial and negates-denial re-check
-  keys of a rule are read off these."
+  keys of a rule are derived from these."
   [rule-sentence]
   (concat (mapcat sx/naf-query-conjuncts (naf-antecedents-of rule-sentence))
           (aggregate-antecedents-of rule-sentence)))
 
-;; ---- a closed extent: `(not (P …))` read as negation as failure ----------
+;; ---- a closed extent: `(not (P …))` taken as negation as failure ----------
 ;; The structural half; the callers pass the taxonomy that says whether a grant is in
 ;; force.  See docs/naf.md, "Under the grant, a negative antecedent is NAF".
 
@@ -352,7 +352,7 @@
 
 (defn closed-negative-antecedents
   "The `(not L)` antecedents of `antes` every variable of which a generator antecedent
-  binds: the only negative literals a closed extent reads as negation as failure."
+  binds: the only negative literals a closed extent means negation as failure."
   [antes]
   (let [gens  (remove #(or (sx/unknown? %) (sx/deferred-literal? %) (negative-literal? %))
                       antes)
@@ -409,7 +409,7 @@
   "The types a separation's denial can move a negated literal of `queries` on, as the
   re-check index's extra keys: for each `(not (T …))` a re-check watches with a unary `T`,
   every type a declaration separates `T` from (`tax/separating-partners`, unscoped, a
-  superset over every reader).  `provers/DisjointnessNegationProver` answers `(not (T x))`
+  superset over every view context).  `provers/DisjointnessNegationProver` answers `(not (T x))`
   from a membership `(S x)` of a type below one of them, so a rule posted under them is
   re-checked when such a membership arrives or leaves.  Empty for a `T` no separation
   reaches."
@@ -425,7 +425,7 @@
 (defn separation-denial-predicates-of
   "`separation-denial-predicates` of a raw rule *sentence*'s `unknown` antecedents and
   aggregate bodies (`condition-queries-of`): the extra keys the re-check index posts the
-  rule under beside `recheck-predicates` (`special/index-rule-sentex`), a taxonomy read as
+  rule under beside `recheck-predicates` (`special/index-rule-sentex`), a taxonomy taken as
   `closed-extent-predicates-of` is."
   [tx rule-sentence]
   (separation-denial-predicates tx (condition-queries-of rule-sentence)))
@@ -434,7 +434,7 @@
   "The predicates a `negates` declaration's denial can move a negated literal of
   `queries` on, as the re-check index's extra keys: for each `(not (P …))` a re-check
   watches, every predicate declared to negate `P` or a supertype of it
-  (`tax/negates-over`, unscoped, a superset over every reader).
+  (`tax/negates-over`, unscoped, a superset over every view context).
   `provers/NegatesProver` answers `(not (P …))` from a believed tuple of such a
   predicate's spec subtree.  Empty, off one map read, on a KB declaring no `negates`."
   [tx queries]
@@ -512,7 +512,7 @@
 (defn rechecked?
   "Does this rule carry a re-check condition of its **own** — an `unknown` antecedent, an
   aggregate, or a `different` antecedent?  The check on registering it in the re-check
-  index; an exceptWhen exception is registered by its own meta-sentex and is not read off
+  index; an exceptWhen exception is registered by its own meta-sentex and is not derived from
   the rule."
   [sentex]
   (or (has-naf? sentex) (has-aggregate? sentex) (has-different? sentex)))
@@ -565,10 +565,10 @@
   `exceptWhen`, which may nest in any order).  The direction / default / assumption
   wrappers become record fields and the exceptWhen becomes a meta-sentex, so the checks
   and the stored sentence both work on this.
-
-  A `forall` antecedent is desugared here too (`sentex/desugar-forall-rule`), so every
-  pre-storage check reads the nested NAF the constructor will store rather than the sugar
-  it was written with.  A stored rule holds no `forall`, so this is the identity on one."
+  Every `forall` at a formula position is desugared here too
+  (`sentex/desugar-forall-rule`), recursively, so every pre-storage check reads the nested
+  NAF the constructor will store rather than the sugar it was written with.  A stored
+  rule holds no `forall`, so this is the identity on one."
   [sentence]
   (let [[_ _ _ _ _ inner] (sx/peel-rule-wrapper sentence)]
     (sx/desugar-forall-rule inner)))
@@ -613,11 +613,6 @@
   "The consequent-marker functor a normalized `asp/minimize` carries:
   `(minimizeCost <priority> <weight-var>)`."
   'minimizeCost)
-
-(def soft-priority-marker
-  "The consequent-marker functor a normalized priority-tagged `set/softConstraint`
-  carries: `(softPriority <priority> <the authored consequent>)`."
-  'softPriority)
 
 (def minimize-wrapper 'asp/minimize)
 
@@ -720,7 +715,7 @@
                         {:type :not-well-formed :sentence sentence})))
       (list 'set/softConstraint
             (list 'implies (second inner)
-                  (list soft-priority-marker priority (nth inner 2)))))))
+                  (list sx/soft-priority-marker priority (nth inner 2)))))))
 
 (defn normalize-minimize
   "Rewrite `(asp/minimize priority ?weight body)` into the internal soft constraint
@@ -759,7 +754,7 @@
 (def internal-markers
   "The consequent-marker functors the answer-set surfaces normalize into.  No authored
   sentence spells one: `refuse-internal-marker` refuses a constraint rule that does."
-  (conj cardinality-markers minimize-marker soft-priority-marker))
+  (conj cardinality-markers minimize-marker sx/soft-priority-marker))
 
 (def ^:private internal-marker-surface
   "The surface form to write in place of each internal marker, for the refusal message."
@@ -808,15 +803,37 @@
   constraints, and minimize objectives — into their internal constraint-rule forms, so
   the split, the checks, and the store all see ordinary constraint rules.  Each rewrite is
   the identity off its own surface, and the three surfaces are disjoint, so the order does
-  not matter; the identity on every other sentence.  A constraint rule that spells an
-  internal marker itself is refused first (`refuse-internal-marker`)."
+  not matter.  An authored surface under `exceptWhen` or a repeated constraint wrapper is
+  normalized too; a constraint rule that spells an internal marker itself is refused
+  (`refuse-internal-marker`)."
   [sentence]
-  (-> sentence refuse-internal-marker
-      normalize-cardinality normalize-soft-priority normalize-minimize))
+  (letfn [(walk [s]
+            (cond
+              (or (cardinality-surface? s) (soft-priority-surface? s) (minimize-surface? s))
+              (-> s refuse-internal-marker
+                  normalize-cardinality normalize-soft-priority normalize-minimize)
+
+              (and (sequential? s) (seq s))
+              (let [h (first s) n (count s)]
+                (cond
+                  (and (= sx/except-wrapper h) (= 3 n))
+                  (list h (second s) (walk (nth s 2)))
+                  (and (contains? sx/constraint-rule-wrappers h) (= 2 n))
+                  (do (refuse-internal-marker s)
+                      (list h (walk (second s))))
+                  (and (or (= sx/default-rule-wrapper h) (= sx/assumption-rule-wrapper h)
+                           (contains? sx/modifier-wrappers h)
+                           (contains? sx/rule-direction-wrappers h))
+                       (= 2 n))
+                  (do (refuse-internal-marker s)
+                      (list h (walk (second s))))
+                  :else (refuse-internal-marker s)))
+              :else (refuse-internal-marker s)))]
+    (walk sentence)))
 
 (defn cardinality-of
   "The cardinality bound a stored constraint rule expresses — `{:op :at-most|:at-least
-  :k int :counted ?v}` — read off the consequent marker `(cardAtMost k ?v)` /
+  :k int :counted ?v}` — derived from the consequent marker `(cardAtMost k ?v)` /
   `(cardAtLeast k ?v)`, plus `:weight ?w` off a weighted `(sumAtMost k ?w ?v)` /
   `(sumAtLeast k ?w ?v)`, or nil for an ordinary constraint rule."
   [sentex]
@@ -847,7 +864,7 @@
   (cond
     (and (sequential? marker) (= minimize-marker (first marker)))
     {:priority (nth marker 1) :weight (nth marker 2) :marker marker}
-    (and (sequential? marker) (= soft-priority-marker (first marker)))
+    (and (sequential? marker) (= sx/soft-priority-marker (first marker)))
     {:priority (nth marker 1) :marker (nth marker 2)}
     :else
     {:priority 1 :marker marker}))
@@ -855,6 +872,19 @@
 ;; ---- polycanonicalization: split a conjunctive consequent ----------------
 
 (defn- conjunctive? [c] (and (sequential? c) (= 'and (first c))))
+
+(defn- wrap-rule-wrappers
+  "Wrap `sentence` in the direction / default / assumption / constraint wrappers and
+  `mods` as `rewrap` reads them, without restoring an answer-set surface form."
+  [sentence direction defeasible assumption constraint mods]
+  (cond-> sentence
+    defeasible      (->> (list sx/default-rule-wrapper))
+    assumption      (->> (list sx/assumption-rule-wrapper))
+    constraint      (->> (list (get {:hard 'set/hardConstraint :soft 'set/softConstraint}
+                                    constraint)))
+    direction       (wrap-direction direction)
+    (seq mods)      (as-> r (reduce (fn [r [w m]] (if (contains? mods m) (list w r) r))
+                                    r sx/modifier-wrappers))))
 
 (defn rewrap
   "Put the direction / default / assumption / constraint wrappers a rule was written with
@@ -878,7 +908,7 @@
        (let [[_ p w] conseq]
          (list minimize-wrapper p w (second sentence)))
        ;; a priority-tagged soft restores `(set/softConstraint p (implies body C))`
-       (and constraint (= soft-priority-marker cf))
+       (and constraint (= sx/soft-priority-marker cf))
        (let [[_ p m] conseq]
          (list 'set/softConstraint p (list 'implies (second sentence) m)))
        ;; a weighted bound restores `(asp/atMostSum k ?w ?v body)`, the whole antecedent
@@ -891,17 +921,10 @@
        (let [[marker k v] conseq]
          (list (cardinality-rewrap [marker constraint]) k v (first (antecedents sentence))))
        :else
-       (cond-> sentence
-         defeasible      (->> (list sx/default-rule-wrapper))
-         assumption      (->> (list sx/assumption-rule-wrapper))
-         constraint      (->> (list (get {:hard 'set/hardConstraint :soft 'set/softConstraint}
-                                         constraint)))
-         direction       (wrap-direction direction)
-         (seq mods)      (as-> r (reduce (fn [r [w m]] (if (contains? mods m) (list w r) r))
-                                         r sx/modifier-wrappers)))))))
+       (wrap-rule-wrappers sentence direction defeasible assumption constraint mods)))))
 
 (defn rewrap-sentex
-  "`rewrap` with the wrappers read off the stored rule sentex `sx`, around `sentence` (its
+  "`rewrap` with the wrappers derived from the stored rule sentex `sx`, around `sentence` (its
   canonical or its originalized sentence).  A `:derive` rule gets its direction wrapper
   (none for backward), `set/defaultRule` when defeasible, and each `sx/modifier-wrappers`
   wrapper its engines name.  A choice or constraint rule gets its head wrapper alone,
@@ -913,19 +936,44 @@
               (not-empty (into #{} (filter (set (vals sx/modifier-wrappers))) (:engines sx))))
       (rewrap sentence nil nil (= :choose effect) (sx/effect-constraint effect)))))
 
+(defn- normalize-expansion-input
+  "`sentence` with an authored answer-set surface form normalized; a normalized
+  constraint rule and every other sentence are returned unchanged."
+  [sentence]
+  (if (or (cardinality-surface? sentence)
+          (soft-priority-surface? sentence)
+          (minimize-surface? sentence))
+    (normalize-solve-surface sentence)
+    sentence))
+
 (defn expand-consequent
   "Polycanonicalize a rule that concludes a conjunction into one rule per conjunct,
   preserving any virtual wrapper (default / forward / backward / inert / assumptionRule).
-  A rule `(implies A (and C1 C2))` becomes `[(implies A C1) (implies A C2)]`; anything
-  else (a non-rule, or a rule with a single consequent) returns `[sentence]` unchanged.
-  Runs on a rule whose exceptWhen `split-exceptWhen` has split off."
+  A rule `(implies A (and C1 C2))` becomes `[(implies A C1) (implies A C2)]`; a priority
+  soft constraint splits its wrapped consequent and keeps the marker on each piece.
+  Anything else (a non-rule, or a rule with a single consequent) returns `[sentence]`
+  unchanged.  Runs on a rule whose exceptWhen `split-exceptWhen` has split off."
   [sentence]
-  (let [[dir def? _exc assum con inner] (sx/peel-rule-wrapper sentence)
+  (let [sentence (normalize-expansion-input sentence)
+        [dir def? _exc assum con inner] (sx/peel-rule-wrapper sentence)
         mods (sx/modifiers sentence)]
-    (if (and (rule-sentence? inner)
-             (conjunctive? (consequent inner)) (seq (rest (consequent inner))))
-      (let [as (antecedents inner)]
-        (mapv #(rewrap (rule-sentence as %) dir def? assum con mods) (rest (consequent inner))))
+    (if (rule-sentence? inner)
+      (let [conseq  (consequent inner)
+            wrapped? (and (= :soft con) (sequential? conseq)
+                          (= sx/soft-priority-marker (first conseq))
+                          (conjunctive? (nth conseq 2)))
+            split   (cond (conjunctive? conseq) conseq
+                          wrapped?                (nth conseq 2))
+            pieces  (when (and split (seq (rest split))) (rest split))]
+        (if pieces
+          (let [as (antecedents inner)]
+            (mapv #(wrap-rule-wrappers
+                    (rule-sentence as (if wrapped?
+                                        (list sx/soft-priority-marker (second conseq) %)
+                                        %))
+                    dir def? assum con mods)
+                  pieces))
+          [sentence]))
       [sentence])))
 
 ;; ---- polycanonicalization: distribute a disjunctive antecedent ----------
@@ -997,15 +1045,16 @@
   `chain/mint-rule` expands what it stores.  A rule the cap refuses and an empty `(or)` return
   `[sentence]` unexpanded, and `disjunction-problems` reports both from that form."
   [sentence]
-  (let [[dir def? _exc assum con inner] (sx/peel-rule-wrapper sentence)
+  (let [sentence (normalize-expansion-input sentence)
+        [dir def? _exc assum con inner] (sx/peel-rule-wrapper sentence)
         mods (sx/modifiers sentence)]
     (if (and (rule-sentence? inner) (some distributes-or? (antecedents inner)))
       (let [antes (antecedents inner)
             n     (antecedent-alternative-count antes)]
         (if (or (zero? n) (> n max-alternatives))
           [sentence]
-          (mapv #(rewrap (rule-sentence (:antecedents %) (consequent inner))
-                         dir def? assum con mods)
+          (mapv #(wrap-rule-wrappers (rule-sentence (:antecedents %) (consequent inner))
+                                     dir def? assum con mods)
                 (antecedent-alternatives antes))))
       [sentence])))
 
@@ -1027,7 +1076,7 @@
   bare-handle exceptWhen named.  `[nil sentence]` when there is no exceptWhen."
   [sentence]
   (let [[dir def? exc assum con inner] (sx/peel-rule-wrapper sentence)]
-    (if (seq exc)
+    (if (some? exc)
       [(vec exc) (if (sx/sentex-handle? inner)
                    inner
                    (rewrap inner dir def? assum con (sx/modifiers sentence)))]
@@ -1064,7 +1113,7 @@
   (some? (generated-rule (consequent (inner-rule sentence)))))
 
 (defn generator-sentex?
-  "Is this stored rule sentex a generator?  Read off the record's `:consequent`, which
+  "Is this stored rule sentex a generator?  Taken from the record's `:consequent`, which
   is where the canonicalized rule kept it."
   [sentex]
   (boolean (some-> (:consequent sentex) generated-rule)))
@@ -1319,16 +1368,18 @@
   in a position nothing expands (a conclusion, a closed-query body, an exception, under `not`),
   an empty `(or)`, a rule wider than `max-alternatives`, and an alternative the consequent is
   not range-restricted over.  A non-rule reads empty (`sx/connective-problems` refuses a
-  standalone `or`).  A generator is read level by level: every level's antecedents may
-  disjoin, only the innermost consequent is a conclusion, and the innermost range check counts
-  an enclosing level's variables as bound (`checks/rule-violation` answers for the generated
-  rule)."
+  standalone `or`), except an `exceptWhen` sentence, whose query is still refused an `or`.
+  A generator is read level by level: every level's antecedents may disjoin, only the
+  innermost consequent is a conclusion, and the innermost range check counts an enclosing
+  level's variables as bound (`checks/rule-violation` answers for the generated rule)."
   [sentence]
   (if-not (some-disjunction sentence)
     []
-    (let [[_ _ exc _ _ inner] (sx/peel-rule-wrapper sentence)]
+    (let [[_ _ exc _ _ inner] (sx/peel-rule-wrapper sentence)
+          exc-problems (vec (for [q exc :when (literal-disjunction q)]
+                              (exception-disjunction-problem sentence q)))]
       (if-not (rule-sentence? inner)
-        []                              ; `sx/connective-problems` refuses a fact's `or`
+        exc-problems                    ; a meta-sentex's query; a fact has no exception
         (let [levels     (nesting inner)
               innermost  (peek levels)
               structural (-> (vec (for [level levels
@@ -1338,8 +1389,7 @@
                              (into (when (literal-disjunction (:consequent innermost))
                                      [(consequent-disjunction-problem
                                        sentence (:consequent innermost))]))
-                             (into (for [q exc :when (literal-disjunction q)]
-                                     (exception-disjunction-problem sentence q))))]
+                             (into exc-problems))]
           (if (seq structural)
             structural
             (let [wide (vec (for [level levels
@@ -1417,6 +1467,38 @@
                                   " ranges over, or generate them from a generator whose"
                                   " antecedent binds the predicate.")))
                       {:type :not-indexable :role role :literal lit
+                       :literals (mapv second bad) :sentence sentence})))))
+
+(defn exception-variable-functor-literals
+  "The `[role literal]` pairs of an `exceptWhen` exception's `conjuncts` whose functor is a
+  variable, `(?p ?x)`.  `conjuncts` is the query as `sentex/exception-conjuncts` normalizes
+  it, so a vector conjunction, a list of literals and a nested vector at a formula position
+  are already flattened.  Read through `naming/applied-literals` with role `:exception`, so
+  the query frames (`and`, `not`, `unknown`, `thereExists`, an aggregate's census body) are
+  descended as they are for a rule's own literals."
+  [conjuncts]
+  (filterv (fn [[_ lit]] (sx/variable? (nm/functor lit)))
+           (mapcat #(nm/applied-literals :exception %) conjuncts)))
+
+(defn check-exception-functors
+  "Throw `:type :not-indexable` when an `exceptWhen` exception's `conjuncts` put a variable
+  in functor position, naming `sentence` in the refusal.  The re-check index and the
+  stratification graph are keyed by predicate, so a variable functor there names none for an
+  arriving fact to trigger.  The exception would be re-evaluated only when a concrete fact
+  beside it arrives, or never, so the firing would be believed in one arrival order and
+  excepted in another.  Assert one `exceptWhen` per predicate it ranges over.
+  docs/exceptions.md, \"A variable-functor literal is refused\"."
+  [conjuncts sentence]
+  (when-let [bad (seq (exception-variable-functor-literals conjuncts))]
+    (let [lit (second (first bad))]
+      (throw (ex-info (str "an exceptWhen exception literal cannot have a variable functor: "
+                           (pr-str lit)
+                           " — the re-check index is keyed by predicate, so a variable"
+                           " functor there names none for an arriving fact to trigger, and"
+                           " the exception would be re-evaluated only when a concrete fact"
+                           " beside it arrives or never.  Assert one exceptWhen per"
+                           " predicate it ranges over.")
+                      {:type :not-indexable :role :exception :literal lit
                        :literals (mapv second bad) :sentence sentence})))))
 
 (defn consequent-index-pred

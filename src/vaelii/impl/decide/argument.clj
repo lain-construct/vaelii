@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.decide.argument
   "The argument family: a stored fact whose argument fails a declared argument type, and a
-  stored rule whose variable no term can fill, read as `assert` reads them
+  stored rule whose variable no term can fill, taken as `assert` reads them
   (`checks/argument-conviction`), are held in the `:out` forced set.  This namespace
   keeps the held sentexes and the queue of what can move a verdict; the settle drains the
   queue (`checks/refresh-argument-holds!`).  See docs/argtypes.md, \"An argument that

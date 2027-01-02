@@ -24,7 +24,7 @@
 (defn- result
   "The sweep's result for the Specified declaration `[functor pred kind]` in `context`,
   `{:status :audited :violations #{}}` where it holds, as `all-specified-violations`
-  reports it.  Read off `specified-declaration-audits` restricted to `functor`'s
+  reports it.  Taken from `specified-declaration-audits` restricted to `functor`'s
   declarations, whose last entry for a key is its combined result, so no quoted audit
   runs."
   [kb functor pred kind context]
@@ -80,7 +80,7 @@
           (is (= {:status :audited :violations #{}}
                  (result kb functor notes item_kind CxParent))))))))
 
-(tu/deftest-kb a-child-only-member-is-checked-in-its-own-eligible-reader
+(tu/deftest-kb a-child-only-member-is-checked-in-its-own-eligible-view-context
   (tu/with-terms [CxParent CxChild Subject notes item_kind]
     (schema kb 'predAllSpecified notes item_kind)
     (v/assert kb (list 'genlCx CxParent 'CxUniverse) 'CxUniverse)
@@ -95,7 +95,7 @@
     (is (= {:status :audited :violations #{}}
            (result kb 'predAllSpecified notes item_kind CxParent)))))
 
-(tu/deftest-kb requirement-and-definition-intersections-include-the-diamond-reader
+(tu/deftest-kb requirement-and-definition-intersections-include-the-diamond-view-context
   (doseq [functor '[predAllSpecified predSpecifiedAll]]
     (tu/with-terms [CxRequirement CxDefinition CxLeft CxRight CxBottom Subject notes item_kind]
       (schema kb functor notes item_kind)
@@ -199,7 +199,7 @@
     (is (= {:status :audited :violations #{}}
            (result kb 'predAllSpecified notes item_kind 'CxUniverse)))))
 
-;; The classification requirement consumes the same defining readers as Specified.
+;; The classification requirement consumes the same defining view contexts as Specified.
 (defn- classification-schema [kb classifier class kind]
   (doseq [t [classifier class kind]]
     (v/assert kb (list 'unary_predicate t) 'CxUniverse))
@@ -231,17 +231,17 @@
       (v/assert kb sentence 'CxUniverse)
       (is (= {:status :audited :violations #{}}
              (classification-result kb classifier_kind item_kind 'CxUniverse))
-          "syntax and belief contents do not create a new defining reader"))
+          "syntax and belief contents do not create a new defining view context"))
     (v/assert kb (list 'comment (list DisplayFn Subject) "An ordinary function argument.")
               'CxUniverse)
     (is (= {:status :audited :violations #{Subject}}
            (classification-result kb classifier_kind item_kind 'CxUniverse))
-        "an ordinary function argument does create a global defining reader")
+        "an ordinary function argument does create a global defining view context")
     (v/assert kb (list classified_kind Subject) 'CxUniverse)
     (is (= {:status :audited :violations #{}}
            (classification-result kb classifier_kind item_kind 'CxUniverse)))))
 
-(tu/deftest-kb classification-is-reader-local-and-a-child-can-except-the-requirement
+(tu/deftest-kb classification-is-view-context-local-and-a-child-can-except-the-requirement
   (tu/with-terms [CxParent CxLeft CxRight Subject classifier_kind classified_kind item_kind]
     (call-cap/allow predall/sweep kb 4 "the KB changes between the four audits")
     (classification-schema kb classifier_kind classified_kind item_kind)
@@ -267,7 +267,7 @@
         (is (= {:status :audited :violations #{}}
                (classification-result kb classifier_kind item_kind CxParent)))))))
 
-(tu/deftest-kb classification-requirement-and-home-meet-in-a-descendant-reader
+(tu/deftest-kb classification-requirement-and-home-meet-in-a-descendant-view-context
   (tu/with-terms [CxRequirement CxHome CxReader Subject classifier_kind classified_kind item_kind]
     (classification-schema kb classifier_kind classified_kind item_kind)
     (doseq [[sub super] [[CxRequirement 'CxUniverse] [CxHome 'CxUniverse]

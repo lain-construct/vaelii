@@ -12,7 +12,7 @@
   them.
 
   Outside the term only the quaker default applies, so Dick1 is a pacifist at `:default`
-  and no reader there reads a dilemma.  Inside the term the two defaults collide.  The engine
+  and no view context there reads a dilemma.  Inside the term the two defaults collide.  The engine
   represents the collision as a dilemma and does not decide it: both sides stay believed
   at `:default`, `contradictions` reports the pair, and the cautious reading
   (`docs/labeling.md`) concludes neither side.  A second individual who is a quaker and a
@@ -30,12 +30,12 @@
 (defn- default-rule [ante conseq]
   (list 'set/defaultRule (list 'set/forwardRule (list 'implies ante conseq))))
 
-;; Each reader answers a boolean, so a failing `is` prints the question and not the KB.
+;; Each view context answers a boolean, so a failing `is` prints the question and not the KB.
 (defn- holds?     [s ctx] (boolean (v/ask? tu/*kb* s ctx)))
 (defn- cautious?  [s ctx] (boolean (v/ask? tu/*kb* (list 'cautiously s) ctx)))
 (defn- modal      [s ctx] [(boolean (v/ask? tu/*kb* (list 'bravely s) ctx)) (cautious? s ctx)])
 (defn- dilemma-at?
-  "Does reader `ctx` see the pair of stored handles `hs` as a dilemma?"
+  "Does view context `ctx` see the pair of stored handles `hs` as a dilemma?"
   [hs ctx]
   (boolean (some #(= hs (:nogood %)) (v/contradictions tu/*kb* ctx))))
 
@@ -68,7 +68,7 @@
         (is (holds? pos CxTerm))
         (is (holds? neg CxTerm))
         (is (= :default (v/defeat-class kb (v/handle-of kb neg CxTerm))))
-        (is (dilemma-at? hs CxTerm) "contradictions reports the pair to the term's reader")
+        (is (dilemma-at? hs CxTerm) "contradictions reports the pair to the term's view context")
         (is (empty? (v/conflicts kb)) "a dilemma is not a hard clash")
         (is (not (cautious? pos CxTerm)) "no cautious pacifism in the term")
         (is (not (cautious? neg CxTerm)) "and no cautious denial either")))
@@ -88,7 +88,7 @@
         (is (empty? (v/conflicts kb)))))))
 
 (tu/deftest-kb brave-and-cautious-read-what-the-asking-context-sees
-  ;; `[bravely cautiously]` per reader.  `(pacifist Dick1)` is stored in the life and read
+  ;; `[bravely cautiously]` per view context.  `(pacifist Dick1)` is stored in the life and read
   ;; in every stretch, its denial is stored in the term, and only the term reads the
   ;; dilemma.  Both arrival orders of the two memberships.
   (doseq [quaker-first? [true false]]

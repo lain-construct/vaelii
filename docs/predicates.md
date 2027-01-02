@@ -92,7 +92,7 @@ an entry to.
 
 `:enforced` and `:inert` are exclusive and the constructor is what makes them so — an entry
 cannot claim a lane and be classified inert, because claiming a lane means carrying a facet
-and `inert` replaces the facet set outright. The **class** is read off `:facets`, never off
+and `inert` replaces the facet set outright. The **class** is derived from `:facets`, never off
 which key the prose was written under.
 
 Entries are written through constructors — `prop`, `mark`, `pair`, `wff-only`, `operator`,
@@ -147,7 +147,7 @@ but the only edit available: a keyword with no row is not a facet, and there is 
 list to fall out of step with the first.
 
 The distinction worth reading twice is `:predicate` against `:relation` in the first row. A
-mark read off a sentence's functor holds its subject to a symbol that is not an individual.
+mark derived from a sentence's functor holds its subject to a symbol that is not an individual.
 An argument *constraint* is looser on purpose: a function has argument positions exactly as
 a predicate does, a function is CapitalCamelCase and so is indistinguishable from an individual by spelling, and a
 relation may be denoted by a NAT rather than named. Collapsing the two refuses the
@@ -174,7 +174,7 @@ disintegrate, rebuild and wff — so a predicate declared and armed joins all fo
 
 Once the entry exists, these follow from it. None of them is a list you also edit.
 
-| Reader | What it takes |
+| Read function | What it takes |
 |---|---|
 | `special/entries` | the table's order, each `:props` kind, each derivation-path flag |
 | `taxonomy/closure-relations` | every term whose storage kind is `:edge` — being cached as a closure and being in this set are one fact |
@@ -300,7 +300,7 @@ the total:
 | Kind of file | Where |
 |---|---|
 | the **declaration** | one row of `predicates/entries`, and nothing else in the namespace |
-| **arms** carrying semantics nothing derives | the table and its add / drop / rebuild triple in `taxonomy`, plus the readers that follow belief through it; the check itself in `checks` and the two call sites that ask it; the arms map in `special` and the shape refusal in `wff`; `settle`'s partner posting and its message arm; the `(comment …)` block in `core.txt`; the term's own test namespace |
+| **arms** carrying semantics nothing derives | the table and its add / drop / rebuild triple in `taxonomy`, plus the read functions that follow belief through it; the check itself in `checks` and the two call sites that ask it; the arms map in `special` and the shape refusal in `wff`; `settle`'s partner posting and its message arm; the `(comment …)` block in `core.txt`; the term's own test namespace |
 | **frozen surfaces**, each named by a **failing test** rather than found by reading | `special_table_test`'s order, `type_contract_test`'s `:type` vocabulary, `predicates_test`'s frozen term sets, and `troubleshooting.md`'s `:type` row, which `refusal_types_test` requires. All four are in "What a new term owes" above |
 | **lists that are not projections** | `checks/arbitrable-kinds`, and `settle`'s hand-unions — the two under "Where this stops" below |
 
@@ -336,7 +336,7 @@ line `provers`' four functor lists sit on either side of ([inference.md](inferen
 `or`, `implies` and the rule-direction wrappers are written through the `structural`
 constructor: `[:none]` storage, no facets, no arms. The canonicalizer reads `implies`,
 `and` and the wrappers into *slots of the record* — antecedent, consequent, direction —
-and keeps a `not` as the head of a negative literal's sentence, where the index reads it
+and keeps a `not` as the head of a negative literal's sentence, where the index fetches it
 as the sign. So no sentex is ever indexed under one of these functors, and there is no
 assert path to join, no cache to maintain and no
 retraction to mirror. `:shape` is the whole of what the engine is told, and the well-formedness

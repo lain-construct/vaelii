@@ -433,7 +433,7 @@
 
 (defn- lifting-rule?
   "Does the rule `sentence` conclude, at some level, the `genl` between two variables one
-  correspondence reads as versions: an authored lift rule, or a generator of them."
+  correspondence means versions: an authored lift rule, or a generator of them."
   [sentence]
   (let [forms (filter sequential? (tree-seq sequential? seq sentence))
         versions (fn [correspondence]

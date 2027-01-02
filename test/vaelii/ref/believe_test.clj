@@ -297,7 +297,7 @@
                   'CxA [])]
     (is (not (contains? (:believed v) '(flies Opus))))))
 
-(deftest an-unknown-is-asked-at-every-reader-below-the-placement
+(deftest an-unknown-is-asked-at-every-view-context-below-the-placement
   ;; D4: CxB sees CxA. CxA: the rule and (pp Zed); CxB: (qq Zed).
   ;; CxA fires; CxB reads (qq Zed) and does not believe (rr Zed).
   (let [r (b/believe (world ['(set/forwardRule (implies (and (pp ?x) (unknown (qq ?x))) (rr ?x)))

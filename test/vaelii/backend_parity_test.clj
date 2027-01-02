@@ -107,7 +107,7 @@
                           (v/isa? kb 'Tom 'animal 'CxParity)]
          :genls          (v/genls kb 'dog)
          :specs          (v/specs kb 'animal)
-         ;; the index reads the engine leans on
+         ;; the index fetches the engine leans on
          :by-functor     (sentences kb (p/sentexes-with-functor ix 'dog))
          :count-functor  (p/count-with-functor ix 'dog)
          :by-arg         (sentences kb (reads/as-stored-with-arg-global ix 2 'Rex))

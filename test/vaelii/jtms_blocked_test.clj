@@ -240,7 +240,7 @@
 ;; move as `regions-touched`, one level down, and equally immune to machine speed.
 ;; The network normalizes what it is handed (`jtms/graph-just`, which is what lets the
 ;; two representations store equal values), so the probe goes on what it *stored*:
-;; `watch-justs` rebuilds the network over wrapped copies, and every reader below
+;; `watch-justs` rebuilds the network over wrapped copies, and every view context below
 ;; reaches them by keyword lookup.
 (deftype CountingJust [m id touched]
   clojure.lang.ILookup

@@ -37,7 +37,7 @@
   check O(1) across the protocol.
 
   **Single writer.**  Pure runs one (docs/storage.md).  The instance lock is held around
-  the whole of `kv-batch`, so an incidental reader beside the writer sees a batch whole
+  the whole of `kv-batch`, so an incidental view context beside the writer sees a batch whole
   or not at all."
   (:require [clojure.set :as set]
             [vaelii.impl.kv :as kv]
@@ -79,7 +79,7 @@
 
 (defn index-cleared?
   "Has the fork whose own index half is the `KvBackend` `own` cleared it — a `reindex`,
-  after which the base's index reads absent and the fork's index is wholly its own?"
+  after which the base's index fetches absent and the fork's index is wholly its own?"
   [own]
   (cleared? own))
 
@@ -672,36 +672,38 @@
   twice leaves the contents they left."
   [target source layers]
   (into []
-        (mapcat
-         (fn [[k ms]]
-           (let [nv (p/kv-get source k) tv (p/kv-get target k)]
-             (if (or (number? nv) (number? tv) (counter-key? target k))
-               (if (= (some-> nv long) (some-> tv long))
-                 nil
-                 (cond
-                   (explicit-counter? target k)
-                   (cond (nil? nv) [[:delete k]]
-                         :else [[:put k (long nv)]])
+        (comp
+         (remove (fn [[k _]] (and (vector? k) (= :content-digest (first k)))))
+         (mapcat
+          (fn [[k ms]]
+            (let [nv (p/kv-get source k) tv (p/kv-get target k)]
+              (if (or (number? nv) (number? tv) (counter-key? target k))
+                (if (= (some-> nv long) (some-> tv long))
+                  nil
+                  (cond
+                    (explicit-counter? target k)
+                    (cond (nil? nv) [[:delete k]]
+                          :else [[:put k (long nv)]])
 
-                   (counter-key? target k)
-                   (let [o       (:overlay target)
-                         b       (:base target)
-                         bv      (p/kv-get b k)
-                         base-n  (if (and (not (shadowed? o k)) (number? bv)) (long bv) 0)
-                         n       (some-> nv long)
-                         delta   (- (or n 0) base-n)]
-                     [[:counter-set k [delta (nil? nv)]]])
+                    (counter-key? target k)
+                    (let [o       (:overlay target)
+                          b       (:base target)
+                          bv      (p/kv-get b k)
+                          base-n  (if (and (not (shadowed? o k)) (number? bv)) (long bv) 0)
+                          n       (some-> nv long)
+                          delta   (- (or n 0) base-n)]
+                      [[:counter-set k [delta (nil? nv)]]])
 
-                   (nil? nv) [[:delete k]]
-                   :else [[:put k (long nv)]]))
-               (let [ms (if (= ::all ms)
-                          (into (set (p/kv-members source k)) (p/kv-members target k))
-                          (when (set? ms) ms))]
-                 (keep (fn [m]
-                         (let [in-source? (p/kv-member? source k m) in-target? (p/kv-member? target k m)]
-                           (cond (and in-source? (not in-target?)) [:add-to-set k m]
-                                 (and in-target? (not in-source?)) [:remove-from-set k m])))
-                       ms))))))
+                    (nil? nv) [[:delete k]]
+                    :else [[:put k (long nv)]]))
+                (let [ms (if (= ::all ms)
+                           (into (set (p/kv-members source k)) (p/kv-members target k))
+                           (when (set? ms) ms))]
+                  (keep (fn [m]
+                          (let [in-source? (p/kv-member? source k m) in-target? (p/kv-member? target k m)]
+                            (cond (and in-source? (not in-target?)) [:add-to-set k m]
+                                  (and in-target? (not in-source?)) [:remove-from-set k m])))
+                        ms)))))))
         (layer-candidates layers)))
 
 (defn own-handles

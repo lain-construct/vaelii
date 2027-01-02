@@ -6,7 +6,7 @@
   the value is outside it**.
 
   This is `kb/check-opts!`'s invariant one layer out: *an option that is not read is not
-  an option*.  A switch read as a membership test or an equality against one spelling has
+  an option*.  A switch taken as a membership test or an equality against one spelling has
   no wrong value — every misspelling falls to the other branch — so under that reading
   `vaelii.disk.auto-compact=disabled` is compaction **on** and `vaelii.disk.fsync=always`
   is the three-second tick, which is the durability level the operator is trying to
@@ -80,7 +80,7 @@
 (defn- raw
   "The value of `nm` — a system property when it is spelled like one, an environment
   variable when it is spelled in caps — trimmed, or nil when unset or blank.  The
-  spelling picks the source so a call site reads as one line; nothing in the tree names
+  spelling picks the source so a call site means one line; nothing in the tree names
   a switch both ways."
   [^String nm]
   (let [v (if (re-find #"^[A-Z]" nm) (System/getenv nm) (System/getProperty nm))]
@@ -99,7 +99,7 @@
 
 (defn prop-bool
   "`nm` as a boolean, `default` when unset.  Anything outside `truthy` / `falsy` is
-  refused rather than read as the falsy branch, which is where `=disabled` meaning
+  refused rather than be taken as the falsy branch, which is where `=disabled` meaning
   *enabled* came from."
   [nm default]
   (if-let [v (raw nm)]
@@ -135,7 +135,7 @@
 
 (defn- prop-number
   "`nm` parsed by `parse`, `default` when unset, refused outside `lo`/`hi`.  The body the
-  two readers below share; `kind` is the noun the refusal spells, and it is the only
+  two read functions below share; `kind` is the noun the refusal spells, and it is the only
   thing besides the parser that ever differed between them.
 
   The bound test compares the parsed number rather than a coercion of it, so a whole
@@ -152,7 +152,7 @@
     default))
 
 (defn prop-long
-  "`nm` as a long, `default` when unset.  `lo`/`hi` bound it — every count read here is a
+  "`nm` as a long, `default` when unset.  `lo`/`hi` bound it — every count fetch here is a
   duration or a capacity, so one below zero is a typo rather than a setting."
   [nm default lo hi]
   (prop-number nm default lo hi "a whole number" #(Long/parseLong ^String %)))
@@ -164,7 +164,7 @@
 
 ;; ---- the switches -------------------------------------------------------
 ;; One accessor per switch, holding its domain and its default.  The call sites read
-;; through these, so the domain a value is refused against is the same one the reader
+;; through these, so the domain a value is refused against is the same one the read function
 ;; honours — a second spelling of either is how the two drift apart.
 
 (defn disk-auto-compact?
@@ -184,7 +184,7 @@
 
 (defn disk-compress
   "`vaelii.disk.compress`: `:zstd`, `:lz4`, or nil for uncompressed frames (the
-  default).  A `case` with a nil default arm is what made `=gzip` and `=zstdd` read as
+  default).  A `case` with a nil default arm is what made `=gzip` and `=zstdd` taken as
   no compression at all — a store written smaller than the operator asked for, with
   nothing to say so."
   []
@@ -253,13 +253,13 @@
   "Refuse `vaelii.index.snapshot`, naming the backend that selects the image instead.
 
   The image is an index **representation**, and a representation is named in the opts map
-  where a reader of the KB's own configuration can see it: `{:backend :disk-snapshot}`,
+  where a person reading the KB's own configuration can see it: `{:backend :disk-snapshot}`,
   the one pairing there is.  A process-wide property cannot say that — the same opts map
   means a mapped index on one machine and an hour of `reindex` on another, with nothing
   on the KB to tell them apart, which is the failure this namespace's `check!` exists to
   close.
 
-  Refused rather than read as a default, on the argument `kb/reserved-backend-names`
+  Refused rather than be taken as a default, on the argument `kb/reserved-backend-names`
   makes for `:disk`: a switch that silently does nothing is discovered by the operator
   running out of the resource they thought they had bought.
 
@@ -355,13 +355,13 @@
 
 (defn web-dev?
   "Is the browser a development server (`VAELII_DEV`, default off)?  A value, not mere
-  presence: `VAELII_DEV=0` says off and read as presence it said on."
+  presence: `VAELII_DEV=0` says off and be taken as presence it said on."
   []
   (prop-bool "VAELII_DEV" false))
 
 (def font-spellings
   "What `VAELII_FONT` reads: the shipped font, or the system mono stack.  Two spellings
-  rather than a family name, so a typo is refused instead of read as a family the browser
+  rather than a family name, so a typo is refused instead of taken as a family the browser
   cannot find."
   {"vaelii" :vaelii "system" :system})
 
@@ -379,7 +379,7 @@
 
   Off by default and asked for explicitly, because starting it is not free and not
   private: the profiler attaches an agent to this JVM and serves flamegraphs on a second
-  port with no authentication of its own.  A reader who wants one says so."
+  port with no authentication of its own.  A caller who wants one says so."
   []
   (prop-bool "VAELII_PROFILER" false))
 
@@ -391,14 +391,14 @@
 
 (def asp-solver-spellings
   "What the ASP backend switch reads, one spelling per backend.  Unset is **auto** —
-  in-process clingo when it loads, else clasp — which is why the reader's default is nil
+  in-process clingo when it loads, else clasp — which is why the read function's default is nil
   rather than a backend: `auto` is the absence of a choice, not a third one to name."
   {"clingo" :clingo "clasp" :clasp})
 
 (defn asp-solver
   "Which ASP backend solves (`vaelii.asp.solver`, else `VAELII_ASP_SOLVER`), or **nil**
   for auto.  The property is read first, and both spellings refuse a name outside the
-  accepted list: read as a bare `(keyword …)` a misspelt backend became a keyword nothing
+  accepted list: taken as a bare `(keyword …)` a misspelt backend became a keyword nothing
   matches and the selector's fallback arm ran **auto**, so a run fixed to clasp could
   silently use clingo and report a clean pass for a backend nothing exercised."
   []
@@ -456,7 +456,7 @@
 
 (def log-level-spellings
   "What `VAELII_LOG_LEVEL` reads, one spelling per level the dial takes.  A def rather
-  than a literal inside the reader so that the environment and
+  than a literal inside the read function so that the environment and
   `vaelii.core/set-log-level` can be checked to admit the same five: two lists for one
   dial is one of them wrong."
   {"error" :error "warn" :warn "info" :info "debug" :debug "trace" :trace})
@@ -466,7 +466,7 @@
   unset — and nil is a setting rather than a default: with it unset the engine installs
   no backend at all, leaving whatever the host application put in
   `taoensso.trove/*log-fn*` (`vaelii.impl.logging`).  So there is no default to name
-  here, and `=verbose` is refused rather than read as the one there would have been."
+  here, and `=verbose` is refused rather than be taken as the one there would have been."
   []
   (prop-enum "VAELII_LOG_LEVEL" log-level-spellings nil
              "error, warn, info, debug or trace"))
@@ -576,7 +576,7 @@
               request.  A wrong value already stops that call and names itself, so
               `check!` moves an existing refusal earlier rather than inventing one.
   - `:load`   the root value of a var in another namespace, read at *that* namespace's
-              load.  `check!` is not its first reader and cannot be — a var root cannot be
+              load.  `check!` is not its first consumer and cannot be — a var root cannot be
               deferred — so the refusal lands at load, naming the switch.
   - `:worker` read again after the open: on the fsync tick, per write, per solve.  A throw
               there is swallowed by a `catch Throwable` that logs a class name, or repeats
@@ -585,15 +585,15 @@
   #{:open :load :worker})
 
 (def switches
-  "Every switch this namespace reads, one row per reader: `:names` — the spellings it
+  "Every switch this namespace reads, one row per read function: `:names` — the spellings it
   reads, in the order it reads them — `:reader`, and `:read-at` from `read-at-kinds`.
 
   **One table, not two.**  An accessor per switch and a hand-written call per switch in
-  `check!` are the same set spelled twice, and nothing notices a reader that reaches one
+  `check!` are the same set spelled twice, and nothing notices a read function that reaches one
   spelling and not the other.  What that leaves is this namespace's own failure — a
   process that reports itself configured and is not — on the properties that decide
   whether a crash loses data.  So `check!` walks this table, and `check-switches!` refuses
-  a reader without a row at load.
+  a read function without a row at load.
 
   `:read-at` carries as a column what the ns docstring's *Where a refusal lands* section
   says about each row.  Prose naming switches by hand is a hand-kept list too, and one nothing can
@@ -669,7 +669,7 @@
   exception with no reason is a suppression spelled longer.
 
   **Every** public var and not only the zero-arity functions.  The domain-carrying
-  readers are all `defn`s today, but a switch read at the *root* of a `def` is a switch
+  read functions are all `defn`s today, but a switch read at the *root* of a `def` is a switch
   `check!` never calls and a scan keyed on `:arglists` cannot see — the one shape of the
   defect this table exists to refuse that the old scan admitted.  So the price of the
   wider net is these rows: the helpers, which read a switch their **caller** names, and
@@ -690,13 +690,13 @@
    'switch-names        "the switch table's spellings, derived from it"})
 
 (defn- check-switches!
-  "Refuse at load a reader with no row, an exemption that has gone stale or lost its
+  "Refuse at load a read function with no row, an exemption that has gone stale or lost its
   reason, a name claimed by two rows, or a `:read-at` outside `read-at-kinds`.
 
-  The first is the one that matters: a reader whose row nobody writes is a switch `check!`
+  The first is the one that matters: a switch read function whose row nobody writes is a switch `check!`
   does not call, first read wherever it is used — which for a `:worker` row is a `catch
   Throwable` logging a class name on a three-second timer.  Every public var here is a
-  switch reader unless `not-a-switch-reader` says otherwise, so a new one has to be given
+  switch read function unless `not-a-switch-reader` says otherwise, so a new one has to be given
   a row or named as the exception, and either is a decision somebody made rather than a
   line nobody wrote.
 
@@ -733,7 +733,7 @@
     (doseq [[sym why] (sort-by key not-a-switch-reader)
             :when     (not (and (string? why) (seq why)))]
       (throw (ex-info (str "`not-a-switch-reader` excuses " sym " and gives no reason — an"
-                           " exception with no reason is a suppression, and the next reader"
+                           " exception with no reason is a suppression, and the next person"
                            " cannot tell an argument from an omission.")
                       {:type :bad-table-entry :mismatch :blank-exemption :reader sym}))))
   (doseq [{:keys [names reader read-at]} switches]
@@ -752,15 +752,15 @@
                        :reader (:name (meta reader)) :read-at read-at}))))
   (doseq [[nm rows] (group-by identity (mapcat :names switches))
           :when     (< 1 (count rows))]
-    (throw (ex-info (str nm " is claimed by " (count rows) " rows — two readers with two"
+    (throw (ex-info (str nm " is claimed by " (count rows) " rows — two read functions with two"
                          " domains for one name is one of them wrong, and which one wins"
                          " is the order `check!` happens to walk in.")
                     {:type :bad-table-entry :mismatch :duplicate-name :switch nm :property nm})))
   switches)
 
-;; At load, as `predicates/check-facets` runs at `settle`'s: a reader added without a row
+;; At load, as `predicates/check-facets` runs at `settle`'s: a read function added without a row
 ;; is a build failure rather than a switch discovered to be unchecked by the crash it was
 ;; set to prevent.  The last form in the file, because `ns-publics` answers what has been
-;; defined so far and a reader defined below this line would not be in it.
+;; defined so far and a read function defined below this line would not be in it.
 (check-switches! switches not-a-switch-reader
                  (set (keys (ns-publics 'vaelii.impl.config))))

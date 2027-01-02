@@ -4,7 +4,7 @@
   `interArg`, `interArgEqual`, the covering and the homogeneity forms — derives the type it names as a derived, justified,
   retractable sentex and refuses nothing on a membership; the pass that records those
   derivations over a store loaded without them.
-- **Not here:** `arg` / `genlArg` read as a constraint that rejects a wrongly-typed
+- **Not here:** `arg` / `genlArg` taken as a constraint that rejects a wrongly-typed
   argument (the opt-out `VAELII_ASSERTIVE_ARG_TYPES=0` reading) → [taxonomy.md](taxonomy.md); `transitiveInArg`,
   which carries a stated claim rather than a declared type across an argument →
   [inherit.md](inherit.md).
@@ -53,7 +53,7 @@ failed. The boundary of the inner reading:
   convicted under both readings.
 - **Terms, not formulas.** A connective's argument (a genuine `(not (P …))`) and a
   compound whose head the KB knows as a predicate are formulas, not applications, and
-  are not read as one. A head the KB has not classified is read as a function.
+  are not taken as one. A head the KB has not classified is taken as a function.
 - **A mention is not descended into.** A position a `quotedArg` declaration types holds
   the term written there, so an application in it is syntax, and neither its result nor
   its inputs are read. The same holds for the argument of a quoting predicate
@@ -153,7 +153,7 @@ Three properties hold, each of them `arg`'s:
   `(args R U)` both bind position `n`; neither overrides the other, and an argument there is
   held to both `T` and `U`.
 - **Descends the predicate hierarchy.** A covering declaration on a super-predicate binds a
-  sub-predicate's tuples, read through the same declaration reader `arg` uses
+  sub-predicate's tuples, read through the same declaration view context `arg` uses
   (`res/constraining-predicates`).
 - **Derives, and convicts only a value.** Under the entailment toggle a covering
   constraint derives `(T x)` (or, for the subtype forms, `(genl x T)`) of every symbol in
@@ -170,7 +170,7 @@ has.
 
 `(arg parentOf 1 animal)` says the first argument of `parentOf` is an animal. Assert
 `(parentOf Fred Mary)` and the KB checks that claim against what it knows about `Fred` —
-and when it knows nothing, **passes and stores nothing**. The declaration is read as a
+and when it knows nothing, **passes and stores nothing**. The declaration is taken as a
 constraint to test, never as a fact to derive.
 
 This is the other reading: the declaration also *entails* what it constrains, and the
@@ -229,7 +229,7 @@ another length ([where it does not mint](#where-it-does-not-mint)). The check re
 `argument/*assertive-arg-types?*` at the call and the same `mintable-type?` the mint path
 reads. For each uncovered declaration the prover reads the distinct individuals at
 argument `n` of a stored fact of `P` or a predicate below it, stated in a context the
-reader sees, and keeps those the ground test types `t`. An open answer therefore carries
+view context sees. The prover keeps those the ground test types `t`. An open answer therefore carries
 the support the ground goal on its binding carries, and a conjunction joining `(t ?a)`
 answers the same set in every conjunct order
 (`provers_test/an-argument-typed-conjunction-answers-alike-in-every-conjunct-order`). Under
@@ -237,10 +237,75 @@ the entailing reading the stored-fact prover answers a mintable type's members, 
 two provers together answer what the ground test accepts
 (`provers_test/stored-memberships-and-the-open-arm-answer-what-the-ground-arm-accepts`).
 
+### A backward-derived fact
+
+`provers/ArgTypeProver` answers a ground `(t X)` from a fact a backward rule visible in
+the asking context concludes with `X` in a declared position. The rule's antecedent is
+proved in the context with the consequent's variable at that position bound to `X`, and
+the declaration's type and every supertype of it follow. The proof plans its antecedents
+in cost order, independent of `plan/*enabled*`. A consequent variable the
+antecedent does not bind is a head existential's witness ([skolem.md](skolem.md)). The
+rule concludes no fact with an arbitrary individual at that position, so the position
+carries no type. The witness's own stored fact carries its type as any stored fact does.
+A rule whose consequent predicate is a variable binds it through its antecedent, and a
+rule whose consequent holds `X` itself at the declared position is read the same way. An
+antecedent literal may bind the position through a self-answering predicate (`equals`,
+`sameAs`, or a reflexive predicate over `X` that the declared argument types admit). It
+may also bind it through a symmetric
+predicate at the mirrored position, or a predicate inverse to the rule's at the swapped
+position. A chain of backward rules carries the type through each intermediate rule. A
+rule's ground conclusion is held to the checks the write path applies: one a declared
+argument type convicts (`checks/conclusion-check`) or one that is not well formed
+(`special/wff-problems`) is dropped, and a defeated answer (`res/defeated-answer?`) is
+dropped. A query writes nothing: neither the fact nor the membership is stored.
+
+The derivation reads the `arg`-family membership constraints alone: `arg`, `argAndRest`
+and `args` through its stored twin entail `(t X)`. A fact no rule concludes carries no
+type, including one a prover alone answers such as a reflexive `(genl X X)`. A `genlArg`,
+`interArg` or homogeneity declaration entails a `genl` edge or a membership the stored
+case mints as a sentex, not an `ArgTypeProver` answer, so no backward answer carries one.
+A value at a declared position is convicted under both readings, so the rule answers
+nothing and carries no type. Under the constraint-only reading a convicted backward
+answer is withheld and carries no type; an admissible backward answer carries its
+declared type under both readings, as a stored fact does.
+
+A backward-derived membership is not a stored sentex: it has no handle, so `types-of` and
+`isa?` read the store alone. `contradictions` reports its clash with a stored membership
+of a separated type as an inherited clash. The inherited-claim view context
+(`inherit/separated-claims`, `discovery/preserving-nogoods`) reads `(t X)` as a claim
+beside the preservation reaches (`provers/backward-arg-claims`). The report carries
+`:kind :inherited`, and the `:inherited` map names `(t X)`, its context, the rule handle
+as `:claim` and the stored supports the proof taken as `:via`. Those supports are the
+declaration, the rules, every stored fact matching a leaf goal, and the stored supporters
+a leaf prover read; a leaf goal with several matching facts names them all. The sides are the stored supports and the stored
+membership. The claim view context
+reads the rules a fact about `X` reaches (`provers/x-closure`), not every rule in the KB.
+A rule whose consequent predicate is a variable takes its declared types from the
+predicates its antecedent names and the predicate terms its antecedent binds that
+variable to in stored or derived facts. Every stored declared type is used when an
+antecedent binds the predicate variable to any term or a chaining rule's consequent
+predicate is a variable. `x-closure` reads the stored
+facts naming `X`, the constants chaining rules' consequents hold, and the rules those
+slots' antecedent keys reach, off the rule-move cache `provers/rule-cache`.
+`provers/backward-arg-types` is a cached superset of the declared instance types (every
+type a stored `arg` or `argAndRest` fact names, belief unread, while a stored rule
+backward-chains). It counts each declaration as it is stored or removed. The discovery runs on the moved supports: a moved
+rule, declaration or fact re-opens the memberships it reaches
+(`provers/backward-arg-claim-reach`). A moved separation re-opens those at or below its
+ends, narrowed to the upper end or parts a `genl`, `partition`, `separating`, `disjoint`
+or metatype move separates (`provers/backward-arg-separated-reach`). A whole-store pass
+asks them all (`provers/backward-arg-reach`). The claim check proves the rule's antecedent with the
+`:lookup` prover tier alone. It expands the rules `x-closure` reached that a chain of them
+reaches from the antecedent and any other rule matching the antecedent or one rule's
+antecedent; a type leaf it asks is answered from stored derivations alone. A `:compute`
+prover builds a network or a fixpoint that a settle does not read. A rule whose
+antecedent only a computed prover or a rule beyond that scope answers yields no inherited
+claim.
+
 ## What this is not
 
 `provers/ArgTypeProver` already answers a ground `(animal Fred)` goal from exactly this
-declaration — arg read as an inference is not new. What is new is that the type
+declaration — arg taken as an inference is not new. What is new is that the type
 becomes a **record**: a handle, a justification naming what it rests on, a place in the
 taxonomy that `isa?` / `types-of` and the definitional checks read, and a datum the
 agenda fires rules on. A prover's answer is none of those, and it is confined to a
@@ -250,7 +315,7 @@ CapitalCamelCase individual; `genlArg` entails a `genl` edge, which no prover ca
 
 With the toggle on, an argument constraint derives the membership it names, and `assert`
 refuses no sentence on the memberships its argument holds (`checks/entailment-covers?`).
-A declaration read as an entailment says Fred *is* an animal. The same holds of every kind
+A declaration taken as an entailment says Fred *is* an animal. The same holds of every kind
 that types a symbol: `arg`, `genlArg`, `interArg`, the covering forms and the homogeneity
 forms, from a declaration written in the asking context or inherited by it, and for a
 declared type no `genl` edge places. When
@@ -293,7 +358,7 @@ set ([nmtms.md](nmtms.md#the-forced-monotonic-set)): the fact is never believed,
 no nogood and fires no rule. The held convictions are `:arg-type`, `:arg-genl`,
 `:inter-arg-type` and `:quoted-arg-type` that the entailing reading does not weigh: a value
 under `arg`, an individual in a `genlArg` position, a symbol the constraint-only reading
-convicts, and a kind outside a `quotedArg` type. The verdict is read off the stored state,
+convicts, and a kind outside a `quotedArg` type. The verdict is derived from the stored state,
 so the stored set and belief are the same whichever of the declaration, the fact and a
 membership arrives first:
 
@@ -542,9 +607,9 @@ states its kind's entailment over an unbounded-arity fact pattern, for `arg`:
 Neither engine runs these rules ([inference.md](inference.md), "documentation with a
 handle"). The engine computes each mint in code from all four directions below, and the
 rule handle is what `why` names beside the fact and the declaration. The handle is also
-what the mint readers key on: `kb/mint-informant?` asks whether an informant is one
+what the mint consumers key on: `kb/mint-informant?` asks whether an informant is one
 of these rules, whose handles the index holds in `[:mint-rules]`
-([indexing.md](indexing.md#10-the-mint-family)), and `special/firing-informant?` keeps a mint out of the readers of a rule
+([indexing.md](indexing.md#10-the-mint-family)), and `special/firing-informant?` keeps a mint out of the consumers of a rule
 firing (the guard, the witness-route re-chain, the exception re-check). The
 forced-monotonic conviction holds no mint void (`checks/force-sentexes!`); a type an
 arity statement binds to another length does
@@ -600,6 +665,27 @@ settle that defeats an edge reads the derivations the edge took OUT
 on it; where none does, nothing is drawn. The descended `functional` and `anti_symmetric`
 equalities ([equality.md](equality.md)) name their routes the same way and are drawn again
 by the same two arms.
+
+### Argument checking draws no type from a conclusion no forward join reaches
+
+The entailment is drawn from a fact the KB stores and from a conclusion a forward join
+reaches. Checking a sentence's arguments never runs backward inference, and a query
+stores nothing. A rule's mode decides which conclusions the check draws the entailment
+from:
+
+| Rule mode | Does the check draw the conclusion's argument types? |
+|---|---|
+| `set/forwardRule` | yes: the conclusion is stored and the entailment drawn from it |
+| `set/lazyForwardRule` | not yet: a forward join proves the conclusion, and the check draws nothing from it (vaelii#372) |
+| `set/backwardRule` (a bare `implies` is the same mode, [inference.md](inference.md)) | no stored membership: `prove` answers `(type_a X)` through `ArgTypeProver` and `contradictions` reports the clash as an inherited claim ([A backward-derived fact](#a-backward-derived-fact)) |
+| `set/inertRule` | no: an inert rule claims nothing |
+
+So with `(arg fooPred 1 type_a)` and `(set/backwardRule (implies (srcPred ?x ?y) (fooPred ?x ?y)))`,
+`prove` answers `(fooPred X Y)` and `(type_a X)` through the declaration, while no
+membership is stored and `contradictions` reports the clash with `(type_b X)` as an
+inherited claim. Storing `(fooPred X Y)` itself derives `(type_a X)` and reports the two
+memberships as a clash. Under the inert row nothing follows, since an inert rule claims
+nothing. `backward_answer_arg_test` runs the same fixture under each mode.
 
 ## Four directions, or belief depends on arrival order
 
@@ -922,7 +1008,7 @@ The family holds exactly the records a stored mint justification concludes.
 `special/entail-arg-type` files a record as it stores the justification, from the sentence
 in hand.  A record leaving the store leaves the family (`special/retire-mint!`), and a
 removal that takes a record's last mint justification while the record stays takes it out
-(`special/retire-unjustified-mints!`), read off the network's report of what it removed
+(`special/retire-unjustified-mints!`), derived from the network's report of what it removed
 rather than off the stored justifications.  A filed record can still hold other support,
 and `mint-only?` rejects it.  `reindex` rebuilds the family from the stored
 justifications; `recover` and a fork read it and rebuild nothing for it
@@ -1019,10 +1105,10 @@ all 120 orders.
 
 It is **checked**: `special/inadmissible` runs the same triple `place-conclusion` runs
 over a rule conclusion — naming, the definitional constraints, `wff`, and edge
-stratification, with the definitional constraints read as `place-conclusion` reads them:
+stratification, with the definitional constraints taken as `place-conclusion` reads them:
 a minted `(T x)` that clashes with a believed disjoint membership is placed and weighed at
 settle. A minted `(T x)` at an arity its type denies is stored and read OUT by each
-reader that sees the binding, with nothing in the ledger. A minted `(genl X T)` that closes
+view context that sees the binding, with nothing in the ledger. A minted `(genl X T)` that closes
 a taxonomy cycle or a cycle through negation is **reported, not thrown**: this runs after the triggering sentex is stored and inside a
 fixpoint, neither of which may abort halfway, so it lands in `(violations kb)` the way
 the lift's does.
@@ -1050,7 +1136,7 @@ declarations; the target materialized those entailments when it first became bel
 | a genuine negation, or a rule | not argument-checked, so not entailed from either |
 | an **inert** fact (`assert-inert`, or `set/inert` in a text file) | nothing, in every arrival order: the fact, a declaration reaching back over it, a forward chain, and a `genlCx` edge each skip it, since an inert sentex claims nothing (`argtype_entail_test/a-declaration-draws-no-type-from-an-inert-fact`) |
 | a `genlCx` edge the structural producer computed: no premise, every support under the `contextArgSubrelation` informant (`nat-read/computed-genlCx-edge?`) | nothing, in every arrival order: the producer places the edge and draws no entailment, and a `genlCx` declaration's sweep (`entail-existing`), asserted or derived again by a rule, skips it. The orphan sweep reads the same edge as the engine's own wiring ([context-nat.md](context-nat.md#orphan-collection-a-context-is-a-place-as-well-as-a-name)), so a mint over it would be one more sentex the order of arrival decides (`context_nat_test/a-re-derived-declaration-draws-no-membership-over-a-computed-edge`) |
-| a **query** | nothing, ever. The entailment is on the store path alone |
+| a **query** | nothing, ever: the entailment is on the store path alone, so a conclusion only a backward or inert rule reaches stores no membership. A backward conclusion answers its type through `ArgTypeProver` and reports its clash as an inherited claim ([why](#argument-checking-draws-no-type-from-a-conclusion-no-forward-join-reaches), [A backward-derived fact](#a-backward-derived-fact)) |
 | a bulk or dump load | skipped: `*bulk-load?*` draws none of the four arrival orders (the fact, the declaration, the `genl` edge, and the `genlCx` edge the settle drains), and a dump import writes records directly. `v/record-arg-types`, run once after the load on the recovered KB, records what the stored facts derive, so the store then holds what a per-fact load holds (`argtype_entail_test/a-bulk-loaded-store-records-its-derivations-once`). The pass holds each mint's admission answer until it writes a mint or brings one IN (`special/*admission-memo*`), so the facts naming one term ask the checks, and their cover arm the provers, once between writes (`argtype_entail_test/a-record-pass-asks-each-terms-admission-once-between-writes`; `argtype_entail_test/a-record-pass-holding-its-checks-stores-and-believes-what-asking-each-afresh-does`). A mint written by every fact asks afresh, and the checks keep that ask cheap: the cover arm proves a part only of a cover that could refuse the mint ([taxonomy.md](taxonomy.md)), and the inheritance prover answers a denial of a part with no stated denial in range without reading the part's extent ([inherit.md](inherit.md#reading-it-back), `lein perf`'s `record-pass-mints-beside-an-inherited-extent`) |
 
 ## The pass over a stored KB
@@ -1359,7 +1445,7 @@ an animal and `Oak` a plant. `(interArgAndRest groupedUnder 2 animal)` refuses
 the start, so the animal there triggers nothing.
 
 - **One constraint, read once.** `checks/inter-args-homogeneity-problem` reads both
-  spellings through the shared declaration reader and keys each on its start, type and
+  spellings through the shared declaration view context and keys each on its start, type and
   declaring predicate, so a stated `interArgs` and its derived `interArgAndRest` twin
   convict once, and the refusal names `interArgs` at start 1 whichever spelling was stated.
 - **Descends the predicate hierarchy**, as every argument constraint does: a declaration on
@@ -1429,7 +1515,7 @@ and is the trap this page already warns about one paragraph down, arrived at fro
 other direction: `positive_integer` is *inside* the syntactic lattice, being below
 `integer`, so the open-world escape does not apply to it — the check compared the
 value's bare kind upward against the declared type, and refused every integer
-written in such a position. One reader, both entry points. A string value denotes itself, so
+written in such a position. One view context, both entry points. A string value denotes itself, so
 `(arg comment 2 string)` and `(quotedArg p n string)` ask two questions of one set — what
 the argument denotes, and what is written there. A parallel domain spelling would buy
 nothing and cost a trap: `quotedArg` reads a type outside the syntactic lattice
@@ -1474,7 +1560,7 @@ predicate.
 ## What a quoted form is
 
 `(Quote X)` denotes the expression X. The kinds X's spelling decides in `reflection.txt`'s
-expression lattice are read off how X is written (`provers/shape-kinds`):
+expression lattice are derived from how X is written (`provers/shape-kinds`):
 
 | X | kinds |
 |---|---|
@@ -1539,7 +1625,7 @@ head's membership arrives before or after the rule and the quoted fact (`quote_t
 Only the head is read. An ill-formed operand inside `(R a …)` leaves the form at the head's
 kinds, and `(not (R a))` stays at `sentence` or `open_formula`. No kind answers
 `wff_expression` for a formula, nor `wff` or `wff_sentence`: the positive half of
-well-formedness needs every operator's length in X, which no reader collects.
+well-formedness needs every operator's length in X, which no view context collects.
 
 **`quotedArg` judges a compound by the kinds its spelling decides.** A compound in a `quotedArg` position is
 held inert where one of its kinds is separated from the declared type

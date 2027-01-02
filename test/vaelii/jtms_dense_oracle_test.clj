@@ -298,7 +298,7 @@
 ;; a cost regression a comparison of labels can never see.
 
 (defn- region-of
-  "The affected region of `seeds` read off `snap` — the forward consequence closure a
+  "The affected region of `seeds` derived from `snap` — the forward consequence closure a
   relabel is scoped to.  `jtms/affected-region` is private and takes the reference
   network's state map, which is exactly the shape **both** implementations materialize
   for `-snapshot`, so one reading serves both and neither is disturbed by being read."
@@ -316,7 +316,7 @@
           (set/union (set/difference (set jids) was) (set/difference was (set jids))))))
 
 (defn- locality-seeds
-  "The datums an op relabels from, read off the state **before** it ran — each one taken
+  "The datums an op relabels from, derived from the state **before** it ran — each one taken
   from the operation's own arguments, exactly as the implementation takes them.  nil where
   an op relabels nothing at all: `:supersede` replaces a read-time mask and moves no
   label, `:reset-touch` clears the touched set rather than filling it.
@@ -360,7 +360,7 @@
   **region** is the one step's own, so what the step relabelled and what its beliefs did
   are both contained in it.
 
-  Belief is read as the label set `:in` rather than through `in?`, because supersession
+  Belief is taken as the label set `:in` rather than through `in?`, because supersession
   masks a believed datum at *read* time and relabels nothing — it is not a label that
   moved, and counting it as one would be asking the touched set for something it never claimed."
   [label before after op]

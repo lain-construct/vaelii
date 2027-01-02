@@ -34,7 +34,7 @@ Seven questions, and the whole of this page is them:
 
 Plus the term-name set, walked **once** to find the functor names the first four readings
 are about — which is the report's one superlinear term and the reason the total below
-leads with it — and one record read per rule, which is what the last two need and the
+leads with it — and one record fetch per rule, which is what the last two need and the
 postings cannot give.
 
 **No reading fails a build.** A threshold on somebody's ontology is not a build failure:
@@ -59,7 +59,7 @@ there:
 - **One walk over the term-name set**, and one is the number. The functor names come off it
   by filter, and the type-shaped names come off *those* rather than off the term-name set a second
   time — every type name is lowercase-initial, so it is already in the first answer.
-- **Three O(1) index reads per functor name** — the stored extent off the count-aware trie
+- **Three O(1) index fetches per functor name** — the stored extent off the count-aware trie
   ([indexing.md](indexing.md)), and the rule postings *both* ways. That single pass is
   where the extents come from, where the chain graph comes from, and where the rule handles
   come from.
@@ -74,7 +74,7 @@ there:
   where it inherits one — the only term in the total that is not flat, and one bounded by
   the hierarchy *above* a predicate rather than by the spec subtree below it.
 - **The record store is read for the rules the report lists** — a handful, capped by
-  `:limit`, so a listed rule reads as its author wrote it rather than as a handle — and
+  `:limit`, so a listed rule appears as its author wrote it rather than as a handle — and
   for the argument declarations, which are vocabulary and therefore few: 377 in the whole
   bundled ontology.
 - **The two rule-hygiene readings read a record per rule**, and they are the only readings
@@ -114,12 +114,12 @@ left and gives the impression that it had never fired. Firings-ever is a differe
 nothing here answers it — a KB does not keep a history of what it once believed.
 
 `:all-defeated` is separated out because it is the more interesting finding: such a rule
-runs, contributes nothing to belief, and would read as working from a firing count alone.
+runs, contributes nothing to belief, and would be taken as working from a firing count alone.
 
 The counts are the headline and the lists are capped (`:limit`, 25 by default) with
 `:truncated?` saying so. A listed rule carries `{:handle :sentence :context}`, and the
 sentence is the one that was *written* — a rule is stored canonically numbered
-([canonicalization.md](canonicalization.md)), which reads as gibberish.
+([canonicalization.md](canonicalization.md)), which looks like gibberish.
 
 ## Extent skew: buckets to read, a Gini to record
 
@@ -231,7 +231,7 @@ forwards and once backwards:
   one keyed on `dog` does.
 - A consequent of R1 on a **spec** of R2's covers it. Concluding `(dog X)` answers every
   goal `(animal ?x)` would; concluding `(animal X)` answers nothing about dogs, so a
-  consequent on a *super* does not cover. This is the half a reader expects to be
+  consequent on a *super* does not cover. This is the half a person expects to be
   symmetric and is not.
 
 R1 must also be **at least as available**, and three slots decide that. Its `engines`
@@ -297,7 +297,7 @@ state, so a half-finished one is discarded rather than repaired. A phase reports
 before its loop, so one with nothing in it is still announced: "skipped because empty" and
 "not reached" must not read the same to a caller watching for where a long report is.
 
-Read **without a snapshot**, like every other reader here: a write landing mid-report can
+Read **without a snapshot**, like every other read here: a write landing mid-report can
 leave a count and a list disagreeing by one, since a rule enumerated and then retracted is
 dropped from the listed set and stays in the total. A reading of a moving KB, not a
 transaction over a still one.

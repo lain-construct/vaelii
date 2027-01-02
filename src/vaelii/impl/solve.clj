@@ -51,7 +51,7 @@
             :derivations (vec derivations)))))
 
 (defn content-key
-  "A total order key on `program`'s contested assumptions, read off **what each asserts**:
+  "A total order key on `program`'s contested assumptions, derived from **what each asserts**:
   the sentence, then the context, then the handle for identical content.  The print vars
   are bound off, so an ambient `*print-length*` cannot elide the key and leave the order
   to arrival (docs/nmtms.md, \"1. Order independence\")."

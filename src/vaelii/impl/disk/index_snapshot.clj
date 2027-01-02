@@ -428,7 +428,7 @@
       (with-open [_ (progress/start ::save (str (.getName (File. (str dir))) ": write the index snapshot") nil)]
         (let [t0    (System/nanoTime)
               fp    (fingerprint-fn)
-              ;; freezing under a caller's unconsumed lazy read is safe: an index read is
+              ;; freezing under a caller's unconsumed lazy read is safe: an index fetch is
               ;; eager per read (`t-lookup` builds its answer with `into #{}`), so no walk is
               ;; part-way through the trie here, and the read primitives dispatch on
               ;; `frozen?` at call time
@@ -535,7 +535,7 @@
       (when-not (= trie-magic (aget hdr 0))
         ;; A sentence, because this message is spliced into the user-visible WARN at
         ;; `mount-or-rebuild!` — "the index snapshot at /var/kb did not read (trie
-        ;; snapshot magic)" told a reader nothing about whether their data was gone.
+        ;; snapshot magic)" told a view context nothing about whether their data was gone.
         (throw (ex-info (str "the trie file is not a vaelii trie snapshot — its magic number is "
                              (aget hdr 0) ", expected " trie-magic
                              "; the index will be rebuilt from the records, which are untouched")

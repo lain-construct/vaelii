@@ -29,6 +29,7 @@
             [vaelii.impl.existence :as existence]
             [vaelii.impl.inherit :as inherit]
             [vaelii.impl.io.thaw :as safe]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.kv :as kv]
@@ -61,7 +62,7 @@
   "Is `x` a term the definitional checks can say anything about — any name the KB
   can hold a type membership for?
 
-  Every non-variable symbol qualifies, whatever role its spelling reads as.  A
+  Every non-variable symbol qualifies, whatever role its spelling means.  A
   predicate is as much a thing as `Muffet` is: the meta-ontology types predicates
   (`unary_predicate`, `instance_relation_predicate`, …), separates those types with
   `disjoint_metatype`, and constrains predicate-valued argument positions with
@@ -202,7 +203,7 @@
   (into (set (keys declaration-queries)) (keys sugar-spellings)))
 
 (defn- declaration-reader
-  "A `kind -> [[handle bindings sentex] …]` reader for the argument constraints binding
+  "A `kind -> [[handle bindings sentex] …]` read function for the argument constraints binding
   one predicate's tuples, memoized for the life of one caller.  `args-problem`,
   `genls-problem` and the entailments share it, so the declaration read, the dominant
   per-assert cost, happens once.  The result is realized, not lazy, because
@@ -214,7 +215,7 @@
 
   `(decls kind)` is that read.  `(decls ::stored? functor)` is the O(1) presence check
   (`kind-stored?`) that the conditional arms stand behind, memoized in `counts`, which a
-  reader for a nested application shares with the sentence's reader (`(decls ::counts nil)`)."
+  read function for a nested application shares with the sentence's read function (`(decls ::counts nil)`)."
   ([kb pred context] (declaration-reader kb pred context (volatile! {})))
   ([kb pred context counts]
    (let [cache (volatile! {})]
@@ -271,7 +272,7 @@
   that sentence, and its support is the `argArg` declaration.  A position the sentence
   lacks, or a non-symbol there, names no type and yields no row.  Read like `arg`, with no
   functor-count check: `(decls 'argArg)` reads only the predicates the taxonomy marks as
-  declaring one (`res/constraining-predicates`), which costs no index read on a predicate
+  declaring one (`res/constraining-predicates`), which costs no index fetch on a predicate
   no `argArg` names."
   [decls as]
   (for [[h b sx] (decls 'argArg)
@@ -461,7 +462,7 @@
     (held-separation kb tax dj? (:types (types x)) t context)))
 
 (defn- negation-exists?
-  "Does a reader at `context` believe a sentex that says or entails `(not (t x))`?  Read
+  "Does a view context at `context` believe a sentex that says or entails `(not (t x))`?  Read
   through the matcher, so a stored denial of a supertype of `t` answers too, and a closed
   extent's negation as failure does not: this reads stored sentexes, not the provers."
   [kb t x context]
@@ -508,7 +509,7 @@
 
 (defn- convicting-result-type
   "The declared result type that convicts the application `x` of failing a demand for
-  type `t`, seen from `context`, or nil.  `declared` is the reader for the demand's
+  type `t`, seen from `context`, or nil.  `declared` is the read function for the demand's
   reading: `nat/result-types` for `arg`'s instance demand, `nat/genl-result-types` for
   `genlArg`'s subtype one.  The two readings are never crossed.
 
@@ -579,7 +580,7 @@
   conviction `:weighed?` (`entailment-covers?`)."
   [sentence arg t n out clause]
   (cond-> {:type :arg-type :sentence sentence :arg arg :expected t :position n
-           ;; `pr-str`, so a convicted string reads as one — it prints the same as `str`
+           ;; `pr-str`, so a convicted string means one — it prints the same as `str`
            ;; for every term that could already be convicted here
            :message (str "arg constraint: " (pr-str arg) " must be a " t
                          (cond
@@ -609,9 +610,9 @@
   super-predicate query through the matcher.  An application is typed by its function's `result`
   (`convicting-result-type`); its inputs are checked by `application-input-problem`.  Under
   `*assertive-arg-types?*` the symbol arm is weighed (`entailment-covers?`).  Under
-  `*entry-mints?*` a ground application of a reifiable function is read as the constant
+  `*entry-mints?*` a ground application of a reifiable function is taken as the constant
   `assert` would mint (`minted-application-clash`).  `types` is the shared per-assert
-  membership reader (`kb/membership-reader`), `decls` the shared declaration reader.  See
+  membership view context (`kb/membership-reader`), `decls` the shared declaration view context.  See
   docs/argtypes.md."
   [kb sentence context types decls]
   (let [pred (nm/functor sentence)
@@ -624,7 +625,7 @@
                     n     (get b '?n)
                     t     (get b '?type)
                     arg   (arg-at as n)
-                    ;; a reifiable application, read as the constant `assert` mints
+                    ;; a reifiable application, taken as the constant `assert` mints
                     clash (when arg (minted-application-clash kb tax pred arg t context))
                     ;; the application arm — nil for every argument that is not one
                     r     (when-not clash
@@ -762,7 +763,7 @@
 ;; undeclared would drop the contract silently.  Each form reuses its singular
 ;; twin's per-argument conviction.  Every position the sentence has is walked, including one
 ;; past a length its relation is bound to, which is held inert in `:out`
-;; (`vaelii.impl.decide.arity`).  The declarations come through the same `decls` reader as
+;; (`vaelii.impl.decide.arity`).  The declarations come through the same `decls` view context as
 ;; the singular forms.
 ;; declaration binds a sub-predicate's tuples for `args-problem`'s reason.
 
@@ -782,7 +783,7 @@
 (defn- covering-triples
   "The covering declarations of the every-position kind `ek` (nil for none — the instance
   level has no every-position kind it queries, `sugar-spellings`) and the tail kind `rk`,
-  read through the shared `decls` reader and merged into `[start type kind match]`
+  read through the shared `decls` view context and merged into `[start type kind match]`
   entries in content order — start 1 for `ek`, the declared start for `rk`.  A tail
   declaration whose start is not a positive integer is dropped here rather than convicting
   from an ill-formed position; its own `(arg <rk> 2 positive_integer)` refuses it at the
@@ -819,7 +820,7 @@
   reusing `args-problem`'s per-argument conviction — `convicting-result-type` for an
   application, `outside-declared-type?` for a symbol or value, and weighing the symbol arm
   under the toggle.  Conjunctive with a singular `(arg R n T)`:
-  both are read, neither overrides.  An `(args R T)` is read as the `(argAndRest R 1 T)`
+  both are read, neither overrides.  An `(args R T)` is taken as the `(argAndRest R 1 T)`
   its forward rule stores (`sugar-spellings`), and the refusal names that twin.
 
   Behind the O(1) presence check `inter-args-problem` is, and for the same reason:
@@ -1011,7 +1012,7 @@
   mention arms stand behind.  `quotedArg` by the O(1) count `kind-stored?` reads, and
   `quotedArgAndRest` by its `:declares-quoted-arg-and-rest` mark (`covering-declared?`), a
   `:props` lookup the declaration's own arms keep as it arrives and leaves: a second
-  count read here would cost every assert of every KB one predicate-extent read for a
+  count fetch here would cost every assert of every KB one predicate-extent read for a
   form the KB does not use.  Global, as both presence checks are; the scoped `decls`
   read decides whose tuples a declaration binds and whether the context sees it."
   [kb decls]
@@ -1069,7 +1070,7 @@
   "A test of the positions of the relation `decls` reads that a visible `quotedArg` or
   `quotedArgAndRest` declaration types — the positions holding a **mention** of the term
   written there rather than a use of it.  Through `decls` with no count check of its own:
-  the reader memoizes the kind, so `args-quoted-problem`'s read of it over the same
+  the view context memoizes the kind, so `args-quoted-problem`'s read of it over the same
   relation is the one read."
   [decls]
   (let [at   (into #{} (map #(get (nth % 1) '?n)) (decls 'quotedArg))
@@ -1094,7 +1095,7 @@
   predicate — is it a `predication`, the other half of `non_atomic_expression`
   (core.txt), rather than a function applied to terms?  A formula written as an argument is
   a sentence about its predicate's tuples, which that predicate's declarations do not
-  type from here.  A head the KB has not classified is read as a function: its
+  type from here.  A head the KB has not classified is taken as a function: its
   declarations are what it has, and a head with none convicts nothing.
 
   A membership read, so `nested-input-problem` asks it only of an application something
@@ -1170,7 +1171,7 @@
 
   `interArg` is not here and has its own arm.  It is written at a different arity and
   names two positions, so it fits neither the `(= 3 (nm/arity …))` test — forcing it in
-  would put that difference inside every reader of this set."
+  would put that difference inside every view context of this set."
   '#{arg genlArg})
 
 (defn- unbounded-arity?
@@ -1223,14 +1224,14 @@
   `arity/relation-length`'s, own or inherited, and a predicate with no bound length is
   unconstrained.  An `unbounded_arity` mark on `pred`'s own memberships
   (`unbounded-arity?`) releases every position: its tuples reach any length from its
-  declared one upward.  `:via` names the predicate the length was read off, and
+  declared one upward.  `:via` names the predicate the length was derived from, and
   `:clashes-with` the bindings stating it.  `assert` stores such a declaration and the
   length strands it; `try-assert` refuses it (docs/taxonomy.md, \"A declaration the arity
   strands\")."
   [kb f pred n types]
   (when (and (integer? n) (pos? n))
     (when-let [{declared :exact via :via grounds :grounds} (arity/relation-length kb pred true)]
-      ;; the position the predicate does not have is the one the shared decision reads as
+      ;; the position the predicate does not have is the one the shared decision means
       ;; certainly-not-admitted — the same function `provers/AdmitsArgnumProver` answers, so
       ;; a position this arm convicts is one `(admitsArgnum pred n)` does not prove
       (when (false? (provers/admits-position? (unbounded-arity? types pred) declared n))
@@ -1546,13 +1547,14 @@
           (let [recs   (:records kb)
                 cls    (res/holding-class kb)
                 ok?    (clashes/monotonic-climb-test tax cls context)
-                reach? (fn [p q] (or (= p q) (boolean (ok? [p q]))))
+                reach? (memoize (fn [p q] (or (= p q) (boolean (ok? [p q])))))
                 apart? (memoize
                         (fn [s' p]
                           (and (not= s' p)
                                (tax/pair-separated? tax s' p)
                                (some #(tax/monotonic-route-witness tax % context cls)
                                      (tax/separation-routes-held tax s' p)))))
+                t-separable? (tax/separable? tax t)
                 entry-key (fn [[_ _ s c]] (nm/print-key [s c]))
                 stored (believed-membership-entries kb x context)
                 new-e  [::new t sentence context]
@@ -1569,21 +1571,30 @@
                 content-sort (fn [hs]
                                (vec (sort-by content-key nm/compare-form (distinct hs))))
                 covers (->> (concat
-                             (mapcat (fn [[_ s]] (tax/covers-over tax s context)) pos)
+                             (when pos? (tax/covers-over tax t context))
+                             (for [s (distinct (map second pos))
+                                   :when (not (and pos? (or (= s t) (tax/genl? tax t s context))))
+                                   [whole parts] (tax/covers-over tax s context)
+                                   :when (if pos?
+                                           (and t-separable?
+                                                (some #(tax/pair-separated? tax t %) parts))
+                                           (some #(reach? % t) parts))]
+                               [whole parts])
                              (when-not pos?
                                (map (fn [[whole parts _]] [whole parts])
                                     (tax/covers-naming-visible tax t context))))
                             distinct
                             (sort-by (fn [[whole parts]] (nm/print-key [whole parts]))
                                      nm/compare-form))
-                naf?   (fn [p]
-                         (and (not (and pos? (or (= p t) (tax/genl? tax t p context))))
-                              (literal-derivable? kb (list 'not (list p x)) context)
-                              (or (not (res/separation-denied? kb p x context))
-                                  (and (provers/closed-extent-for? kb (list p x) context)
-                                       (not (seq (provers/solve-goal-with
-                                                  kb (provers/registry kb)
-                                                  (sx/canon (list p x)) context)))))))
+                naf?   (memoize
+                        (fn [p]
+                          (and (not (and pos? (or (= p t) (tax/genl? tax t p context))))
+                               (literal-derivable? kb (list 'not (list p x)) context)
+                               (or (not (res/separation-denied? kb p x context))
+                                   (and (provers/closed-extent-for? kb (list p x) context)
+                                        (not (seq (provers/solve-goal-with
+                                                   kb (provers/registry kb)
+                                                   (sx/canon (list p x)) context))))))))
                 type-of (fn [h]
                           (if (= h ::new)
                             [t pos?]
@@ -1602,11 +1613,15 @@
                                             (= 1 (count (filter second es)))
                                             (let [[[s _] [q _]] (if (second (first es)) es (reverse es))]
                                               (and (not= s q) (reach? s q)))))))
+                stored-only? (fn [p]
+                               (and pos? (or (= p t) (tax/genl? tax t p context))))
                 refute (fn [[whole parts]]
-                         (let [parts (distinct parts)]
+                         (let [parts (vec (distinct parts))
+                               eval-parts (concat (filter stored-only? parts)
+                                                  (remove stored-only? parts))]
                            (some (fn [[h s]]
                                    (when (reach? s whole)
-                                     (let [per (for [p parts]
+                                     (let [per (for [p eval-parts]
                                                  (let [ds (content-sort
                                                            (membership/cover-deniers
                                                             neg-pairs pos-pairs s p reach? apart?))]
@@ -1753,7 +1768,7 @@
            (filter far (res/match-pattern kb probe '?ctx))])))
 
 (defn- names-determinate-terms-only?
-  "Does the equality supporter `h` name only terms `provers/determinateness` reads as
+  "Does the equality supporter `h` name only terms `provers/determinateness` means
   `:determinate` at `context`?  `sole-constant?` reads two constants as one only through
   such a merge, so a proxy filler's own merges never make two rivals one."
   [kb context h]
@@ -1871,7 +1886,7 @@
   (first (functional-problems kb sentence context)))
 
 (defn- spelled-class-conflict
-  "The disjointness clash of the exact length binding `chk`, `(arity P n)`, read as the
+  "The disjointness clash of the exact length binding `chk`, `(arity P n)`, taken as the
   membership `(C P)` it spells for each class `C` with a visible `(relationTypeByArity C n)`,
   or nil.  `:sentence` is the binding and `:spelled` the membership.  `try-assert` refuses
   the binding where it refuses the class (docs/taxonomy.md, \"Arity\").  A second length
@@ -2125,7 +2140,7 @@
   is read in the argument order `res/kb-sentex` stores it in, so each argument meets the
   declarations at the position it is stored at, whichever spelling was written.
 
-  The marks are read unscoped: the fold decides the stored key, which every reader
+  The marks are read unscoped: the fold decides the stored key, which every view context
   shares."
   [kb sentence]
   (let [body (or (sx/positive-body sentence) sentence)
@@ -2159,27 +2174,28 @@
   accepted, so an arbitrable clash an early arm finds does not hide a refusal a later arm
   finds.
 
-  `types` is the shared membership reader (`kb/membership-reader`).  The arms that ask
+  `types` is the shared membership view context (`kb/membership-reader`).  The arms that ask
   what types a term holds ask about the same few terms — the sentence's arguments and
   its predicate — and between them ask several times each: `arg` reads an argument's
   twice per constraint, and for a unary sentence the disjointness arm wants the very
   memberships `arg` just read."
   [kb chk context types decls keep?]
-  ;; each arm names itself to a pass watching a unit's budget (`budget/unit-phase!`)
-  (some (fn [[phase arm]]
-          (budget/unit-phase! phase)
-          (budget/check-unit!)
-          (let [p (arm)] (when (and p (keep? p)) p)))
-        [[:pattern     #(matches-pattern-problem chk)]
-         [:argument    #(argument-problem kb chk context types decls keep?)]
-         [:quoted      #(args-quoted-problem kb chk context types decls)]
-         [:application #(application-input-problem kb chk context types decls)]
-         [:declaration #(declaration-problem kb chk context types)]
-         [:disjoint    #(disjoint-problem kb chk context types)]
-         [:cover       #(cover-problem kb chk context keep?)]
-         [:asymmetry   #(asymmetry-problem kb chk context)]
-         [:functional  #(functional-problem kb chk context)]
-         [:antitransitivity #(antitransitivity-problem kb chk context)]]))
+  (inherit/with-memo
+    ;; each arm names itself to a pass watching a unit's budget (`budget/unit-phase!`)
+    (some (fn [[phase arm]]
+            (budget/unit-phase! phase)
+            (budget/check-unit!)
+            (let [p (arm)] (when (and p (keep? p)) p)))
+          [[:pattern     #(matches-pattern-problem chk)]
+           [:argument    #(argument-problem kb chk context types decls keep?)]
+           [:quoted      #(args-quoted-problem kb chk context types decls)]
+           [:application #(application-input-problem kb chk context types decls)]
+           [:declaration #(declaration-problem kb chk context types)]
+           [:disjoint    #(disjoint-problem kb chk context types)]
+           [:cover       #(cover-problem kb chk context keep?)]
+           [:asymmetry   #(asymmetry-problem kb chk context)]
+           [:functional  #(functional-problem kb chk context)]
+           [:antitransitivity #(antitransitivity-problem kb chk context)]])))
 
 ;; ---- what the argument constraints *entail* ------------------------------
 ;; The declarations are read a second way, as entailments: one entailment per (sentence,
@@ -2249,7 +2265,7 @@
                        (not (and (= kind 'genlArg) (= arg t))))]
         {:assert  (mint arg t)
          :because (entailment-support kb pred d context)
-         ;; an `argArg` or `interArgEqual` row reads as `arg` and mints under its own kind
+         ;; an `argArg` or `interArgEqual` row means `arg` and mints under its own kind
          :position n :kind (let [f (some-> (nth d 2 nil) :sentence nm/functor)]
                              (if (contains? '#{argArg interArgEqual} f) f kind))}))))
 
@@ -2373,7 +2389,7 @@
   exists, draw the justifications a later declaration or a reload draws.  An unmarked
   predicate pays two taxonomy reads and no canonicalization.
 
-  The marks are read unscoped: the fold decides the stored key, which every reader
+  The marks are read unscoped: the fold decides the stored key, which every view context
   shares."
   [kb sentence context]
   (let [tax (reasoning/taxonomy kb)
@@ -2411,7 +2427,7 @@
          (vec (concat (arg-entailments kb sentence context decls 'arg
                                        checkable-term?
                                        (fn [arg t] (list t arg)))
-                      ;; `argArg` is `arg` with the type read off this sentence, so its
+                      ;; `argArg` is `arg` with the type derived from this sentence, so its
                       ;; rows go through `arg`'s arm under their own kind
                       (arg-entailments kb sentence context
                                        (let [as (vec (nm/args sentence))]
@@ -2494,7 +2510,7 @@
   Removing every redundant edge leaves the same closure when each route reaches `t` through
   a strict subtype (`tax/strict-genl?`).  An edge out of `x` that a
   `covering`, `separating` or `partition` declaration installs (`tax/installed-edges`) is a
-  route like a stated one, and its handle is read off the edge's supporters
+  route like a stated one, and its handle is derived from the edge's supporters
   (`tax/genl-edge-supporters`).  Without it, a type whose only parent edge comes from a
   declaration keeps every minted edge to an ancestor, and each new justification of that
   record moves a `genl` edge out of the type.  Only a handle `ok?` accepts is answered."
@@ -2548,7 +2564,7 @@
   "The handles whose records `subsumed-mint` can fetch when asked about the minted
   `sentence` in `context`: for `(t x)`, the stored `(p x)` of each unary predicate `p`
   holding `x` other than `t`; for `(genl x t)`, every stored `genl` edge out of `x` and
-  the supporters of each edge out of `x` that `context` sees.  A superset, read off the
+  the supporters of each edge out of `x` that `context` sees.  A superset, derived from the
   index and the taxonomy with no subtype, visibility or belief test, for a caller hinting
   a record store (`special/subsumed-mint-blocks`).  Empty where `subsumed-mint` answers
   nil without a read."
@@ -2582,10 +2598,10 @@
   anything is stored.  A mint draws its own entailments, so a one-level check would pass a
   sentence whose second consequence the KB cannot hold.  The walk terminates on `seen`: a
   mint is a `(t x)` or a `(genl x t)` over names the KB already holds, and each sentence is
-  expanded once.  One declaration reader per functor is kept and handed back, since a reader
+  expanded once.  One declaration view context per functor is kept and handed back, since a view context
   memoizes for the life of one caller.  A membership the cascade itself adds is not threaded
   into `types`; `settle` decides a clash between two mints once both are placed.  Seeded with
-  the caller's reader and its first level (`seed`), so a sentence whose declarations mint
+  the caller's view context and its first level (`seed`), so a sentence whose declarations mint
   nothing further costs no retrieval (`assert_cost_test`)."
   [kb sentence context types decls seed]
   (let [level (into [] (comp (map :assert) (distinct)) seed)]
@@ -2610,7 +2626,7 @@
   "The first disjointness clash between two memberships of one write — `sentence` and
   the `mints` its cascade draws — as a violation naming the other member in
   `:clashes-with`, or nil.  Neither member is stored when the entry point asks, so no
-  stored-content reader finds the pair; `try-assert` asks this (`*refuse-clashes?*`)."
+  stored-content view context finds the pair; `try-assert` asks this (`*refuse-clashes?*`)."
   [kb sentence context mints]
   (let [tax (reasoning/taxonomy kb)
         ms  (filterv #(and (= 1 (nm/arity %)) (symbol? (nm/functor %))
@@ -2724,7 +2740,7 @@
     (distinct (concat [nat-read/universal-context (nat/context-for-check kb form)] ks))))
 
 (defn- declarations-over
-  "`declaration-reader`'s reader over each context of `contexts`: a declaration visible
+  "`declaration-reader`'s view context over each context of `contexts`: a declaration visible
   from any of them is read, and the `::stored?` presence check is the index's, one answer
   for all of them."
   [kb pred contexts]
@@ -2738,7 +2754,7 @@
          ::stored? (boolean (some #(% ::stored? functor) readers)))))))
 
 (defn- memberships-over
-  "A `term -> memberships` reader over each context of `contexts`, the types the union of
+  "A `term -> memberships` view context over each context of `contexts`, the types the union of
   what each sees.  `:context` is CxUniverse, whose `genl` closure is every context's, an
   over-selection no check refuses on."
   [kb contexts]
@@ -2876,7 +2892,7 @@
   position types it (an `args` through its `(argAndRest P 1 T)` twin; on a
   `type_relation_predicate`, `predicate` at `:level :kind`); a `(quotedArg P n T)` at a type
   `self-denoting?` accepts types it as a `T` literal.  `pending`, when given, is the demand
-  of a declaration not yet stored, read as stored (`pending-constraints`).  `:via` names the
+  of a declaration not yet stored, taken as stored (`pending-constraints`).  `:via` names the
   super-predicate a constraint was written of.  Declarations are walked in
   `in-content-order`.
 
@@ -2954,7 +2970,7 @@
 (defn- variable-clash-problem
   "The first pair of constraints on one of rule `inner`'s variables that no term
   satisfies at once, read from `context`, or nil.  `pending` is an optional declaration
-  demand read as stored (`pending-constraints`).
+  demand taken as stored (`pending-constraints`).
 
   Only two **instance** demands can convict: `disjoint` says two types share no
   instance, and a membership is what each of these constraints asks for — the
@@ -3008,13 +3024,13 @@
       h)))
 
 (defn- declared-positions-global
-  "`[{position #{type …}} kind-types]` for the functor `pred`, read as stored over every
+  "`[{position #{type …}} kind-types]` for the functor `pred`, taken as stored over every
   context: the type each `arg`, `genlArg` or `quotedArg` declaration on `pred` or a
   predicate above it places on a position, as `literal-variable-constraints` reads it,
   and the set of every `argAndRest` type on `pred` or above it, which bounds what that
   reading places on any position.
   A superset of what `literal-reader` reads from any one context.  The declaring
-  predicates above `pred` are read off one memo per kind for the pass
+  predicates above `pred` are derived from one memo per kind for the pass
   (`tax/genls-global-among`), so a pass costs the `genl` edges above its functors once
   rather than a closure per functor."
   [kb tax pred]
@@ -3050,7 +3066,7 @@
                t)))]))
 
 (defn- clash-possible?
-  "Can a reader at some context read a clash between two constraints on one of rule
+  "Can a view context at some context read a clash between two constraints on one of rule
   `inner`'s variables (`variable-clash-problem`)?  The constraints are read over every
   context as stored (`declared-positions-global`), and a pair is tested unscoped with no
   `siblingDisjointException` (`tax/separation-test`), so false means no context
@@ -3104,7 +3120,7 @@
   `{:kind :pred :pos :type}`, the kind being the violation a tuple breaking it is
   convicted of, with `:trigger-pos` and `:trigger-type` for an `interArg` and
   `:trigger-pos` and `:trigger-value` for an `interArgEqual`, which demands what `arg`
-  does of the tuples its value triggers.  `arg1`, `arg2` and `arg3` read as `arg` at
+  does of the tuples its value triggers.  `arg1`, `arg2` and `arg3` taken as `arg` at
   their position."
   [chk]
   (let [[f pred a b c d] chk
@@ -3165,7 +3181,7 @@
 (defn- believed-reader
   "A `(fn [handles vantage])`: does `vantage`, or a context below it, believe every handle
   of `handles` (`res/believed-at?`)?  Below `vantage` an `except` can hide a handle or take
-  a defeat out of force, so the contexts read are one per reader class the contexts
+  a defeat out of force, so the contexts read are one per view-context class the contexts
   stating an `except` split them into (`tax/reader-classes`).  One `exc/belief-hidden-fn` is held per context
   for a caller's one pass over many handles."
   [kb]
@@ -3198,7 +3214,7 @@
   context, over the trie children read in every context
   (`reads/as-stored-atoms-at-global`), and only a convicted argument's tuples are read: a
   tuple in a context `context` sees from `context`, one below it from its own context.  A
-  value at the position is read off the functor.  An
+  value at the position is derived from the functor.  An
   `interArg` tuple is convicted only where its trigger argument believes the trigger type,
   and an `interArgEqual` tuple only where its trigger argument is the value."
   [kb chk context]
@@ -3241,7 +3257,7 @@
                         :let  [s (p/get-sentex recs h)]
                         :when (tuple? s v types)]
                     s)
-          ;; a value has no argument root, so its tuples are read off the functor
+          ;; a value has no argument root, so its tuples are derived from the functor
           values  (for [p     specs
                         :let  [vs (into #{} (remove sx/indexable-term?)
                                         (reads/as-stored-atoms-at-global idx p pos))]
@@ -3317,7 +3333,7 @@
   `context` does not see places its derived membership in the context below that sees
   both (docs/argtypes.md, \"Where a mint is placed\"), and the conviction there is the
   clash that membership forms.  Only the declarations `context` does not see are read
-  there.  The declarations are read off each kind's argument root
+  there.  The declarations are derived from each kind's argument root
   at the predicate and the predicates above it, narrowed to the contexts below
   `context`, so a context with no descendant reads nothing.  The predicates above are
   read over every context (`tax/genls-global`), since a `genl` edge stated below
@@ -3358,7 +3374,7 @@
   believed match of its complement (`(not S)` for a positive `S`, `S` for a denial) that
   `res/matches-visible` answers from `context`, whose handle `res/holding-class` reads
   `:monotonic` and whose path to the complement crosses only `genl` and `genlInverse`
-  edges the reader holds at `:monotonic` (`res/contrapositive-predicates`).  Each such
+  edges the view context holds at `:monotonic` (`res/contrapositive-predicates`).  Each such
   match is named in `:clashes-with`, in content order; nil when there is none.
 
   A positive forced-monotonic literal (`decide/forced-literal?`) is never refused here:
@@ -3500,7 +3516,7 @@
   the stored one, as `arg-position-problem` reads a declaration.  It names up to ten in
   `:clashes-with` and their number in `:count`, or nil.  A relation's length is read the
   same at every context, so a declaration in any context counts, and the declaring
-  predicates are read off the KB-wide `tax/props` sets, each declaration then read for
+  predicates are derived from the KB-wide `tax/props` sets, each declaration then read for
   belief (`believed-reader`)."
   [kb chk mono?]
   (let [tax     (reasoning/taxonomy kb)
@@ -3551,7 +3567,7 @@
         [f a b] (when (sequential? chk) chk)
         k       (when (sequential? chk) (nm/arity chk))
         ;; declarers and the types below irp are KB-wide supersets; `stored` keeps the
-        ;; candidates that are IN, and `hits` those `believed-reader` reads as believed
+        ;; candidates that are IN, and `hits` those `believed-reader` means believed
         declarers (tax/props tax (tax/arg-declaration-props 'genlArg))
         write   (cond
                   (and (= 1 k) (sym? f) (sym? a) (contains? declarers a))   :membership
@@ -3627,9 +3643,9 @@
   "The `:disjoint-related` violation for a write `chk` in `context` that relates a type to
   a `genl` ancestor beside a believed `disjoint`.  It covers a `(disjoint a b)` a `genl`
   path relates at `context` or below it, and a `genl` edge or cover completing a path
-  between a stored, believed `disjoint`'s arguments at a reader seeing both.
+  between a stored, believed `disjoint`'s arguments at a view context seeing both.
   `:clashes-with` names the route's edges or the stored declaration.  The closure is read
-  scoped at the reader (`related/interval-supporters`, `tax/genl?`).  `try-assert` asks
+  scoped at the view context (`related/interval-supporters`, `tax/genl?`).  `try-assert` asks
   this (`*refuse-clashes?*`); `assert` stores the write.  See docs/nmtms.md."
   [kb chk context]
   (let [tax  (reasoning/taxonomy kb)
@@ -4025,7 +4041,7 @@
   The constant `assert` mints carries the function's result types and not the inputs, so
   the assert path asks this over the sentence as written, from the writer's vantage, and a
   refused sentence leaves no constant behind.  `check`, which does not mint, asks it too.
-  A head application's inputs are read as an argument application's are, and the
+  A head application's inputs are taken as an argument application's are, and the
   arguments meet the declarations of the term the head reifies to
   (`nat/heads-for-check`).  A stored denial's conviction (`:denied?`) throws only where the
   entry point refuses or reports it: `try-assert` refuses it and `check` reports it, and
@@ -4103,7 +4119,7 @@
   and by a context-valued function's computed `genlCx` edge.  Content the engine stores
   on its own behalf (a lift's copy, a merge's twin, an argument-type mint) asks
   `derivation-violation` instead, so its arbitrable clash is stored and decided at each
-  reader."
+  view context."
   [kb sentence context]
   (let [chk   (checked-sentence kb sentence)
         types (kb/membership-reader kb context)
@@ -4114,7 +4130,7 @@
 (defn arg-position-violation
   "The `:arg-position` violation the **stored declaration** `sentence` commits in
   `context`, or nil — a constraint on a position its predicate does not have
-  (`position-problem`, through `checked-sentence` as at the entry point).  The reader is
+  (`position-problem`, through `checked-sentence` as at the entry point).  The view context is
   `vaelii.impl.integrity`'s `stranded-declarations`: a stranded declaration constrains
   nothing and mints nothing, so it is a sweep question rather than a settle one
   (docs/taxonomy.md)."
@@ -4126,15 +4142,13 @@
 (defn check-sentex-ground
   "`check-ground` over `s`, the sentex already built from `sentence` in `context`: throw
   `:not-ground` when `s` is not a rule and has a free variable, unless `sentence` is a
-  schematic equation or a `defn*` definition.  A variable inside a `(Quote …)` or bound
-  by a quantifier is not free (`sx/closed?`)."
+  `defn*` definition.  A variable inside a `(Quote …)` or bound by a quantifier is not
+  free (`sx/closed?`)."
   [s sentence context]
   (when (and (nil? (:antecedent s)) (not (sx/closed? s))
-             (not (rewrite/schematic-equation? sentence))
              ;; a `defn*` collection definition carries the member variable `?x` in
-             ;; its condition argument, the way a schematic equation carries its schema
-             ;; variables — it is stored to retract and belief-follow, and it expands
-             ;; into the rules where those variables belong (docs/defns.md)
+             ;; its condition argument — it is stored to retract and belief-follow, and
+             ;; it expands into the rules where those variables belong (docs/defns.md)
              (not (sx/defn-sentence? sentence)))
     (throw (ex-info (str "not ground: " (pr-str sentence)
                          " contains a variable — a fact must be ground"
@@ -4146,12 +4160,9 @@
   open formula, and stored as a premise `unify` would match it against any goal.  Universal
   claims are written as rules (`check-range-restricted`).
 
-  Rule-ness is read off the canonicalized record, since `implies`, `set/*Rule` wrappers and
-  their nesting all canonicalize into `:antecedent`.  A schematic equation
-  `(equals (fatherOf (fatherOf ?x)) (grandfather_of ?x))` is the exception: its variables
-  belong to a term-rewriting schema and it is stored as an oriented rewrite rule
-  (docs/equality.md).  `check-sentex-ground` is the same check over a built sentex, as a dump
-  import holds."
+  Rule-ness is derived from the canonicalized record, since `implies`, `set/*Rule` wrappers and
+  their nesting all canonicalize into `:antecedent`.  `check-sentex-ground` is the same
+  check over a built sentex, as a dump import holds."
   [kb sentence context]
   (check-sentex-ground (res/kb-sentex kb sentence context) sentence context))
 
@@ -4217,19 +4228,19 @@
 
 (defn forced-monotonic?
   "Is `literal` in the forced-monotonic set (`decide/forced-literal?`, docs/nmtms.md,
-  \"The forced-monotonic set\"): over every reader, or under the forced-monotonic reading
+  \"The forced-monotonic set\"): over every view context, or under the forced-monotonic reading
   `on?`."
   ([kb literal] (decide/forced-literal? kb literal))
   ([kb literal on?] (decide/forced-literal? kb literal on?)))
 
 (defn union-reading
-  "The forced-monotonic reading over every reader: `decide/forced-monotonic?` on the
+  "The forced-monotonic reading over every view context: `decide/forced-monotonic?` on the
   taxonomy of `kb`."
   [kb]
   (partial decide/forced-monotonic? (reasoning/taxonomy kb)))
 
 (defn firing-bindings
-  "The bindings of the stored firing `jid`, read off its record: the network keeps none
+  "The bindings of the stored firing `jid`, derived from its record: the network keeps none
   (`jtms/graph-just`).  nil when no record is stored."
   [kb jid]
   (:bindings (p/get-justification (:records kb) jid)))
@@ -4241,7 +4252,7 @@
   is convicted unless its rule is a `decide/forced-rule?` at the firing's `bindings` and antecedent
   handles `antes` with no believed `exceptWhen`.  A convicted firing is held void (the
   `:void` forced set), and the violation names the antecedents not forced-monotonic at the
-  firing (docs/nmtms.md).  The 3-arity reads the conclusion over every reader and the rule as stored; `on?` is the
+  firing (docs/nmtms.md).  The 3-arity reads the conclusion over every view context and the rule as stored; `on?` is the
   forced-monotonic reading of the conclusion (`network-void?`)."
   ([kb rule-handle conseq]
    (forced-conclusion-violation kb rule-handle conseq (union-reading kb) nil nil))
@@ -4269,9 +4280,9 @@
 (defn network-void?
   "Is a firing of the rule at `rule-handle` concluding `conseq` held void in the network
   (the `:void` forced set): convicted with the conclusion read on the baseline set
-  (`decide/global-reading`) and the antecedents on the union over every reader.  A
+  (`decide/global-reading`) and the antecedents on the union over every view context.  A
   conclusion forced-monotonic only by a declaration stated outside CxUniverse is valid in the
-  network, and the read walk voids the firing at a reader that sees the declaration
+  network, and the read walk voids the firing at a view context that sees the declaration
   (`exc/forced-void`).  `bindings` and `antes` are the firing's (`forced-conclusion-violation`)."
   ([kb rule-handle conseq] (network-void? kb rule-handle conseq nil nil))
   ([kb rule-handle conseq bindings antes]
@@ -4291,7 +4302,7 @@
   family holds (`argument/held?`, `argument-conviction`), a tuple whose length breaks
   its functor's (`arity/inert-tuple?`, docs/taxonomy.md, \"Arity\"), or a literal or denial
   of a predicate a believed `(not_assertible P)` marks?  The mark is read KB-wide: it is
-  forced decontextualized and forced monotonic, so no reader sees it otherwise."
+  forced decontextualized and forced monotonic, so no view context sees it otherwise."
   [kb sx]
   (boolean (or (argument/held? kb (:id sx))
                (and (not (rules/rule? sx))
@@ -4333,11 +4344,11 @@
 
 (defn- declared-firings
   "The ids of the firings of every stored rule that can conclude a predicate a declaration
-  makes forced-monotonic (`decide/declared`), or its denial, whose conclusion a reader that
+  makes forced-monotonic (`decide/declared`), or its denial, whose conclusion a view context that
   sees an IN declaration of its predicate sees (`tax/contexts-seen-with-global`).  The
   rules are those filed under the predicate's consequent key or the variable-consequent
   key, and the rules under `not` whose concluded literal has that functor or a variable
-  one.  Read off the rule index and the unscoped `genlCx` closure in every context, since
+  one.  Taken from the rule index and the unscoped `genlCx` closure in every context, since
   `vaelii.core/violations` is a whole-KB report, so the cost is those rules' firings and
   not the predicates' fact extent."
   [kb]
@@ -4376,7 +4387,7 @@
         (into [] (keep (fn [[jid f x]] (when (contains? (seen f) x) jid))) firings)))))
 
 (defn forced-conclusion-entries
-  "The `:forced-conclusion` violations `forced-conclusion-violation` reads over every reader
+  "The `:forced-conclusion` violations `forced-conclusion-violation` reads over every view context
   of the firings in the `:void` forced set and the `declared-firings`.  A firing has none
   when its rule concludes the same sentex through a valid firing it does not convict
   (`jtms/justification-confers`) whose handles the conclusion's context believes.  Each
@@ -4436,7 +4447,7 @@
 (defn- forcing-moves
   "Add to `acc` the forced memberships that move for the stored sentex `sx` and for the
   firings that conclude it or that its rule informs, as `{[kind on?] [id …]}`.  With
-  `matched?`, the firings citing `sx` as an antecedent are read as well."
+  `matched?`, the firings citing `sx` as an antecedent are taken as well."
   [kb matched? acc sx]
   (let [tms  (reasoning/tms kb)
         recs (:records kb)
@@ -4523,7 +4534,7 @@
   sentex mentioning `pred` and their firings.  A declaration elsewhere moves no denial's
   `:out` membership, so its reach is the rules reading or concluding `pred`, the rules with
   a variable consequent among them, their firings, and the firings citing a literal of
-  `pred`: read off `pred`'s literals on a leave, and the `released-moves` on a join
+  `pred`: derived from `pred`'s literals on a leave, and the `released-moves` on a join
   (`joined?`).  Both read every context, since the forced sets are network state."
   ([kb pred global?] (force-reach! kb pred global? false))
   ([kb pred global? joined?]
@@ -4567,8 +4578,10 @@
             :when (and (sx/negation? s) (forced-monotonic? kb (second s))
                        (not (jtms/premise? tms h))
                        (empty? (jtms/supports tms h)))]
-      (p/mark-premise (:records kb) h :default)
-      (jtms/add-premise tms h :default))))
+      (theory/updating-digest! kb h
+                               (fn []
+                                 (p/mark-premise (:records kb) h :default)
+                                 (jtms/add-premise tms h :default))))))
 
 ;; ---- an argument that fails its declared type is held inert ---------------------
 ;;
@@ -4689,7 +4702,7 @@
                  js))))
 
 (defn held-argument-entries
-  "The violations of the stored sentexes the argument family holds, read off the stored
+  "The violations of the stored sentexes the argument family holds, derived from the stored
   state: `:inert-argument` for a fact and `:inert-rule` for a rule a generator alone did not
   conclude (`generated-only?`), `:sentence` the
   stored spelling, `:context` its context and `:detail` its conviction
@@ -4716,7 +4729,7 @@
 (defn- constrained-functor
   "`(fn [f])`: does some stored argument declaration name `f` or a predicate above it
   (`tax/arg-declaration-props`, over the unscoped closure)?  Memoized per functor.  The
-  answer filters candidates over every reader, and each candidate is decided again from
+  answer filters candidates over every view context, and each candidate is decided again from
   its own context (`argument-conviction`)."
   [tax]
   (let [prop-sets (into [] (comp (map #(tax/props tax %)) (filter seq)) (vals tax/arg-declaration-props))
@@ -4835,7 +4848,7 @@
   inert among the tuples of the predicates `preds`, stated in a context that sees `d`'s.  For
   a declaration with per-argument demands (`declaration-demand`, `covering-demands`), the
   distinct atoms at each position it types are tested (`held-demand-test`) and only a
-  convicted atom's tuples are read.  A value at the position is read off the functor and
+  convicted atom's tuples are read.  A value at the position is derived from the functor and
   tested from its fact's context, only when some value convicts from a context stating the
   predicate.  A compound is read for a `quotedArg` demand alone, when one is stored there
   (`reads/as-stored-tokens-at-global`) and the declared type is separated from some compound
@@ -4870,7 +4883,7 @@
                         (range (:from dm) (inc (reduce max 0 (reads/as-stored-shape-lengths idx p)))))
                 :let  [ts (pass-read [::tokens-at p pos] #(reads/as-stored-tokens-at-global idx p pos))
                        xs (pass-read [::atoms-at p pos] #(into #{} (remove sx/subterm-mark?) ts))
-                       ;; a value has no argument root, so its tuples are read off the
+                       ;; a value has no argument root, so its tuples are derived from the
                        ;; functor and tested from each fact's context: a context below
                        ;; `d`'s can convict a value `d`'s context does not
                        vs (into #{} (remove sx/indexable-term?) xs)
@@ -4988,7 +5001,7 @@
 (defn- declarations-below
   "The stored argument declarations naming a type at or below one of the types `ends`,
   read in one pass over every stored declaration.  The ends above each declared type are
-  read off one memo (`tax/genls-global-among`), so the types above many declared types
+  derived from one memo (`tax/genls-global-among`), so the types above many declared types
   are walked once for all of them and for every end.  Read over every context's edges: a
   superset `argument-conviction` decides again from each sentex's own context."
   [kb tax ends]
@@ -5075,32 +5088,32 @@
 
 (def ^:dynamic *whole-move-sweeps?*
   "True reads every `genlCx` move whole, as before the moves were split by what each
-  reader gains (`tax/context-move`'s `:gains`): the settle's merge and argument-type
+  view context gains (`tax/context-move`'s `:gains`): the settle's merge and argument-type
   sweeps (`special/move-groups`), its mint withdrawal, and the argument holds
-  (`gained-ends-candidates`) over every reader under a moved edge.  The reference
+  (`gained-ends-candidates`) over every view context under a moved edge.  The reference
   `genlcx_move_gain_test` holds the split against."
   false)
 
 (def gain-side-blockers
-  "The functors whose sentex, stated in a context a `genlCx` move gives a reader, changes
-  what the content the reader already saw means to it: a cached relation (a mark, a
+  "The functors whose sentex, stated in a context a `genlCx` move gives a view context, changes
+  what the content the view context already saw means to it: a cached relation (a mark, a
   declaration, a `genl` edge, an equality), an arity binding, a function's result
   declaration (`nat/result-types`, which types every application of the function), an
   `except`, a `defeat` and a definition (`sx/defn-predicates`).  A gain stating none of
-  them shows the reader facts alone, and a sweep may read what those facts meet in place
-  of what the reader saw (`plain-gain?`)."
+  them shows the view context facts alone, and a sweep may read what those facts meet in place
+  of what the view context saw (`plain-gain?`)."
   (-> (set pr/cached)
       (into '[arity result genlResult resultArg])
       (conj sx/except-functor sx/defeat-functor)
       (into sx/defn-predicates)))
 
 (defn plain-gain?
-  "May a sweep of a group of readers a `genlCx` move gives the contexts `gain`
+  "May a sweep of a group of view contexts a `genlCx` move gives the contexts `gain`
   (`tax/context-move`'s `:gains`) read what the facts of `gain` meet in place of what the
-  readers saw?  When `gain` states none of the `gain-side-blockers`, and no context the
-  readers see, `seen`, states an `except`: then every pair, meeting or verdict the move
-  changes for such a reader holds a fact stored in `gain` and visible to the reader.  An
-  `except` the readers see can hide a fact of `gain` from them, which a sweep from
+  view contexts saw?  When `gain` states none of the `gain-side-blockers`, and no context the
+  view contexts see, `seen`, states an `except`: then every pair, meeting or verdict the move
+  changes for such a view context holds a fact stored in `gain` and visible to the view context.  An
+  `except` the view contexts see can hide a fact of `gain` from them, which a sweep from
   `gain`'s side would read past."
   [kb gain seen]
   (let [idx (:index kb)
@@ -5110,7 +5123,7 @@
 
 (def ^:private gain-term-posting-limit
   "The most postings a term named in a `genlCx` move's gain may hold for the argument holds
-  to read the term's postings (`gained-ends-candidates`); past it the group's readers'
+  to read the term's postings (`gained-ends-candidates`); past it the group's view contexts'
   constrained tuples are read instead."
   4096)
 
@@ -5118,30 +5131,28 @@
   "The stored facts and rules whose argument hold the `genlCx` edges `edges` entering the
   active set can move, their lower ends having only gained edges since the hold was last read
   (`tax/shrinks-since`, `tax/grows-since`), or nil when the moves are read whole: while an
-  `except` the edge's readers see reaches a `genlCx` supporter, or past `tax/move-gain-readers`.
+  `except` the edge's view contexts see reaches a `genlCx` supporter, or past `tax/move-gain-readers`.
 
-  Each edge is read as a move beside every other (`tax/context-move`'s `:gains`, with `edges`
-  as `off`).  A verdict moves only at a reader the move gives a context.  Per group of such
-  readers: when the gain states facts alone (`plain-gain?`), the sentexes in a reader's
-  context naming a term a membership stored there types, each term read off its postings up
+  Each edge is taken as a move beside every other (`tax/context-move`'s `:gains`, with `edges`
+  as `off`).  A verdict moves only at a view context the move gives a context.  Per group of such
+  view contexts: when the gain states facts alone (`plain-gain?`), the sentexes in a view context's
+  context naming a term a membership stored there types, each term derived from its postings up
   to `gain-term-posting-limit`; else the tuples of `functors` and the rules stored in the
-  readers' contexts."
+  view contexts' contexts."
   [kb tax edges functors]
   (let [idx    (:index kb)
         recs   (:records kb)
-        sups   {:supports? #(= 'genlCx (nm/functor (some-> (p/get-sentex recs %) sx/body)))
-                :count     (reads/stored-count-with-functor idx 'genlCx)
-                :handles   #(reads/as-stored-with-functor idx 'genlCx)}
+        sups   (tax/context-supporters tax)
         edges  (vec (sort-by #(mapv nm/print-key %) edges))
         shared (tax/pass-reach tax edges)
-        usable? (fn [a b] (not (reads/stored-opposed? idx (list 'genlCx a b))))]
+        batch  (tax/move-batch kb edges :argument-check)]
     (when-not *whole-move-sweeps?*
       (let [groups  (reduce (fn [acc [l p :as e]]
                               (if (nil? acc)
                                 acc
                                 (let [seen (delay ((:seen-of shared) e))
                                       ex   (exc/genlCx-except-contexts kb sups @seen)]
-                                  (when-let [gs @(:gains (tax/context-move tax l p ex usable? edges seen))]
+                                  (when-let [gs @(:gains (tax/context-move tax l p ex (:usable? batch) batch seen))]
                                     (into acc gs)))))
                             [] edges)]
         (when groups
@@ -5270,7 +5281,7 @@
                                          ;; facts are dropped by the filter below
                                          (when (seq cxs)
                                            ;; an end that only gained edges is read by what
-                                           ;; its readers gain, the others whole
+                                           ;; its view contexts gain, the others whole
                                            (let [shrunk (tax/shrinks-since tax :genlCx gc)
                                                  grows  (tax/grows-since tax :genlCx gc)
                                                  edges  (into [] (filter (fn [[a b]] (and (contains? cxs a)
@@ -5324,7 +5335,7 @@
   semantics (`uncleared-forcing`).  The test reads the taxonomy keys the handle installs,
   one read through the supporter cache, and fetches no record: a declaration installs the
   `[:prop kind predicate]` key its sentence names.  A KB storing no `declaration-kind`
-  functor answers nil off one count read per functor.  `where` names the entry point."
+  functor answers nil off one count fetch per functor.  `where` names the entry point."
   [kb handle where]
   (let [ix (:index kb)]
     (when (some #(pos? (long (reads/stored-count-with-functor ix %))) (keys declaration-kind))
@@ -5374,7 +5385,7 @@
 (defn- nippy-storable?
   "Does a value of `v`'s class survive a nippy freeze *and* thaw without throwing, the pair
   the durable log runs on write and read?  Not a `=` round-trip and not freeze alone.  The
-  thaw is the one the durable readers run (`vaelii.impl.io.thaw`).  Memoized by class
+  thaw is the one the durable view contexts run (`vaelii.impl.io.thaw`).  Memoized by class
   (`storable-class-cache`).  Only an `Exception` is a verdict: an `Error` such as an
   `OutOfMemoryError` says nothing about the class, so it propagates uncached and does not
   refuse every later value of that class until the process exits."
@@ -5622,7 +5633,7 @@
   a term an `indeterminate_term` (docs/predall.md).
 
   Two names carry the indeterminacy half.  `indeterminate_term` is the category, and a
-  subkind needs no name because `wff/negation-walk` reaches the readers of every predicate
+  subkind needs no name because `wff/negation-walk` reaches the view contexts of every predicate
   in its `genls-global` closure.  `genl` is the second: a rule concluding `genl` mints a
   subkind the taxonomy does not hold yet.  This over-approximation refuses a rule set that
   reads `different` and concludes any `genl`.  The edges run to the concluding relation,
@@ -5677,7 +5688,7 @@
   query frames (`rules/watched-predicates`): a cycle runs through what an exception reads,
   and an exception that is an `(unknown S)` is a negative dependency on `S`'s predicate.
 
-  Antecedents are read as dependency predicates, not index keys
+  Antecedents are taken as dependency predicates, not index keys
   (`rules/dependency-predicates`).  The consequent is `:concludes-any?` for a rule concluding
   `(?p …)` that chains (`rules/consequent-index-pred`).  An inert rule concludes nothing."
   ([kb handle rule-sentex]
@@ -5736,7 +5747,7 @@
   `f` maps a predicate to the stored rule nodes reading it in content order, and with no
   argument answers every stored rule node, and `s` maps an upward closure to the starts of
   a `genl` edge's walk (`wff/negation-starts`).  Each is memoized: the node per rule
-  handle and shared rule shape, readers per predicate, starts per closure. The rest is what
+  handle and shared rule shape, view contexts per predicate, starts per closure. The rest is what
   `stratification-graph-current?` compares: the index and taxonomy it read, the two
   closed-extent mark sets, and `:believed`, each exceptWhen meta-sentex a node read with
   whether it was believed.  It reads every context and the marks unscoped: the graph is a
@@ -5798,7 +5809,7 @@
 (defn- stratification-graph-current?
   "Does the stored graph `g` still answer for `kb`?  A rule or a re-check posting written
   since, or a rule's slots moving, empties the memo it sits in
-  (`rules/*stratification-memo*`); what else a node or a reader read is compared here:
+  (`rules/*stratification-memo*`); what else a node or a view context read is compared here:
   the stores and the taxonomy, the closed-extent mark sets by identity, unscoped as the
   graph reads them, and the belief of each exceptWhen meta-sentex a node read."
   [kb g]
@@ -5824,7 +5835,7 @@
         g))))
 
 (defn rule-shape-reader
-  "A rule-shape reader for one read-only call, sharing the write's stratification graph.
+  "A rule-shape read function for one read-only call, sharing the write's stratification graph.
   Acquire again after writes: rule-index and rule-slot changes retire that graph. Premise
   strength is nil, not a shape field. Without a bound memo, each read goes to the store."
   [kb]
@@ -5834,18 +5845,18 @@
 
 (defn- stratification-readers
   "Predicate -> the rule nodes reading it, positively or negatively, in content order;
-  with no argument, every rule node.  `wff/negation-walk` steps from a rule to the readers
+  with no argument, every rule node.  `wff/negation-walk` steps from a rule to the view contexts
   of each predicate at or above its consequent.
 
-  A reader is found through the rule index: the antecedent postings under the predicate
+  A view context is found through the rule index: the antecedent postings under the predicate
   (every `[:not f]` key for `not`), the re-check postings under it, and the antecedent
   postings under `different` or `[:not P]` where a `different` antecedent or a closed extent
   makes the predicate negative.  Belief is unread: refusing a stratified rule set is
   annoying and accepting an order-dependent one is a correctness hole.  The two-arity adds `pending`, the rule or
-  exception being added, after the stored readers of each predicate it reads, in place of
+  exception being added, after the stored view contexts of each predicate it reads, in place of
   any stored node with its id, so a one-rule cycle through an exception is seen.
 
-  Stored nodes and readers are memoized (`stratification-graph`) for one check, or, where
+  Stored nodes and view contexts are memoized (`stratification-graph`) for one check, or, where
   `rules/*stratification-memo*` is bound, until a rule, a re-check posting, a closed-extent
   mark or an exception's belief moves (docs/exceptions.md, \"The search\").  The
   `closed_extent` mark is read unscoped."
@@ -5898,7 +5909,7 @@
         antes             (rules/dependency-predicates inner)
         ;; negatives: the exception's predicates, the `unknown` antecedents', the
         ;; **aggregate** bodies' *and* the predicate of a `(not (P …))` a closed extent
-        ;; reads as NAF, as an antecedent or inside either kind of query.  All four read
+        ;; means NAF, as an antecedent or inside either kind of query.  All four read
         ;; what the KB believes rather than a fact the firing names, so a cycle through any
         ;; of them is unstratified — a rule whose count is over a relation the rule itself
         ;; concludes has no settled answer, and which one it lands on would depend on
@@ -5992,7 +6003,7 @@
   and nothing else is filed there.
 
   The list is content-ordered, because `generator-cycle` names one in its refusal message and
-  the index cell is a set.  It is read as stored and includes a defeated generator, because a
+  the index cell is a set.  It is taken as stored and includes a defeated generator, because a
   cycle is a property of what the KB has written: a refusal that moved with belief would
   accept a program and refuse it after a retraction revives the rule that closes the loop."
   [kb]
@@ -6030,11 +6041,11 @@
              {} antes)]))
 
 (defn- separated-everywhere?
-  "Does every reader deny an instance of the type `a` membership of the type `b`?  True
+  "Does every view context deny an instance of the type `a` membership of the type `b`?  True
   for a separation route (`tax/separation-routes`) that CxUniverse reads through
   `:monotonic` supporters alone (`tax/monotonic-route-witness`), and that no stored
-  `siblingDisjointException` exempts.  Every context sees CxUniverse, so no reader below
-  reads less of the route, and no exception a reader below sees spares the pair."
+  `siblingDisjointException` exempts.  Every context sees CxUniverse, so no view context below
+  reads less of the route, and no exception a view context below sees spares the pair."
   [kb a b]
   (let [tax (reasoning/taxonomy kb)]
     (boolean
@@ -6050,7 +6061,7 @@
   True when `c` is an application whose function has a `result` type visible at
   CxUniverse that is `separated-everywhere?` from a type `types` reads of `r`.  An
   application denotes an instance of each result type of its function, at `:monotonic`
-  since `result` is forced-monotonic (core.txt).  A reader denies the application each
+  since `result` is forced-monotonic (core.txt).  A view context denies the application each
   type separated from that result everywhere."
   [kb types c r]
   (boolean
@@ -6234,7 +6245,7 @@
                           levels))]
     (doseq [[i level dir] (map vector (range) levels dirs)
             :when         (:generated level)]
-      (when (seq (nth (sx/peel-rule-wrapper (:consequent level)) 2))
+      (when (some? (nth (sx/peel-rule-wrapper (:consequent level)) 2))
         (throw (ex-info (str "the rule a generator generates cannot carry an exceptWhen:"
                              " an exception is stored as a meta-sentex against the rule's"
                              " handle, and a firing has no way to split one off, so it"
@@ -6260,22 +6271,25 @@
                        :cycle cyc})))))
 
 (defn check-rule-shape
-  "The refusals of `check-rule!` that read nothing from the KB, in its order: a `do/`
-  imperative anywhere in the rule, an `or` no expansion removes, a consequent variable no
-  antecedent binds, an open NAF literal, and a variable antecedent functor on a rule that
-  is not `:inert` (an inert rule runs in neither engine, so the index owes it nothing).
-  `check-rule!` runs this first, and a dump import runs it over each rule frame, which
-  may not read the KB: a declaration or rule the frame depends on may arrive later in
-  the stream (docs/naming.md)."
+  "The refusals of `check-rule!` that read nothing from the KB, in its order.  The list
+  holds a `do/` imperative anywhere in the rule, an `or` no expansion removes, a
+  consequent variable no antecedent binds, and an open NAF literal.  It also holds a
+  variable functor in an `exceptWhen` exception literal.  A variable antecedent functor on
+  a rule that is not `:inert` is refused too; an inert rule runs in neither engine, so the
+  index owes it nothing.  `check-rule!` runs this first.  A dump import runs it over each
+  rule frame, which may not read the KB: a declaration or rule the frame depends on may
+  arrive later in the stream (docs/naming.md)."
   [sentence]
   (let [inner       (rules/inner-rule sentence)
-        [direction] (sx/peel-rule-wrapper sentence)]
+        [direction _ exc] (sx/peel-rule-wrapper sentence)]
     ;; on the sentence **as written**, not on `inner`: `inner-rule` peels the
     ;; `exceptWhen` wrapper and takes the exception query with it, so guarding the
     ;; inner rule let an imperative through in the one rule slot that is re-evaluated
     ;; most often
     (check-no-imperative sentence)
     (check-no-defeat sentence)
+    (when-let [p (sx/connective-problem sentence)]
+      (throw (ex-info (:message p) (dissoc p :message))))
     ;; An `or` the polycanonicalization can expand away is gone by the time `assert` or
     ;; the mint reaches here, since both store the *expansion*.  What is left is the rule
     ;; that could not be expanded: one over `rules/max-alternatives`, or one whose `or`
@@ -6287,7 +6301,8 @@
     ;; quantified or empty conjunction.  The sentex constructor runs these too; here
     ;; they run before anything is built, so `core/check`, which constructs no sentex,
     ;; predicts them.
-    (sx/check-naf-closed (rules/antecedents inner) (rules/consequent inner) nil)
+    (sx/check-naf-closed (rules/antecedents inner) (rules/consequent inner) exc)
+    (rules/check-exception-functors exc sentence)
     (when-not (= :inert direction)
       (rules/check-indexable-functors inner))))
 
@@ -6411,7 +6426,7 @@
              (= (get closed-extent-grant-arities f) (count sentence))))))
 
 (defn grant-closable-predicates
-  "The predicates a closed-extent grant would make a stored rule read as negation as failure
+  "The predicates a closed-extent grant would make a stored rule taken as negation as failure
   (`provers/closed-extent-rules`): each a closed `(not (P …))` antecedent names, and each a
   rule watched under `not` re-checks.  Read as stored."
   [kb]
@@ -6498,7 +6513,7 @@
 (defn- reflexive-negation-cycle
   "The cycle through negation that storing the mark `(reflexive r)` would close among the
   **stored** rules, with `:members` in its metadata, or nil.  The mark makes every rule
-  storing a merge reach the readers of `r` and of every predicate above it
+  storing a merge reach the view contexts of `r` and of every predicate above it
   (`wff/merge-reached`), read unscoped.  The walk is skipped for a mark `r` already carries, and where no
   rule has a negative edge or concludes a merge (`concludes-merge?`).  It runs over a
   detached copy of the taxonomy holding the mark (`wff/reflexive-negation-cycle`)."

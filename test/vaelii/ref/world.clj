@@ -63,7 +63,7 @@
      anti_transitive negates transitiveInArgInverse})
 
 (def separations
-  "The separations v1 admits: declarations a nogood family reads as grounds, each kept at
+  "The separations v1 admits: declarations a nogood family means grounds, each kept at
   the strength it was written at and defeated like a type `genl` edge (docs/reference.md,
   invariant 6)."
   '#{disjoint covering})
@@ -473,7 +473,7 @@
   (rules/rewrap-sentex (sx/sentence-of rx) rx))
 
 (defn- premise-sentence
-  "The write sentence of the stored premise `x`, read off `records`."
+  "The write sentence of the stored premise `x`, derived from `records`."
   [records x]
   (let [s (sx/sentence-of x)]
     (cond

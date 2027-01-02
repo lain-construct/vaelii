@@ -8,6 +8,7 @@
   docs/nat.md."
   (:require [vaelii.impl.datetime :as dt]
             [vaelii.impl.existence :as existence]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.naming :as nm]
@@ -93,7 +94,7 @@
 
 (defn authoritative-expression
   "The content-least of `exprs`: the one expression a reified constant denotes when an
-  unrepaired collision maps it to several.  Every reader of the map takes this one
+  unrepaired collision maps it to several.  Every view context of the map takes this one
   (docs/nat.md, Rename and remove)."
   [exprs]
   (nm/min-by-content-key identity exprs))
@@ -178,7 +179,7 @@
          distinct)))
 
 (defn times-meet?
-  "Do the times the contexts `a` and `b` cover share a moment, as the reader `context`
+  "Do the times the contexts `a` and `b` cover share a moment, as the view context `context`
   reads them: some time either covers meets some time the other covers, and `meet-pieces`
   of the pair is not empty.  A context that covers no time covers `Forever`, which meets
   every time.  The read binds the time filter off, so the time a `cxTimeOf` fact's own
@@ -245,8 +246,10 @@
           (p/put-justification (:records kb) just)
           (jtms/add-justification tms just)))
       (when-not stated?
-        (p/unmark-premise! (:records kb) h)
-        (jtms/suspend-premise tms h)))
+        (theory/updating-digest! kb h
+                                 (fn []
+                                   (p/unmark-premise! (:records kb) h)
+                                   (jtms/suspend-premise tms h)))))
     h))
 
 (defn- result-arg-declared
@@ -372,10 +375,10 @@
 (defn queue-split-uses!
   "Queue `[:reifiable-use f]` on `:respell` for each function `f` a ground application in
   `sentence` names whose `reifiable_function` mark, or a permuting mark of which, some
-  reader does not believe (`split-reifiable?`, `res/split-mark-entries`): the write
-  stores the use reified, and the settle's reconcile stores the spelling each reader
+  view context does not believe (`split-reifiable?`, `res/split-mark-entries`): the write
+  stores the use reified, and the settle's reconcile stores the spelling each view context
   reads (`chain/reconcile-reified!` with `marks-moved?` false).  One walk and no index
-  read on a KB whose reifiable and permuting marks every reader believes."
+  read on a KB whose reifiable and permuting marks every view context believes."
   [kb sentence]
   (when (names-reifiable-nat? kb sentence)
     (let [fs (into #{} (comp (filter #(and (sequential? %) (seq %) (symbol? (first %))))
@@ -444,11 +447,11 @@
 
 (defn- formula-rows-joined
   "The believed `natFormula` sentexes a `genlCx` edge can have joined into a collision.
-  `shown` holds the contexts a reader under the edge's lower context sees through the edge
+  `shown` holds the contexts a view context under the edge's lower context sees through the edge
   alone, and `terms` the merged terms the edge shows or derived.  The rows are those stored
   in `shown`, each row sharing a constant with one of them (a twin migration restated at a
-  reader), the rows `formula-rows` reads for `terms`, and each row sharing an expression
-  with one of those.  No row below the lower context is read unless one of them names it."
+  view context).  They also include the rows `formula-rows` reads for `terms`, and each row
+  sharing an expression with one of those.  No row below the lower context is read unless one of them names it."
   [kb shown terms]
   (let [tms   (reasoning/tms kb)
         ix    (:index kb)
@@ -544,12 +547,19 @@
 
 (defn- own-reading
   "`k`'s stored sentexes and its own-sentex test (`own-sentex-test`).  Nil when no
-  believed `natFormula` maps `k`, or when `k` is a `cx/` constant with a non-empty extent,
-  read by one `count-in-context` before the term-index read."
+  believed `natFormula` maps `k`, and nil when a premise or a disbelieved sentex is stored
+  in the `cx/` constant `k`.  A conclusion drawn there is among the sentexes, and is no use
+  of `k` when it rests on `k`'s own map (`orphans-in-cycle`).  An empty extent costs one
+  `count-in-context` before the term-index fetch, and a stated fact ends the fetch of one
+  that is not."
   [kb k]
-  (let [ctx? (nat-read/reified-context-symbol? k)]
-    (when-not (and ctx? (pos? (long (reads/stored-count-in-context (:index kb) k))))
-      (let [all  (kb/find-sentexes kb k)
+  (let [ctx?   (nat-read/reified-context-symbol? k)
+        tms    (reasoning/tms kb)
+        extent (when (and ctx? (pos? (long (reads/stored-count-in-context (:index kb) k))))
+                 (reads/as-stored-in-context (:index kb) k))]
+    (when (every? #(and (jtms/in? tms %) (not (jtms/premise? tms %))) extent)
+      (let [all  (into (vec (kb/find-sentexes kb k))
+                       (keep #(p/get-sentex (:records kb) %)) extent)
             live (filterv #(jtms/in? (reasoning/tms kb) (:id %)) all)]
         (when (denoted-expression kb (own-maps k live))
           {:all all :own? (own-sentex-test kb k all)})))))
@@ -563,7 +573,7 @@
 (defn orphan?
   "Is the reified constant `k` an orphan: is every stored sentex naming it one of its own
   (`own-sentex-test`)?  False when no believed `natFormula` maps `k`, and for a `cx/`
-  constant with a non-empty extent.  Uses count by storage; only the map read follows
+  constant holding a premise or a conclusion `own-handle?` does not accept.  Uses count by storage; only the map read follows
   belief.  Decided against the authoritative expression, the one `bookkeeping-handles`
   retracts for (docs/nat.md, Rename and remove).  A handle `own-handle?` accepts counts
   as `k`'s own."
@@ -884,7 +894,7 @@
     (if (= nat-read/no-match k) (constant-for nat-read/nat-namespace form) k)))
 
 (defn heads-for-check
-  "`sentence` with each literal head that is a ground reifiable application read as
+  "`sentence` with each literal head that is a ground reifiable application taken as
   `term-for-check` reads it, and every argument as written.  `vaelii.core/check`,
   `assert-inert` and the application-input check read a head through this, so they read
   the predicate `maybe-reify-nats` gives the sentence."
@@ -1019,7 +1029,7 @@
   constant whose stored map's expression holds a term already reached, at any nesting.
   Left out: a quoting predicate's row, a constant's own sentexes (`own-sentex-test`), and
   the uses of a constant an equality retired.  Nil when `root-uses` answers nil.  One
-  term-index read per term reached."
+  term-index fetch per term reached."
   [kb root root-uses]
   (loop [todo [root] seen #{root} rows {}]
     (if (empty? todo)
@@ -1092,8 +1102,8 @@
                       (some #(res/holds-variable-application? kb %) ls))))))
 
 (defn held-application-rules
-  "The stored rules `held-application?` holds, read off the rule extent of every context
-  (the `:held` forced set is one record every reader shares)."
+  "The stored rules `held-application?` holds, derived from the rule extent of every context
+  (the `:held` forced set is one record every view context shares)."
   [kb]
   (->> (reads/as-stored-rules-in-global (:index kb) :rule)
        (keep #(p/get-sentex (:records kb) %))
@@ -1133,7 +1143,7 @@
   variable-functor application (`res/names-variable-application?`), in content order:
   the rules whose hold a `formula` position of one of `preds` decides
   (`held-application?`).  Reads every context, and the `modal_predicate` mark KB-wide
-  (`tax/mention-marks`): the hold is one record every reader shares.  A negated
+  (`tax/mention-marks`): the hold is one record every view context shares.  A negated
   antecedent files under `[:not p]` (`rules/antecedent-key`), and a `(stored S)` or
   `(monotonic S)` antecedent under `S`'s key, so the lookup reads the negated bucket
   and the term index for the wrappers."
@@ -1155,7 +1165,7 @@
   "The stored rules a correspondence of `f` moving can re-spell back: each rule with an
   antecedent on a predicate of a stored correspondence declaration of `f`, or on one of
   `preds`, whose premise assertions record a written spelling (`spelled?`).  Reads every
-  context: a stored rule's spelling is one row every reader shares."
+  context: a stored rule's spelling is one row every view context shares."
   [kb f preds spelled?]
   (let [ix (:index kb)
         ps (into (set preds)

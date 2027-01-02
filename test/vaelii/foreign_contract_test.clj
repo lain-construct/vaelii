@@ -3,14 +3,14 @@
 (ns vaelii.foreign-contract-test
   "The plugin contract for `vaelii.impl.foreign`.
 
-  A foreign reader is a bridge to knowledge that predates this build, and every one of
+  A foreign format plugin is a bridge to knowledge that predates this build, and every one of
   them is finished the day its corpus has been converted once into the format we write.
   So none of them ships here: this engine reads its own dump format, and a bridge is a
   **separate artifact** that declares itself on the classpath.  Two halves to test, and
   this namespace is the one that can only be tested from a build with no plugin in it:
 
-    * nothing in this tree names a reader, carries one, or declares a format — so the
-      readers are somebody else's dependency and adding or dropping one changes no file
+    * nothing in this tree names a parser, carries one, or declares a format — so the
+      parsers are somebody else's dependency and adding or dropping one changes no file
       here;
     * a build with nothing registered refuses a foreign dump or corpus **by name**
       instead of half-reading it, and the extension point is what does the refusing.
@@ -31,13 +31,13 @@
            [java.nio.file.attribute FileAttribute]))
 
 ;; A dump reader map that omits a documented field, for the refusal test below.  A dump
-;; reader offers `{:name :versions :decode-frame :replay-belief!}` (docs/foreign.md); this
+;; parser offers `{:name :versions :decode-frame :replay-belief!}` (docs/foreign.md); this
 ;; one has `:decode-frame` and no `:versions` / `:replay-belief!`.
 ;; not `^:private`: it is referenced only through a quoted symbol by `foreign/register`
 ;; below (`requiring-resolve`), which a static unused-var check cannot see.
 (def versionless-dump-reader {:decode-frame identity})
 
-;; A dump reader that marks what it decoded, for the frame-discrimination test below.
+;; A dump parser that marks what it decoded, for the frame-discrimination test below.
 ;; Public for the same reason as the one above.
 (def marking-dump-reader {:decode-frame #(assoc % :decoded-by :foreign)})
 
@@ -52,17 +52,17 @@
 
 ;;; ── nothing here reads a foreign format ───────────────────────────────
 
-(deftest no-reader-ships-in-this-tree
-  (testing "no reader directory"
+(deftest no-format-plugin-ships-in-this-tree
+  (testing "no view context directory"
     (is (not (.exists (io/file "src/vaelii/impl/foreign")))
-        (str "a reader has moved back in-tree.  A bridge is a plugin: it lives in its "
+        (str "a view context has moved back in-tree.  A bridge is a plugin: it lives in its "
              "own artifact and declares itself in resources/vaelii/foreign.edn there")))
   (testing "and no manifest, so this build declares no format of its own"
     (is (not (.exists (io/file "resources" foreign/manifest-resource)))
         (str "a manifest here would make the engine's own build read a foreign format, "
              "which is the coupling the extension point exists to avoid"))))
 
-(deftest nothing-outside-the-extension-point-names-a-reader
+(deftest nothing-outside-the-extension-point-names-a-parser
   ;; The contract, stated as a grep: a plugin's namespaces are named in *its* manifest and
   ;; nowhere in this repo, so no file here breaks when one is dropped.  The extension point's own
   ;; docstring shows a manifest by way of example, and this test names one to register.
@@ -72,7 +72,7 @@
                         :when (re-find #"vaelii\.foreign\.|vaelii\.impl\.foreign\." text)]
                     path)]
     (is (empty? offenders)
-        (str "these name a reader namespace directly, so a plugin is no longer optional "
+        (str "these name a parser namespace directly, so a plugin is no longer optional "
              "— route them through vaelii.impl.foreign instead: " (pr-str (vec offenders))))))
 
 (deftest the-extension-point-holds-no-compile-time-reference
@@ -84,7 +84,7 @@
     (testing "and the manifest is data, so a plugin declares a name and cannot run code"
       (is (re-find #"edn/read" text)))))
 
-;;; ── an absent reader is a refusal, not a crash ────────────────────────
+;;; ── an absent view context is a refusal, not a crash ────────────────────────
 
 (deftest an-unregistered-format-is-refused-by-name
   (testing "asking is simply nil"
@@ -129,8 +129,8 @@
                           (foreign/reader! :cyc-corpus)))
     (finally (foreign/unregister :cyc-corpus))))
 
-(deftest a-dump-reader-missing-a-required-field-is-refused-by-name
-  ;; A resolved `:engine-dump` reader whose map omits a documented field is refused with
+(deftest a-dump-parser-missing-a-required-field-is-refused-by-name
+  ;; A resolved `:engine-dump` plugin whose map omits a documented field is refused with
   ;; `:no-foreign-reader` at the engine's own call site — the graceful treatment
   ;; `frame-decoder` already gives `:decode-frame` — rather than dereferenced as nil into
   ;; an NPE several frames into the import.  `:versions` feeds the version check and
@@ -147,7 +147,7 @@
         (is (= identity (field :decode-frame))))
       (finally (foreign/unregister :engine-dump)))))
 
-(deftest an-engine-dialect-frame-goes-to-the-foreign-reader-and-ours-does-not
+(deftest an-engine-dialect-frame-goes-to-the-foreign-parser-and-ours-does-not
   ;; The engine dialect's field map carries `:antecedent` on every frame — nil on a fact —
   ;; and no `:varmap`.  Taken for ours, each fact decoded to a nil sentence, and a 12.5M
   ;; frame legacy dump collapsed onto one sentex per context.
@@ -155,7 +155,7 @@
         ours   #(dissoc (into {} (sx/sentex % 'CxTest)) :sentence)]
     (try
       (foreign/register :engine-dump 'vaelii.foreign-contract-test/marking-dump-reader)
-      (testing "a fact and a rule in the engine dialect are the reader's"
+      (testing "a fact and a rule in the engine dialect are the view context's"
         (doseq [frame [{:id 1 :antecedent nil :consequent '((bird Tweety)) :context 'CxTest
                         :truth :true :strength :default :direction nil :variables nil}
                        {:id 2 :antecedent '((bird ?0)) :consequent '((flies ?0))
@@ -205,13 +205,13 @@
     (fn []
       (is (= 'some.plugin.ns/reader (get (foreign/formats) :test-format))
           "the scan did not pick the manifest up")
-      ;; declared and not installed: the namespace is not here, so it reads as absent
+      ;; declared and not installed: the namespace is not here, so it means absent
       (is (false? (foreign/available? :test-format)))))
   (testing "and it is gone once the classpath no longer holds it"
     (is (nil? (get (foreign/formats) :test-format)))))
 
 (deftest registration-in-code-wins-over-a-manifest
-  ;; For an embedding application that has the reader in hand: more specific than a
+  ;; For an embedding application that has the plugin in hand: more specific than a
   ;; manifest that happens to be on the path.
   (with-manifest-on-classpath
     "{:test-format some.plugin.ns/reader}"
@@ -247,7 +247,7 @@
   ;; of them still reads the format — so the scan warns and keeps going.  What must not
   ;; depend on the classpath is *which* one it keeps: the entries arrive in whatever order
   ;; `getResources` enumerated the jars, and a winner picked by arrival would make the
-  ;; reader this build uses a property of how the jars were laid out.  So the tie-break is
+  ;; view context this build uses a property of how the jars were laid out.  So the tie-break is
   ;; on the symbol, and the same two manifests answer the same way in either order.
   (let [merge*  #'foreign/merge-manifests
         from-a  "jar:file:/aardvark.jar!/vaelii/foreign.edn"
@@ -255,7 +255,7 @@
         early   [:test-format 'aa.foreign.reader/reader from-a]
         late    [:test-format 'zz.foreign.reader/reader from-z]]
     (is (= (merge* [early late]) (merge* [late early]))
-        "the same two manifests in either classpath order pick the same reader")
+        "the same two manifests in either classpath order pick the same parser")
     (is (= {:test-format 'aa.foreign.reader/reader} (merge* [late early]))
         "and it is the lexicographically smaller symbol, not the one that arrived first")
     (is (= {:test-format 'aa.foreign.reader/reader

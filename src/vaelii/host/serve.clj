@@ -418,7 +418,7 @@
     :last-program (op v/last-program)
     :contradictions (op v/contradictions)
     :violations   (op v/violations)
-    ;; the ledger alone, a deref, without the entries `violations` reads off the stored
+    ;; the ledger alone, a deref, without the entries `violations` derives from the stored
     ;; firings and held sentexes
     :filed-violations (op v/filed-violations)
     ;; the *standing* disjointness question, as against the arising one `settle` files
@@ -447,7 +447,7 @@
     :provers      (op v/provers)
     ;; and the run that plan predicts: the search tree as data, and the same goal under
     ;; several tacticians side by side.  Both bound their own work (a node budget + a
-    ;; wall-clock), so a remote reader cannot turn one call into an unbounded search
+    ;; wall-clock), so a remote caller cannot turn one call into an unbounded search
     :search-tree       (op v/search-tree)
     :compare-tacticians (op v/compare-tacticians)
     ;; introspection reads — the surface a read client (the browser) needs to render
@@ -457,13 +457,13 @@
     :justification    (op v/justification)
     :supporting-justifications (op v/supporting-justifications)
     :dependent-justifications  (op v/dependent-justifications)
-    ;; the one thing about a justification that belief cannot be read off: blocked by its
+    ;; the one thing about a justification that belief cannot be derived from: blocked by its
     ;; rule's exception, so every antecedent is IN and it still supports nothing.  Served
-    ;; because a remote reader has no other way to ask — the network is not a record — and
+    ;; because a remote caller has no other way to ask — the network is not a record — and
     ;; a proof tree drawn without it calls a blocked justification supporting
     :blocked-justifications    (op v/blocked-justifications)
     ;; the verdict a context reads on each justification of a handle: what a proof page
-    ;; draws as supporting or not, which a remote reader cannot read off belief either
+    ;; draws as supporting or not, which a remote caller cannot derived from belief either
     :justification-verdicts    (op v/justification-verdicts)
     :lookup       (op v/lookup)
     :escalate     (op v/escalate)
@@ -481,9 +481,9 @@
     :metatype-members      (op v/metatype-members)
     :separating-covers     (op v/separating-covers)
     :covers-of             (op v/covers-of)
-    ;; what a reified term denotes (docs/nat.md).  A remote reader has no other way to
+    ;; what a reified term denotes (docs/nat.md).  A remote caller has no other way to
     ;; ask: the constant is opaque by construction, so a client that could not resolve it
-    ;; would have to show a reader `nat/g17` — which is the one thing it must not do
+    ;; would have to show a caller `nat/g17` — which is the one thing it must not do
     :term-expression       (op v/term-expression)
     ;; qualitative constraint reasoning (docs/qcn.md).  Reads: they compute a network
     ;; from the believed facts and register nothing, so they are safe on a KB the caller
@@ -532,13 +532,13 @@
     :context-up   (op v/context-up)
     :context-down (op v/context-down)
     :sees?        (op v/sees?)
-    ;; the relationship between two types, read off the same closures as `:genl?` and
+    ;; the relationship between two types, derived from the same closures as `:genl?` and
     ;; `:disjoint?` plus one facts-only read for a shared instance.  Each answers one pair
     ;; of types; the whole-hierarchy sweep behind `disjointness-audit` is not served
     ;; (docs/operations.md)
     :subsumption-status   (op v/subsumption-status)
     :subsumption-statuses (op v/subsumption-statuses)
-    ;; the declared predicate properties, and the inverse pairing — read off the cached
+    ;; the declared predicate properties, and the inverse pairing — derived from the cached
     ;; closures rather than matched, so a remote caller has no other way to ask
     :has-prop?    (op v/has-prop?)
     :props        (op v/props)
@@ -686,7 +686,7 @@
 (def ^:private client-error-types
   "The engine's request-refusal vocabulary — every `:type` the entry points throw at input
   a caller shaped wrong, answered **400** like the daemon's own.  A `:type` outside this set
-  keeps the 500 default, so a genuine internal fault still reads as one.  A *new* refusal
+  keeps the 500 default, so a genuine internal fault still means one.  A *new* refusal
   type belongs in this set the day it is born, and `wire_contract_test` asserts the pairing
   (docs/operations.md)."
   #{:naming :not-well-formed :not-ground :not-range-restricted :not-indexable
@@ -842,7 +842,7 @@
   is one.  For a `cx/` constant `k` it orders `k` against the other contexts of `e`'s
   function, so each `context-nat/pair-reach` names is one.  The store copies every eternal
   predicate's literal `k` holds into each context other than `k` that
-  `special/sliced-contexts` reads off `e`, so each of those is one too.  None reads what `k`
+  `special/sliced-contexts` derives from `e`, so each of those is one too.  None reads what `k`
   holds, so the verdict is the same whichever of the map and a fact in `k` is written
   first."
   [kb [_ k e]]
@@ -1147,7 +1147,7 @@
                          (str (some-> why (str ", and ")) "the token's grant does not name it")))))
 
 (defn- stored-placements
-  "The `[context why what]` triples the stored sentex `s` writes, read as `literal-reach`
+  "The `[context why what]` triples the stored sentex `s` writes, taken as `literal-reach`
   reads a literal.  They are its context, CxUniverse or the contexts its slice slices for a
   sentence the store also lifts there, and `Sub` for a `(genlCx Sub Super)` edge.  A
   `natFormula` in CxUniverse adds its `nat-formula-reach`, an equality its `equality-reach`,
@@ -1220,7 +1220,7 @@
   stored context is in `:writes`.  A removal is held to every triple `placements` answers
   for storing its sentence there, since removing it withdraws what storing it wrote.  A
   handle naming no stored sentex is nothing to remove, and for `:add-provenance` it is
-  refused: provenance written ahead of a sentex would be read as that sentex's own."
+  refused: provenance written ahead of a sentex would be taken as that sentex's own."
   [kb op {:keys [principal writes admin?]} handle removal?]
   (let [s (v/sentex kb handle)]
     (cond
@@ -1438,7 +1438,7 @@
                                            {:type :not-edn}))))
                form (try (edn/read-string body)
                          (catch Throwable t
-                           (throw (ex-info (str "request body does not read as EDN: "
+                           (throw (ex-info (str "request body does not parse as EDN: "
                                                 (.getMessage t))
                                            {:type :not-edn}))))
                {:keys [op args digests?]} (when (map? form) form)
@@ -1670,7 +1670,7 @@
 
 (defn port
   "The actual TCP port a started `Server` is listening on — the ephemeral one when it
-  was started with `:port 0`, read off its first connector."
+  was started with `:port 0`, derived from its first connector."
   ^long [^Server server]
   (.getLocalPort ^ServerConnector (first (.getConnectors server))))
 

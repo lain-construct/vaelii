@@ -322,7 +322,7 @@
         (v/assert kb (list stage_b Ada) jun2035)
         (is (seq (clashes-naming kb Ada))))
       (testing (str "memberships in slices whose times do not meet do not clash, though a"
-                    " stated genlCx lets one reader see both")
+                    " stated genlCx lets one view context see both")
         (let [h1 (v/assert kb (list stage_a Tess) before2030)
               h2 (v/assert kb (list stage_b Tess) y2035)]
           (v/assert kb (list 'genlCx CxBoth (cx-of kb h1)) U)
@@ -493,7 +493,8 @@
 (tu/deftest-kb the-states-of-matter-separation-is-a-membership-fluent-clash
   (tu/with-terms [PhaseFn Portion Freeze Thaw ThreeOClock FourOClock FiveOClock]
     (let [W 'CxWell]
-      (is (true? (v/disjoint? kb 'solid 'liquid W)))
+      (is (true? (v/ask? kb '(diachronicallyDisjoint solid liquid) W)))
+      (is (not (v/disjoint? kb 'solid 'liquid W)) "a portion changes phase and goes on existing")
       (declare-member-fn! kb PhaseFn ThreeOClock FourOClock FiveOClock W)
       (v/assert kb (list 'happens Freeze ThreeOClock) W)
       (v/assert kb (list 'initiates Freeze (list PhaseFn Portion 'solid) ThreeOClock) W)
@@ -501,7 +502,7 @@
         (v/assert kb (list 'happens Thaw FourOClock) W)
         (v/assert kb (list 'initiates Thaw (list PhaseFn Portion 'liquid) FourOClock) W)
         (is (= #{{:function PhaseFn :subject Portion :instant FiveOClock
-                  :types #{'solid 'liquid} :kind :disjoint}}
+                  :types #{'solid 'liquid} :kind :diachronic}}
                (v/membership-fluent-violations kb PhaseFn W))))
       (testing "ending the solid state where the liquid one begins leaves no clash"
         (v/assert kb (list 'terminates Thaw (list PhaseFn Portion 'solid) FourOClock) W)
@@ -1102,7 +1103,7 @@
         (is (= :unknown (verdict kb (list 'human E) (slice '(DatetimeFn "1890")))))
         (is (= :true (verdict kb (list 'human E) (slice '(DatetimeFn "1903")))))))))
 
-(tu/deftest-kb a-bound-in-a-deployment-context-filters-the-result-type-prover-for-a-reader-that-sees-it
+(tu/deftest-kb a-bound-in-a-deployment-context-filters-the-result-type-prover-for-a-view-context-that-sees-it
   (declare-cxtimefn! kb)
   (tu/with-terms [Albert FirstbornChildFn CxTra CxDesk CxForge q]
     (doseq [c [CxTra CxDesk CxForge]] (v/assert kb (list 'context c) U))
@@ -1113,10 +1114,10 @@
     (v/assert kb (list 'result FirstbornChildFn 'human) CxTra M)
     (let [E (list FirstbornChildFn Albert)]
       (v/assert kb (list 'startDate E '(MonthFn 2024 1)) CxDesk M)
-      (testing "a reader that sees the deployment bound hides the type before the start and keeps it after"
+      (testing "a view context that sees the deployment bound hides the type before the start and keeps it after"
         (is (= :unknown (verdict kb (list 'human E) (slice CxDesk '(MonthFn 2023 6)))))
         (is (= :true (verdict kb (list 'human E) (slice CxDesk '(MonthFn 2024 6))))))
-      (testing "a sibling reader that does not see the bound keeps the type before the start"
+      (testing "a sibling view context that does not see the bound keeps the type before the start"
         (is (= :true (verdict kb (list 'human E) (slice CxForge '(MonthFn 2023 6))))))
       (testing "a result type declared eternal is not bounded by existence"
         (v/assert kb (list 'unary_predicate q) U M)
@@ -1346,7 +1347,7 @@
         (is (= :unknown (verdict kb (list 'human Ann) (slice CxBio '(DatetimeFn "1890")))))
         (is (= :true (verdict kb (list 'human Ann) (slice CxBio '(DatetimeFn "1960")))))))))
 
-(tu/deftest-kb a-fact-in-a-bounded-context-is-read-only-where-the-readers-time-overlaps
+(tu/deftest-kb a-fact-in-a-bounded-context-is-read-only-where-the-view-contexts-time-overlaps
   (doseq [order [:time-first :fact-first]]
     (tu/with-terms [Ann CxStory]
       (v/assert kb (list 'context CxStory) U)
@@ -1366,17 +1367,17 @@
             (is (true? (v/believed? kb h)))
             (is (some? (v/why kb h)))))))))
 
-(tu/deftest-kb a-forever-reader-sees-a-fact-in-a-bounded-context
+(tu/deftest-kb a-forever-view-context-sees-a-fact-in-a-bounded-context
   (tu/with-terms [Ann CxStory CxSub]
     (v/assert kb (list 'context CxStory) U)
     (v/assert kb (list 'genlCx CxSub CxStory) U M)
     (v/assert kb (list 'cxTimeOf CxStory '(YearFn 2000)) U M)
     (v/assert kb (list 'startDate Ann '(YearFn 1900)) U M)
     (v/assert kb (list 'human Ann) CxStory M)
-    (testing "a reader whose time is Forever sees the fact"
+    (testing "a view context whose time is Forever sees the fact"
       (is (= :true (verdict kb (list 'human Ann) (slice CxStory 'Forever))))
       (is (= :true (verdict kb (list 'human Ann) CxSub))))
-    (testing "and a reader below it with a disjoint time does not"
+    (testing "and a view context below it with a disjoint time does not"
       (is (= :unknown (verdict kb (list 'human Ann) (slice CxSub '(YearFn 2001))))))))
 
 (tu/deftest-kb a-fact-in-a-monad-is-unaffected-by-the-time-filter
@@ -1424,10 +1425,10 @@
     (testing "the fact and the conclusion the forward firing drew from it hold in the context's year"
       (is (= :true (verdict kb (list 'human Ann) (slice CxStory '(YearFn 2000)))))
       (is (= :true (verdict kb (list mortal Ann) (slice CxStory '(YearFn 2000))))))
-    (testing "neither is visible at a reader whose time does not overlap"
+    (testing "neither is visible at a view context whose time does not overlap"
       (is (= :unknown (verdict kb (list 'human Ann) (slice CxStory '(YearFn 2001)))))
       (is (= :unknown (verdict kb (list mortal Ann) (slice CxStory '(YearFn 2001))))))
-    (testing "the backward chain finds no answer at a reader whose time does not overlap"
+    (testing "the backward chain finds no answer at a view context whose time does not overlap"
       (is (seq (v/prove kb (list doomed Ann) (slice CxStory '(YearFn 2000)))))
       (is (empty? (v/prove kb (list doomed Ann) (slice CxStory '(YearFn 2001))))))))
 
@@ -1539,7 +1540,7 @@
       (testing "retracting a premise leaves the same answers in both monads"
         (doseq [[kk [never after]] retracted] (is (= never after) (str kk " retracted")))))))
 
-(tu/deftest-kb a-bound-stated-in-a-deployment-context-bounds-the-membership-for-a-reader-that-sees-it
+(tu/deftest-kb a-bound-stated-in-a-deployment-context-bounds-the-membership-for-a-view-context-that-sees-it
   (declare-cxtimefn! kb)
   (tu/with-terms [Albert FirstbornChildFn CxTra CxDesk CxForge]
     (doseq [c [CxTra CxDesk CxForge]] (v/assert kb (list 'context c) U))
@@ -1558,7 +1559,7 @@
                :bound #(v/assert kb (list 'startDate E '(MonthFn 2024 1)) CxDesk M)
                :app   #(v/assert kb (list 'person E) CxDesk M)}
            k E read)]
-      (testing "the bound in CxDesk hides the membership from a reader that sees CxDesk and not from the sibling reader in CxForge"
+      (testing "the bound in CxDesk hides the membership from a view context that sees CxDesk and not from the sibling view context in CxForge"
         (is (= #{{:desk-2023 :unknown :desk-2024 :true :forge-2023 :true :stored #{CxTra}}} orders)))
       (testing "retracting the bound changes the read with no stored row moving"
         (is (= {:desk-2023 :true :desk-2024 :true :forge-2023 :true :stored #{CxTra}}
@@ -3414,7 +3415,7 @@
 
 (tu/deftest-kb the-present-slice-is-the-real-world-from-w-on
   ;; The slice read back through #181's two functions: its monad is CxRealWorld and its
-  ;; time is the interval after W, read off the slice's natFormula map.
+  ;; time is the interval after W, derived from the slice's natFormula map.
   (tu/with-terms [p]
     (let [k (cx-of kb (v/assert kb (list p) (present! kb)))]
       (testing "the present slice's monad is CxRealWorld"
@@ -4857,7 +4858,7 @@
         (is (not (holds-at? kb ctx f t3)))))))
 
 ;; =========================================================================
-;; Opt-in provers — the calendar clock and the instant-inclusion reader
+;; Opt-in provers — the calendar clock and the instant-inclusion view context
 ;; =========================================================================
 ;; The interval, point, metric and duration provers each already have a test asking the
 ;; same question through the default registry and the registered prover; see the matrix.
@@ -4881,7 +4882,7 @@
   (testing "with it, the same goal answers from the fields"
     (is (true? (v/ask? kb '(instantBefore (InstantFn 1999 6 1 0 0 0) (InstantFn 2000 6 1 0 0 0)) U)))))
 
-(tu/deftest-kb the-instant-inclusion-reader-is-opt-in
+(tu/deftest-kb the-instant-inclusion-prover-is-opt-in
   (tu/with-terms [Party Noon Dusk]
     (doseq [s [(list 'instantBefore (list 'StartFn Party) Noon)
                (list 'instantBefore Noon (list 'EndFn Party))
@@ -4895,8 +4896,8 @@
       (is (= :true (verdict kb (list 'includesInstant Party Noon) U)))
       (is (= :false (verdict kb (list 'includesInstant Party Dusk) U))))))
 
-(tu/deftest-kb the-instant-inclusion-reader-is-opt-in-for-calendar-terms
-  ;; The calendar twin of the-instant-inclusion-reader-is-opt-in: the party is a calendar
+(tu/deftest-kb the-instant-inclusion-prover-is-opt-in-for-calendar-terms
+  ;; The calendar twin of the-instant-inclusion-prover-is-opt-in: the party is a calendar
   ;; day and the two moments InstantFn moments, so the calendar places them and nothing is
   ;; stated.
   (let [day  '(DayFn 2000 1 1)
@@ -4964,8 +4965,8 @@
 (tu/deftest-kb a-stated-relation-composes-with-a-stated-relation-between-named-months
   ;; The reified twin of a-calendar-term-is-a-node-of-the-allen-network: the two months
   ;; are named, so the relation the clock computes between them is stated, and both
-  ;; relations are nodes of the Allen network.  What the original reads off the fields
-  ;; this reads off a stated fact.
+  ;; relations are nodes of the Allen network.  What the original derives from the fields
+  ;; this derives from a stated fact.
   (v/add-reasoner kb :allen)
   (tu/with-terms [Breakfast Jan2000 Mar2000]
     (times! kb [Jan2000 Mar2000] [] ['before Jan2000 Mar2000])
@@ -5133,7 +5134,7 @@
   ;; the last day of 1999 at one offset and the first day of 2000 at the other.  A day at
   ;; an offset is written as the range of its first and last hours there.  A zoneless
   ;; date names a wall-clock day in no zone, so where an absolute moment falls against it
-  ;; is unknown rather than read as UTC.
+  ;; is unknown rather than be taken as UTC.
   (v/add-reasoner kb :point :calendar)
   (let [hour      '(DatetimeFn "1999-12-31T21-08:00")
         utc-jan1  '(DatetimeRangeFn "2000-01-01T00Z" "2000-01-01T23Z")
@@ -5146,7 +5147,7 @@
       (is (true? (v/ask? kb (list 'subintervalOf hour pst-dec31) U))))
     (testing "and not on 31 December in UTC"
       (is (= :false (verdict kb (list 'subintervalOf hour utc-dec31) U))))
-    (testing "against a zoneless 1 January it is unknown, not read as UTC"
+    (testing "against a zoneless 1 January it is unknown, not taken as UTC"
       (is (= :unknown (verdict kb (list 'subintervalOf hour '(DatetimeFn "2000-01-01")) U))))))
 
 (tu/deftest-kb moments-at-different-offsets-are-ordered-by-the-moment-not-the-wall-clock

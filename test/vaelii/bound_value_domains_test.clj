@@ -146,8 +146,8 @@
       (testing ":limit stays a positive integer, refused by its own check"
         (is (= :unknown-option (:type (tu/refusal-data #(v/kb-quality kb {:limit 0})))))))))
 
-(deftest the-extent-readers-refuse-a-non-boolean-believed?
-  ;; The migration case: `{:believed? \"yes\"}` reads as truthy, so it silently answers the
+(deftest the-extent-read-functions-refuse-a-non-boolean-believed?
+  ;; The migration case: `{:believed? \"yes\"}` means truthy, so it silently answers the
   ;; believed extent under a value that only looks like `true`.
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [dog Muffet CxBVD]

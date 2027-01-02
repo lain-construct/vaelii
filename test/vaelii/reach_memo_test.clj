@@ -14,7 +14,7 @@
   **`:closure-answers`** holds a whole reach, on the KB, across asks.  That one *can* go
   stale, so everything able to move an answer has to retire it, and the tests below are
   mostly about the ways an answer moves: belief, retraction, a later edge, a later
-  sub-predicate, and the vantage a reader stands at."
+  sub-predicate, and the vantage a view context stands at."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [vaelii.core :as v]
             [vaelii.impl.observe :as observe]

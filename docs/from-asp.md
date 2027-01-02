@@ -229,8 +229,9 @@ on the PATH, the test also solves the twin and checks every read against it.
   out where a disjunctive head would not have offered it
 - `#count` and `#sum` as part of the **model**. The five reductions work in a rule body —
   `(agg/count ?n ?v Body)` after the generator antecedent that binds the group, re-checked
-  as the census moves — but they are *query* operators a prover computes rather than atoms
-  a solve reasons over, and none may be a rule's consequent. GROUP BY falls out of which
+  as the census moves; uniquifier variables after the body make the reduction distinct
+  by the tuple `(?v ?k1 …)` — but they are *query* operators a prover computes rather
+  than atoms a solve reasons over, and none may be a rule's consequent. GROUP BY falls out of which
   variable an antecedent binds → [aggregate.md](aggregate.md). A **bound over the
   choices** is the one count or sum a solve does reason over: `(asp/atMost k ?v (p ?v …))`
   / `asp/atLeast` translate to a solver cardinality atom, the `{ … } <= k` you would have

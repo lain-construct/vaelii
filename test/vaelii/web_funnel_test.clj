@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.web-funnel-test
   "The chaining funnel (`/funnel`): every forward rule and what chaining did with it —
-  placed, refused (and why), or silent.  Read off the standing refusal ledger and the
+  placed, refused (and why), or silent.  Taken from the standing refusal ledger and the
   justification graph, so it needs no per-run instrumentation; the core read
   (`chain-report`) is exercised directly as well as through the page."
   (:require [clojure.string :as str]

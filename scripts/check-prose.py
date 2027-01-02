@@ -87,7 +87,7 @@ SELF = os.path.abspath(__file__)
 BASELINE = os.path.join(ROOT, "scripts", "prose-baseline.txt")
 LENGTH_BASELINE = os.path.join(ROOT, "scripts", "prose-length-baseline.txt")
 
-# P7 finds Clojure docstrings with check-doc-size.py's reader, which that script owns.
+# P7 finds Clojure docstrings with check-doc-size.py's parser, which that script owns.
 _spec = importlib.util.spec_from_file_location(
     "check_doc_size", os.path.join(ROOT, "scripts", "check-doc-size.py"))
 DOC_SIZE = importlib.util.module_from_spec(_spec)

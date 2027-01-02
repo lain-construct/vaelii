@@ -28,7 +28,7 @@
   reasoners the KB records (`kb/reasoners-of`).  The
   records fingerprint differs by place, because each place is checked against something
   different.  A store's own image carries the record store's `p/belief-fingerprint` — on
-  the disk store its `reasoning-fingerprint`, read off the slots without decoding a record.
+  the disk store its `reasoning-fingerprint`, derived from the slots without decoding a record.
   A dump's image carries content fingerprints of the sentexes and the justifications the
   dump streams (`fingerprint/accumulator`), which an
   import recomputes while it lands them.
@@ -136,13 +136,14 @@
 
 (defn unimaged-atoms
   "The KB atoms an image leaves as the open made them: every other `Reasoning` atom, and
-  the KB's own `:provers`, `:solver`, `:unrecovered` and `:feed`.  `:taxonomy` has its own
-  section, and the register says why each of the rest is not carried."
+  the KB's own `:provers`, `:solver`, `:unrecovered`, `:feed`, `:theory-cache` and
+  `:semantic-key-cache`.  `:taxonomy` has its own section, and the register says why each
+  of the rest is not carried."
   []
   (-> (into #{} (map keyword) (Reasoning/getBasis))
       (disj :tms)
       (set/difference (set (state-atoms)))
-      (into #{:provers :solver :unrecovered :feed})))
+      (into #{:provers :solver :unrecovered :feed :theory-cache :semantic-key-cache})))
 
 (def taxonomy-side-slots
   "The taxonomy keys an image leaves as the open made them: the six callbacks, the
@@ -161,7 +162,7 @@
   "`kb`'s belief network, or nil when `kb` holds no `Reasoning` value.  A dump is written
   from a `{:records …}` map as well as from an open KB (`vaelii.impl.io.export/export!`),
   and that map has no `:reasoning` volatile for `reasoning/tms` to dereference.  A KB
-  value holding no reasoning reads as holding no network, so the three callers below
+  value holding no reasoning means holding no network, so the three callers below
   answer false or `:not-applicable` for one."
   [kb]
   (some-> (:reasoning kb) deref :tms))
@@ -204,7 +205,7 @@
              recs  (:records kb)
              nodes (dense/node-count tms)
              total (cap/count-sentexes recs)]
-         ;; the walk runs only when the counts differ, so a KB with no inert record reads two
+         ;; the walk runs only when the counts differ, so a KB with no inert record fetches two
          ;; counts
          (or (== nodes total)
              (== total (+ nodes (count (filter #(and (not (jtms/known-datum? tms %))
@@ -235,7 +236,7 @@
   "The forced-monotonic set `kb`'s stored declarations give, as a sorted vector of
   `[declaration-functor predicate context]` triples: what the image's forced sets were
   computed under, the context deciding whether a declaration is global (docs/nmtms.md,
-  \"The forced-monotonic set\").  Read off the index and the records, so an image is
+  \"The forced-monotonic set\").  Taken from the index and the records, so an image is
   checked against it before any belief is installed."
   [kb]
   (into []
@@ -250,7 +251,7 @@
 
 (defn manifest-for
   "What an image of `kb` whose records fingerprint is `records` is valid against.
-  `:libraries` is carried for a reader of the manifest; the source digest already covers
+  `:libraries` is carried for a view context of the manifest; the source digest already covers
   it.  `:recover`, the step timings of the last recover of `kb`'s belief (`{:ms total
   :steps {step ms}}`, filed by `vaelii.impl.recovery`), is carried when `kb` holds one,
   for a later rebuild to report its progress against; `decision` does not read it.
@@ -337,7 +338,7 @@
 (defn- state-of
   "`kb`'s taxonomy and state atoms as an image holds them.  The candidate index and the
   taxonomy are held without their journals (`:cache-moves` is one), which name what this
-  process's readers read since their last position and none of an installed KB's, and the
+  process's view contexts read since their last position and none of an installed KB's, and the
   candidate index without its candidates by context, which the first read rebuilds."
   [kb]
   (let [tax (reasoning/taxonomy kb)]

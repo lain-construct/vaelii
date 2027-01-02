@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/lib/suite-configs.sh — the sixteen configurations the whole suite can be run
-# in, and the environment that selects each.  One table, three readers.
+# in, and the environment that selects each.  One table, three view contexts.
 #
 # Two axes, and they are independent (which is why they are two lists and not a
 # cross-product):
@@ -146,7 +146,7 @@ shuffle_inplace() {
 #               decorator, a matcher, a TMS, an executor, a planner.  The
 #               configurations that swap it are named exactly.
 #   SHARED      the file is what the configurations disagree THROUGH: retrieval, the
-#               index logic every backend runs, the belief and settle readers a
+#               index logic every backend runs, the belief and settle view contexts a
 #               backend's answers reach a caller by.  Owes `routine`.
 #   NOTHING     `lein gate` runs this same suite on `memory`, and a file no
 #               configuration swaps or reads through cannot answer differently under
@@ -255,7 +255,7 @@ config_owed_for_path() {
     # through them and every sweep reads what they leave
     src/vaelii/impl/integrate.clj)       printf 'routine' ;;
     # the public API every configuration's suite calls; `violations` there joins the
-    # ledger to the `:forced-conclusion` entries read off the stored void firings
+    # ledger to the `:forced-conclusion` entries derived from the stored void firings
     src/vaelii/core.clj)                 printf 'routine' ;;
     # the write entry point under `core`: it stores, indexes and unindexes through the
     # protocol methods every backend implements, and settles under every sweep

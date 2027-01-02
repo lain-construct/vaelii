@@ -19,7 +19,7 @@
     overwhelmingly common join, and the one `chain/join-matches` must answer through the
     trie: `res/match-pattern` fast-paths a singleton spec closure to a single `raw-match`,
     where the argument lead pays `matches-hierarchical`'s apparatus for a fan that is not
-    there.  Measured over 2,000 firings, the lead cost 52,003 index reads against the
+    there.  Measured over 2,000 firings, the lead cost 52,003 index fetches against the
     trie's 48,003 for the same 2,000 conclusions.
   - **`:fanned-join`** — the same join over a functor with four sub-predicates, where the
     lead **is** the cheaper read and is taken.  The pair is what separates \"the lead is
@@ -43,7 +43,7 @@
 
   ## What it does not catch
 
-  - **Work that is not an index read.**  A taxonomy walk, an allocation, a record fetch.
+  - **Work that is not an index fetch.**  A taxonomy walk, an allocation, a record fetch.
     The counted calls are `IndexStore`'s; `record_fetch_cost_test` is the record-store half.
   - **A more expensive version of the same read.**  One `sentexes-with-arg` counts once
     whether it returns four handles or four million; `lein perf` holds that.
@@ -167,11 +167,11 @@
 ;; 100 firings, where a `VAELII_ASSERTIVE_ARG_TYPES=0` run spends the constraint check's
 ;; instead.  Forced on
 ;; so the number is the same whatever the root is set to.  It also carries the
-;; preservation check, six count reads per firing: the re-join, the re-check trigger and the
+;; preservation check, six count fetches per firing: the re-join, the re-check trigger and the
 ;; settle each ask `inherit/declarations-exist?` of the conclusion.  A conclusion that is a
 ;; membership adds four, the taxonomy's census for one scoped `genl` read (`tax/visible-ctxs`).
 ;;
-;; `:trie-counts` carries the `except` and `defeat` presence checks, four or five count reads per
+;; `:trie-counts` carries the `except` and `defeat` presence checks, four or five count fetches per
 ;; firing on the trie's `[except]` and `[defeat]` nodes (`exc/placed-reads?`,
 ;; `exc/except-hidden-fn`), where a KB storing neither reads 0 from each.  The existence
 ;; presence check (`checks/existence-checked?`) adds two.  The negation family adds no
@@ -187,37 +187,37 @@
 ;; Those are the same reads a *singleton* closure would spend on a fan that is not there,
 ;; which is why `:unfanned-join` reads the entry's one against `:fanned-join`'s 201/201.
 
-(def ^:private budgets
+(def ^:private budgets ; `:term-index` 100 is one naming read per conclusion sentex
   [{:name :single-antecedent
     :build single-antecedent
     ;; the conclusion is a second membership of the datum's term: the membership candidates
     ;; (`membership/note-membership!`) and the eternal check each read a unary predicate set once
     :reads {:arity-binding 2 :argument-root 100 :argument-slot 200 :exception-index 200
-            :predicate-extent 702 :rule-index 300 :tax-support 100 :trie-counts 700}}
+            :predicate-extent 702 :rule-index 300 :tax-support 100 :term-index 100 :trie-counts 700}}
 
    {:name :unfanned-join
     :build unfanned-join
     :reads {:arity-binding 2 :argument-slot 100 :exception-index 200
-            :predicate-extent 704 :rule-index 300 :trie-counts 800 :trie-lookup 100}}
+            :predicate-extent 704 :rule-index 300 :term-index 100 :trie-counts 800 :trie-lookup 100}}
 
    {:name :fanned-join
     :build fanned-join
     :reads {:arity-binding 2 :argument-root 200 :argument-slot 300 :exception-index 200
-            :predicate-extent 1104 :rule-index 300 :trie-counts 900}}
+            :predicate-extent 1104 :rule-index 300 :term-index 100 :trie-counts 900}}
 
    ;; two `:trie-lookup` per firing, not one: the mirror is a second orientation to look
    ;; the conclusion's own handle up under, and both orientations reach `join-matches`
    {:name :symmetric-trigger
     :build symmetric-trigger
     :reads {:arity-binding 2 :argument-slot 100 :exception-index 200
-            :predicate-extent 704 :rule-index 300 :trie-counts 800 :trie-lookup 200}}])
+            :predicate-extent 704 :rule-index 300 :term-index 100 :trie-counts 800 :trie-lookup 200}}])
 
 ;; ---- measuring -----------------------------------------------------------
 
 (defn- measure
   "Build one workload, then chain its trigger set under the instrument.  The corpus is
   laid down outside the reading and inside the fixed configuration: a taxonomy built
-  under one reader and priced under another would be a workload nobody runs."
+  under one view context and priced under another would be a workload nobody runs."
   [build]
   (tu/with-shipped-config
     (tu/with-entailing                              ; the shipped default; budgets below are on-path
@@ -231,7 +231,7 @@
 
 (defn- delta-report
   "The families whose count moved, as a table.  Every family either side names is listed,
-  so one that appeared from nowhere reads as `0 -> 100` rather than going missing."
+  so one that appeared from nowhere means `0 -> 100` rather than going missing."
   [expected actual]
   (->> (sort (into (set (keys expected)) (keys actual)))
        (keep (fn [k]

@@ -18,6 +18,7 @@
   (:require [vaelii.impl.decide :as decide]
             [vaelii.impl.discovery :as discovery]
             [vaelii.impl.except :as exc]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.naming :as nm]
@@ -43,7 +44,7 @@
   "The sink to record a teardown's removals into: the bound one when there is one, a fresh
   volatile otherwise, so a nested teardown appends to the record its caller is reading.
   `want?` false answers nil, which records nothing. The record retains every removed sentex
-  for the teardown's length, so the caller passes the presence check its readers consult
+  for the teardown's length, so the caller passes the presence check its view contexts consult
   (`nat/any-reified-constants?`, a stored `defeat`)."
   ([] (removal-sink true))
   ([want?] (when want? (or *removed-sink* (volatile! [])))))
@@ -97,7 +98,7 @@
     (special/recheck-defeat-target kb sentex)
     (decide/note-candidate! kb sentex false)
     (kb/note-mint-rule-moved! kb sentex)
-    (kb/note-engine-rule-moved! kb sentex)
+    (kb/note-engine-rule-moved! kb sentex nil)
     (special/retire-mint! kb sentex)
     (special/note-departure! kb sentex)
     (special/note-unit-row-left! kb sentex)
@@ -117,7 +118,10 @@
   Records the sentex into `*removed-sink*` when one is bound, which is how a caller
   learns the region a teardown removed without every removal path having to report it."
   [kb sentex]
-  (let [except-target (kb/except-target (sx/sentence-of sentex))]
+  (let [except-target (kb/except-target (sx/sentence-of sentex))
+        id (:id sentex)
+        refs (theory/naming-handles kb id)
+        ref-olds (into {} (keep (fn [r] (when-let [d (theory/content-digest-of kb r)] [r d]))) refs)]
     (when-let [sink *removed-sink*] (vswap! sink conj sentex))
     (when (and (not *rechecking-existence*)
                (reads/stores-any? (:index kb) sx/defeat-functor))
@@ -125,8 +129,14 @@
         (apply-removals! kb r)))
     (discovery/note-removed! kb sentex)
     (special/disintegrate-sentex! kb sentex)
-    (p/unindex-sentex! (:index kb) sentex (:id sentex))
-    (p/delete-sentex! (:records kb) (:id sentex))
+    (let [old (if (contains? theory/*removed-digests* id)
+                (get theory/*removed-digests* id)
+                (theory/content-digest-of kb id sentex))]
+      (theory/with-index-digest old
+        (fn []
+          (p/unindex-sentex! (:index kb) sentex id)
+          (p/delete-sentex! (:records kb) id))))
+    (theory/apply-captured-digests! kb ref-olds)
     (observe/notify-remove kb sentex)
     (observe/note-change (:clock kb))
     (exc/note-stored! kb sentex false)
@@ -185,7 +195,7 @@
   reshape its applications below the literal — `associative`, `idempotent`, a
   `meetFunctionOf` order, or a `distinctInArgAndRest` position?
 
-  Read unscoped: the fold decides the stored key, which every reader shares."
+  Read unscoped: the fold decides the stored key, which every view context shares."
   [kb pred]
   (let [tax (reasoning/taxonomy kb)]
     (boolean (and pred (or (tax/has-prop? tax :symmetric pred)
@@ -213,10 +223,10 @@
       {})))
 
 (defn- queue-respelling!
-  "Queue row `h` on `:respell` when a reader of `written`, stored as `stored`, may read
-  another spelling (`res/split-functors`: some reader does not believe a mark of its
+  "Queue row `h` on `:respell` when a view context of `written`, stored as `stored`, may read
+  another spelling (`res/split-functors`: some view context does not believe a mark of its
   predicate or of a functor below it): the settle that drains the queue puts the row's
-  pieces at the spellings their readers read (`chain/reconcile-spellings!`)."
+  pieces at the spellings their view contexts read (`chain/reconcile-spellings!`)."
   [kb h stored written]
   (when (and (not= written stored) (seq (res/split-functors kb written)))
     (swap! (reasoning/respell kb) conj [:row h])))
@@ -335,6 +345,7 @@
   `move-row!` draws again.  `rewrite` is `move-row!`'s."
   [kb sx sentence rewrite]
   ;; the pieces spelled as the row was stop being spelled as the row is
+  (kb/note-respelled! (:id sx))
   (put-spellings! kb (:id sx) (rewritten rewrite sentence (written-out kb (:id sx) (sx/sentence-of sx))))
   (special/disintegrate-sentex! kb sx)
   (let [sx' (kb/respell-sentex! kb sx sentence)]
@@ -353,8 +364,10 @@
     (when (jtms/premise? tms doomed)
       (let [s (strength/max (jtms/premise-strength tms survivor)
                             (jtms/premise-strength tms doomed))]
-        (jtms/add-premise tms survivor s)
-        (p/mark-premise (:records kb) survivor s)))))
+        (theory/updating-digest! kb survivor
+                                 (fn []
+                                   (jtms/add-premise tms survivor s)
+                                   (p/mark-premise (:records kb) survivor s)))))))
 
 (defn- copy-justification!
   "Store and add a copy of justification `jid`, record `j`, with `antes`, `consequence` and
@@ -455,13 +468,15 @@
   [kb h]
   (let [tms  (reasoning/tms kb)
         recs (:records kb)]
-    (p/unmark-premise! recs h)
+    (theory/updating-digest! kb h #(p/unmark-premise! recs h))
     (doseq [jid (vec (jtms/supports tms h))]
       (let [r (jtms/drop-justification! tms jid)]
         (p/delete-justification! recs jid)
         (apply-removals! kb r)))
     (apply-removals! kb (jtms/retract! tms h))
-    (when-let [sx (p/get-sentex recs h)] (sentex-removed! kb sx))))
+    (binding [theory/*removed-digests* (assoc theory/*removed-digests* h
+                                              (theory/content-digest-of kb h))]
+      (when-let [sx (p/get-sentex recs h)] (sentex-removed! kb sx)))))
 
 (defn- fold-row!
   "Fold the mirrored row `doomed` into `survivor` and take it out of the store: the
@@ -548,13 +563,14 @@
         (if (nil? at)
           {:at nil :new [] :violations []}
           (let [{:keys [new violations]} (redraw-mints! kb at)]
-            {:at at :new (into [at] new) :violations violations}))))))
+            (kb/note-respelled! at)
+            {:at at :new (into [at] new) :respelled [at] :violations violations}))))))
 
 (defn spelling-plan
   "`[home entries respelled]` for a piece of a fact written `w` in `ctx`, read through
   `planner` (`res/spelling-planner`): `home`, the spelling the piece is stored at, with
   `entries`, the marks that spell it (nil: the store's own marks); and `respelled`,
-  `{spelling entries}` for every other spelling a reader of the fact reads, each stored
+  `{spelling entries}` for every other spelling a view context of the fact reads, each stored
   justified `respell` by the home row (`chain/respell-rows!`).  One spelling read: the
   piece sits at it.  Several: the piece sits at `w` as written."
   [kb planner w ctx]
@@ -565,8 +581,8 @@
     [(kb/canonical-sentence kb w ctx) nil {}]))
 
 (defn spelled
-  "Call `f` with `res/*spelled-by*` naming the functors of `sentence` some reader spells
-  per reader (`res/split-functors`) in `ctx` with `entries`, or plainly when `entries` is
+  "Call `f` with `res/*spelled-by*` naming the functors of `sentence` some view context spells
+  per view context (`res/split-functors`) in `ctx` with `entries`, or plainly when `entries` is
   nil, so the store spells `sentence`'s literal in `ctx` by those marks.  `f`'s value is
   realized inside the binding."
   [kb sentence ctx entries f]
@@ -576,7 +592,7 @@
     (f)))
 
 (defn- symmetrize-row!
-  "Bring one stored row of a newly symmetric predicate into the argument order its readers
+  "Bring one stored row of a newly symmetric predicate into the argument order its view contexts
   read: `move-row!`'s result, or nil when it is spelled so already. With no mirror stored the
   row is re-spelled where it lies. With one stored, the pair folds into one row, re-spelled
   if needed. A row that is only a premise is preferred as the one to go; a row a rule
@@ -600,7 +616,7 @@
   named component; and `(associative F)`, `(idempotent F)`, `(meetFunctionOf F R)` and
   `(distinctInArgAndRest F n)`, which reshape a ground application of `F` below the literal
   (`sx/canonical-term`). The mark must
-  be installed, and is read unscoped because the fold decides the stored key every reader
+  be installed, and is read unscoped because the fold decides the stored key every view context
   shares."
   [kb sentence]
   (when (and (sequential? sentence) (symbol? (nm/functor sentence)))
@@ -657,15 +673,15 @@
   spellings drew, or nil when `pred` has no stored rows."
   [kb pred witness]
   ;; snapshotted before the first write: the fold posts to the roots this walk reads,
-  ;; and no index backend promises whether a posting read is a snapshot
+  ;; and no index backend promises whether a posting fetch is a snapshot
   (when-let [hs (not-empty (rows-spelled-by (:index kb) pred))]
     (let [planner (res/spelling-planner kb)]
       (transduce (keep (fn [h]
                          (when-let [sx (p/get-sentex (:records kb) h)]
                            (when-not (:antecedent sx)
                              (symmetrize-row! kb planner sx witness)))))
-                 (completing #(merge-with into %1 (select-keys %2 [:new :violations])))
-                 {:new [] :violations []}
+                 (completing #(merge-with into %1 (select-keys %2 [:new :respelled :violations])))
+                 {:new [] :respelled [] :violations []}
                  hs))))
 
 (defn commute-existing

@@ -25,7 +25,7 @@
   (doseq [d doers] (v/assert kb (list 'agent d) ctx))
   ctx)
 
-;; Each reader answers a boolean, so a failing `is` prints the question and not the KB.
+;; Each view context answers a boolean, so a failing `is` prints the question and not the KB.
 (tu/deftest-kb may-and-can-are-declared-like-able
   (doseq [p '[able may can]]
     (is (tu/holds-ask (list 'binary_predicate p) 'CxUniverse) (str p " is binary"))

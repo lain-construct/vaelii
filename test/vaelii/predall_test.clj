@@ -167,7 +167,7 @@
 (tu/deftest-kb a-generator-declaration-reaches-the-members-already-stored
   ;; The arrival order every other test here writes the other way round: the members are
   ;; stored first and the declaration second, so the generated rule arrives over an extent
-  ;; that already exists.  Both cells, and both must read as the declaration-first
+  ;; that already exists.  Both cells, and both must be taken as the declaration-first
   ;; ordering does — a generator whose descent depended on which came first would make
   ;; belief a function of the file.
   (testing "predAllInstance"
@@ -416,7 +416,7 @@
 
 (tu/deftest-kb a-ternary-pred-all-specified-is-read-out
   ;; both functors are binary_predicates, so a three-place form is stored as an inert
-  ;; tuple and every reader that sees the binding takes it OUT instead of quietly
+  ;; tuple and every view context that sees the binding takes it OUT instead of quietly
   ;; believing a second type system.
   (tu/with-terms [hasPet person pet managedBy manager report]
     (v/assert kb (list 'binary_predicate hasPet) 'CxUniverse)
@@ -564,7 +564,7 @@
   ;; constraint would catch (a kind reaching the wrong place and an individual are both
   ;; convicted at :arg-genl), and the one audit-only arm — :type-position — is subsumed
   ;; by any subtype constraint it could pair with. So the conjunction is killed at the
-  ;; unit level, calling the private reader with a hand-built two-constraint typings and
+  ;; unit level, calling the private view context with a hand-built two-constraint typings and
   ;; a filler that satisfies exactly one: under `every?` it fails, under `some` it passes.
   (tu/with-terms [rel meta_k passes fails F1 Y]
     (v/assert kb (list 'binary_predicate rel) 'CxUniverse)
@@ -767,7 +767,7 @@
 (tu/deftest-kb retracting-either-argn-spelling-collapses-the-pair
   ;; The cycle the six bridge rules form is the one arity and the predicate-type
   ;; memberships form, and it has to collapse the same way: two rules deriving each
-  ;; other leave each spelling justified by the other, so a retraction the JTMS read as
+  ;; other leave each spelling justified by the other, so a retraction the JTMS taken as
   ;; circular support would strand both believed with the asserted one gone.  Run in
   ;; both directions, the rule carrying the cycle differing by which was asserted, and
   ;; over freshly minted terms so no shipped declaration answers beside the probe's.
@@ -1065,7 +1065,7 @@
   ;; -0.0 must not be a distinct term from 0.0.  Scope note: (= 0.0 -0.0) is true in Clojure, so the -0.0 rows
   ;; are settled by =-level canonicalization before the equality closure is ever
   ;; consulted — this asserts the reader-and-equality layer, not a closure read.  (An
-  ;; integer -0 literal reads as 0 and is pure reflexivity, so it is not a row.)
+  ;; integer -0 literal means 0 and is pure reflexivity, so it is not a row.)
   (doseq [[a b una?] [[0.0 -0.0 false]   ; same magnitude+kind: NOT different (no -0.0 bug)
                       [0   0.0  true]    ; integer 0 vs float 0.0: distinct EDN kinds
                       [0.0  1.0 true]]]  ; ordinary distinct floats
@@ -1164,7 +1164,7 @@
 (defn- specified-result
   "The sweep's result for the Specified declaration `[functor pred kind]` in `context`,
   `{:status :audited :violations #{}}` where it holds, as `all-specified-violations`
-  reports it.  Read off `specified-declaration-audits` restricted to `functor`'s
+  reports it.  Taken from `specified-declaration-audits` restricted to `functor`'s
   declarations, whose last entry for a key is its combined result.  The restriction
   skips the quoted audits before any of them runs, since they sweep every written symbol
   (core's `(predAllQuotedSpecified comment symbol)`) and answer nothing these tests ask."
@@ -1222,7 +1222,7 @@
              (specified-result kb functor notes item_kind CxChild))
           "the native-only audit reads fillers in its supplied context"))))
 
-(tu/deftest-kb native-and-stored-specified-tuples-use-the-stored-requirement-readers
+(tu/deftest-kb native-and-stored-specified-tuples-use-the-stored-requirement-read-functions
   (doseq [functor '[predAllSpecified predSpecifiedAll]]
     (tu/with-terms [notes item_kind Base Child CxDefined CxChild CxNested CxSibling]
       (specified-contexts kb functor notes item_kind CxDefined CxChild CxNested CxSibling)
@@ -1235,11 +1235,11 @@
             entries (->> (predall/specified-declaration-audits kb CxChild)
                          (take-while #(contains? '#{predAllSpecified predSpecifiedAll} (ffirst %)))
                          (filter #(= key (first %))))]
-        (is (= 4 (count entries)) "the stored requirement has four readers, not a native duplicate")
+        (is (= 4 (count entries)) "the stored requirement has four view contexts, not a native duplicate")
         (is (= {:status :audited :violations #{Base Child}} (second (last entries)))
-            "the stored source selects the readers; a native answer adds no duplicate")))))
+            "the stored source selects the view contexts; a native answer adds no duplicate")))))
 
-(tu/deftest-kb specified-populations-include-all-eligible-readers
+(tu/deftest-kb specified-populations-include-all-eligible-view-contexts
   (doseq [functor '[predAllSpecified predSpecifiedAll]]
     (tu/with-terms [notes item_kind Base Child CxDefined CxChild CxNested CxSibling]
       (specified-contexts kb functor notes item_kind CxDefined CxChild CxNested CxSibling)
@@ -1270,7 +1270,7 @@
           (v/assert kb (list 'except (list 'sentexHandle filler)) CxChild)
           (is (= {:status :audited :violations #{}}
                  (specified-result kb functor notes item_kind CxNested))
-              "the independent child filler still satisfies the affected readers"))))))
+              "the independent child filler still satisfies the affected view contexts"))))))
 
 (tu/deftest-kb specified-declarations-retain-distinct-contexts-and-canonical-duplicates
   (doseq [functor '[predAllSpecified predSpecifiedAll]]

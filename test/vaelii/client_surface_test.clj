@@ -37,10 +37,8 @@
     `serve/feed-ops` rather than a `vaelii.core` fn: `core/watch` takes a callback and a
     callback does not cross an EDN wire (docs/feed.md);
   - `max-wait-ms`, the daemon's own cap mirrored so the client can extend its read
-    timeout without requiring the engine;
-  - the two deprecated spellings, which name ops that already have a wrapper."
-  '{vaelii.host.client #{client call health watch poll unwatch watchers max-wait-ms
-                         assert! assert-rule!}
+    timeout without requiring the engine."
+  '{vaelii.host.client #{client call health watch poll unwatch watchers max-wait-ms}
     vaelii.client      #{client call health watch poll unwatch watchers}})
 
 (defn- wrappers
@@ -90,18 +88,6 @@
       (is (not (and bare bang))
           (str op " resolves to both " (name op) " and " (name op) "!")))))
 
-(deftest the-deprecated-spellings-are-aliases-and-say-so
-  #_{:clj-kondo/ignore [:deprecated-var]}
-  (doseq [[o n] [[#'client/assert! #'client/assert]
-                 [#'client/assert-rule! #'client/assert-rule]]]
-    (let [nm (:name (meta o))]
-      (testing (str nm)
-        (is (:deprecated (meta o)) (str nm " is kept, so it has to say it is deprecated"))
-        (is (re-find #"[Dd]eprecated" (:doc (meta o)))
-            "the docstring says so too — metadata is not what a reader sees")
-        (is (= (set (:arglists (meta o))) (set (:arglists (meta n))))
-            "an alias that is short of an arity is not an alias")))))
-
 (deftest the-generated-sections-are-what-the-generator-would-write
   ;; The drift check.  A red here is an op somebody added to `serve/ops`: run
   ;; `lein regen-client`, read the diff, and commit it with the change that moved it.
@@ -112,7 +98,7 @@
           (str path " is out of step with vaelii.host.serve/ops — `lein regen-client`")))))
 
 (defn- accepts?
-  "Does fn `f` have an arity taking `n` arguments?  Read off the compiled class rather
+  "Does fn `f` have an arity taking `n` arguments?  Taken from the compiled class rather
   than `:arglists`, since the arglists are metadata a `defn` can state wrongly."
   [f n]
   (or (some #(and (= "invoke" (.getName ^java.lang.reflect.Method %))
@@ -150,7 +136,7 @@
     @body))
 
 (deftest every-wrapper-sends-an-op-the-daemon-serves-at-an-arity-it-accepts
-  ;; Called at every arity, rather than read off the file: what reaches the daemon is the
+  ;; Called at every arity, rather than derived from the file: what reaches the daemon is the
   ;; op keyword and the argument vector the body builds, and neither the arglists nor the
   ;; generated text say what that is.  The shim is called beside the implementation, so a
   ;; shim delegating to the wrong wrapper sends a different body.
@@ -238,12 +224,12 @@
 (deftest a-reply-that-is-not-the-daemons-is-refused-with-a-type
   ;; No socket opens: the parse is handed the string a response would have carried.
   (let [read-reply #'client/read-reply]
-    (testing "a body that does not read as EDN at all"
+    (testing "a body that does not parse as EDN at all"
       (let [e (is (thrown? clojure.lang.ExceptionInfo (read-reply "{:ok true" 200)))]
         (is (= :bad-reply (:type (ex-data e))))
         (is (= "{:ok true" (:body (ex-data e)))
             "and it hands the body back, which is the whole of what says who sent it")))
-    (testing "and one that reads as EDN and is not a reply"
+    (testing "and one that parses as EDN and is not a reply"
       (let [e (is (thrown? clojure.lang.ExceptionInfo (read-reply "[:ok true]" 200)))]
         (is (= :bad-reply (:type (ex-data e))))
         (is (= [:ok true] (:reply (ex-data e))))))

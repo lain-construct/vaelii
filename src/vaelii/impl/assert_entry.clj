@@ -24,8 +24,10 @@
   (:require [clojure.set :as set]
             [vaelii.impl.chain :as chain]
             [vaelii.impl.checks :as checks]
+            [vaelii.impl.context-nat :as context-nat]
             [vaelii.impl.imperative :as imperative]
             [vaelii.impl.integrate :as integrate]
+            [vaelii.impl.io.theory :as theory]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.kb :as kb]
             [vaelii.impl.naming :as nm]
@@ -84,8 +86,18 @@
   wants it is the one *restoring* a mark it recorded — `rollback-batch!`, putting back a
   class the KB already held rather than stating one."
   [kb h strength]
-  (jtms/add-premise (reasoning/tms kb) h strength)
-  (p/mark-premise (:records kb) h strength))
+  (let [recs (:records kb)
+        sx   (p/get-sentex recs h)
+        st   (or strength :default)]
+    (if (and sx (= (:strength sx) st))
+      (do (jtms/add-premise (reasoning/tms kb) h strength)
+          (p/mark-premise recs h strength))
+      (let [old (when sx (theory/content-digest-of kb h sx))]
+        (jtms/add-premise (reasoning/tms kb) h strength)
+        (p/mark-premise recs h strength)
+        (when sx
+          (theory/replace-digest! kb h old
+                                  (theory/content-digest-of kb h (assoc sx :strength st))))))))
 
 (defn- mark-premise
   "Mark sentex `h` a premise, at the **stronger** of the class it already stands at and
@@ -188,7 +200,7 @@
 
   The record moves, and so does the one derived copy of the defeasibility slot: the
   justifications already fired through this rule carry its contribution as their
-  `:strength`, read off the record at fire time (`chain/rule-fields-of`), so a
+  `:strength`, derived from the record at fire time (`chain/rule-fields-of`), so a
   defeasible→strict resolution must reach them or belief keeps the arrival order this
   fn exists to remove — facts asserted *between* the two spellings would hold
   conclusions at `:default` that the same assertions in the other order hold at
@@ -215,12 +227,18 @@
       ;; the run below concludes from a rule this write did not store, out of the audit's
       ;; reach
       (take-write-mark! kb)
-      (let [s' (assoc stored :engines engines :defeasible def?)]
-        (when moved? (p/unindex-sentex! (:index kb) stored h))
-        (p/put-sentex (:records kb) s')
+      (let [s'  (assoc stored :engines engines :defeasible def?)
+            old (theory/content-digest-of kb h stored)]
         (when moved?
-          (p/index-sentex (:index kb) s' h)
-          (kb/note-engine-rule-moved! kb s'))
+          (theory/with-index-digest old #(p/unindex-sentex! (:index kb) stored h)))
+        (p/put-sentex (:records kb) s')
+        (let [new (theory/content-digest-of kb h s')]
+          (if moved?
+            (theory/with-index-digest new
+              (fn []
+                (p/index-sentex (:index kb) s' h)
+                (kb/note-engine-rule-moved! kb s')))
+            (theory/replace-digest! kb h old new)))
         ;; The shared graph holds the rule record, including both slots.
         (rules/forget-stratification)
         (when (not= (boolean def?) (boolean (:defeasible stored)))
@@ -245,11 +263,15 @@
     (let [moved?     (not= engines (:engines cur))
           def-moved? (not= (boolean defeasible) (boolean (:defeasible cur)))]
       (when (or moved? def-moved?)
-        (let [s' (assoc cur :engines engines :defeasible defeasible)]
-          (when moved? (p/unindex-sentex! (:index kb) cur h))
-          (p/put-sentex (:records kb) s')
+        (let [s'  (assoc cur :engines engines :defeasible defeasible)
+              old (theory/content-digest-of kb h cur)]
           (when moved?
-            (p/index-sentex (:index kb) s' h))
+            (theory/with-index-digest old #(p/unindex-sentex! (:index kb) cur h)))
+          (p/put-sentex (:records kb) s')
+          (let [new (theory/content-digest-of kb h s')]
+            (if moved?
+              (theory/with-index-digest new #(p/index-sentex (:index kb) s' h))
+              (theory/replace-digest! kb h old new)))
           (rules/forget-stratification)
           (when def-moved?
             (special/restrength-firings! kb h)
@@ -385,8 +407,16 @@
   [kb exc author-vm]
   (let [inv   (set/map-invert author-vm)                             ; {?x ?var0}
         marks (res/store-marks kb)]
-    (sx/canonical-exception (map #(sx/normalize-literal (sx/canon (res/substitute % inv)) marks) exc)
+    (sx/canonical-exception (map #(sx/normalize-literal (sx/canon (sx/rename-vars % inv)) marks) exc)
                             (keys author-vm))))
+
+(defn check-exception-naf-closed
+  "Throw when exception query `exc` names a variable an aggregate of stored rule `rsx`
+  keeps local, or carries an aggregate form `check-naf-closed` refuses.  `author-vm` is
+  the rule's canonical→author varmap, so the refusal names the author's variables."
+  [rsx exc author-vm]
+  (let [rule-s (sx/rename-vars (sx/sentence-of rsx) author-vm)]
+    (sx/check-naf-closed (rules/antecedents rule-s) (rules/consequent rule-s) exc)))
 
 (defn assert-exceptWhen-meta!
   "Store one exceptWhen exception against the rule at `rule-handle` as a
@@ -398,18 +428,22 @@
   **as written in this assert** — not the rule's stored varmap, which carries whatever
   names the rule was *first* asserted with, so a re-reference under new variable names
   would misalign.  The query is mapped to the rule's canonical variables through it, so
-  a firing's bindings substitute straight in; an exception variable no antecedent binds
-  is refused (`:exception-not-closed`), as is a quantifier binder the rule also names
-  (`:quantifier-not-local`) and one that would close a cycle through
-  negation (`check-exceptWhen-stratified`).  Storing it posts the re-check index
-  (`index-exceptWhen-meta`) and settles, so any conclusion the new exception now blocks
-  is swept before this returns."
+  a firing's bindings substitute straight in.  An exception variable no antecedent binds
+  is refused (`:exception-not-closed`).  A quantifier binder the stored rule still carries,
+  a reduction variable or a uniquifier variable is refused (`:quantifier-not-local`).  A
+  census-local body variable is refused (`:naf-not-closed`).  A malformed aggregate tail is
+  refused (`:not-well-formed`).  A negation cycle is refused (`:not-stratified`).  Storing it posts the re-check index (`index-exceptWhen-meta`)
+  and settles, so any conclusion the new exception now blocks is swept before this returns."
   [kb rule-handle exc author-vm context opts]
   (let [rsx (p/get-sentex (:records kb) rule-handle)]
     (when-not (and rsx (rules/rule? rsx))
       (throw (ex-info (str "exceptWhen names handle " rule-handle ", which is not a rule")
                       {:type :not-well-formed :handle rule-handle :exception (vec exc)})))
     ;; the rule's author variables stand in for its antecedents: they are what binds
+    (check-exception-naf-closed rsx exc author-vm)
+    (let [meta-s (sx/exceptWhen-meta exc rule-handle)]
+      (rules/check-disjunction! meta-s)
+      (rules/check-exception-functors exc meta-s))
     (sx/check-exception-closed (vec (vals author-vm)) exc)
     (let [aligned (aligned-exception kb exc author-vm)
           meta-s  (sx/exceptWhen-meta aligned rule-handle)]
@@ -433,7 +467,7 @@
 
 (defn ist-parts
   "The `[context sentence]` an `(ist Ctx S)` names, or nil when the form is not one — a
-  bare `(ist Ctx)` included.  `assert`, `check` and the reads all read the form here, so a
+  bare `(ist Ctx)` included.  `assert`, `check` and the reads all parse the form here, so a
   malformed `ist` is one `:shape` refusal on every path (`ist-shape-problem`)."
   [sentence]
   (when (and (sequential? sentence)
@@ -480,7 +514,7 @@
   (let [s           (first (sx/peel-exception-strength sentence))
         context     (storage-context kb (nm/functor (rules/inner-rule s)) context)
         [exc inner] (rules/split-exceptWhen s)]
-    (if exc
+    (if (some? exc)
       (exceptWhen-handle kb exc inner context)
       (kb/find-sentex-handle kb s context))))
 
@@ -533,6 +567,19 @@
           (sx/sentex-handle h))
       (throw (unresolved-reference sentence a ctx (str "no sentex stored in " ctx))))))
 
+(defn- store-referenced-edges!
+  "Store the computed `genlCx` edge each reference in `sentence` names between two slices
+  that only the index of literal times orders (`context-nat/store-indexed-edge!`), so the
+  reference has a handle to resolve to."
+  [kb sentence context]
+  (resolve-walk kb sentence context (volatile! [])
+                (fn [kb _ a _ _]
+                  (let [s (if-let [[_ s] (ist-parts a)] s a)]
+                    (when (and (seq? s) (= 'genlCx (first s)) (= 3 (count s)))
+                      (context-nat/store-indexed-edge! kb (nth s 1) (nth s 2)))
+                    a)))
+  nil)
+
 (defn references
   "The references `sentence` holds in `context`, as `{:reference a :context ctx :handle h}`
   in the order `resolve-references` resolves them, a reference inside `S` before `S`; it
@@ -565,7 +612,7 @@
   because an engine namespace may not read `vaelii.core/*bulk-load?*`.
 
   The bulk path reads the `symmetric` mark unscoped: the argument-order fold decides
-  the stored key, which every reader shares (docs/canonicalization.md)."
+  the stored key, which every view context shares (docs/canonicalization.md)."
   [kb sentence context opts {:keys [assert-fn bulk? written]}]
   (cond
     ;; A `do/` imperative is an instruction, not a fact: nothing is stored, and what
@@ -601,10 +648,12 @@
     ;;
     ;; A *forced* universal predicate (e.g. genlCx) has its extent placed in
     ;; CxUniverse by force — no justification, the fact simply lives there.
-    (let [sentence (resolve-references kb (rules/inner-rule sentence) context)
+    (let [_        (store-referenced-edges! kb (rules/inner-rule sentence) context)
+          sentence (resolve-references kb (rules/inner-rule sentence) context)
           pred     (nm/functor sentence)
           context  (storage-context kb pred context)
-          strength (get opts :strength :default)]
+          strength (get opts :strength :default)
+          respelled (volatile! nil)]
       ;; a `defeat` is refused on the sentence alone, bulk or not: a premise defeat is
       ;; content only the engine writes
       (checks/check-no-defeat sentence)
@@ -716,6 +765,7 @@
               ;; after it will be — and a mirrored pair is two records for one
               ;; proposition, each retractable without the other (vaelii#61)
               sym  (integrate/commute-existing kb sentence h)
+              _    (vreset! respelled (set (:respelled sym)))
               mig  (merge-with into {:new [] :superseded [] :violations []}
                                eq own fnl fex fdn asym axe axd sym)]
           ;; Only when this assert actually merged something.  The reconcile re-examines
@@ -780,7 +830,7 @@
                     seeds
                     (-> [h]
                         ;; a twin `genl` edge is an edge arriving, whichever merge restated it
-                        (into (special/minted-seeds kb (:new mig)))
+                        (into (special/minted-seeds kb (:new mig) (:respelled mig)))
                         (into (:new lift))
                         (into (special/minted-seeds kb (:new down)))
                         ;; the companion rule goes on the agenda so it fires over the
@@ -818,6 +868,8 @@
         ;; an unchained assert seeds no chaining from the `genlCx` moves it settles, and a
         ;; bulk one draws no argument types over them
         (binding [special/*entail-moves?*      (not bulk?)
-                  special/*release-withheld?* (and special/*release-withheld?* (not bulk?))]
+                  special/*release-withheld?* (and special/*release-withheld?* (not bulk?))
+                  kb/*respelled-handles* (or kb/*respelled-handles*
+                                             (volatile! @respelled))]
           (settle/settle-write kb (:chain? opts true)))
         h))))

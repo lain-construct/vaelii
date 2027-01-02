@@ -28,7 +28,7 @@
 
 ;; Both copies are stored in CxUniverse, so the dilemma between them is placed there and
 ;; every context that sees CxUniverse reports it, the uninvolved sibling CxC included.
-(tu/deftest-kb a-sibling-denial-of-a-decontextualized-fact-is-a-dilemma-every-reader-sees
+(tu/deftest-kb a-sibling-denial-of-a-decontextualized-fact-is-a-dilemma-every-view-context-sees
   (tu/with-terms [CxA CxB CxC S M liftedRel]
     (contexts kb [CxA CxB CxC])
     (v/assert kb (list 'decontextualized_predicate liftedRel) 'CxUniverse)

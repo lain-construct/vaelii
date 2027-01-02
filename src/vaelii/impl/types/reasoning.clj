@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns ^{:clojure.tools.namespace.repl/load false :clojure.tools.namespace.repl/unload false}
  vaelii.impl.types.reasoning
-  "The `Reasoning` record and its readers, as a held namespace (`vaelii.impl.types.prover`
+  "The `Reasoning` record and its view contexts, as a held namespace (`vaelii.impl.types.prover`
   states what that means).  A KB holds one `Reasoning` value in a volatile under its
   `:reasoning` field: the belief network, the taxonomy, and every atom a recover or a
   settle fills.  `vaelii.impl.kb/empty-reasoning` builds an empty one.
@@ -16,13 +16,13 @@
   the recover instead.
 
   A background rebuild's install replaces the whole value with one `vreset!`
-  (`vaelii.impl.recovery`), so the belief a KB holds changes in one step.  A reader
+  (`vaelii.impl.recovery`), so the belief a KB holds changes in one step.  A view context
   that must read the network and the taxonomy of one belief reads them through one
   dereference: `vaelii.impl.kb/read-copy` returns a KB whose volatile holds the current
   value and is never reset, and `vaelii.core`'s public reads run against it while an
   install is pending.
 
-  Each reader below is inlined at its call site, so `(taxonomy kb)` compiles to
+  Each view context below is inlined at its call site, so `(taxonomy kb)` compiles to
   `(:taxonomy @(:reasoning kb))`: one field read, one volatile read and one field read.")
 
 ;; `solver` is not here: it is configuration the caller sets, and a rebuild shares it

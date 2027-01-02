@@ -74,7 +74,7 @@
   tail, and is truncated the same way: frame *i* is id *i*, so a frame left in place
   would shift every id minted after it.  A frame that does not thaw with frames after it
   is damage, not a tail, and the open refuses with `:damaged-frame` (`f/scan-log`).  The
-  dictionary is not cut short there: every record citing a later id would read as crash
+  dictionary is not cut short there: every record citing a later id would be taken as crash
   skew to `rebuild-premises!`, which tombstones it on disk."
   [dir]
   (let [path (str dir "/tokens.log")

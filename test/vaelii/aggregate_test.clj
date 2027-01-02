@@ -25,13 +25,17 @@
 
 ;; ---- shape: free variables and projection -------------------------------
 
-(deftest free-vars-subtracts-both-of-the-aggregate-s-own-slots
+(deftest free-vars-subtracts-the-aggregate-s-own-slots
   (testing "the reduction variable is projected out, like a thereExists binder"
     (is (= #{} (sx/free-vars '(agg/count ?n ?v (ancestorOf ?v Tom))))))
   (testing "the grouping variable is what an earlier antecedent must supply"
     (is (= '#{?x} (sx/free-vars '(agg/count ?n ?v (ancestorOf ?v ?x))))))
   (testing "a bound ?n contributes nothing either — it is the operator's output"
-    (is (= #{} (sx/free-vars '(agg/sum 3 ?v (mass ?v Tom)))))))
+    (is (= #{} (sx/free-vars '(agg/sum 3 ?v (mass ?v Tom))))))
+  (testing "the trailing uniquifier variables are local to the census"
+    (is (= #{} (sx/free-vars '(agg/sum ?n ?v (p ?v) ?k))))
+    (is (= '#{?x} (sx/free-vars '(agg/sum ?n ?v (ancestorOf ?v ?x) ?k))))
+    (is (= #{} (sx/free-vars '(agg/sum ?n ?v (p ?v) ?k1 ?k2))))))
 
 (deftest an-aggregate-is-deferred-so-it-never-outruns-its-binders
   (doseq [f (keys sx/aggregate-functors)]
@@ -201,7 +205,25 @@
     (is (empty? (v/ask kb (list 'agg/count '?n '?v (list 'and (list scoreOf Team '?v)
                                                          (list 'lessThan '?y 2)))
                        'CxWell))
-        "a census variable only a computed conjunct reads, answered empty and not refused")))
+        "a census variable only a computed conjunct reads, answered empty and not refused")
+    (is (empty? (v/ask kb (list 'agg/count '?n '?v (list scoreOf Team '?v) '?k) 'CxWell))
+        "a uniquifier variable the body does not bind")
+    (let [body (list scoreOf Team '?v)]
+      (doseq [[label goal] [["a constant trailing argument"
+                             (list 'agg/count '?n '?v body 5)]
+                            ["the output variable as a trailing argument"
+                             (list 'agg/count '?n '?v body '?n)]
+                            ["a list as a trailing argument"
+                             (list 'agg/count '?n '?v body (list '?k1 '?k2))]
+                            ["a compound term as a trailing argument"
+                             (list 'agg/count '?n '?v body (list 'PairFn '?v))]
+                            ["the anonymous wildcard as a trailing argument"
+                             (list 'agg/count '?n '?v body '_)]
+                            ["a dotted trailing argument"
+                             (list 'agg/count '?n '?v body '. '?k)]
+                            ["an aggregate shorter than its three arguments"
+                             (list 'agg/count '?n '?v)]]]
+        (is (empty? (v/ask kb goal 'CxWell)) label)))))
 
 (tu/deftest-kb a-mixed-dimension-extent-is-refused-rather-than-added
   (tu/with-terms [measureOf Thing Metre Sec Length Duration]
@@ -234,14 +256,968 @@
                              'CxWell))))))
 
 (tu/deftest-kb each-slot-of-the-five-is-typed
-  ;; A result, a value and a sentence body.  A count is how many, 0 over nothing.  The
-  ;; other four reduce a number or a measure of one dimension, and no shipped type is
-  ;; their union, so their result and value are a thing of any kind.
+  ;; A result, a value, a sentence body and a homogeneous uniquifier tail.  A count is
+  ;; how many, 0 over nothing.  The other four reduce a number or a measure of one
+  ;; dimension, and no shipped type is their union, so their result and value are a
+  ;; thing of any kind.
   (doseq [[f result] '{agg/count non_negative_integer agg/sum thing agg/avg thing
                        agg/min thing agg/max thing}]
-    (is (= [#{result} '#{thing} '#{formula}]
-           (mapv #(into #{} (map :type) (res/arg-constraints-at kb f 'CxUniverse %)) [1 2 3]))
-        (str f "'s result, value and body"))))
+    (is (= [#{result} '#{thing} '#{formula} '#{thing} '#{thing}]
+           (mapv #(into #{} (map :type) (res/arg-constraints-at kb f 'CxUniverse %))
+                 [1 2 3 4 5]))
+        (str f "'s result, value, body and uniquifier tail"))))
+
+(tu/deftest-kb each-aggregate-is-unbounded-arity-with-a-floor-of-three
+  (doseq [f (keys sx/aggregate-functors)]
+    (is (v/isa? kb f 'unbounded_arity_predicate 'CxUniverse)
+        (str f " is an unbounded-arity predicate"))
+    (is (v/ask? kb (list 'arityMin f 3) 'CxUniverse)
+        (str f " has arityMin 3"))))
+
+;; ---- the uniquifier: the reduction is distinct by a tuple ---------------
+
+(tu/deftest-kb a-uniquifier-makes-equal-values-count-once-per-key
+  (tu/with-terms [inRoom earCount Cat1 Cat2 Cat3 Room]
+    (doseq [c [Cat1 Cat2 Cat3]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (let [body (list 'and (list inRoom '?c Room) (list earCount '?c '?e))]
+      (is (= 2 (one kb (list 'agg/sum '?n '?e body) '?n))
+          "without a uniquifier the distinct value is {2}")
+      (is (= 6 (one kb (list 'agg/sum '?n '?e body '?c) '?n))
+          "the tuple (?e ?c) is distinct per cat, so each 2 contributes")
+      (is (= 3 (one kb (list 'agg/count '?n '?e body '?c) '?n))
+          "count counts distinct tuples")
+      (is (= 2.0 (one kb (list 'agg/avg '?n '?e body '?c) '?n)))
+      (is (= 2 (one kb (list 'agg/min '?n '?e body '?c) '?n)))
+      (is (= 2 (one kb (list 'agg/max '?n '?e body '?c) '?n)))
+      (is (= 6 (one kb (list 'agg/sum '?n '?e body '?c '?e) '?n))
+          "two trailing arguments name two uniquifier variables"))))
+
+(tu/deftest-kb each-trailing-argument-adds-one-uniquifier-variable
+  (tu/with-terms [inRoom earCount Cat1 Room1 Room2]
+    (v/assert kb (list inRoom Cat1 Room1) 'CxWell)
+    (v/assert kb (list inRoom Cat1 Room2) 'CxWell)
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [body (list 'and (list inRoom '?c '?r) (list earCount '?c '?e))]
+      (is (= 2 (one kb (list 'agg/sum '?n '?e body) '?n)))
+      (is (= 2 (one kb (list 'agg/sum '?n '?e body '?c) '?n)))
+      (is (= 4 (one kb (list 'agg/sum '?n '?e body '?c '?r) '?n))
+          "the second room gives a second tuple for the one cat"))))
+
+(tu/deftest-kb a-rule-keeps-two-uniquifier-variables-in-the-tuple
+  (tu/with-terms [room inRoom earCount roomEarTotal Cat1 Room Room1 Room2 Room3]
+    (v/assert kb (list room Room) 'CxWell)
+    (doseq [r [Room1 Room2]] (v/assert kb (list inRoom Cat1 r) 'CxWell))
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (v/assert kb (list 'implies
+                       (list 'and (list room Room)
+                             (list 'agg/sum '?n '?e
+                                   (list 'and (list inRoom '?c '?r)
+                                         (list earCount '?c '?e))
+                                   '?c '?r))
+                       (list roomEarTotal Room '?n))
+              'CxWell {:direction :forward})
+    (is (= 4 (one kb (list roomEarTotal Room '?n) '?n))
+        "the two rooms give two tuples for the one cat")
+    (v/assert kb (list inRoom Cat1 Room3) 'CxWell)
+    (is (= 6 (one kb (list roomEarTotal Room '?n) '?n))
+        "a third room re-joins the rule")))
+
+(tu/deftest-kb a-backward-rule-joins-an-aggregate-with-a-uniquifier
+  (tu/with-terms [room inRoom earCount earTotal Cat1 Cat2 Cat3 Room]
+    (v/assert kb (list room Room) 'CxWell)
+    (doseq [c [Cat1 Cat2 Cat3]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (v/assert kb (list 'set/backwardRule
+                       (list 'implies
+                             (list 'and (list room '?r)
+                                   (list 'agg/sum '?n '?e
+                                         (list 'and (list inRoom '?c '?r)
+                                               (list earCount '?c '?e))
+                                         '?c))
+                             (list earTotal '?r '?n)))
+              'CxWell)
+    (is (some #(= 6 (get % '?n))
+              (v/prove kb (list earTotal Room '?n) 'CxWell))
+        "the backward proof evaluates the aggregate in the goal's context")))
+
+(tu/deftest-kb a-uniquifier-is-distinct-through-the-equality-closure
+  (tu/with-terms [inRoom earCount Cat1 Cat2 Room]
+    (doseq [c [Cat1 Cat2]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (let [g (list 'agg/sum '?n '?e
+                  (list 'and (list inRoom '?c Room) (list earCount '?c '?e))
+                  '?c)]
+      (is (= 4 (one kb g '?n)) "two cats, two tuples")
+      (v/assert kb (list 'sameAs Cat1 Cat2) 'CxWell)
+      (is (= 2 (one kb g '?n)) "one thing, one tuple"))))
+
+(tu/deftest-kb a-merged-key-keeps-two-values-and-counts-once-per-tuple
+  (tu/with-terms [inRoom earCount Cat1 Cat2 Room]
+    (doseq [c [Cat1 Cat2]]
+      (v/assert kb (list inRoom c Room) 'CxWell))
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (v/assert kb (list earCount Cat2 4) 'CxWell)
+    (v/assert kb (list 'sameAs Cat1 Cat2) 'CxWell)
+    (let [body (list 'and (list inRoom '?c Room) (list earCount '?c '?e))]
+      (is (= 2 (one kb (list 'agg/count '?n '?e body '?c) '?n))
+          "the merged key carries two values, so both tuples remain")
+      (is (= 6 (one kb (list 'agg/sum '?n '?e body '?c) '?n))))))
+
+(tu/deftest-kb a-uniquifier-merge-is-scoped-to-the-asking-context
+  (tu/with-terms [inRoom earCount Cat1 Cat2 Room CxLow]
+    (v/assert kb (list 'genlCx CxLow 'CxWell) 'CxUniverse {:strength :monotonic})
+    (doseq [c [Cat1 Cat2]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (v/assert kb (list 'sameAs Cat1 Cat2) CxLow)
+    (let [g (list 'agg/count '?n '?e
+                  (list 'and (list inRoom '?c Room) (list earCount '?c '?e))
+                  '?c)]
+      (is (= 1 (get (tu/sole-answer (v/ask kb g CxLow)) '?n))
+          "the context that sees the merge counts one tuple")
+      (is (= 2 (get (tu/sole-answer (v/ask kb g 'CxWell)) '?n))
+          "the context above it counts two"))))
+
+(tu/deftest-kb a-compound-uniquifier-value-merges-inside-the-key
+  (tu/with-terms [inRoom earCount label Cat1 Cat2 Room PairFn Alan Turing]
+    (doseq [c [Cat1 Cat2]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (v/assert kb (list label Cat1 (list PairFn Alan Turing)) 'CxWell)
+    (v/assert kb (list label Cat2 (list PairFn Turing Alan)) 'CxWell)
+    (let [g (list 'agg/count '?n '?e
+                  (list 'and (list inRoom '?c Room)
+                        (list earCount '?c '?e)
+                        (list label '?c '?k))
+                  '?k)]
+      (is (= 2 (one kb g '?n)) "two compound keys, two tuples")
+      (v/assert kb (list 'sameAs Alan Turing) 'CxWell)
+      (is (= 1 (one kb g '?n)) "the inner merge makes one key"))))
+
+(tu/deftest-kb a-compound-uniquifier-merge-is-scoped-to-the-asking-context
+  (tu/with-terms [inRoom earCount label Cat1 Cat2 Room PairFn Alan Turing CxLow]
+    (v/assert kb (list 'genlCx CxLow 'CxWell) 'CxUniverse {:strength :monotonic})
+    (doseq [c [Cat1 Cat2]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (v/assert kb (list label Cat1 (list PairFn Alan Turing)) 'CxWell)
+    (v/assert kb (list label Cat2 (list PairFn Turing Alan)) 'CxWell)
+    (v/assert kb (list 'sameAs (list PairFn Alan Turing) (list PairFn Turing Alan)) CxLow)
+    (let [g (list 'agg/count '?n '?e
+                  (list 'and (list inRoom '?c Room)
+                        (list earCount '?c '?e)
+                        (list label '?c '?k))
+                  '?k)]
+      (is (= 1 (get (tu/sole-answer (v/ask kb g CxLow)) '?n))
+          "the context that sees the compound merge counts one tuple")
+      (is (= 2 (get (tu/sole-answer (v/ask kb g 'CxWell)) '?n))
+          "the context above it counts two"))))
+
+(tu/deftest-kb a-generator-minting-a-malformed-aggregate-tail-is-refused
+  (tu/with-terms [opOf Marker node out A B C]
+    (v/assert kb (list opOf 'agg/count Marker) 'CxWell)
+    (doseq [n [A B C]] (v/assert kb (list node n) 'CxWell))
+    (v/clear-violations! kb)
+    (v/assert kb (list 'implies
+                       (list 'and (list opOf '?op Marker) (list node '?x))
+                       (list 'implies
+                             (list 'and (list node '?x) (list '?op 1 2))
+                             (list out '?x)))
+              'CxWell {:direction :forward})
+    (is (empty? (filter #(and (:antecedent %) (= out (first (:consequent %))))
+                        (v/sentexes-in-context kb 'CxWell)))
+        "a short aggregate tail in a minted rule stores nothing")
+    (is (some #(= :not-well-formed (:violation %)) (v/violations kb))
+        "the dropped mint is recorded :not-well-formed")
+    (v/clear-violations! kb)
+    (v/assert kb (list 'implies
+                       (list 'and (list opOf '?op Marker)
+                             (list node '?x) (list node '?y) (list node '?z))
+                       (list 'implies
+                             (list 'and (list node '?x) (list node '?y)
+                                   (list '?op '?z '?x '. '?y))
+                             (list out '?z)))
+              'CxWell {:direction :forward})
+    (is (empty? (filter #(and (:antecedent %) (= out (first (:consequent %))))
+                        (v/sentexes-in-context kb 'CxWell)))
+        "a dotted aggregate tail in a minted rule stores nothing")
+    (is (some #(= :not-well-formed (:violation %)) (v/violations kb))
+        "the dropped dotted mint is recorded :not-well-formed")
+    (v/clear-violations! kb)
+    (v/assert kb (list 'implies
+                       (list 'and (list opOf '?op Marker) (list node '?x))
+                       (list 'implies
+                             (list 'and (list node '?x)
+                                   (list '?op '?n '?v (list node '?x) '_))
+                             (list out '?x)))
+              'CxWell {:direction :forward})
+    (is (empty? (filter #(and (:antecedent %) (= out (first (:consequent %))))
+                        (v/sentexes-in-context kb 'CxWell)))
+        "a wildcard aggregate tail in a minted rule stores nothing")
+    (is (some #(and (= :not-well-formed (:violation %))
+                    (str/includes? (str (get-in % [:detail :message])) "uniquifier"))
+              (v/violations kb))
+        "the wildcard tail is recorded :not-well-formed")
+    (v/clear-violations! kb)
+    (v/assert kb (list 'implies
+                       (list 'and (list opOf '?op Marker) (list node '?x))
+                       (list 'set/oneJustificationRule
+                             (list 'implies
+                                   (list 'and (list node '?x) (list '?op 1 2))
+                                   (list out '?x))))
+              'CxWell {:direction :forward})
+    (is (empty? (filter #(and (:antecedent %) (= out (first (:consequent %))))
+                        (v/sentexes-in-context kb 'CxWell)))
+        "a short aggregate tail under set/oneJustificationRule in a minted rule stores nothing")
+    (is (some #(= :not-well-formed (:violation %)) (v/violations kb))
+        "the dropped mint under set/oneJustificationRule is recorded :not-well-formed")
+    (v/clear-violations! kb)
+    (v/assert kb (list 'implies
+                       (list 'and (list opOf '?op Marker) (list node '?x))
+                       (list 'set/softConstraint 2
+                             (list 'implies
+                                   (list 'and (list node '?x) (list '?op 1 2))
+                                   (list out '?x))))
+              'CxWell {:direction :forward})
+    (is (empty? (filter #(and (:antecedent %) (= out (first (:consequent %))))
+                        (v/sentexes-in-context kb 'CxWell)))
+        "a short aggregate tail under a priority soft constraint in a minted rule stores nothing")
+    (is (some #(= :not-well-formed (:violation %)) (v/violations kb))
+        "the dropped mint under a priority soft constraint is recorded :not-well-formed")
+    (is (empty? (filter #(= 2 (:sentence %)) (v/sentexes-in-context kb 'CxWell)))
+        "no priority integer is stored as a literal")))
+
+(tu/deftest-kb a-priority-soft-constraint-wraps-a-rule-on-every-path
+  (tu/with-terms [p q A]
+    (let [sentence (list 'set/softConstraint 2 (list 'implies (list p A) (list q A)))
+          peeled   (sx/peel-rule-wrapper sentence)]
+      (is (= (list 'implies (list p A) (list q A)) (peek peeled))
+          "the priority level is skipped and the rule inside is peeled")
+      (is (= :soft (nth peeled 4)))
+      (is (empty? (v/check kb sentence 'CxWell)))
+      (is (integer? (v/assert kb sentence 'CxWell)))
+      (let [e (try (v/assert-inert kb sentence 'CxWell) nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :not-indexable (:type (ex-data e))))
+        (is (empty? (filter #(= 2 (:sentence %)) (v/sentexes-in-context kb 'CxWell))))))))
+
+(tu/deftest-kb a-strength-wrapper-in-a-quantifier-binder-is-not-a-formula-position
+  (tu/with-terms [q A]
+    (let [sentence (list 'implies
+                         (list 'thereExists (list 'set/monotonic '?y) (list q '?y))
+                         (list q A))
+          e (try (v/assert kb sentence 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (= :not-well-formed (:type (first (v/check kb sentence 'CxWell))))))))
+
+(tu/deftest-kb a-rewrite-rule-on-the-value-is-order-independent
+  (doseq [fact-first? [true false]]
+    (tu/with-terms [scoreOf Team total FfFn Aa CxLow]
+      (v/assert kb (list 'genlCx CxLow 'CxWell) 'CxUniverse {:strength :monotonic})
+      (v/assert kb (list 'equals (list FfFn Aa) 3) CxLow {:strength :monotonic})
+      (let [fact #(v/assert kb (list scoreOf Team (list FfFn Aa)) 'CxWell)
+            rule #(v/assert kb (list 'set/forwardRule
+                                     (list 'implies
+                                           (list 'agg/sum '?n '?v (list scoreOf Team '?v))
+                                           (list total Team '?n)))
+                            CxLow)]
+        (if fact-first? (do (fact) (rule)) (do (rule) (fact)))
+        (is (= 3 (get (tu/sole-answer (v/ask kb (list 'agg/sum '?n '?v (list scoreOf Team '?v)) CxLow)) '?n)))
+        (is (= 1 (get (tu/sole-answer (v/ask kb (list 'agg/count '?n '?v (list scoreOf Team '?v)) CxLow)) '?n)))
+        (is (v/ask? kb (list total Team 3) CxLow))
+        (is (empty? (v/ask kb (list 'agg/sum '?n '?v (list scoreOf Team '?v)) 'CxWell))
+            "the rewrite rule is not visible in CxWell")
+        (is (= 1 (get (tu/sole-answer (v/ask kb (list 'agg/count '?n '?v (list scoreOf Team '?v)) 'CxWell)) '?n)))))))
+
+(tu/deftest-kb the-census-count-agrees-with-different-on-merged-terms
+  (tu/with-terms [memberOf Group Alan Turing PairFn FfFn Aa]
+    (let [terms [Alan Turing
+                 (list PairFn Alan Turing) (list PairFn Turing Alan)
+                 (list FfFn Aa) 3]]
+      (doseq [t terms] (v/assert kb (list memberOf Group t) 'CxWell))
+      (v/assert kb (list 'sameAs Alan Turing) 'CxWell)
+      (v/assert kb (list 'sameAs (list PairFn Alan Turing) (list PairFn Turing Alan)) 'CxWell)
+      (v/assert kb (list 'equals (list FfFn Aa) 3) 'CxWell)
+      (let [same-class? (fn [a b] (empty? (v/ask kb (list 'different a b) 'CxWell)))
+            classes (reduce (fn [cs t]
+                              (if (some #(same-class? t (first %)) cs)
+                                (mapv (fn [c] (if (same-class? t (first c)) (conj c t) c)) cs)
+                                (conj cs [t])))
+                            [] terms)
+            n (get (tu/sole-answer (v/ask kb (list 'agg/count '?n '?v (list memberOf Group '?v)) 'CxWell)) '?n)]
+        (is (= (count classes) n))))))
+
+(tu/deftest-kb the-uniquifier-check-arm-compares-the-tuple-count
+  (tu/with-terms [inRoom earCount Cat1 Cat2 Cat3 Room]
+    (doseq [c [Cat1 Cat2 Cat3]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (let [body (list 'and (list inRoom '?c Room) (list earCount '?c '?e))]
+      (is (v/ask? kb (list 'agg/count 3 '?e body '?c) 'CxWell))
+      (is (not (v/ask? kb (list 'agg/count 2 '?e body '?c) 'CxWell)))
+      (is (v/ask? kb (list 'agg/sum 6 '?e body '?c) 'CxWell))
+      (is (not (v/ask? kb (list 'agg/sum 2 '?e body '?c) 'CxWell))))))
+
+(tu/deftest-kb a-uniquifier-variable-named-outside-the-aggregate-is-refused
+  ;; a group variable is fixed per group, so a key constant per group adds nothing to
+  ;; the tuple; the key is a census variable, bound by the body
+  (tu/with-terms [inRoom earCount catEars Cat1 Room]
+    (v/assert kb (list inRoom Cat1 Room) 'CxWell)
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [e (try (v/assert kb (list 'implies
+                                    (list 'and (list inRoom '?c Room)
+                                          (list 'agg/sum '?n '?e (list earCount '?c '?e) '?c))
+                                    (list catEars '?c '?n))
+                           'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :quantifier-not-local (:type (ex-data e))))
+      (is (= '[?c] (:leaked (ex-data e))))
+      (is (str/includes? (ex-message e) "uniquifier")))))
+
+(tu/deftest-kb a-uniquifier-named-in-an-exception-query-is-refused
+  (tu/with-terms [inRoom earCount earTotal Cat1 Room]
+    (v/assert kb (list inRoom Cat1 Room) 'CxWell)
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [sentence (list 'exceptWhen
+                         (list inRoom '?c Room)
+                         (list 'implies
+                               (list 'and (list earCount Cat1 2)
+                                     (list 'agg/count '?n '?e (list earCount '?c '?e) '?c))
+                               (list earTotal Room '?n)))
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :quantifier-not-local (:type (ex-data e))))
+      (is (str/includes? (ex-message e) "uniquifier"))
+      (is (= :quantifier-not-local (:type (first (v/check kb sentence 'CxWell))))
+          "check reports the same refusal"))))
+
+(tu/deftest-kb a-handle-exception-naming-a-uniquifier-is-refused
+  (tu/with-terms [inRoom earCount earTotal Cat1 Room]
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [rule (list 'implies
+                     (list 'and (list earCount Cat1 2)
+                           (list 'agg/count '?n '?e (list earCount '?c '?e) '?c))
+                     (list earTotal Room '?n))
+          h (v/assert kb rule 'CxWell {:direction :forward})
+          meta (list 'exceptWhen (list inRoom '?c Room) (sx/sentex-handle h))
+          e (try (v/assert kb meta 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :quantifier-not-local (:type (ex-data e))))
+      (is (= :quantifier-not-local (:type (first (v/check kb meta 'CxWell))))))))
+
+(tu/deftest-kb a-reduction-variable-named-in-an-exception-query-is-refused
+  (tu/with-terms [earCount earTotal Cat1 Room]
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [sentence (list 'exceptWhen
+                         (list earCount '?v 2)
+                         (list 'implies
+                               (list 'and (list earCount Cat1 2)
+                                     (list 'agg/count '?n '?v (list earCount '?c '?v) '?c))
+                               (list earTotal Room '?n)))
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :quantifier-not-local (:type (ex-data e))))
+      (is (= '[?v] (:leaked (ex-data e))))
+      (is (= :quantifier-not-local (:type (first (v/check kb sentence 'CxWell))))))
+    (let [rule (list 'implies
+                     (list 'and (list earCount Cat1 2)
+                           (list 'agg/count '?n '?v (list earCount '?c '?v) '?c))
+                     (list earTotal Room '?n))
+          h (v/assert kb rule 'CxWell {:direction :forward})
+          meta (list 'exceptWhen (list earCount '?v 2) (sx/sentex-handle h))
+          e (try (v/assert kb meta 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :quantifier-not-local (:type (ex-data e))))
+      (is (= '[?v] (:leaked (ex-data e))))
+      (is (= :quantifier-not-local (:type (first (v/check kb meta 'CxWell))))))))
+
+;; The aggregate body's wildcard does not make the exception's wildcard escape; the
+;; exception's wildcard is refused :exception-not-closed.
+(tu/deftest-kb a-wildcard-in-an-exception-is-refused-as-the-exception-s-wildcard
+  (tu/with-terms [node inRoom earCount out Cat1 Room]
+    (v/assert kb (list node Room) 'CxWell)
+    (v/assert kb (list inRoom Cat1 Room) 'CxWell)
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [sentence (list 'exceptWhen
+                         (list earCount '_ 2)
+                         (list 'implies
+                               (list 'and (list node '?x)
+                                     (list 'agg/count '?n '?v
+                                           (list 'and (list inRoom '?v '?x)
+                                                 (list earCount '?v '_))))
+                               (list out '?x '?n)))
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :exception-not-closed (:type (ex-data e))))
+      (is (str/includes? (ex-message e) "wildcard"))
+      (is (= :exception-not-closed (:type (first (v/check kb sentence 'CxWell))))
+          "the aggregate body's wildcard does not make the exception's wildcard escape"))))
+
+(tu/deftest-kb a-malformed-uniquifier-in-an-exception-query-is-refused
+  (tu/with-terms [earCount earTotal Cat1]
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [bad (list 'agg/count 1 '?e (list earCount '?c '?e) 5)
+          rule (list 'implies (list earCount '?c 2) (list earTotal '?c 1))
+          sentence (list 'exceptWhen bad rule)
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (str/includes? (ex-message e) "uniquifier"))
+      (is (= :not-well-formed (:type (first (v/check kb sentence 'CxWell))))))
+    (let [h (v/assert kb (list 'implies (list earCount '?c 2) (list earTotal '?c 1))
+                      'CxWell {:direction :forward})
+          bad (list 'agg/count 1 '?e (list earCount '?c '?e) 5)
+          meta (list 'exceptWhen bad (sx/sentex-handle h))
+          e (try (v/assert kb meta 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (str/includes? (ex-message e) "uniquifier"))
+      (is (= :not-well-formed (:type (first (v/check kb meta 'CxWell))))))))
+
+(tu/deftest-kb a-census-local-body-variable-in-an-exception-is-refused
+  (tu/with-terms [node inRoom earCount out Cat1 Room]
+    (v/assert kb (list node Room) 'CxWell)
+    (v/assert kb (list inRoom Cat1 Room) 'CxWell)
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [rule (list 'implies
+                     (list 'and (list node '?x)
+                           (list 'agg/count '?n '?v
+                                 (list 'and (list inRoom '?v '?x)
+                                       (list earCount '?v '?e))))
+                     (list out '?x '?n))
+          sentence (list 'exceptWhen (list earCount '?e 2) rule)
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :naf-not-closed (:type (ex-data e))))
+      (is (str/includes? (ex-message e) "aggregate antecedent is not closed"))
+      (is (= :naf-not-closed (:type (first (v/check kb sentence 'CxWell))))))
+    (let [rule (list 'implies
+                     (list 'and (list node '?x)
+                           (list 'agg/count '?n '?v
+                                 (list 'and (list inRoom '?v '?x)
+                                       (list earCount '?v '?e))))
+                     (list out '?x '?n))
+          h (v/assert kb rule 'CxWell {:direction :forward})
+          meta (list 'exceptWhen (list earCount '?e 2) (sx/sentex-handle h))
+          e (try (v/assert kb meta 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :naf-not-closed (:type (ex-data e))))
+      (is (= :naf-not-closed (:type (first (v/check kb meta 'CxWell))))))))
+
+(tu/deftest-kb a-keyed-aggregate-is-closed-inside-an-unknown-and-an-exception
+  (tu/with-terms [t p out flagged blocked guarded A B C D]
+    (v/assert kb (list t A) 'CxWell)
+    (is (some? (v/assert kb (list 'implies
+                                  (list 'and (list t A)
+                                        (list 'unknown
+                                              (list 'agg/count 1 '?v
+                                                    (list p A '?v '?k) '?k)))
+                                  (list out A))
+                         'CxWell {:direction :forward})))
+    (is (v/ask? kb (list out A) 'CxWell))
+    (is (some? (v/assert kb (list 'implies
+                                  (list 'and (list t A)
+                                        (list 'unknown
+                                              (list 'agg/count 0 '?v
+                                                    (list p A '?v '?k) '?k)))
+                                  (list flagged A))
+                         'CxWell {:direction :forward})))
+    (is (not (v/ask? kb (list flagged A) 'CxWell))
+        "count 0 is reached, so the unknown over it is false")
+    (is (some? (v/assert kb (list 'implies
+                                  (list 'and (list t A)
+                                        (list 'unknown
+                                              (list 'thereExists '?y
+                                                    (list 'agg/count 1 '?v
+                                                          (list p A '?v '?k) '?k))))
+                                  (list blocked A))
+                         'CxWell {:direction :forward})))
+    (is (v/ask? kb (list blocked A) 'CxWell))
+    (let [sentence (list 'exceptWhen
+                         (list 'agg/count 2 '?w (list p A '?w '?j) '?j)
+                         (list 'implies (list t A) (list guarded A)))]
+      (is (some? (v/assert kb sentence 'CxWell {:direction :forward})))
+      (is (empty? (v/check kb sentence 'CxWell))))
+    (is (v/ask? kb (list guarded A) 'CxWell))
+    (let [h1 (v/assert kb (list p A B C) 'CxWell)
+          _  (v/assert kb (list p A B D) 'CxWell)]
+      (is (not (v/ask? kb (list guarded A) 'CxWell))
+          "two tuples match the exception and block the rule")
+      (v/retract! kb h1)
+      (is (v/ask? kb (list guarded A) 'CxWell))
+      (is (not (v/ask? kb (list blocked A) 'CxWell))
+          "count 1 is reached, so the unknown over it is false"))
+    (let [rule (list 'implies (list t A) (list out A))
+          h (v/assert kb rule 'CxWell {:direction :forward})
+          meta (list 'exceptWhen
+                     (list 'agg/count 2 '?w (list p A '?w '?j) '?j)
+                     (sx/sentex-handle h))]
+      (is (some? (v/assert kb meta 'CxWell)))
+      (is (empty? (v/check kb meta 'CxWell))))))
+
+(tu/deftest-kb a-rule-authored-with-var0-takes-an-exception
+  (tu/with-terms [p q r pairOf linkedTo chainPair chainLink A B C]
+    (let [rule (list 'implies (list p '?var0) (list q '?var0))
+          sentence (list 'exceptWhen (list r '?var0) rule)]
+      (is (some? (v/assert kb sentence 'CxWell {:direction :forward})))
+      (is (empty? (v/check kb sentence 'CxWell))))
+    (let [rule (list 'implies (list p '?var0) (list q '?var0))
+          h (v/assert kb rule 'CxWell {:direction :forward})
+          meta (list 'exceptWhen (list r '?var0) (sx/sentex-handle h))]
+      (is (some? (v/assert kb meta 'CxWell)))
+      (is (empty? (v/check kb meta 'CxWell))))
+    (let [rule (list 'implies (list pairOf '?var1 '?var0) (list linkedTo '?var1 '?var0))
+          sentence (list 'exceptWhen (list r '?var0) rule)]
+      (is (some? (v/assert kb sentence 'CxWell {:direction :forward})))
+      (is (empty? (v/check kb sentence 'CxWell))))
+    (let [rule (list 'implies (list chainPair '?x '?var0) (list chainLink '?x '?var0))
+          sentence (list 'exceptWhen (list r '?var0) rule)]
+      (is (some? (v/assert kb sentence 'CxWell {:direction :forward})))
+      (is (empty? (v/check kb sentence 'CxWell))))
+    (v/assert kb (list p A) 'CxWell)
+    (v/assert kb (list p B) 'CxWell)
+    (v/assert kb (list r A) 'CxWell)
+    (is (not (v/ask? kb (list q A) 'CxWell))
+        "the exception blocks the binding of ?var0")
+    (is (v/ask? kb (list q B) 'CxWell))
+    (v/assert kb (list pairOf A B) 'CxWell)
+    (v/assert kb (list pairOf A C) 'CxWell)
+    (v/assert kb (list r B) 'CxWell)
+    (is (not (v/ask? kb (list linkedTo A B) 'CxWell))
+        "the cyclic varmap aligns ?var0 to the second argument")
+    (is (v/ask? kb (list linkedTo A C) 'CxWell))
+    (v/assert kb (list chainPair A B) 'CxWell)
+    (v/assert kb (list chainPair A C) 'CxWell)
+    (is (not (v/ask? kb (list chainLink A B) 'CxWell))
+        "the chain rule aligns ?var0 to the second argument, not the first")
+    (is (v/ask? kb (list chainLink A C) 'CxWell))))
+
+(tu/deftest-kb a-malformed-tail-inside-a-forall-is-refused
+  (tu/with-terms [node p out A]
+    (let [sentence (list 'implies
+                         (list 'forall '?y
+                               (list 'implies
+                                     (list 'and (list node '?y) (list 'agg/count 1 2))
+                                     (list p '?y)))
+                         (list out A))
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (= :not-well-formed (:type (first (v/check kb sentence 'CxWell))))))
+    (let [sentence (list 'implies
+                         (list 'forall '?y
+                               (list 'implies
+                                     (list 'and (list node '?y)
+                                           (list 'agg/count '?n '?v (list p '?v) '. '?k))
+                                     (list p '?y)))
+                         (list out A))
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (= :not-well-formed (:type (first (v/check kb sentence 'CxWell))))))
+    (let [sentence (list 'exceptWhen
+                         (list 'unknown
+                               (list 'forall '?y
+                                     (list 'implies
+                                           (list 'and (list node '?y) (list 'agg/count 1 2))
+                                           (list p '?y))))
+                         (list 'implies (list node A) (list out A)))
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (= :not-well-formed (:type (first (v/check kb sentence 'CxWell))))))))
+
+(tu/deftest-kb a-malformed-tail-inside-a-disjunction-or-a-brave-read-is-refused
+  (tu/with-terms [p q out A]
+    (doseq [[label sentence] [["a short tail in an or antecedent"
+                               (list 'implies
+                                     (list 'or (list p A)
+                                           (list 'and (list q A) (list 'agg/count 1 2)))
+                                     (list out A))]
+                              ["a dotted tail in an or antecedent"
+                               (list 'implies
+                                     (list 'or (list p A)
+                                           (list 'agg/count '?n '?v (list q '?v) '. '?k))
+                                     (list out A))]
+                              ["a short tail under bravely"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'bravely (list 'agg/count 1 2)))
+                                     (list out A))]
+                              ["a short tail under cautiously in an exception"
+                               (list 'exceptWhen
+                                     (list 'cautiously (list 'agg/count 1 2))
+                                     (list 'implies (list p A) (list out A)))]
+                              ["a short tail under wrong-arity bravely"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'bravely (list 'agg/count 1 2) (list q A)))
+                                     (list out A))]
+                              ["a dotted tail under wrong-arity bravely"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'bravely
+                                                 (list 'agg/count '?n '?v (list q '?v) '. '?k)
+                                                 (list q A)))
+                                     (list out A))]
+                              ["a short tail under wrong-arity unknown"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'unknown (list 'agg/count 1 2) (list q A)))
+                                     (list out A))]
+                              ["a short tail under wrong-arity thereExists"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'thereExists '?x (list 'agg/count 1 2) (list q A)))
+                                     (list out A))]
+                              ["a short tail under wrong-arity forall"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'forall '?x (list 'agg/count 1 2) (list q A)))
+                                     (list out A))]
+                              ["a short tail under wrong-arity stored"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'stored (list 'agg/count 1 2) (list q A)))
+                                     (list out A))]
+                              ["a short tail under wrong-arity monotonic"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'monotonic (list 'agg/count 1 2) (list q A)))
+                                     (list out A))]
+                              ["a short tail under wrong-arity exists"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'exists '?x (list 'agg/count 1 2) (list q A)))
+                                     (list out A))]
+                              ["a short tail under wrong-arity cautiously in an exception"
+                               (list 'exceptWhen
+                                     (list 'cautiously (list 'agg/count 1 2) (list q A))
+                                     (list 'implies (list p A) (list out A)))]
+                              ["a short tail under a strength-wrapped exception query"
+                               (list 'exceptWhen
+                                     (list 'set/monotonic (list 'agg/count 1 2))
+                                     (list 'implies (list p A) (list out A)))]
+                              ["a short tail under set/oneJustificationRule"
+                               (list 'set/oneJustificationRule
+                                     (list 'implies
+                                           (list 'and (list p A) (list 'agg/count 1 2))
+                                           (list out A)))]
+                              ["a short tail in a priority soft constraint consequent"
+                               (list 'set/softConstraint 2
+                                     (list 'implies (list p A) (list 'agg/count 1 2)))]]]
+      (let [e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :not-well-formed (:type (ex-data e))) label)
+        (is (= :not-well-formed (:type (first (v/check kb sentence 'CxWell)))) label)))
+    (let [h (v/assert kb (list 'implies (list p A) (list out A)) 'CxWell {:direction :forward})
+          meta (list 'exceptWhen
+                     (list 'cautiously (list 'agg/count 1 2) (list q A))
+                     (sx/sentex-handle h))
+          e (try (v/assert kb meta 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (= :not-well-formed (:type (first (v/check kb meta 'CxWell))))))))
+
+(tu/deftest-kb a-wrong-arity-quantifier-binder-is-refused
+  (tu/with-terms [p q r out A]
+    (doseq [[label sentence] [["forall binder holding a short aggregate"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'forall (list 'agg/count 1 2)
+                                                 (list q A) (list r A)))
+                                     (list out A))]
+                              ["thereExists binder holding a short aggregate"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'thereExists (list 'agg/count 1 2)
+                                                 (list q A) (list r A)))
+                                     (list out A))]
+                              ["exists binder holding a short aggregate"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'exists (list 'agg/count 1 2)
+                                                 (list q A) (list r A)))
+                                     (list out A))]
+                              ["a vector binder holding a short aggregate"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'forall [(list 'agg/count 1 2)]
+                                                 (list q A) (list r A)))
+                                     (list out A))]
+                              ["a forall with only a binder"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'forall (list 'agg/count 1 2)))
+                                     (list out A))]
+                              ["plain wrong-arity forall"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'forall '?x (list q A) (list r A)))
+                                     (list out A))]
+                              ["plain wrong-arity thereExists"
+                               (list 'implies
+                                     (list 'and (list p A) (list 'thereExists '?x))
+                                     (list out A))]
+                              ["plain wrong-arity exists"
+                               (list 'implies
+                                     (list 'and (list p A) (list 'exists '?x))
+                                     (list out A))]
+                              ["a wrong-arity thereExists in an exception"
+                               (list 'exceptWhen
+                                     (list 'thereExists (list 'agg/count 1 2)
+                                           (list q A) (list r A))
+                                     (list 'implies (list p A) (list out A)))]]]
+      (let [e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :not-well-formed (:type (ex-data e))) label)
+        (is (= :not-well-formed (:type (first (v/check kb sentence 'CxWell)))) label)))
+    (let [h (v/assert kb (list 'implies (list p A) (list out A))
+                      'CxWell {:direction :forward})
+          meta (list 'exceptWhen
+                     (list 'forall (list 'agg/count 1 2) (list q A) (list r A))
+                     (sx/sentex-handle h))
+          e (try (v/assert kb meta 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (= :not-well-formed (:type (first (v/check kb meta 'CxWell))))))))
+
+;; A set/monotonic or set/inert wrapper at a misplaced formula position is refused :shape,
+;; including inside an or alternative and a wrong-arity wrapper.
+(tu/deftest-kb a-misplaced-strength-wrapper-is-refused-as-shape
+  (tu/with-terms [p q out A]
+    (doseq [[label sentence] [["set/inert around an aggregate"
+                               (list 'set/inert (list 'agg/count 1 2))]
+                              ["set/inert around a malformed rule"
+                               (list 'set/inert (list 'implies (list p A)))]
+                              ["set/monotonic in an antecedent"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'set/monotonic (list 'agg/count 1 2)))
+                                     (list q A))]
+                              ["a wrong-arity set/monotonic on an exception query"
+                               (list 'exceptWhen
+                                     (list 'set/monotonic (list 'agg/count 1 2) (list q A))
+                                     (list 'implies (list p A) (list q A)))]
+                              ["set/monotonic in an or antecedent"
+                               (list 'implies
+                                     (list 'or (list 'set/monotonic (list 'agg/count 1 2))
+                                           (list p A))
+                                     (list q A))]
+                              ["set/monotonic in an or antecedent with a malformed rule"
+                               (list 'implies
+                                     (list 'or (list 'set/monotonic (list 'implies (list p A)))
+                                           (list q A))
+                                     (list out A))]
+                              ["set/monotonic under wrong-arity bravely"
+                               (list 'implies
+                                     (list 'and (list p A)
+                                           (list 'bravely
+                                                 (list 'set/monotonic (list 'agg/count 1 2))
+                                                 (list q A)))
+                                     (list q A))]
+                              ["set/monotonic in a priority soft constraint consequent"
+                               (list 'set/softConstraint 2
+                                     (list 'implies (list p '?x)
+                                           (list 'set/monotonic (list q '?x))))]
+                              ["set/inert in a priority soft constraint consequent"
+                               (list 'set/softConstraint 2
+                                     (list 'implies (list p '?x)
+                                           (list 'set/inert (list q '?x))))]
+                              ["set/monotonic in an asp/atMost pattern"
+                               (list 'asp/atMost 2 '?x (list 'set/monotonic (list p '?x)))]
+                              ["set/monotonic in an asp/atLeast pattern"
+                               (list 'asp/atLeast 2 '?x (list 'set/monotonic (list p '?x)))]
+                              ["set/monotonic in an asp/softAtMost pattern"
+                               (list 'asp/softAtMost 2 '?x (list 'set/monotonic (list p '?x)))]
+                              ["set/monotonic in an asp/atMostSum body"
+                               (list 'asp/atMostSum 2 '?w '?v
+                                     (list 'set/monotonic (list p '?v '?w)))]
+                              ["set/monotonic in an asp/minimize body"
+                               (list 'asp/minimize 1 '?w
+                                     (list 'and (list p '?w)
+                                           (list 'set/monotonic (list q '?w))))]]]
+      (let [e (try (v/assert kb sentence 'CxWell)
+                   nil
+                   (catch clojure.lang.ExceptionInfo e e))]
+        (is (= :shape (:type (ex-data e))) label)
+        (is (= :shape (:type (first (v/check kb sentence 'CxWell)))) label)))))
+
+(tu/deftest-kb a-nested-there-exists-binder-in-an-exception-is-refused
+  (tu/with-terms [t p q out A]
+    (v/assert kb (list t A) 'CxWell)
+    (let [rule (list 'implies
+                     (list 'and (list t A)
+                           (list 'unknown
+                                 (list 'thereExists '?y (list p '?y))))
+                     (list out A))
+          sentence (list 'exceptWhen (list q '?y) rule)
+          e (try (v/assert kb sentence 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :quantifier-not-local (:type (ex-data e))))
+      (is (= '[?y] (:leaked (ex-data e))))
+      (is (= :quantifier-not-local (:type (first (v/check kb sentence 'CxWell))))))
+    (let [rule (list 'implies
+                     (list 'and (list t A)
+                           (list 'unknown
+                                 (list 'thereExists '?y (list p '?y))))
+                     (list out A))
+          h (v/assert kb rule 'CxWell {:direction :forward})
+          meta (list 'exceptWhen (list q '?y) (sx/sentex-handle h))
+          e (try (v/assert kb meta 'CxWell)
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :quantifier-not-local (:type (ex-data e))))
+      (is (= :quantifier-not-local (:type (first (v/check kb meta 'CxWell))))))))
+
+;; A standalone positive thereExists antecedent desugars to a rule variable, so its binder
+;; may be named in an exception query.
+(tu/deftest-kb a-standalone-there-exists-variable-in-an-exception-is-accepted
+  (tu/with-terms [t p q out flagged A B C]
+    (v/assert kb (list t A) 'CxWell)
+    (let [rule (list 'implies
+                     (list 'and (list t A)
+                           (list 'thereExists '?y (list p '?y)))
+                     (list out A))
+          sentence (list 'exceptWhen (list q '?y) rule)]
+      (is (some? (v/assert kb sentence 'CxWell {:direction :forward})))
+      (is (empty? (v/check kb sentence 'CxWell))))
+    (let [rule (list 'implies
+                     (list 'and (list t A)
+                           (list 'thereExists '?y (list p '?y)))
+                     (list flagged A))
+          h (v/assert kb rule 'CxWell {:direction :forward})
+          meta (list 'exceptWhen (list q '?y) (sx/sentex-handle h))]
+      (is (some? (v/assert kb meta 'CxWell)))
+      (is (empty? (v/check kb meta 'CxWell))))
+    (v/assert kb (list p B) 'CxWell)
+    (v/assert kb (list q B) 'CxWell)
+    (is (not (v/ask? kb (list out A) 'CxWell))
+        "the exception blocks the binding where q holds of the binder's value")
+    (is (not (v/ask? kb (list flagged A) 'CxWell)))
+    (v/assert kb (list p C) 'CxWell)
+    (is (v/ask? kb (list out A) 'CxWell))
+    (is (v/ask? kb (list flagged A) 'CxWell))))
+
+(tu/deftest-kb the-anonymous-wildcard-is-not-a-uniquifier
+  (tu/with-terms [node inRoom earCount out Cat1 Room]
+    (v/assert kb (list node Room) 'CxWell)
+    (v/assert kb (list inRoom Cat1 Room) 'CxWell)
+    (v/assert kb (list earCount Cat1 2) 'CxWell)
+    (let [rule (list 'implies
+                     (list 'and (list node '?x)
+                           (list 'agg/count '?n '?v
+                                 (list 'and (list inRoom '?v '?x)
+                                       (list earCount '?v '_))
+                                 '_))
+                     (list out '?x '?n))
+          e (try (v/assert kb rule 'CxWell {:direction :forward})
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :not-well-formed (:type (ex-data e))))
+      (is (str/includes? (ex-message e) "uniquifier"))
+      (is (= :not-well-formed (:type (first (v/check kb rule 'CxWell))))))))
+
+(tu/deftest-kb a-uniquifier-rule-is-grouped-and-maintained
+  (tu/with-terms [room inRoom earCount earTotal Cat1 Cat2 Cat3 Room]
+    (v/assert kb (list room Room) 'CxWell)
+    (doseq [c [Cat1 Cat2]]
+      (v/assert kb (list inRoom c Room) 'CxWell)
+      (v/assert kb (list earCount c 2) 'CxWell))
+    (v/assert kb (list 'implies
+                       (list 'and (list room '?r)
+                             (list 'agg/sum '?n '?e
+                                   (list 'and (list inRoom '?c '?r)
+                                         (list earCount '?c '?e))
+                                   '?c))
+                       (list earTotal '?r '?n))
+              'CxWell {:direction :forward})
+    (is (= 4 (one kb (list earTotal Room '?n) '?n))
+        "the group variable ?r binds Room; the key ?c is local to the census")
+    (v/assert kb (list inRoom Cat3 Room) 'CxWell)
+    (v/assert kb (list earCount Cat3 2) 'CxWell)
+    (is (= 6 (one kb (list earTotal Room '?n) '?n))
+        "a third tuple re-joins the rule")
+    (v/assert kb (list 'sameAs Cat1 Cat2) 'CxWell)
+    (is (= 4 (one kb (list earTotal Room '?n) '?n))
+        "an equality merges two keys, so two tuples become one")))
+
+(tu/deftest-kb a-uniquifier-rule-is-maintained-on-retraction-and-defeat
+  (tu/with-terms [room inRoom earCount earTotal Cat1 Cat2 Cat3 Room]
+    (v/assert kb (list room Room) 'CxWell)
+    (v/assert kb (list 'implies
+                       (list 'and (list room '?r)
+                             (list 'agg/sum '?n '?e
+                                   (list 'and (list inRoom '?c '?r)
+                                         (list earCount '?c '?e))
+                                   '?c))
+                       (list earTotal '?r '?n))
+              'CxWell {:direction :forward})
+    (let [h1 (v/assert kb (list inRoom Cat1 Room) 'CxWell)
+          h2 (v/assert kb (list inRoom Cat2 Room) 'CxWell)]
+      (v/assert kb (list earCount Cat1 2) 'CxWell)
+      (v/assert kb (list earCount Cat2 2) 'CxWell)
+      (is (= 4 (one kb (list earTotal Room '?n) '?n)))
+      (v/retract! kb h2)
+      (is (= 2 (one kb (list earTotal Room '?n) '?n)) "one tuple retracted")
+      (v/retract! kb h1)
+      (is (= 0 (one kb (list earTotal Room '?n) '?n)) "the sum over no tuples"))
+    (let [h3 (v/assert kb (list inRoom Cat3 Room) 'CxWell {:strength :default})]
+      (v/assert kb (list earCount Cat3 2) 'CxWell)
+      (is (= 2 (one kb (list earTotal Room '?n) '?n)))
+      (let [d (v/assert kb (list 'not (list inRoom Cat3 Room)) 'CxWell
+                        {:strength :monotonic})]
+        (is (not (v/believed? kb h3)))
+        (is (= 0 (one kb (list earTotal Room '?n) '?n))
+            "a defeated fact is not in the census")
+        (v/retract! kb d)
+        (is (= 2 (one kb (list earTotal Room '?n) '?n)))))))
+
+(tu/deftest-kb two-aggregates-in-one-rule-keep-separate-tuples
+  (tu/with-terms [room inRoom earCount bothTotals Cat1 Cat2 Room Room1 Room2]
+    (v/assert kb (list room Room) 'CxWell)
+    (v/assert kb (list inRoom Cat1 Room1) 'CxWell)
+    (v/assert kb (list inRoom Cat1 Room2) 'CxWell)
+    (v/assert kb (list inRoom Cat2 Room1) 'CxWell)
+    (doseq [c [Cat1 Cat2]] (v/assert kb (list earCount c 2) 'CxWell))
+    (v/assert kb (list 'implies
+                       (list 'and (list room '?r)
+                             (list 'agg/sum '?a '?e1
+                                   (list 'and (list inRoom '?c1 '?r1)
+                                         (list earCount '?c1 '?e1))
+                                   '?c1)
+                             (list 'agg/sum '?b '?e2
+                                   (list 'and (list inRoom '?c2 '?r2)
+                                         (list earCount '?c2 '?e2))
+                                   '?c2 '?r2))
+                       (list bothTotals '?r '?a '?b))
+              'CxWell {:direction :forward})
+    (is (v/ask? kb (list bothTotals Room 4 6) 'CxWell)
+        "one key gives 4, two keys give 6, in the same rule")))
 
 ;; ---- in a rule antecedent: grouping and maintenance ----------------------
 
@@ -322,6 +1298,56 @@
                                    (list 'agg/count '?n 7 (list childOf Team 7)))
                     (list out Team '?n)))
             :not-well-formed nil "not a variable"]
+           ["a uniquifier that is not a variable"
+            (fn [{:keys [childOf out Team]}]
+              (list 'implies (list 'and (list childOf Team '?s)
+                                   (list 'agg/count '?n '?c (list childOf Team '?c) Team))
+                    (list out Team '?n)))
+            :not-well-formed nil "uniquifier"]
+           ["a uniquifier naming the output variable"
+            (fn [{:keys [childOf out Team]}]
+              (list 'implies (list 'and (list childOf Team '?s)
+                                   (list 'agg/count '?n '?c (list childOf Team '?c) '?n))
+                    (list out Team '?n)))
+            :not-well-formed nil "uniquifier"]
+           ["a uniquifier variable nothing binds"
+            (fn [{:keys [node ancestorOf out]}]
+              (list 'implies (list 'and (list node '?x)
+                                   (list 'agg/count '?n '?a (list ancestorOf '?a '?x) '?k))
+                    (list out '?x '?n)))
+            :naf-not-closed '[?k] "no conjunct of it binds"]
+           ["a uniquifier written as a list"
+            (fn [{:keys [childOf out Team]}]
+              (list 'implies (list 'and (list childOf Team '?s)
+                                   (list 'agg/count '?n '?c (list childOf Team '?c)
+                                         (list '?k1 '?k2)))
+                    (list out Team '?n)))
+            :not-well-formed nil "uniquifier"]
+           ["a compound trailing argument"
+            (fn [{:keys [childOf out Team]}]
+              (list 'implies (list 'and (list childOf Team '?s)
+                                   (list 'agg/count '?n '?c (list childOf Team '?c)
+                                         (list 'PairFn '?c)))
+                    (list out Team '?n)))
+            :not-well-formed nil "uniquifier"]
+           ["a uniquifier named only in the consequent"
+            (fn [{:keys [childOf out Team]}]
+              (list 'implies (list 'and (list childOf Team '?s)
+                                   (list 'agg/count '?n '?c (list childOf Team '?c) '?k))
+                    (list out Team '?k)))
+            :quantifier-not-local nil "uniquifier"]
+           ["a dotted uniquifier tail"
+            (fn [{:keys [childOf out Team]}]
+              (list 'implies (list 'and (list childOf Team '?s)
+                                   (list 'agg/count '?n '?c (list childOf Team '?c) '. '?k))
+                    (list out Team '?n)))
+            :not-well-formed nil "dotted rest"]
+           ["an aggregate shorter than its three arguments"
+            (fn [{:keys [node out]}]
+              (list 'implies (list 'and (list node '?x)
+                                   (list 'agg/count '?n '?a))
+                    (list out '?x '?n)))
+            :not-well-formed nil "takes (?n ?v body)"]
            ["a disjunctive census body"
             (fn [{:keys [node childOf flagged out]}]
               (list 'implies (list 'and (list node '?x)
@@ -844,6 +1870,22 @@
 
 ;; ---- order independence --------------------------------------------------
 
+(tu/deftest-kb the-keyed-tuple-count-does-not-depend-on-the-order-the-facts-arrived
+  (let [answers
+        (for [perm (tu/permutations [[:a 2] [:b 2] [:c 2]])]
+          (tu/with-terms [inRoom earCount Cat1 Cat2 Cat3 Room]
+            (let [term {:a Cat1 :b Cat2 :c Cat3}]
+              (doseq [[k v] perm]
+                (v/assert kb (list inRoom (term k) Room) 'CxWell)
+                (v/assert kb (list earCount (term k) v) 'CxWell))
+              (let [body (list 'and (list inRoom '?c Room) (list earCount '?c '?e))]
+                [(one kb (list 'agg/count '?n '?e body '?c) '?n)
+                 (one kb (list 'agg/sum '?n '?e body '?c) '?n)]))))]
+    (is (= 6 (count answers)) "every permutation of the three cats")
+    (is (= 1 (count (distinct answers)))
+        (str "one answer, whatever the order — got " (pr-str (distinct answers))))
+    (is (= [3 6] (first answers)))))
+
 (tu/deftest-kb the-counts-do-not-depend-on-the-order-the-facts-arrived
   ;; each ordering gets its own cast, so the answer is keyed by the node's role
   (let [answers
@@ -859,6 +1901,81 @@
     (is (= 1 (count (distinct answers)))
         (str "one answer, whatever the order — got " (pr-str (distinct answers))))
     (is (= {:a 0 :b 1 :c 2 :d 3} (first answers)))))
+
+(defn- cats-in-room!
+  [kb reading reify?]
+  (tu/with-terms [cat manx inRoom tailOf tailCount TailFn Cat1 Cat2 Cat3 Room Stripe]
+    (let [census (list 'agg/count '?n '?t (list 'and (list inRoom '?c Room) (list tailOf '?c '?t)))
+          check! (fn [n]
+                   ;; The stored-only run never asks a goal that could refresh the census.
+                   (is (= [(list tailCount Room n)]
+                          (mapv :sentence (v/sentexes-matching kb (list tailCount Room '?n) 'CxWell))))
+                   (when (= reading :also-ask)
+                     (is (= n (one kb census '?n)))))]
+      (when reify?
+        (v/assert kb (list 'reifiable_function TailFn) 'CxUniverse))
+      (v/assert kb (tu/except-rule (list manx '?c) [(list cat '?c)]
+                                   (list tailOf '?c (list TailFn '?c))) 'CxWell)
+      (v/assert kb (tu/fwd [census] (list tailCount Room '?n)) 'CxWell)
+      (doseq [c [Cat1 Cat2 Cat3]]
+        (v/assert kb (list cat c) 'CxWell)
+        (v/assert kb (list inRoom c Room) 'CxWell))
+      (check! 3)
+      {:check! check!
+       :exception (list manx Cat2)
+       :exact (list tailOf Cat2 (list TailFn Cat2))
+       :named (list tailOf Cat2 Stripe)
+       :tails #(mapv (comp last :sentence)
+                     (v/sentexes-matching kb (list tailOf Cat2 '?t) 'CxWell))})))
+
+(tu/deftest-kb a-tail-observed-before-the-exception-outlives-the-default
+  (doseq [reading [:stored-only :also-ask]]
+    (testing reading
+      (let [{:keys [check! exception exact]} (cats-in-room! kb reading false)
+            observation (v/assert kb exact 'CxWell)]
+        (check! 3)
+        (v/assert kb exception 'CxWell)
+        (check! 3)
+        (v/retract! kb observation)
+        (check! 2)))))
+
+(tu/deftest-kb a-tail-observed-after-the-exception-counts-until-withdrawn
+  (doseq [reading [:stored-only :also-ask]]
+    (testing reading
+      (let [{:keys [check! exception exact]} (cats-in-room! kb reading false)
+            blocker (v/assert kb exception 'CxWell)]
+        (check! 2)
+        (let [observation (v/assert kb exact 'CxWell)]
+          (check! 3)
+          (v/retract! kb observation)
+          (check! 2))
+        (v/retract! kb blocker)
+        (check! 3)))))
+
+(tu/deftest-kb a-separately-named-tail-counts-apart-from-the-default
+  (doseq [reading [:stored-only :also-ask]]
+    (testing reading
+      (let [{:keys [check! exception named tails]} (cats-in-room! kb reading false)
+            observation (v/assert kb named 'CxWell)]
+        (check! 4)
+        (v/assert kb exception 'CxWell)
+        (check! 3)
+        (is (= [(last named)] (tails)))
+        (v/retract! kb observation)
+        (check! 2)))))
+
+(tu/deftest-kb identifying-the-named-tail-with-the-reified-tail-changes-the-count
+  (doseq [reading [:stored-only :also-ask]]
+    (testing reading
+      (let [{:keys [check! named tails]} (cats-in-room! kb reading true)
+            [tail] (tails)]
+        (is (v/reified-term? tail))
+        (v/assert kb named 'CxWell)
+        (check! 4)
+        (let [link (v/assert kb (list 'sameAs (last named) tail) 'CxWell)]
+          (check! 3)
+          (v/retract! kb link)
+          (check! 4))))))
 
 (defn- counting-rule!
   "`(person ?x) & count > 2 => (large_family ?x)`, in `CxWell`."

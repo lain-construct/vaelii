@@ -21,7 +21,7 @@
 ;; refuses the pair on the way in.
 ;;
 ;; The instance-level half moves in the opposite direction: nothing is inherited, and the
-;; ordering is read off two measures through the quantity provers rather than off a genl
+;; ordering is derived from two measures through the quantity provers rather than off a genl
 ;; edge. The two halves are deliberately not connected. A dog being a larger kind than a
 ;; cat does not make this dog heavier than that cat, and a rule bridging them would put a
 ;; claim about kinds where a claim about things belongs. Both rules are backward-only,

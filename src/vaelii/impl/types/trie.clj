@@ -26,7 +26,7 @@
 (defn- buf->ints
   "A mapped `int` run copied into heap — what a write costs the first time it lands on a
   mapped trie.  Through a duplicate, so the shared buffer's position is untouched and a
-  concurrent reader is unaffected."
+  concurrent caller is unaffected."
   ^ints [^IntBuffer b]
   (let [n (.limit b)
         a (int-array n)]
@@ -266,7 +266,7 @@
                   (aset ^objects toks node nt)
                   (aset ^objects tgts node ng)))))))))
 
-  ;; No reader of `children` depends on the order (the flat-map index answers it out of an
+  ;; No view context of `children` depends on the order (the flat-map index answers it out of an
   ;; unordered set, `skip-one` mapcats, the projection sets it), so a wide node's edges come
   ;; off the map as they lie rather than through the sort `-child-arrays` would pay.
   (-edges [_ node]

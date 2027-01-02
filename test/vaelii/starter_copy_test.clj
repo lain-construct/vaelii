@@ -10,7 +10,7 @@
   namespace loading a subtly different baseline still passes its own tests, and the
   difference surfaces later as a test that fails for a reason nobody can place.
 
-  So this compares the two KBs on everything a test can read off one — the stored
+  So this compares the two KBs on everything a test can derived from one — the stored
   sentences with their contexts, truth and strength, what is believed, the taxonomy
   closures, and the justification graph.  Content, never handles: a handle is minted in
   assertion order and `import!` preserves the dump's, so comparing them would assert
@@ -58,14 +58,14 @@
           (v/handles kb))))
 
 (defn- taxonomy-content
-  "The two cached closures a reader sees: the type hierarchy and the context hierarchy."
+  "The two cached closures a view context sees: the type hierarchy and the context hierarchy."
   [kb]
   (let [t (reasoning/taxonomy kb)]
     {:types    (into {} (for [x (tax/types t)]    [x (set (tax/genls-global t x))]))
      :contexts (into {} (for [c (tax/contexts t)] [c (set (tax/context-up t c))]))}))
 
 (defn- same-kb
-  "Assert that `built` and `restored` agree on everything a test can read off a KB."
+  "Assert that `built` and `restored` agree on everything a test can derived from a KB."
   [built restored]
   (testing "the same sentexes are stored"
     (is (= (v/sentex-count built) (v/sentex-count restored))))

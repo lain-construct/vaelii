@@ -156,18 +156,26 @@
        (catch Throwable t2 (.addSuppressed t t2)))
   (throw t))
 
+(defn- old-inert?
+  "Is the stored sentex `sx` at `id` in `inner` inert, when a follower will retain its
+  old record and its strength is nil?  Read before the write removes the provenance."
+  [inner id sx watched?]
+  (and watched? sx (nil? (:strength sx))
+       (true? (:inert (p/get-provenance inner id)))))
+
 #_{:clj-kondo/ignore [:unused-private-var]}
 (defn- put-sentex*
   [inner family s]
   (let [id    (:id s)
         seen? (and id (stored-before? family (long id)))
         old   (when seen? (p/get-sentex inner id))
+        inert? (old-inert? inner id old (follow/followed? inner))
         h     (p/put-sentex inner s)]
     (try
       (when old (fold-record! family :sentex h old -1))
       (fold-record! family :sentex h (assoc s :id h) 1)
       (if old
-        (follow/note-store-removed! inner [:sx+ h] h old)
+        (follow/note-store-removed! inner [:sx+ h] h old inert?)
         (follow/note-store! inner [:sx+ h]))
       h
       (catch Throwable t
@@ -202,11 +210,12 @@
 #_{:clj-kondo/ignore [:unused-private-var]}
 (defn- delete-sentex*
   [inner family id]
-  (let [old (when (stored-before? family (long id)) (p/get-sentex inner id))]
+  (let [old (when (stored-before? family (long id)) (p/get-sentex inner id))
+        inert? (old-inert? inner id old (follow/followed? inner))]
     (when old (fold-record! family :sentex id old -1))
     (p/delete-sentex! inner id)
     (if old
-      (follow/note-store-removed! inner [:sx- id] id old)
+      (follow/note-store-removed! inner [:sx- id] id old inert?)
       (follow/note-store! inner [:sx- id]))))
 
 #_{:clj-kondo/ignore [:unused-private-var]}
@@ -236,14 +245,22 @@
 #_{:clj-kondo/ignore [:unused-private-var]}
 (defn- delete-sentexes*
   [inner family ids]
-  (let [olds (into {} (keep (fn [id]
-                              (when-let [old (when (stored-before? family (long id))
-                                               (p/get-sentex inner id))]
-                                (fold-record! family :sentex id old -1)
-                                [id old])))
-                   ids)]
+  (let [watched? (follow/followed? inner)
+        olds (reduce (fn [m id]
+                       (if-let [old (when (stored-before? family (long id))
+                                      (p/get-sentex inner id))]
+                         (do (fold-record! family :sentex id old -1)
+                             (assoc m id old))
+                         m))
+                     {} ids)
+        inerts (into {}
+                     (map (fn [[id old]]
+                            [id (old-inert? inner id old watched?)])
+                          olds))]
     (cap/delete-sentexes inner ids)
-    (follow/note-store-removals! inner (mapv (fn [id] [[:sx- id] id (get olds id)]) ids))))
+    (follow/note-store-removals!
+     inner
+     (mapv (fn [id] [[:sx- id] id (get olds id) (get inerts id)]) ids))))
 
 #_{:clj-kondo/ignore [:unused-private-var]}
 (defn- delete-justifications*

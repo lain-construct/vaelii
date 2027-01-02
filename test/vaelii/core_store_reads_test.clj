@@ -48,7 +48,7 @@
 
 ;; ---- switch-value ------------------------------------------------------------
 
-(deftest switch-value-reads-a-listed-switch-through-its-reader
+(deftest switch-value-reads-a-listed-switch-through-its-read-function
   (is (= (config/profiler-port) (v/switch-value "VAELII_PROFILER_PORT")))
   (is (= (config/web-dev?) (v/switch-value "VAELII_DEV"))))
 
@@ -84,7 +84,7 @@
 
 (def no-directory-reader
   "A reader map declaring no `:load-dir!` — registered by the test below."
-  {:name "a test reader that loads no directory"})
+  {:name "a test view context that loads no directory"})
 
 (deftest load-foreign-refuses-a-kind-it-cannot-load-a-directory-for
   (tu/with-cleared-kb [kb tu/fresh]
@@ -92,7 +92,7 @@
       (let [d (tu/refusal-data #(v/load-foreign! kb :tmp-no-such-kind (io/file "/nowhere") {}))]
         (is (= :no-foreign-reader (:type d)))
         (is (= :tmp-no-such-kind (:kind d)))))
-    (testing "a reader that declares no :load-dir!"
+    (testing "a view context that declares no :load-dir!"
       (foreign/register :tmp-no-dir-kind `no-directory-reader)
       (try
         (let [d (tu/refusal-data #(v/load-foreign! kb :tmp-no-dir-kind (io/file "/nowhere") {}))]

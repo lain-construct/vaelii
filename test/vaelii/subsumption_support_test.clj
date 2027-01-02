@@ -484,7 +484,7 @@
                                    set)
                    ;; the same choice as a caller reads it: `why` walks the justification
                    ;; into `:because`, so a witness that moved with arrival order would move
-                   ;; the proof tree a reader is shown
+                   ;; the proof tree a view context is shown
                    :because   (->> (:support (tu/why-root kb derived))
                                    (mapcat :because)
                                    (filter #(= 'genl (first (:sentence %))))

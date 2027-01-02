@@ -46,8 +46,8 @@
   (holds-at-zero (wr/report (wr/generated-fact kb tu/fresh-term chains depth))))
 
 (defn- none-silent
-  "Every firing a reader reads as withdrawn while it still reaches is believed there
-  through another sentex — the one the settle re-derived over the reader's own route.
+  "Every firing a view context treats as withdrawn while it still reaches is believed there
+  through another sentex — the one the settle re-derived over the view context's own route.
   `lost` stays at one per chain, since the firing over the defeated route is still
   stored; `silent` is the reading a caller sees."
   [report]
@@ -57,10 +57,10 @@
               report)
         (pr-str report)))
   (doseq [[kind counts] report]
-    (testing (str kind " — no reader that still reaches loses the sentence")
+    (testing (str kind " — no view context that still reaches loses the sentence")
       (is (zero? (:silent counts 0)) (pr-str counts)))))
 
-(tu/deftest-kb a-reader-below-a-scoped-defeat-keeps-each-firing-over-its-own-route
+(tu/deftest-kb a-view-context-below-a-scoped-defeat-keeps-each-firing-over-its-own-route
   ;; One long-route edge per chain scoped-defeated in the short route's context, which
   ;; still reaches each chain's ends over its own edge (exc/rerouted).
   (let [r (wr/report (wr/generated kb tu/fresh-term chains depth {:defeated? true}))]

@@ -32,13 +32,13 @@
   - `(System/getenv \"VAELII_…\")` — a literal environment variable.
   - `(System/getProperty \"vaelii.…\")` — a literal system property.
   - `(prop-bool \"…\")` / `prop-long` / `prop-double` / `prop-enum`, alias-qualified or
-    not — `vaelii.impl.config`'s readers, which take the name as an **argument**.
+    not — `vaelii.impl.config`'s view contexts, which take the name as an **argument**.
     Twelve of the twenty-one properties reach `System/getProperty` only this way, so a
     scanner built on the two literal forms alone finds under half of them and reports
     itself complete.  `the-scan-catches-the-helper-form` is the test that says so.
-  - `(raw \"…\")` — the reader **under** those helpers, called with a literal name where a
+  - `(raw \"…\")` — the view context **under** those helpers, called with a literal name where a
     switch has no domain to parse: an empty domain has nothing for `prop-enum` to accept,
-    so the reader is called directly and the value is refused whatever it says.  A
+    so the view context is called directly and the value is refused whatever it says.  A
     refused switch is still a name the build reads — `check!` reads it at every
     `open-kb`, and an operator whose unit file sets it meets the refusal — so it belongs
     on this surface exactly as much as one with a default.  Leaving the form unscanned is
@@ -96,7 +96,7 @@
   pattern — a pattern excusing `vaelii.test.*` would excuse a real switch the day
   somebody names one `vaelii.test.mode`."
   {"vaelii.test.bool"
-   (str "config_test's probe for `prop-bool` itself. The reader takes the name as an "
+   (str "config_test's probe for `prop-bool` itself. The read function takes the name as an "
         "argument, so exercising it needs a name; nothing reads this one.")})
 
 (defn- clj-sources []
@@ -190,7 +190,7 @@
 
 (deftest the-scan-catches-the-helper-form
   ;; The assertion a scanner built on the two literal forms alone cannot make, and the
-  ;; ten switches such a scanner misses are the argument for it: a reader that takes the
+  ;; ten switches such a scanner misses are the argument for it: a view context that takes the
   ;; name as an argument shadows the literal the scan looks for.
   (testing "a switch read through a config helper is found"
     (doseq [form ["(prop-long \"vaelii.disk.nonsense\" 1 0 nil)"
@@ -222,7 +222,7 @@
   ;; The third depth, and the one a scanner arrives at last: a switch whose domain is
   ;; EMPTY has nothing for `prop-enum` to accept, so it is read straight off `raw` and
   ;; refused whatever it says.  `vaelii.index.snapshot` is that switch — `check!` calls
-  ;; its reader at every `open-kb`, so an operator with `-Dvaelii.index.snapshot=true` in
+  ;; its view context at every `open-kb`, so an operator with `-Dvaelii.index.snapshot=true` in
   ;; a unit file meets a hard refusal — and a scan blind to the form drops the name from
   ;; the golden and its row from the table while the code goes on failing every open on
   ;; it.  A refused switch is one the build reads.
@@ -238,7 +238,7 @@
   (testing "which neither shallower depth reaches"
     ;; The assertion that keeps the fourth regex from being redundant with the third:
     ;; over `src/`, no literal read and no `prop-*` helper names this switch.  If one
-    ;; ever does, the reader grew a domain and this whole form is somebody's dead weight.
+    ;; ever does, the view context grew a domain and this whole form is somebody's dead weight.
     (let [shallower (into #{}
                           (comp (filter #(str/starts-with? (.getPath ^File %) "src/"))
                                 (mapcat #(scan-text (subvec clj-forms 0 3) (slurp %))))
@@ -246,32 +246,32 @@
       (is (not (contains? shallower "vaelii.index.snapshot"))
           (str "vaelii.index.snapshot is now read literally or through a prop-* helper"
                " — if that is deliberate it has a domain, and this test is describing a"
-               " reader that no longer exists")))))
+               " view context that no longer exists")))))
 
 ;; ---- and the switch table the engine reads it through -------------------
 
 (deftest the-switch-table-names-only-switches-the-build-reads
   ;; `config/switches` is the other half of this check.  The golden says which names the
   ;; tree reads; the switch table says which ones `check!` walks — and the table is what makes
-  ;; a reader without a `check!` line a load failure (`check-switches!`).  Neither can see
+  ;; a view context without a `check!` line a load failure (`check-switches!`).  Neither can see
   ;; the other: `check-switches!` runs at namespace load and cannot read files, and the
   ;; scan reads `(prop-bool "…")` forms rather than the table's plain strings.  So a row
-  ;; naming a switch that no reader reads — a typo in a `:names` vector, or a name kept
-  ;; after its reader stopped reading it — passes load and every open, and `check!` calls
-  ;; a reader that checks something else.  This is the assertion that catches it.
+  ;; naming a switch that no view context reads — a typo in a `:names` vector, or a name kept
+  ;; after its view context stopped reading it — passes load and every open, and `check!` calls
+  ;; a view context that checks something else.  This is the assertion that catches it.
   (let [scanned (set (keys (surface-sites)))
         ghosts  (remove scanned config/switch-names)]
     (is (empty? ghosts)
-        (str "config/switches names " (pr-str (vec ghosts)) ", which no reader in the"
+        (str "config/switches names " (pr-str (vec ghosts)) ", which no view context in the"
              " tree reads. A `:names` entry is a claim about what its `:reader` reads;"
-             " fix the spelling, or drop the name with the reader that stopped reading"
+             " fix the spelling, or drop the name with the view context that stopped reading"
              " it."))))
 
 (deftest every-switch-config-reads-is-on-the-switch-table
-  ;; The converse, over this namespace alone.  `check-switches!` proves every *reader* has
-  ;; a row; nothing there proves the row's names are all of what the reader reads, because
+  ;; The converse, over this namespace alone.  `check-switches!` proves every *view context* has
+  ;; a row; nothing there proves the row's names are all of what the view context reads, because
   ;; a var carries no record of the strings inside it.  Scanning `config.clj` does: every
-  ;; name it reads is one `check!` must reach, and a second name added to a reader — as
+  ;; name it reads is one `check!` must reach, and a second name added to a view context — as
   ;; `asp-solver` has, property first and environment variable second — without being
   ;; added to its row is a spelling that is never checked and silently wins or loses to
   ;; the one that is.
@@ -310,7 +310,7 @@
    "ALLOW_WORKTREE_RUN" "scripts/lib/slots.sh, release lets the release agent's matrix, sweep or perf run in a worktree"})
 
 (deftest a-script-only-switch-is-read-by-the-script-it-names
-  ;; The hatch is a hand-kept list that the ghost-row check reads as *real* — `real` is
+  ;; The hatch is a hand-kept list that the ghost-row check treats as *real* — `real` is
   ;; the scanned names plus these keys — so adding an entry is all it takes to document a
   ;; switch nothing reads.  Each reason already names the file that reads the switch, which makes
   ;; the claim checkable without a regex for every `${CAPS}` in every script.
@@ -339,7 +339,7 @@
 (defn- config-section
   "The lines of `docs/operations.md` under the configuration heading, up to the next
   `##`.  Scoped to that section so the option table at the top of the file, and any
-  other table added later, are not read as claims about switches."
+  other table added later, are not taken as claims about switches."
   []
   (->> (str/split-lines (slurp doc-file))
        (drop-while #(not (str/starts-with? % "## Configuration")))
@@ -384,18 +384,18 @@
         ghost (set/difference (set (keys (documented))) real)]
     (is (empty? ghost)
         (str "rows in " doc-file " for switches nothing reads: " (sort ghost)
-             ". Either the name is misspelt, or the reader it described is gone and the"
+             ". Either the name is misspelt, or the view context it described is gone and the"
              " row went with it."))))
 
 (deftest every-citation-in-the-table-resolves-to-a-line-that-names-the-switch
   ;; What makes a citation worth carrying: it is checked. A citation nothing verifies is
-  ;; a table a reader trusts and lands in the wrong place from.
+  ;; a table a view context trusts and lands in the wrong place from.
   ;;
   ;; **The anchor is a floor, not an address** — `file:5800+` reads "start reading at
   ;; line 5800; the switch is named at or below it". An exact `file:5800` was checked
   ;; exactly, and every one of them broke the moment anything above it was edited: a
   ;; comment added six screens up failed this test with a diff that had nothing to do
-  ;; with configuration, and the fix was always to retype a line number no reader used.
+  ;; with configuration, and the fix was always to retype a line number no one used.
   ;;
   ;; The floor is checked against the file's **first** mention of the switch, not
   ;; against any mention at or below it. Searching downward for any hit was the obvious
@@ -485,7 +485,7 @@
     (testing "a row reading at an entry point outside the vocabulary"
       (is (= :read-at
              (:mismatch (refusal [(row #'clojure.core/inc :read-at :sometimes)] {} '#{inc})))))
-    (testing "two rows claiming one name, where which reader wins is the walk order"
+    (testing "two rows claiming one name, where which view context wins is the walk order"
       (is (= :duplicate-name
              (:mismatch (refusal [(row #'clojure.core/inc) (row #'clojure.core/dec)]
                                  {} '#{inc dec})))))))

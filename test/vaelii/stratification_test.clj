@@ -218,7 +218,7 @@
       (let [reader (reflexive-reader baseP nearP qP)
             merge  (equality-rule qP 'equals :forward)
             [a b]  (if (= :reader-first order) [reader merge] [merge reader])]
-        (testing "a merge of what the reader concludes can make the reader's unknown fail"
+        (testing "a merge of what the view context concludes can make the view context's unknown fail"
           (is (= :stored (refusal kb a CxRefl)) (str order))
           (is (= :not-stratified (refusal kb b CxRefl)) (str order)))))))
 
@@ -318,7 +318,7 @@
 (defn- engines-of [kb h] (:engines (p/get-sentex (:records kb) h)))
 
 (defn- stored-cycle
-  "The cycle through negation the stored rule at `h` lies on, read off the stored graph."
+  "The cycle through negation the stored rule at `h` lies on, derived from the stored graph."
   [kb h]
   (let [node (#'checks/rule-graph-node kb h (p/get-sentex (:records kb) h))]
     (wff/negation-cycle (reasoning/taxonomy kb) (#'checks/stratification-readers kb nil) node)))

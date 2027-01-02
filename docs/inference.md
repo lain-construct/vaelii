@@ -74,7 +74,7 @@ which chainer will *use* what the index already holds.
 **An inert rule is documentation with a handle, and indexing it is the point.** It is
 believed like any other rule and posted under all of its predicates, so it is findable
 by its terms and readable in the browser; what it never does is fire. That is how a
-rule the engine does *not* execute is still written down where a reader looks for it —
+rule the engine does *not* execute is still written down where a view context looks for it —
 `core.txt`'s rules equating `commutative` with `(commutativeInArgAndRest ?p 1)`, a
 relationship the taxonomy's commuting table implements in code
 ([taxonomy.md](taxonomy.md)). Two consequences follow: an inert rule is the one
@@ -115,7 +115,7 @@ the analogue of the marking.
 A positive `rewriteOf` lazy head is compared after public representative normalization
 after its raw body inputs are bound. The firing also retains the actual normalization
 supports and the grounded raw head it read, without materializing an equation. Its
-proof-local reader counterguards detect a changed endpoint, including a private rival;
+proof-local view context counterguards detect a changed endpoint, including a private rival;
 the rule/body supports and ordinary lazy-rule validity checks remain required.
 An exact certified head uses those counterguards rather than a fact-only re-query,
 which cannot establish an unmaterialized lazy conclusion.
@@ -125,13 +125,13 @@ proves what the lazy rule concludes (`chain/lazy-readers`), by the route a compu
 antecedent's source takes (`chain/owe-computed-rejoins`), keeping past the lazy
 antecedent the rows that rest on an owing positive datum. A chaining run reads the record
 of each such rule once, however many of its datums owe the rule a re-join
-(`record_fetch_cost_test/a-run-reads-each-reader-of-a-lazy-conclusion-once`). A join
+(`record_fetch_cost_test/a-run-reads-each-view-context-of-a-lazy-conclusion-once`). A join
 state resting on no owing datum proves the lazy literal from those datums alone
 (`chain/delta-lazy-rows`): each is matched at each of the lazy rule's antecedents, and the
 others are joined from there. The re-join reads each owing datum's record once
 (`chain/delta-facts`), whatever the number of join states and lazy rules it proves the
 literal for
-(`record_fetch_cost_test/a-lazy-reader-s-batch-re-join-reads-each-owing-membership-once`).
+(`record_fetch_cost_test/a-lazy-rule-s-batch-re-join-reads-each-owing-membership-once`).
 A lazy rule with an antecedent the matcher does not answer alone, or a datum read
 in another argument order, is joined in full instead. The re-joins are owed per
 settle: a write outside a batch runs them at the end of its own chaining run, and inside
@@ -143,26 +143,26 @@ as it leaves its settle, and the next batch's frames start an empty map. The
 `lazy-reader-load` perf check holds the per-membership cost of a one-settle load flat,
 and `lazy-reader-rejoin-outside-a-batch` the cost of one membership written alone. A
 lazy rule's own arrival, or a re-assert that adds `:lazy` to a backward rule, re-joins
-the same readers. A membership that moves `(nonempty C)` re-joins the forward readers of
-a lazy rule reading `nonempty` over the moved types alone, each variable the reader's
+the same view contexts. A membership that moves `(nonempty C)` re-joins the forward view contexts of
+a lazy rule reading `nonempty` over the moved types alone, each variable the view context's
 literal puts at the `nonempty` argument bound to each type
 (`chain/rejoin-lazy-readers-over-types`), and the
 `nonempty-lazy-reader-beside-unrelated-membership` perf check holds that cost flat.
 
 - `chain/delta-lazy-rows` starts from the owing datums at the lazy literal alone. A
-  reader whose plan joins another antecedent before the lazy literal joins that
-  antecedent's whole extent on each write that owes the reader a re-join
+  view context whose plan joins another antecedent before the lazy literal joins that
+  antecedent's whole extent on each write that owes the view context a re-join
   (`chain/run-owed-rejoin`), so the cost of that write grows with the extent.
   `core.txt`'s `(commutative ?p) ∧ (predicate ?p) ∧ (arity ?p 2) ⇒ (symmetric ?p)` is
-  such a reader when its plan joins `commutative` or `predicate` before the lazy
+  such a view context when its plan joins `commutative` or `predicate` before the lazy
   `(arity ?p 2)`.
 - A lazy rule is not offered to the join of its own antecedents (`chain/*lazy-solving*`),
   so a recursive lazy-forward rule answers one level deep in a forward join.
 - A lazy rule with an `unknown`, aggregate, `different` or closed-extent antecedent, or
   with an `exceptWhen`, is not offered: the join decides none of those. A firing resting
-  on a lazy rule that is not offered is blocked (`chain/lazy-firing-blocked?`), and an
-  `exceptWhen` arriving on the rule or leaving it re-joins the rule's readers
-  (`settle/rechain-exception-rules`), so a reader believes the same in either order.
+  on a lazy rule that is not offered is blocked (`chain/lazy-firing-blocked?`). An
+  `exceptWhen` arriving on the rule or leaving it re-joins the rule's view contexts
+  (`settle/rechain-exception-rules`), so a view context believes the same in either order.
 - The literal's functor must be the lazy rule's consequent functor. A lazy rule
   concluding a sub-predicate does not answer a literal on its `genl`.
 - A rule concluding the predicate that a lazy rule on the literal's functor reads takes
@@ -183,18 +183,18 @@ literal puts at the `nonempty` argument bound to each type
   batch's whole taxonomy decides every such firing in any arrival order. Outside a batch,
   an edge arriving in a later write blocks the placed firing's justification
   (`chain/lazy-firing-blocked?`), and the sweep removes the conclusion. The sweep records
-  the firing as a refusal, and a re-join of the reader releases it only once
+  the firing as a refusal, and a re-join of the view context releases it only once
   `lazy-firing-blocked?` stops holding (`chain/refusal-state`).
 - A `genl` edge arriving, departing or moving in belief queues `:all-rejoin` the forward
-  readers whose placement it moves (`special/lazy-guard-readers`): one concluding on a
+  view contexts whose placement it moves (`special/lazy-guard-readers`): one concluding on a
   predicate at or below the edge's lower end beside a lazy rule reading a predicate at or
   above its upper end, and one concluding a membership at or above its upper end beside
   a type at or below its lower end that holds a stored fact and sits at or below a
-  predicate the reader or its lazy rules read without the edge. The settle blocks a
+  predicate the view context or its lazy rules read without the edge. The settle blocks a
   firing the edge turns into a converse reading or a membership its taxonomy holds, and
-  re-joins each such reader in full, so a firing an edge withheld is placed once the edge
+  re-joins each such view context in full, so a firing an edge withheld is placed once the edge
   departs. The `genl-edge-beside-lazy-reader-members` perf check holds the cost of an
-  edge that moves no reader flat in the lazy rule's extent.
+  edge that moves no view context flat in the lazy rule's extent.
 - `edit-records!` refuses a direction onto or off `:lazy-forward`.
 
 ### A rule that stores one justification per conclusion
@@ -205,7 +205,7 @@ beside its direction wrapper's, and the rule-extent index files the rule under i
 a tagged rule places nothing when a stored justification of the same rule for the same
 conclusion covers it (`chain/covers?`, `chain/covering-justification`). The conclusion is
 stored at the firing's placement context, or at a `genlCx` ancestor of it where the
-conclusion is held at every reader (`res/held-everywhere?`). A covering justification
+conclusion is held at every view context (`res/held-everywhere?`). A covering justification
 meets four conditions:
 
 - the stored justification is valid: `jtms/justification-confers` answers its class;
@@ -214,7 +214,7 @@ meets four conditions:
   (docs/naf.md) stays stored and covers no firing;
 - it outranks the firing: it confers a higher class, or the same class with a content key
   at or below the firing's;
-- each of its antecedents outside the firing's is held at every reader
+- each of its antecedents outside the firing's is held at every view context
   (`res/held-everywhere?`): IN, and no placed `defeat` or `except` hides it anywhere.
 
 A firing's content key (`chain/firing-key`) is the `[sentence context]` of each
@@ -226,7 +226,7 @@ under a `:guard`, `:blocked` or `:void` verdict at the conclusion's context drop
 justifications no such verdict hides, a conclusion holds the one of highest class and,
 within that class, of lowest content key. A justification under a guard defeat therefore
 stays stored beside the believed one, which can be the higher content key. A
-justification stored while a defeat or an `except` held two readers apart stays when the
+justification stored while a defeat or an `except` held two view contexts apart stays when the
 split ends, so a conclusion can hold more than one. The belief check below also keeps more
 than one.
 
@@ -242,7 +242,7 @@ entry in the same queue does prevent the skip while `chain/*drop-preserving-witn
 true, because a pass clears it. The conclusion's
 highest-ranked justification drops each justification of the rule it covers, at the
 conclusion and at the same sentence stored at a context below the conclusion's
-(`chain/lower-conclusions`). The lower drops need the conclusion held at every reader, as
+(`chain/lower-conclusions`). The lower drops need the conclusion held at every view context, as
 the cover does. A drop the belief check refuses stays owed, and each settle tries it
 again. A throw during the owed drops leaves the drop it interrupted and each later one
 owed. A write a throw can take back makes no drop (`chain/*drop-covered?*`): an `assert`,
@@ -257,7 +257,7 @@ justification a drop covers at the handle it had.
 
 The belief check in `drop-outranked-firings!` drops nothing unless the conclusion stays
 believed on the new justification alone, which `jtms/grounded-in-region` answers with the
-conclusion's other justifications read as invalid. A new justification can rest on its
+conclusion's other justifications count as invalid. A new justification can rest on its
 own conclusion through another tagged rule's conclusion: two combined kinds of the same
 parts each satisfy both antecedents of the other's rule. Dropping the justifications over
 the parts would leave each conclusion resting on the other alone, and both go OUT
@@ -304,7 +304,7 @@ the conclusion) when the stored justification:
   defeat stored, removed or relabelled (`special/recheck-defeat-target`);
 - rests on a handle an `except` arrived for or left (`special/recheck-except`);
 - concludes a handle a defeat or an `except` targets, since a conclusion it hides at a
-  reader covers no firing placed below it;
+  view context covers no firing placed below it;
 - is removed: `integrate/apply-removals!`, `core/retract-storage!` and
   `chain/drop-stale-preserving-firings!` read the record before deleting it and queue
   `special/note-removed-firings!`;
@@ -320,9 +320,9 @@ firing rests on provers alone, and no trigger makes it: CxUniverse's provers ans
 firing only when the rule's unbound join finds a firing of that kind under the same
 bindings (`intersection_test`'s `a-re-ask-places-no-firing-that-rests-on-provers-alone`).
 
-A reader believes what it believes under the unwrapped rule, at the same class:
-`intersection_test`'s `a-tagged-rule-reads-as-the-untagged-rule-at-every-reader`
-compares the two at three readers in sampled orders and after a retraction.
+A view context believes what it believes under the unwrapped rule, at the same class:
+`intersection_test`'s `a-tagged-rule-reads-as-the-untagged-rule-at-every-view-context`
+compares the two at three view contexts in sampled orders and after a retraction.
 CxUniverse's intersection generator wraps the membership rule it generates, since a
 thing stated in k subtypes of each part matches that rule over k² pairs. The
 `tagged-rule-over-typed-terms` perf check holds a membership's cost flat from 2 to 16
@@ -394,7 +394,7 @@ facts it matched (`chain/placement-antecedents`), because the store reads the ma
 every context, and a context that sees no statement of it places the firing where it
 places one over a fact stored in the order the rule reads
 ([contexts.md](contexts.md#cxuniverse-is-the-implicit-root)). The mark costs a firing no
-index read, since the statements come off the taxonomy's supporter sets (`firing_cost_test`'s symmetric-trigger workload). The comparison runs
+index fetch, since the statements come off the taxonomy's supporter sets (`firing_cost_test`'s symmetric-trigger workload). The comparison runs
 only for an antecedent whose sub-predicate closure carries a permuting mark
 (`chain/permuting-antecedent?`), and at a trigger only for a fact whose own predicate
 carries one, so a KB with no such mark pays two empty-table reads per antecedent.
@@ -625,7 +625,7 @@ singleton spec closure, which is `match-pattern`'s own fast path — one cached 
 and a single `raw-match`, whose `candidate-handles` already reads the argument roots for
 the form the trie cannot narrow and the trie for the shapes it can. Nothing is saved
 there and the lead is not free, so `join-matches` asks the closure width first
-(2 index reads per firing on a binary join, measured over 2,000 firings: 52,003 reads
+(2 index fetches per firing on a binary join, measured over 2,000 firings: 52,003 reads
 against 48,003). That is the common case — every predicate nobody has written a `genl`
 under — and `join_lead_cost_test` measures at width 0 as well as at 4 and 16, since a cost
 that is wrong at every width is flat in the width and a shape check rewards flat.
@@ -659,7 +659,7 @@ which firings are new; the reference does everything else.
 
 **Belief is not baked into the memories.** A datum stays in its alpha memory when it is
 defeated or superseded. `jtms/in?` is consulted at read time exactly as `match-one` does,
-and the caller drops what its reader hides. So a belief flip needs no memory update — the only structural mutations are a stored fact
+and the caller drops what its view context hides. So a belief flip needs no memory update — the only structural mutations are a stored fact
 arriving (`kb/create-sentex`) or leaving (`integrate/sentex-removed!`), routed to the
 network through the leaf `vaelii.impl.observe` extension point so no require cycle forms. Subtype and
 symmetric resolution also happen at read time over the live taxonomy, so a `genl` or
@@ -671,7 +671,7 @@ directly, and the derived sentex + justification sets end-to-end against the ref
 `chain` over randomized assert/retract sequences, with targeted tests for recursion +
 the depth guard, `exceptWhen`, a deferred antecedent, a symmetric non-trigger antecedent,
 a functional twin, sibling-context no-placement, and retraction. The whole suite also
-runs through it (`VAELII_RETE=1 lein test`) with a failing-set identical to the reference
+runs through it (`VAELII_RETE=1 lein test-parallel`) with a failing-set identical to the reference
 path. It is **off by default** (the reference matcher is the root of `chain/*matcher*`);
 `(rete/enable!)` installs it globally, and `rete/track!` plus the caller's own
 `(binding [chain/*matcher* rete/rete-match-pattern] …)` scopes it to one KB.
@@ -775,7 +775,7 @@ is a positive memo over that lookup, bound for the length of a run by `chain/cha
   (Within a run there is nothing to invalidate — `settle` runs after chaining, not
   during it — but the cache is correct without leaning on that.)
 - **Every entry is filled under a two-part cache key** (`kb/handle-cache-key`): the KB's
-  record store, and what canonicalization reads off the KB — the set of predicates declared
+  record store, and what canonicalization derives from the KB — the set of predicates declared
   `symmetric` (consumed by `res/kb-sentex`). The record store rides in the key because
   `with-handle-cache` reuses an outer run's map, so a nested run on a *second* KB shares
   the cache and would otherwise read the first's handles. A raw sentence reaching a
@@ -870,7 +870,7 @@ and has no closure, so the fan reads inside it and rebuilds the negation around 
 member.
 
 **Only a `:monotonic` edge contraposes.** The negative fan climbs the `genl` and
-`genlInverse` edges the reader holds at `:monotonic`: an edge's class is its strongest
+`genlInverse` edges the view context holds at `:monotonic`: an edge's class is its strongest
 visible supporter's, read with `res/holding-class`, so a cover declaration that installs the edge
 counts as `:monotonic` (`tax/contrapositive-closure`). "A `pa` is typically a `pb`"
 leaves room for an atypical `pa` outside `pb`, so with `(genl pa pb)` at `:default` and
@@ -908,9 +908,11 @@ polarity. And an edge arriving *after* the facts owes a re-seeding of what it ne
 matchable, which for a negated antecedent sits on the far side of the edge:
 `special/subsumption-seeds` reads a positive antecedent's new facts down `sub`'s spec
 subtree and a negated one's negative facts up `super`'s genl closure. The former runs
-only when some rule reads a term at or above `super`, the latter only when some rule reads
-a negation under `sub`, so that a KB with neither pays a pass over the stored rule
-antecedents and reads no subtree. Without either half, retracting the edge leaves the conclusion
+only when some forward or lazy rule reads a term at or above `super`, the latter only
+when some forward or lazy rule reads a negation under `sub`. A KB with neither pays a
+pass over the stored rule antecedents and reads no subtree. A term the lower end already
+reaches still takes the seeds when the edge shortens the route a firing names. Without
+either half, retracting the edge leaves the conclusion
 standing and the same three sentences derive it in one arrival order and not the other.
 
 **What already fired follows the edge too.** A subsumption match is a use of the edge,
@@ -919,7 +921,7 @@ so the firing's justification names a witness for the `genl` path it climbed
 placement context can see) beside the fact and the rule. Retracting the edge therefore
 withdraws the conclusion through the ordinary dependency-directed sweep, and `why`
 shows the edge as one of the things the conclusion rests on rather than leaving the
-reader to wonder how a `fatherOf` fact satisfied a `parentOf` antecedent. The `genlCx`
+view context to wonder how a `fatherOf` fact satisfied a `parentOf` antecedent. The `genlCx`
 edges the conclusion's context saw the rule and the facts over are named the same way
 and for the same reason, so both relations withdraw through one path. See
 docs/contexts.md for the placement half, `subsumption_support_test` and
@@ -974,7 +976,7 @@ justification holds the membership and the path's edge supporters. A climb is a
 `:strict-links` of its route too, so the nogood over `(s x)` is placed only where a
 `:monotonic` path is seen. `membership/membership-routes` drops a climb from both lists when
 every supporter of every edge on every path from `s` to `q` is `:monotonic`: such a climb
-holds at every reader and owes no reading.
+holds at every view context and owes no reading.
 
 A climb also stores a reading of each type `t` between `s` and `q` that reaches `q` over a
 path of `:monotonic` edges, where no `:monotonic` path from `s` to `t` is seen. That path
@@ -992,7 +994,7 @@ Each stored denial of `(q x)` places a guard defeat of the reading at the maxima
 that see both, resting on the denial and the reading's antecedents. Each membership nogood
 holding the reading whose other members no edge reading alone concludes places one at the
 placements its routes give, resting on those members and the route's grounds. That nogood
-is not placed itself (`chain/reading-led?`). A reader that sees a defeat in force reads
+is not placed itself (`chain/reading-led?`). A view context that sees a defeat in force reads
 the reading's justification invalid, and only that justification: a second support of
 `(q x)`, stated or derived, stands and meets the convicting members as a nogood. A pair
 whose positive side holds only as edge readings is no nogood (`exc/edge-read-only?`). Two
@@ -1004,7 +1006,7 @@ and the nogood weighs the membership against its convicting members.
 
 The fan and the chainer read the reading instead of the membership.
 `res/without-hidden-matches` drops a fan match of `(s x)` for a goal on `q` where an edge
-reading of `(q x)` rests on the match and the reader sees no `:monotonic` path
+reading of `(q x)` rests on the match and the view context sees no `:monotonic` path
 (`without-edge-read-matches`). A forward firing through the link is placed only where a
 `:monotonic` path is seen (`chain/edge-read-links`), so a rule on `(q ?x)` fires on the
 reading and follows its undercut. A guard defeat through the link is placed the same way
@@ -1023,11 +1025,11 @@ concluding `childOf` for a `parentOf` goal. It licenses no converse: a stored
 `(parentOf Tom Bob)` answers no `childOf` goal.
 
 The edges are not edges of the `genl` relation. Every type read, placement and
-disjointness check walks that closure, and a swapped member in it would be read as a
+disjointness check walks that closure, and a swapped member in it would be taken as a
 plain spec there. They are a flat-cache entry (`tax/add-genl-inverse`), held both ways
 round, and `tax/signed-closure` walks the two together with a **parity bit**: a `genl`
 edge keeps it and a `genlInverse` edge flips it. The closure answers two sets, the
-predicates reached at even parity, which are read as written, and those reached at odd
+predicates reached at even parity, which are taken as written, and those reached at odd
 parity, which are read with the two arguments exchanged. So a chain swaps exactly when it
 holds an odd number of `genlInverse` edges, and two of them in a row answer what one
 `genl` edge answers. `res/sub-predicates` and `res/super-predicates` are the even sets,
@@ -1044,7 +1046,7 @@ declaring no `genlInverse` and no `inverse` reads the `genl` closure itself, two
 deciding it (`tax/swap-free?`). The `inverse-partner-fact-beside-rules` perf check holds the
 cost of a partner's fact flat in the forward rules on unrelated predicates.
 
-Every reader of the fan takes the swap from those two sets:
+Every consumer of the fan takes the swap from those two sets:
 
 - `res/fanned-match`, and through it `match-pattern` and the rete alpha matcher, reads a
   swapped member with its arguments exchanged. Only a binary literal takes one.
@@ -1077,7 +1079,7 @@ Every reader of the fan takes the swap from those two sets:
   paths of a firing with no goal, a negated literal's included, and a path crossing them
   is reached through the scoped signed closure (`except/witness-paths`).
 
-Four readers take less than the full swap, and each is recorded here:
+Four view contexts take less than the full swap, and each is recorded here:
 
 - `res/matches-hierarchical` hands a binary literal with a swapped spec to the reference
   fan-out, since its argument-root reads do not exchange arguments. The answer is the
@@ -1196,7 +1198,7 @@ forward chaining agree about the rule.
 - **The bounded arms answer.** With both ends bound the arm reads the routes between the
   two (`tax/separation-routes`). With one end bound it reads the routes to every subtype
   of a type a declaration separates the bound end from, the set `(disjoint qa ?y)`
-  answers as a query at a reader that sees every declaration. With both ends open it
+  answers as a query at a view context that sees every declaration. With both ends open it
   contributes nothing, and the stored sentences answer alone. The literal waits for a
   binder (`open-ends`). A rule whose only antecedent is `(disjoint ?a ?b)` therefore
   fires on the stated pairs alone, in every arrival order, while `ask` answers every
@@ -1227,14 +1229,14 @@ forward chaining agree about the rule.
   Withdrawing that mark respells the row as stated, and the matcher fires on it directly
   with no mark among the antecedents
   (`withdrawing-the-symmetric-mark-respells-the-pair-and-the-firing-stays-in`).
-- **A `genl` edge blocks at the conclusion's context, and an exception at its readers.**
+- **A `genl` edge blocks at the conclusion's context, and an exception at its view contexts.**
   The join and the placement read no `siblingDisjointException`, and a mark spares two
   types one of which is a `genl` of the other. A firing whose conclusion's context reads
   the pair not separated with exceptions left out, and sees no stated `disjoint`, is
   refused as `:separation` or blocked (`chain/separation-exempted?`). A firing over a
   mark route is placed whatever exception is stated. Each `siblingDisjointException`
   over the route's pair places a guard defeat of the conclusion with the exception among
-  its blockers (`chain/separation-guard-placements`), so a reader that believes the
+  its blockers (`chain/separation-guard-placements`), so a view context that believes the
   exception does not believe the firing. The guard removes the justification over that
   route alone (`exc/guard-owners`), so a justification over a second route, whose pair no
   exception names, keeps the conclusion believed. `chain-report` reports a firing that
@@ -1260,7 +1262,7 @@ forward chaining agree about the rule.
   separates them as an edge never stated does, one arriving withdraws the firing, and the
   write costs the types it moves rather than the rule's extent: `perf`'s
   `separation-rule-under-moving-edge` measures one edge beside n unrelated `unary` types.
-  Any other sentence costs taxonomy reads and no index read, which `assert_cost_test`
+  Any other sentence costs taxonomy reads and no index fetch, which `assert_cost_test`
   asserts.
 - **A rule concluding `disjoint` takes the matcher alone**, for the closure arm's reason.
 
@@ -1292,7 +1294,7 @@ Tom)` forward, as `prove` answers it backward.
   witnesses each with a path of `:monotonic` edges (`chain/strict-links`). A `:default`
   edge on either side places nothing, which is the rule `res/separation-denials` applies
   to the query.
-- **A mark spared blocks at the conclusion's context, and an exception at its readers.**
+- **A mark spared blocks at the conclusion's context, and an exception at its view contexts.**
   The join and the placement read no `siblingDisjointException`, and the join reads the
   global closure. A firing is refused as `:separation` or blocked
   (`chain/separation-exempted?`) when its conclusion's context reads no denial of the
@@ -1309,13 +1311,13 @@ Tom)` forward, as `prove` answers it backward.
   antecedent under `[:not T]`, which `(S x)` does not trigger.
   `chain/separation-denial-rejoins` reads the stored `[:not T]` keys a declaration
   separates from `S`, and re-joins each such rule with the literal's variable bound to
-  `x`. A lazy-forward rule among them owes its readers a re-join (`chain/lazy-readers`).
+  `x`. A lazy-forward rule among them owes its view contexts a re-join (`chain/lazy-readers`).
 - **A separation moving re-joins the rules in full.** A sentence that moves separations
   (`tax/sentence-separation-ends`) queues `:all-rejoin` for each rule with a `[:not T]`
   antecedent whose `T` lies below an end, above an end, or apart from an end by a
   declaration (`special/requeue-separation-denial-rules`). The settle re-decides every
   firing of the rule and re-joins its extent. The queue holds the rule alone, so the
-  readers of a lazy-forward rule a separation moves are not re-joined.
+  view contexts of a lazy-forward rule a separation moves are not re-joined.
 
 `closure_join_test` asserts the arrival orders, the withdrawal by each ingredient, the
 `:monotonic` edge rule on both sides, the exception and a denial of it below its context,
@@ -1450,7 +1452,7 @@ refusals. `plan_test` asserts the pricing.
 ## A `monotonic` antecedent reads the routes held at `:monotonic`
 
 `(monotonic (genl x y))` holds for each pair the `genl` closure joins through edges a
-reader holds at `:monotonic`. A `:default` edge does not contrapose, so a rule that
+view context holds at `:monotonic`. A `:default` edge does not contrapose, so a rule that
 concludes from a denial of the upper type reads its edges this way, as the negative fan
 does ("Under a negation the fan reverses", [Predicate subsumption in
 matching](#predicate-subsumption-in-matching)).
@@ -1584,7 +1586,7 @@ functor ([indexing.md](indexing.md), "The rule index"). Fact matching already an
 the open functor through the argument roots; rule expansion answers it the same way.
 
 `ask` is **not** a third. It is the prover registry, and no member of the registry
-expands a rule — which is what makes it the thing a closed-world reader can run from
+expands a rule — which is what makes it the thing a closed-world view context can run from
 inside a relabel loop, and what makes its cost a property of the goal rather than of
 the rule graph.
 
@@ -1610,7 +1612,7 @@ almost everything else follows from that.
 | **leaf** | the registry under `prove`, or any `:leaf-solver` | the registry under `prove` and `query`, or any `:leaf-solver` |
 | **conjunctive query** | yes, a vector | yes, a vector |
 | **laziness** | the loop is eager; `prove-seq` drives it lazily a solution per pull, and `prove-within` bounds and resumes | lazy, one node per pull |
-| **termination** | per-path `seen` + the term-growth ceiling **+ optional `:max-depth`** | **the depth bound**, and nothing else |
+| **termination** | per-path `seen` + the term-growth ceiling **+ optional `:max-depth`** | **the depth bound**, and the first solution of a ground query |
 | **deep chains** | 2000 fine | bounded by depth |
 | **variables** | one flat map + `freshen-rule` | a namespace per node |
 | **repeat work** | re-derives across branches | claimed keys, globally |
@@ -1707,7 +1709,7 @@ half never saw. The scope is therefore never wider than the thing whose answer m
 from one state. The change clock counts every write to one store, through any KB value open
 over it, and a fork's adds its base's. It is coarse by design: a finer one would need a
 judgement at each choke point about which caches a change concerns, which is the judgement
-that gets a cache wrong, so a clock-keyed reader re-derives more often than it must and
+that gets a cache wrong, so a clock-keyed view context re-derives more often than it must and
 never less.
 
 The scope is one **search step**: one `prove-from` call (a `loop`, eager throughout) and
@@ -1784,6 +1786,11 @@ node whose conjunction solves against facts alone is a completed proof. Popping 
 does two things in order: solve its conjunction inline at depth 0 (`plan/order` over
 `matches-visible`, with a deferred literal computed through the registry and never
 rewritten), then build its residual children.
+
+**A ground query stops at its first solution.** A ground conjunction has at most one
+binding map, `{}`. Once a node completes that binding, `step!` builds no children and
+clears the frontier, because no later node can add another answer. A pattern query
+continues until the frontier drains or the depth bound refuses a rewrite.
 
 Three things it does differently, each because a node has no rule frame to hide in:
 
@@ -1872,7 +1879,7 @@ node's literals, their depths, the map back to the asker's variables, the **set 
 pending guard identities**, the goals answered on the way that belief may have defeated
 (`:derived`), and the rewrite start. Identities, not a count: two distinct
 rules each carrying its own `exceptWhen` can rewrite one goal to the same canonical
-residual — through the `genl` fan — and a count reads those two children as one key, so
+residual — through the `genl` fan — and a count fetches those two children as one key, so
 the second is dropped before it is enqueued and every answer only its exception admits is
 lost. Each guard carries the rule it came from, which is what makes the two keys
 distinct. The literals need no renaming to compare: they are
@@ -1933,7 +1940,7 @@ estimate(node) = Σ literal-cost(Lᵢ)                     what the conjunction 
 
 The base term is the KB's own cost model and not a second one: `plan/explain` summed, so
 each literal is estimated under the variables the literals ahead of it bind and the total
-equals what `core/query-plan` prints for the same conjunction. One model, two readers.
+equals what `core/query-plan` prints for the same conjunction. One model, two view contexts.
 The join *inside* a node stays strategy-blind (`plan/order` alone), because a complete
 search has to visit the same literals whatever order nodes pop in.
 
@@ -1973,7 +1980,7 @@ suffices; `:all` the sum — a complete search runs them all; a repeated goal ca
 recursion). It exists because the index costs a **rule-only** predicate at zero, ranking
 the most expensive literal in a conjunction as the cheapest — and it is a sub-search per
 enqueued node, so it is asked only of a literal that still has allowance. `auto-strategy`
-picks a tactician from the structure of the query in one index read: no allowance at all →
+picks a tactician from the structure of the query in one index fetch: no allowance at all →
 nothing to order; a conjunction or a literal several rules conclude → portfolio; one
 route → dive.
 
@@ -2005,7 +2012,8 @@ runs the search `query` runs — the registry as the leaf — so the tree and th
 match `query`'s. It bounds its own work three ways: the depth bound the engine already
 requires, a node-expansion budget (`inference/default-node-budget`), and an optional
 wall-clock that reports `:timeout` rather than hanging — the engine's termination is the
-depth bound and nothing else, so a wide frontier under a generous depth still stops.
+depth bound and, for a ground query, its first solution, so a wide pattern frontier under
+a generous depth still stops only on the node budget or the clock.
 
 `core/compare-tacticians` runs the same goal under several tacticians, each to completion,
 and returns one row per ordering — its `tree-stats`, its wall-clock, and its answer *set*.
@@ -2110,7 +2118,7 @@ answer and the proof it hands back is the first found. Both spellings of that ar
 deliberate, and neither is a defect of the other — but it means **a caller counting
 `prove`'s results rather than reading their set is reading an engine-specific number**.
 `backward_test`'s multiplicity assertions therefore assert the multiplicity of the engine
-in force — read off `tu/query-engine-override` — while its answer-set assertions are the
+in force — derived from `tu/query-engine-override` — while its answer-set assertions are the
 same under both, so the sweep runs every assertion and the counts agree. That is why
 `*query-engine*` defaults to `:dfs`: two engines that disagree are worse than one engine
 that is slow.
@@ -2119,7 +2127,7 @@ that is slow.
 
 The bound has one silent failure mode. A query the depth bound cut short returns the same
 empty (or short) seq as a query whose goal is genuinely unprovable, so a `:max-depth` set
-one too low reads as "no" rather than "not deep enough" — and the missing behaviour
+one too low means "no" rather than "not deep enough" — and the missing behaviour
 surfaces downstream, away from the bound that caused it. `core/query-status` reports it:
 it runs the same search `query` does, at the same depth, and returns a map — the answers,
 plus `:truncated?`, the phase timings, and the node engine's `tree-stats`.
@@ -2265,7 +2273,7 @@ answer set, the same claim `plan/*enabled*` makes and the same way it is checked
 suite is a regression test in both positions. `stats` reports `{:size :limit :hits :misses :clock}` and
 `clear-cache` drops a KB's entries.
 
-One reader opts out of it, and it is the reader with no repeat to serve: a transitive
+One view context opts out of it, and it is the view context with no repeat to serve: a transitive
 closure walk visits each node once and so asks each neighbour literal once, while its
 insertion per node would push the cache past its bound and clear it part-way through —
 evicting the metadata literals a rule-heavy query really does re-ask. It opts out by
@@ -2322,7 +2330,7 @@ key) and shares a clock with the earlier ask 14.3% of the time, because a speech
 between.
 
 Coarseness is what does it, and the coarseness is the correctness argument
-(`observe/note-change`): the clock says only *that* something moved, so a reader keyed on
+(`observe/note-change`): the clock says only *that* something moved, so a view context keyed on
 it re-derives more often than it must and never less. The retrieval cache lives with that
 because a literal is re-asked hundreds of times inside one query; a subgoal is not.
 
@@ -2390,7 +2398,7 @@ it cannot leave a column with more values than the finer side ever had, so `d′
 **smaller**. Carrying `rows` forward without `d′` leaves the second join nothing to
 divide by, and the model degenerates to a product.
 
-**A count the trie read beats one inferred.** `d(v)` is the maximum over the counts the
+**A count the trie fetch beats one inferred.** `d(v)` is the maximum over the counts the
 two sides read, and in `(p ?a ?b) ⋈ (q ?b ?c)` only `q` can read `?b`, since on `p` it
 trails a free position the walk stops at. Where **neither** side read the variable,
 dividing by 1 would call the join a cartesian product, the error that compounds fastest
@@ -2408,7 +2416,7 @@ distinct count, since the second occurrence is an equality between two positions
 
 Two literals sharing a variable constrain each other; two that share none do not, and
 no ordering *within* one group changes what the other costs. So the generators are
-split into **connected components** — structural, exact, read off the conjunction and
+split into **connected components** — structural, exact, derived from the conjunction and
 costing nothing — and the estimate is asked only the two questions it can answer: which
 literal to take next inside a block, and which block to run first.
 
@@ -2566,7 +2574,7 @@ an upper bound on the true match count, so the minimum of them is the tightest b
 available without fetching a record.
 
 **What the subtype fan costs.** The fan is the only branch of `est-matches` that is not a
-handful of O(1) index reads: one estimate per subtype, summed, and `order` asks for it
+handful of O(1) index fetches: one estimate per subtype, summed, and `order` asks for it
 once per pick, per plan, per firing attempt. For `(animal ?x)`, the argument a bare open
 variable, the walk extends the prefix with the functor and stops at the variable, so the
 estimate is exactly `count-at [t']` per subtype, and `plan/fan-of-roots` reads it that
@@ -2604,7 +2612,7 @@ what the taxonomy holds, with no walk (`tax/held-closure-size`): 1 when no activ
 leaves the bound end in the read direction, the closure's size when the cache holds it,
 and otherwise one more than the relation's active edges. `est-rows` takes the same size
 when there is one, and otherwise the stored edges' rows plus the reflexive row. A price
-read off the stored edges alone is 0 for a leaf, whose closure answers the leaf itself
+derived from the stored edges alone is 0 for a leaf, whose closure answers the leaf itself
 (`plan_test`, `a-genl-read-with-one-end-open-is-priced-at-its-closure-without-a-walk`).
 
 That substitution is an **extension point a caller opts into** (`plan/order`'s `:est-override`,
@@ -2701,7 +2709,7 @@ the plan up to and including it, which is the number the ordering turned on),
 `:block`, and the `:deferred?` / `:recursive?` / `:isolated?` flags. A literal placed
 early on a small `:est-matches` whose `:est-prefix` then jumps is the cost model being
 wrong about a *join* rather than about a literal, which is the distinction the three
-columns exist to make. The flags and `:block` are read off the plan that ran, so a flag
+columns exist to make. The flags and `:block` are derived from the plan that ran, so a flag
 cannot claim a literal was placed by a rule that did not fire. The three numbers are
 recomputed through the same estimator calls, the override and the plan's memoized reads.
 The browser renders the same table under "How it would be answered".
@@ -2726,6 +2734,10 @@ every variable it holds is bound.
 nothing and answers empty; a recursive literal ahead of its generators is a rule that may
 not terminate. Neither is a cost, so neither is behind the switch.
 
+The backward argument-type derivation (`provers/backward-conclusions`) binds
+`plan/*enabled*` true around its antecedent proof. Its antecedents are stored in canonical
+order, and that order expands an open type goal before the literal that binds its term.
+
 **`VAELII_PLAN=0` puts the ranking's claim to the whole suite.** Ranking a conjunction
 is meant to be a cost decision that never changes the answer *set*, the claim
 `VAELII_HIER` makes for retrieval and `VAELII_QUERY_STRATEGY` for goal ordering — so it
@@ -2737,7 +2749,7 @@ throws and an answer set is quietly smaller.
 
 ### Tests that force the ranking
 
-Three tests force the shipped reader back (`tu/shipped-fixture`, `tu/with-shipped`) rather
+Three tests force the shipped view context back (`tu/shipped-fixture`, `tu/with-shipped`) rather
 than standing aside, so every configuration runs the same assertions: `plan_test`,
 `plan_levels_edge_test` and `provers_test`'s registry-costing test measure the ranking,
 which the switch removes.
@@ -2847,8 +2859,9 @@ reaches `transitive-rejoin-rules` too. Each arm is bounded by the rules with an 
 on the predicate involved, and answers by a symbol compare for every other datum. Without
 the re-join the same sentences derive a conclusion or not depending on which of them came
 last (6 of the 24 orderings for `symmetric`). A commutativity mark re-spells an out-of-order
-stored fact (`integrate/commute-existing`), which reaches the rules as new content; a fact
-already in canonical order is reached only by this re-join. `delta` is `planned-join`'s, nil
+stored fact (`integrate/commute-existing`), which reaches the rules as new content; the
+re-spelled row is seeded itself and its installed edges are unchanged, so it adds no
+subsumption seeds. A fact already in canonical order is reached only by this re-join. `delta` is `planned-join`'s, nil
 for the full join. A rule is re-joined only when forward-capable and believed, because the
 index posts on storage.
 
@@ -2913,10 +2926,10 @@ registry rather than growing a second evaluator that could drift from it:
   cannot outrun the placement ([quantity.md](quantity.md)). `DifferentProver` reads the
   equality partition and reports no support, so the forward join withholds a `different`
   antecedent (`chain/join-order`) and `chain/refusal-reason` asks it in the placement
-  context. A reader below the placement that sees a merge joining the arguments, or a
+  context. A view context below the placement that sees a merge joining the arguments, or a
   membership making one indeterminate, reads a guard defeat of the conclusion resting on
   those handles (`chain/different-guard-placements`), so the forward firing reads the
-  partition each reader sees, as a backward proof does ([equality.md](equality.md)).
+  partition each view context sees, as a backward proof does ([equality.md](equality.md)).
 - **Its inputs must be bound when the join reaches it.** `sentex/canonicalize-rule`
   holds deferred literals to the end of the canonical antecedent order, which
   guarantees it for any rule whose deferred variables some generator binds. A rule where
@@ -2945,7 +2958,8 @@ work, and is what `deferred_forward_test` does.
 
 A prover that answers out of *stored facts* poses the question a deferred literal does
 not: the answer moves when the KB moves, and no antecedent of the rule names the facts it
-moved with. Six ship in this state, and the last two are in the default registry:
+moved with. The table lists the reasoner and generic computed-antecedent provers that
+ship this way:
 
 | prover | answers | reads |
 |---|---|---|
@@ -2955,6 +2969,13 @@ moved with. Six ship in this state, and the last two are in the default registry
 | `sign/SignProver` | `signOf`, `trendOf` | `signOf`, `trendOf`, `qualitativeSum` / `Difference` / `Product`, `derivativeOf`, `greaterInMagnitudeThan` |
 | `provers/QuantityProver` | the five measure comparisons | `dimensionOf`, `conversionFactor` |
 | `provers/TransitivePredicateProver` | every `(transitive P)` predicate this KB declares | the believed `P` edges its walk crosses — sub-predicate spellings and `inverse` partners included |
+
+The default registry also computes four provers:
+`provers/ExpressionKindProver` (`expression-kind-predicates`),
+`provers/NonemptyProver` (`nonempty`), `provers/StoredLengthProver`
+(`storedTupleLength`) and `provers/ArgPositionProver` (`argN`).
+`point/IncludesInstantProver` (`includesInstant`) computes when the `:includes-instant`
+reasoner is registered on the KB.
 
 A forward firing that named none of those would keep its conclusion after the row behind
 it was retracted — belief resting on a reason nothing can take away, which is the failure
@@ -2969,11 +2990,20 @@ spec giving `:solve-with-support`, `:support-functors` and `:support-sources` im
 this protocol, with `solve` answering the bindings of `:solve-with-support` in its order
 and each support element checked to be a handle as the answer is read. A prover that does
 not implement it answers with an empty support, which is complete for a prover that reads
-nothing stored (`EvaluableProver`, `EvaluateProver`). `FactProver`, `SymmetricProver` and
-`InverseProver` read stored facts and name none of them (`provers/answers-with-support`),
-so the forward join asks a computed antecedent of the `SupportingProver`s alone
-(`chain/solve-computed`). A sole complete prover that does not implement
-`SupportingProver` leaves the antecedent unanswered there.
+nothing stored (`EvaluableProver`, `EvaluateProver`). `FactProver` reads stored facts
+and names none of them (`provers/answers-with-support`). `QuantityProver` is a lookup
+prover with non-empty `support-functors` and `support-sources`; `CommonGenlProver` is a
+lookup prover that does not implement `SupportingProver`. The lookup provers
+`TransitivityProver`, `SymmetricProver`, `InverseProver`, `ReflexiveProver`,
+`GenlMonadProver`, `DisjointnessProver`, `AdmitsArgnumProver`, `DifferentProver`,
+`ProxyTermProver`, `EqualityProver`, `StructureProver`, `ResultTypeProver`,
+`StoredSentenceProver`, `DisjointnessNegationProver`, `NegatesProver` and `ArgTypeProver`
+implement `SupportingProver`, each pairing an answer with the fact, declaration and
+closure-route handles it read. Their `support-functors` and `support-sources` are empty, so the forward
+join keeps its closure, separation and stored-match arms and their support serves
+retrieval and leaf readings. The forward join asks a computed antecedent of the
+`SupportingProver`s alone (`chain/solve-computed`). A sole complete prover that does not
+implement `SupportingProver` leaves the antecedent unanswered there.
 
 Four things follow. The first three are the ones the qualitative and the inherited
 antecedents already get ([qcn.md](qcn.md), [inherit.md](inherit.md)):
@@ -3030,7 +3060,7 @@ refresh moved R's length (`arity/drain!`), with a quoted application headed by R
 queues the rules over a kind a length moves for a re-check of every firing and a re-join
 (`special/recheck-on-lengths`). The join asks a kind goal at the contexts of R's
 memberships beside those of the sources (`provers/stated-kind-handles`), so a membership
-stated in a context of its own classifies the form for that context's readers.
+stated in a context of its own classifies the form for that context's view contexts.
 
 **A block of open kind literals is joined once per lead.** A rule such as the unary
 intersection rule `(implies (and (closed_expression ?x) (predication ?x)) (C ?x))` has
@@ -3060,10 +3090,10 @@ supertypes, the types whose answer it moves. The settle re-joins the rule once p
 with the `nonempty` antecedent's argument bound to it (`chain/fire-rule-over-types`). The
 settle re-decides no firing, since a firing rests on that support and the JTMS relabels
 the firing when the support moves. A membership costs the types it moves rather than the
-readers' joins or firings: `perf`'s `nonempty-reader-beside-unrelated-membership`
-measures one membership beside n reader bindings. An edge re-checks every firing and
-re-joins every reader. That test runs only when the re-check index watches a rule, so a
-KB holding no `nonempty` reader reads nothing more per write; inside
+view contexts' joins or firings: `perf`'s `nonempty-reader-beside-unrelated-membership`
+measures one membership beside n view context bindings. An edge re-checks every firing and
+re-joins every view context. That test runs only when the re-check index watches a rule, so a
+KB holding no `nonempty` view context reads nothing more per write; inside
 `with-deferred-settle` the re-joins run once, at the batch's settle. The join asks the
 goal at the contexts holding a member of C or of a type below it
 (`provers/nonempty-contexts`). An open `(nonempty ?c)` is not enumerated: `est-bindings`
@@ -3112,8 +3142,8 @@ Two datums re-join such a rule rather than triggering it: an **edge**, whose lic
 the trigger index cannot offer, and the `(transitive P)` **declaration** itself, which is
 what makes the antecedent a walk and arrives after the edges it walks.
 
-Such an antecedent is joined **per reader context** rather than at the wildcard, since a
-metric network is what one reader sees up its `genlCx` ancestor set and a wildcard read would
+Such an antecedent is joined **per view context** rather than at the wildcard, since a
+metric network is what one view context sees up its `genlCx` ancestor set and a wildcard read would
 close one network out of every context's constraints at once — and a hop is visible or not
 from where it is read, so the same argument holds a transitive walk. And it is **union, not
 replacement**: a `temporalDistance` is a stored fact as well as a derived bound, so the
@@ -3139,11 +3169,9 @@ denial with its strongest reading. A calculus answer names its pair's support
 such an answer has none.
 
 A prover that does not implement the protocol names nothing, so these retrieval-time
-answers carry a leaf without `:supports`: a membership the `genl` closure answers from a
-sub-type's fact, the `symmetric` mirror, an `inverse` partner, a `negates` or
-disjointness denial, a covering, a closed extent, a `defnSufficient` membership, an
-equality rewrite and the diagonal `ReflexiveProver` gives a term outside every network. An evaluable comparison reads nothing stored, and a backward rule's
-answer is a rule node.
+answers carry a leaf without `:supports`: a covering, a closed extent, a `defnSufficient`
+membership, an equality-unification search and an evaluable comparison, which reads
+nothing stored. A backward rule's answer is a rule node.
 
 The over-approximation is deliberate and is in one direction: a reading taken over a *set*
 of declarations names all of them, so retracting one of two agreeing rows withdraws a
@@ -3217,13 +3245,13 @@ read `(?relation . ?args)`, and the structure relations take one (`(listOf ?list
 is implemented in code rather than as a rule (see [contexts.md](contexts.md)).
 
 The rest pattern has one shape, `sx/dotted?`: a list ending in `.` and one variable.
-Every reader of a dotted form (`unify`, `substitute`, the planner, the Rete alpha
+Every view context of a dotted form (`unify`, `substitute`, the planner, the Rete alpha
 lookup, the canonicalizer, `StructureProver`) tests that predicate. Two rest patterns at
 the same point unify rest with rest, `(p . ?a)` with `(p . ?b)` giving `?a=?b`. The `.` is
 syntax and names no term. `assert`, `assert-inert`, `check`, an import and every read
 entry point refuse a `.` outside the shape as `:shape` (`sx/dot-problem`) under every
 `:naming` policy, so `(unary_predicate .)`, `(p . A)` and `(p ?x . ?a ?b)` reach no
-reader. A rest pattern stated as a fact is open, and `assert` refuses it as `:not-ground`.
+view context. A rest pattern stated as a fact is open, and `assert` refuses it as `:not-ground`.
 The marker keys no term index entry ([indexing.md](indexing.md#5-the-inverted-term-index)).
 `dot_test` asserts each of these.
 
@@ -3240,7 +3268,7 @@ variable that shares a name with a quoted variable is therefore never bound to i
 `unify-args` unifies two argument lists, in which the list `(Quote X)` is the symbol
 `Quote` followed by X; a caller holding `(rest literal)` calls it instead of `unify`.
 
-`Quasiquote` is not read as a constant, because a firing binds its `Unquote` holes
+`Quasiquote` is not taken as a constant, because a firing binds its `Unquote` holes
 (`vaelii.impl.quasiquote`). Reduction of a ground `(Quasiquote T)` strips its `Unquote`
 holes to the expression `E` and reifies `(Quote E)`; `Quote` is a reifiable quoting
 function, so `E` reifies to an opaque constant that mention-opacity holds apart from its
@@ -3327,8 +3355,9 @@ you **look up**, **compute**, or **search for**: `:lookup` < `:compute` < `:sear
 (`provers/cost-tiers`), naming the *shape* of the work rather than a duration no
 per-prover constant could have supplied without a measurement. The tier orders the union
 path and is the ceiling `budget`'s `:max-cost` applies — see [anytime.md](anytime.md).
-`:search` is unoccupied, since no registry member expands a rule; it stays for an
-application prover that does.
+`EqualityUnificationProver` is the one `:search` member: a bounded paramodulation search
+over the rewrite rules for an equality goal with a variable and a compound side. No
+registry member expands a KB rule.
 
 Built-in provers (`default-provers`, held per-KB in an atom):
 
@@ -3342,7 +3371,7 @@ Built-in provers (`default-provers`, held per-KB in an atom):
   answers it ([time.md](time.md)).
 - **ContextPartsProver** — `cxMonadOf` and `cxTimeOf` goals with the context ground,
   answered from the `natFormula` map of a slice's `cx/` constant and the believed
-  `(cxTimeOf c ?t)` facts the reader sees. A context that is not a slice is its own monad.
+  `(cxTimeOf c ?t)` facts the view context sees. A context that is not a slice is its own monad.
   It answers the stated time and the slice time beside one another, or no time when
   neither is known. Two differing times are a contradiction. **Complete (100)**: it reads
   the believed `cxTimeOf` facts itself, and `cxMonadOf`
@@ -3380,9 +3409,13 @@ Built-in provers (`default-provers`, held per-KB in an atom):
   (transitive closure over facts for a declared-`transitive` predicate; `:compute`, **70**
   — it reads the stored facts and the rule conclusions already among them, but not a rule
   that would conclude a further edge), and `SymmetricProver` / `InverseProver` /
-  `ReflexiveProver` (swapped/derived matches; 50, they augment facts). `ReflexiveProver`
-  answers `(P a a)` only for a term `P`'s `arg` and `argAndRest` declarations admit at
-  both positions. A ground reifiable application is read through its function's visible
+  `ReflexiveProver` (swapped/derived matches; 50, they augment facts). Each implements
+  `SupportingProver`: an answer names the matched fact, the declaration (`symmetric`,
+  `inverse`, `reflexive`) and the closure routes read. `ReflexiveProver`'s support names
+  the `(reflexive P)` declarations; its `arg`/`argAndRest`, membership and result reads can
+  only withdraw a diagonal when they arrive, not make a standing one stale.
+  `ReflexiveProver` answers `(P a a)` only for a term `P`'s `arg` and `argAndRest`
+  declarations admit at both positions. A ground reifiable application is read through its function's visible
   `result` types, so an application whose result type is disjoint from the declared one is
   refused. The symmetric mirror **delegates** rather than reading storage:
   `(pred b a)` goes back through the registry minus `SymmetricProver` itself, so the
@@ -3434,7 +3467,7 @@ Built-in provers (`default-provers`, held per-KB in an atom):
   `T` through the `genl` edges visible from the context
   ([nat.md](nat.md#typing-an-application-that-is-never-minted)). Not complete (50): a
   function that declares no result is open-world.
-- **ArgPositionProver** — `(argN term n formula)`, read off how `formula` is written:
+- **ArgPositionProver** — `(argN term n formula)`, derived from how `formula` is written:
   each position binds `term` to the element there and `n` to the position, 0 being the
   operator. A quoted `formula` answers the positions of the form it names: `(Quote
   (parentOf Tom Bob))` and the constant it reifies to both answer those of `(parentOf Tom
@@ -3448,8 +3481,10 @@ Built-in provers (`default-provers`, held per-KB in an atom):
   answers beside it.
 - **AggregateProver** — the five reductions over a query's solutions:
   `(agg/count ?n ?v Body)` binds `?n` to how many **distinct** `?v` satisfy
-  `Body`, `Sum` / `Min` / `Max` / `Avg` to the arithmetic ones. `?v` is projected out,
-  so `?n` is the only binding produced, and there is exactly one answer or none.
+  `Body`, and `Sum` / `Min` / `Max` / `Avg` to the arithmetic ones. Uniquifier variables
+  after `Body` make the element the distinct tuple `(?v ?k1 …)` and reduce `?v` over
+  it. `?v` is projected out, so `?n` is the only binding produced, and there is exactly
+  one answer or none.
   `:compute` — a reduction must exhaust the body before it has any answer, so a
   `{:max-cost :lookup}` budget drops it. Complete (100): an aggregate is not
   assertible, so nothing else can hold a claim about one. Bind or check, like
@@ -3466,13 +3501,22 @@ Built-in provers (`default-provers`, held per-KB in an atom):
   (`determinateness` reads the same predicate). A rule reads it as a guard on a
   functional collision: a proxy filler merges onto the slot's one determinate constant
   instead of forming a nogood. `:lookup`, 100. See [equality.md](equality.md).
-- **EqualityProver** — `(sameAs A B)` and `(equals A B)` read as the closure's relation:
-  a ground goal holds when both sides reach one normal form in the asking context, so
-  the stated, symmetric, reflexive and chained forms all answer, and a goal binding a
-  symbol on one side enumerates that symbol's scoped class. A goal open on both sides, or
-  one binding a compound beside a variable, is inapplicable and left to the stored
-  equations. `rewriteOf` is not read here: it is directional and is answered by its
-  stored edge. `:lookup`, 100. See [equality.md](equality.md#answering-an-equation).
+- **EqualityProver** — `(sameAs A B)` and `(equals A B)` taken as the closure's relation:
+  a ground goal holds when both sides reach one normal form in the asking context or
+  denote one value under the compute provers (measures by `sameQuantity`, arithmetic
+  expressions by `evaluate`, structure terms by their items, any other compound by its
+  functor and arguments), so the stated, symmetric, reflexive and chained forms all
+  answer, and a goal binding a symbol on one side enumerates that symbol's scoped class.
+  A goal open on both sides is inapplicable and left to the stored equations; a compound
+  beside a variable is `EqualityUnificationProver`'s. `rewriteOf` is not read here: it is
+  directional and is answered by its stored edge. `:lookup`, 100. See
+  [equality.md](equality.md#answering-an-equation).
+- **EqualityUnificationProver** — a `(sameAs A B)` or `(equals A B)` goal with a variable
+  and a compound side, answered by normalization, syntactic unification and a bounded
+  paramodulation search over the visible rewrite rules in either direction. Depth 4, 256
+  equation states and 16 answers bound the search; every answer is ground in the goal's
+  variables. `:search`, 50 — sound and incomplete. See
+  [equality.md](equality.md#e-unification-and-paramodulation).
 - **QuantityProver** — the five measure comparisons (`sameQuantity`,
   `quantityLessThan` / `GreaterThan` / `LessThanOrEqual` / `GreaterThanOrEqual`)
   computed from two ground measure terms through the unit table. The interval reading
@@ -3548,9 +3592,13 @@ Built-in provers (`default-provers`, held per-KB in an atom):
   `x` is a `T'` (and, by genl, every supertype). So `arg` reads two ways — a
   **constraint** when asserting, and an **inference** when querying (Muffet eats
   Bone1 and eat's 2nd argument is food ⇒ Bone1 is food). On-demand, never
-  materialized. The usage is read from the asking context: a reader that cannot see
-  `(eats Muffet Bone1)` does not learn from it that `Bone1` is food, so a sibling theory's
-  facts type no term for a context that was never told them. Partial (50). An open
+  materialized. The usage is read from the asking context: a view context that cannot see
+  `(eats Muffet Bone1)` does not learn from it that `Bone1` is food. A sibling theory's
+  facts type no term for a context that was never told them. A fact a backward rule
+  concludes with `x` in a declared position carries the same type. The rule is visible in
+  the asking context, its antecedent is proved there, and the declared type and its
+  supertypes answer the goal ([argtypes.md](argtypes.md#a-backward-derived-fact)).
+  Partial (50). An open
   `(T ?x)` is answered only from a declaration no stored membership covers ([argtypes.md](argtypes.md#the-open-membership-goal)).
 - **BeliefProjectionProver** — a registered `(modal_predicate P)` of arity 2 with a ground
   agent: `(believes A P)` is answered by running `P` through the registry in the agent's
@@ -3583,15 +3631,17 @@ Built-in provers (`default-provers`, held per-KB in an atom):
   reading it.
 - **FactProver** — index matches (`matches-visible`). Partial (50).
 
-Forty-one in all (`provers/default-provers`), and `provers/registry` is the live list — an application's own
+Forty-two in all (`provers/default-provers`), and `provers/registry` is the live list — an application's own
 provers sit beside them in the same atom.
 
-**No prover expands a rule.** Rule search is `core/query`'s, at a depth the caller
+**No prover expands a KB rule.** Rule search is `core/query`'s, at a depth the caller
 names, and the registry is what a backward search uses as its *leaf* — so the recursion
 divides between the two rather than being nested inside one of them.  What draws the
 candidate rules is `provers/candidate-rules`, which lives here beside the registry
 because both chainers read it: `specs ∩ rules-by-consequent`, so a rule concluding a
 subtype answers a supertype goal, unified against the consequent by subsumption.
+`EqualityUnificationProver` applies the ground rewrite rules, not KB rules, and its
+search is bounded and limited to equality goals with a variable and a compound side.
 
 `add-prover kb prover` registers a custom prover, a record or a value `core/prover` builds
 from plain fns; `query-plan kb goal context`
@@ -3623,7 +3673,7 @@ The `:backed` channel and `sole-prover` are
 unchanged: a complete prover still does not run alone on a backed goal, and the hook
 never overrides its answer.  A `BackingContexts` prover's source-only context is asked
 through the fan (`vantage/placing-provers` excludes it from post-hoc placement), and the
-hook runs in each reader context where `backs?` holds.  The node engine
+hook runs in each view context where `backs?` holds.  The node engine
 (`inference/solve-inline`) answers per literal.
 
 ### Wrapping a plain fn: `add-evaluatable`

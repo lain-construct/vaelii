@@ -222,7 +222,7 @@
 (defn watchers
   "What the daemon is holding open: one entry per subscription with its goal, how many
   events it has been `:delivered`, and how many are still `:pending` on its ring.  Neither
-  is the reader's own position — that lives here, not there."
+  is the caller's own position — that lives here, not there."
   [conn]
   (c/watchers conn))
 

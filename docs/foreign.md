@@ -1,6 +1,6 @@
 # Foreign formats, and how they plug in
 
-- **Covers:** what ships here (no foreign reader) versus what a plugin on the classpath
+- **Covers:** what ships here (no foreign format plugin) versus what a plugin on the classpath
   teaches the engine to read, and how a reader map declares and resolves itself.
 - **Not here:** the sequence for converting and loading a foreign corpus to a first
   browse → [kbs.md](kbs.md); what a converted corpus looks like as a loadable source →
@@ -12,7 +12,7 @@ record dialect**, and a **translated OpenCyc corpus**, are the two this document
 through — [vaelii-foreign](https://github.com/vaelii/vaelii-foreign) declares five in
 all (OpenCyc, RDF/OWL, WordNet, OBO, ATOMIC), which is the number a linked build
 discovers below. They are bridges: each one is finished the day its corpus has been
-converted once into the export dump format we do write — after which the reader would be
+converted once into the export dump format we do write — after which the parser would be
 code that has to keep
 compiling, keep passing tests, and keep being read by whoever changes a record shape, in
 exchange for nothing.
@@ -30,9 +30,9 @@ is no file here to delete and none to change when one arrives.
 The dependency runs one way. `vaelii-foreign` depends on `com.vaelii/vaelii`, and this
 repo depends on no plugin. The two are not mutually dependent, and a build here does not
 resolve the plugin at all: no `project.clj` profile, dependency or alias names it, so
-`lein deps`, `lein test` and `lein gate` fetch nothing from the plugin.
+`lein deps`, `lein test-parallel` and `lein gate` fetch nothing from the plugin.
 
-The direction follows from where the readers call. A reader reaches into
+The direction follows from where the view contexts call. A view context reaches into
 `vaelii.impl.*`, which is not the public API and is free to change
 ([namespaces.md](namespaces.md)); the plugin carries the cost of tracking those changes,
 which is why a bridge is a separate artifact rather than a namespace here. Reversing the
@@ -57,7 +57,7 @@ functions, or nil:
 (foreign/formats)                ; kind -> the var holding its reader map
 ```
 
-A reader map holds whatever that reader offers — `{:name :versions :decode-frame
+A reader map holds whatever that plugin offers — `{:name :versions :decode-frame
 :replay-belief!}` for a dump dialect, `{:name :load-dir! :convert! :profiles}` for a
 corpus. Deliberately **not** a protocol: two formats on the way out have nothing in
 common worth abstracting, and a protocol is one more thing to agree on across a repo
@@ -66,7 +66,7 @@ boundary.
 `import-dump` calls a dump dialect's `:replay-belief!` with `kb` and a map holding
 `:read-fn`, a function of a stream file and a compression that returns the file's frames
 as a lazy seq. The importer closes every stream `:read-fn` opened when `:replay-belief!`
-returns or throws, so the reader closes none itself, and reads no seq after it returns.
+returns or throws, so the view context closes none itself, and reads no seq after it returns.
 
 ## How a plugin declares itself
 
@@ -86,17 +86,17 @@ other. Three properties make that an extension point rather than a coupling:
 * **The symbol resolves on use.** `requiring-resolve`, so a plugin's namespaces load when
   something actually asks for its format and no reference to one exists in this build's
   compile-time graph.
-* **Which reader wins keys on content.** Two plugins claiming one kind is a warning plus
+* **Which view context wins keys on content.** Two plugins claiming one kind is a warning plus
   the lexicographically smaller symbol, never classpath order — the same rule as every
   other tie-break here ([nmtms.md](nmtms.md)).
 
 `(foreign/register :cyc-corpus 'my.ns/reader)` is the same registration done in code, for
-an embedding application that has the reader in hand; it wins over a manifest, and
+an embedding application that has the parser in hand; it wins over a manifest, and
 `unregister` undoes the call rather than the classpath. A malformed manifest throws
 `:bad-foreign-manifest` naming the file, because a plugin that declares itself wrongly
 otherwise reads exactly like a format nobody shipped.
 
-| kind | reader | what it reads |
+| kind | view context | what it reads |
 |------|--------|---------------|
 | `:engine-dump` | none on this classpath | frozen records of a class this build does not have, whose sentences are reconstructed from `:antecedent` / `:consequent` / `:variables`, and deductions that have to be classified into justifications and premise marks. the dump importer asks for the kind by name and falls back to its own dialect when nothing answers, so this is the kind a private bridge supplies rather than one `vaelii-foreign` ships |
 | `:cyc-corpus` | `vaelii.foreign.cyc` (+ `cycl`) | a CycL assertion dump, translated to vaelii sentences |
@@ -104,10 +104,10 @@ otherwise reads exactly like a format nobody shipped.
 ## Exercising one from here
 
 Nothing in this repo needs a plugin and the suite runs without one, so reading a foreign
-format from *this* checkout is an opt-in, and it takes putting the reader on the classpath
+format from *this* checkout is an opt-in, and it takes putting the format plugin on the classpath
 yourself. Two routes do that.
 
-`scripts/link-checkouts.sh` makes `checkouts/vaelii-foreign` and resolves the readers from
+`scripts/link-checkouts.sh` makes `checkouts/vaelii-foreign` and resolves the view contexts from
 live source, so a change in the plugin is visible here without an install in between:
 
 ```sh
@@ -141,7 +141,7 @@ The suite is not what that endangers — its absence claims read this repo's sou
 the extension point rather than the classpath, and it is green either way — but a repl, the
 browser and your own sense of what a bare build does are.
 
-Either route is one step of a longer one. The whole of it — how the reader reaches the
+Either route is one step of a longer one. The whole of it — how the view context reaches the
 classpath, converting a corpus before the catalog will offer it, and what each load
 measures — is [kbs.md](kbs.md).
 
@@ -155,18 +155,18 @@ Two callers, and neither holds more than a resolve:
   alone is not ours: the engine dialect carries one on every frame, nil on a fact. A build with no such plugin refuses the dump with `:type :no-foreign-reader`
   instead of misreading it.
 * `vaelii.browser.catalog` — `:corpus` loads through `:cyc-corpus`. A found KB is still
-  *offered* whether or not a reader is present: a KB this build cannot read produces a
+  *offered* whether or not a view context is present: a KB this build cannot read produces a
   load that fails saying so, not a KB that silently stops being listed.
 
 ## What this repo promises
 
-`foreign_contract_test` reads the source tree rather than a KB, and asserts the half a build
-with no plugin can prove: no reader here, no manifest here, no file outside the extension point
-naming one, no compile-time reference in the extension point — and an absent reader refused by name.
+`foreign_contract_test` scans the source tree rather than a KB, and asserts the half a build
+with no plugin can prove: no parser here, no manifest here, no file outside the extension point
+naming one, no compile-time reference in the extension point — and an absent view context refused by name.
 It also puts a manifest on the classpath and takes it away again, so discovery itself is
 tested without a plugin installed. The complement — with a plugin present, every format
-it declares is found, and each reader offers the keys these call sites reach for — is a
-test in the plugin, since a build carrying a reader is the one thing this repo is not.
+it declares is found, and each parser offers the keys these call sites reach for — is a
+test in the plugin, since a build carrying a format plugin is the one thing this repo is not.
 
 ## What is not foreign
 

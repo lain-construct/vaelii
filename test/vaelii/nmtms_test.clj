@@ -142,7 +142,7 @@
                (v/handle-of kb (list 'not (list happy tom)) 'CxUniverse)}
              (:nogood (first (v/conflicts kb))))
           "the dilemma's handles must not appear in the conflict report"))
-    (testing "and the dilemma is reported exactly once, on the other reader"
+    (testing "and the dilemma is reported exactly once, on the other view context"
       (is (= 1 (count (v/contradictions kb))))
       (is (seq (v/sentexes-matching kb (list pacifist nixon) 'CxUniverse)))
       (is (seq (v/sentexes-matching kb (list 'not (list pacifist nixon)) 'CxUniverse))))))

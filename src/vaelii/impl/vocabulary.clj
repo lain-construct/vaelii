@@ -35,7 +35,7 @@
   `vaelii.impl.predicates`, beside that term's shape, storage kind and facets, and this
   table is that field read back.  One entry per term is what stops the answer being a
   second list keyed by the same functors — the failure the declaration namespace exists
-  to end — and the *class* is read off the `:facets` rather than off which key the prose
+  to end — and the *class* is derived from the `:facets` rather than off which key the prose
   was written under, so a term the engine demonstrably reads cannot be classified inert
   by writing different prose beside it.
 
@@ -71,7 +71,7 @@
 
 (defn- commented-terms
   "Every term a `(comment ?term ?text)` query answers in `vocabulary-context` of `kb`: the
-  terms a classification entry may name without being `:retired`.  Read off the loaded KB
+  terms a classification entry may name without being `:retired`.  Taken from the loaded KB
   rather than off one file, so a term any shipped upper file comments counts, time.txt's
   `functional_at_instant` as much as core.txt's `genl`."
   [kb]
@@ -115,7 +115,7 @@
 (defn members
   "The terms a `(marker ?term)` query answers in `context` of `kb`, as a sorted set of
   symbols: the believed members of a block collection such as `definitional_predicate`,
-  `wff_predicate` or `algebraic_predicate_property`, stated or derived.  The one reader of
+  `wff_predicate` or `algebraic_predicate_property`, stated or derived.  The one read function of
   a membership the audit and `describe`'s definitional block both use."
   [kb marker context]
   (into (sorted-set)
@@ -125,7 +125,7 @@
 (defn- declared-terms
   "The audit's population in `kb`: every term a `(definitional_predicate ?term)` or
   `(syncategorematic ?term)` query answers in `vocabulary-context`
-  (`population-markers`).  Read off the loaded KB, so the audit is about what this KB
+  (`population-markers`).  Taken from the loaded KB, so the audit is about what this KB
   has.  **Answered**, not stored: a membership a `genl` edge or a rule derives, as core.txt
   derives the orders' through `type_type_by_order`, puts its term in the population as a
   stated one does.  **Believed**, since a membership is a claim about the term: a KB that

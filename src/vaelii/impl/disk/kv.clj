@@ -18,7 +18,7 @@
   and cost O(N²).  On open the log replays by folding each frame through `kv/apply-op`, the
   same function that applies a live op.  `compact!` rewrites the log as one `[:put k v]`
   op per live key, so every frame — ordinary or post-compaction — is a uniform op and
-  the reader needs no snapshot-vs-delta discrimination; it also bounds replay length and
+  the consumer needs no snapshot-vs-delta discrimination; it also bounds replay length and
   reclaims the delta frames (compaction is this store's snapshot cadence).
 
   Crash-safety: the open truncates a torn tail (a partial op frame is dropped whole,
@@ -238,7 +238,7 @@
   "Crash-safely rewrite the WAL as one `[:put k v]` op frame per live key — the
   snapshot that collapses every accumulated delta chain.  Every frame in the log,
   post-compaction or ordinary, is thus a uniform op replayed by the same `kv/apply-op`
-  fold, so the reader needs no snapshot-vs-delta discrimination.  Holds the lock, so
+  fold, so the consumer needs no snapshot-vs-delta discrimination.  Holds the lock, so
   writers wait; the RAM map is untouched, so reads never block.
 
   A closed store is skipped, and the flag is consulted **after the lock is acquired**:

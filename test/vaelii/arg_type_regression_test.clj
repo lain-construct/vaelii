@@ -8,7 +8,7 @@
   justification by content: the same sentences in two orders leave a fresh KB holding the
   same records, belief and justifications.
 
-  The reading tests build the smallest KB that shows a declared argument type read as a
+  The reading tests build the smallest KB that shows a declared argument type taken as a
   demand where it is a conclusion, or as a narrower type than the predicate declares."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -35,7 +35,7 @@
 
 (defn- reasons
   "Every justification in `kb` as `[informant conclusion antecedents subsumptions]`, by
-  content, with the number of justifications each names.  A rule informant reads as its
+  content, with the number of justifications each names.  A rule informant is its
   sentence."
   [kb]
   (frequencies

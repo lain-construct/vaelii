@@ -85,7 +85,7 @@
           (is (v/believed? kb (v/handle-of kb (list q X) CxThe)) "the untouched premise stays"))))))
 
 (defn- supports-by-content
-  "`sentences`' supporting justifications in `context`, antecedents read as sentences."
+  "`sentences`' supporting justifications in `context`, antecedents taken as sentences."
   [kb sentences context]
   (into {} (for [s sentences]
              [s (when-let [h (v/handle-of kb s context)]
@@ -243,17 +243,20 @@
 
 (deftest replace-facts-refuses-a-fact-with-a-variable-and-never-retracts-one
   (tu/with-neutral-kb [kb tu/fresh]
-    (tu/with-terms [says likes fatherOf grandfather_of Ann Bob CxSnap]
-      (let [quoted    (list says Ann (list 'Quote (list likes '?x Bob)))
-            schematic (list 'equals (list fatherOf (list fatherOf '?x)) (list grandfather_of '?x))]
-        (doseq [s [quoted schematic]]
-          (is (= :shape (try (v/replace-facts! kb CxSnap [s])
-                             nil
-                             (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
-              (pr-str s)))
+    (tu/with-terms [says likes fatherOf Ann Bob CxSnap]
+      (let [quoted (list says Ann (list 'Quote (list likes '?x Bob)))]
+        (is (= :shape (try (v/replace-facts! kb CxSnap [quoted])
+                           nil
+                           (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
+            (pr-str quoted))
         (is (zero? (v/count-in-context kb CxSnap)) "a refused snapshot writes nothing")
-        (doseq [s [quoted schematic]] (v/assert kb s CxSnap))
-        (is (= [{:added 0 :removed 0 :edit nil} 2]
+        (is (= :not-ground (try (v/assert kb (list 'equals (list fatherOf (list fatherOf '?x)) Ann)
+                                          CxSnap)
+                                nil
+                                (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
+            "an open equation is refused, not stored")
+        (v/assert kb quoted CxSnap)
+        (is (= [{:added 0 :removed 0 :edit nil} 1]
                [(v/replace-facts! kb CxSnap []) (v/count-in-context kb CxSnap)])
             "a stored fact with a variable is outside the ground premises an empty snapshot replaces")))))
 

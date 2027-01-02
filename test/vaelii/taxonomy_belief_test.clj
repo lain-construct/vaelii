@@ -32,7 +32,7 @@
 
 (defn- two-route-firing
   "The firing over dog ⊑ mammal ⊑ animal beside CxA's (genl dog animal), its parts arriving
-  in `order` (`:knock` a monotonic denial of `(genl dog mammal)` in CxUniverse), read as
+  in `order` (`:knock` a monotonic denial of `(genl dog mammal)` in CxUniverse), taken as
   `{:genl :isa :stored :believed}` at CxUniverse and CxA."
   [kb order]
   (tu/with-terms [dog mammal animal alive_t Fido CxA]
@@ -469,7 +469,7 @@
   hides the firing over (kc_t B) at CxP by the defeat (kb_t B) and (disjoint kb_t kc_t)
   place; `:except` hides it at CxR below CxP by an except of (kc_t B) there.  E is network
   IN throughout.  Answers, after each step, its tag, the memo-against-fresh differences of
-  the closures at the reader, and whether the reader's closures cross E."
+  the closures at the view context, and whether the view context's closures cross E."
   [kb order hide]
   (tu/with-terms [ka_t ke_t kb_t kc_t A B CxP CxR]
     (let [M      {:strength :monotonic}
@@ -496,7 +496,7 @@
             (concat order [:drop])))))
 
 (tu/deftest-kb a-justification-joining-a-hidden-edge-moves-the-scoped-closures-that-cross-it
-  ;; A second justification over no hidden handle shows E at the reader with no relabel,
+  ;; A second justification over no hidden handle shows E at the view context with no relabel,
   ;; and dropping it hides E again.  After every step the memoized scoped closures, under
   ;; the belief reading and the network reading, read what a fresh memo reads.  The
   ;; network reading reads no defeat, so it sees E throughout in the `:defeat` shape.
@@ -627,6 +627,24 @@
           (testing "an excepted genlCx edge turns on the two-stage read; CxD still hides the edge"
             (is (= [true true false] (mapv #(v/genl? kb dog animal %) [CxA CxB CxD])))
             (is (not (v/ask? kb (list animal Fido) CxD)))))))))
+
+(tu/deftest-kb an-excepted-genlCx-edge-takes-its-context-out-of-the-meet-closure
+  (tu/with-terms [CxA CxB CxD CxE]
+    (let [M  {:strength :monotonic}
+          tx (reasoning/taxonomy kb)
+          pairwise @#'tax/pairwise-meet-closure]
+      (doseq [[sub super] [[CxA 'CxUniverse] [CxB 'CxUniverse] [CxD CxA] [CxE CxA] [CxE CxB]]]
+        (v/assert kb (list 'genlCx sub super) 'CxUniverse M))
+      (let [edge  (v/assert kb (list 'genlCx CxD CxB) 'CxUniverse M)
+            check (fn [expected]
+                    (is (= expected (pairwise tx #{CxA CxB})))
+                    (is (= expected (tax/meet-closure tx #{CxA CxB}))))]
+        (check #{CxA CxB CxD CxE})
+        (let [x (v/assert kb (list 'except (list 'sentexHandle edge)) CxD M)]
+          (testing "CxD reads no edge to CxB, and CxE still does"
+            (check #{CxA CxB CxE}))
+          (v/retract! kb x)
+          (check #{CxA CxB CxD CxE}))))))
 
 (tu/deftest-kb a-read-naming-no-context-reads-each-edge-and-declaration-at-its-own-context
   (tu/with-terms [dog mammal reptile Rex insideOf parentOf childOf CxA CxB]

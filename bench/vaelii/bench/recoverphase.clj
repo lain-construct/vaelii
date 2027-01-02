@@ -37,7 +37,7 @@
     the signature.
 
   And the fetch this prompt removes, priced where it bites: `fetchfix` mode times one
-  `get-sentex` per live sentex on a `:disk` store — the per-record read the node/premise
+  `get-sentex` per live sentex on a `:disk` store — the per-record fetch the node/premise
   loops no longer make, since the enumerator already proves the handle live.
 
   Run: `lein bench-recoverphase [mode] [args…]`
@@ -292,7 +292,7 @@
       (finally (disk/close-dir! dir) (rm-rf! dir)))))
 
 ;; ---- mode: fetchfix -----------------------------------------------------
-;; The per-record read the landed node/premise loops skip, priced on disk: one
+;; The per-record fetch the landed node/premise loops skip, priced on disk: one
 ;; `get-sentex` per live sentex, a fetch those loops no longer make.
 
 (defn- fetchfix-run [n]
@@ -534,7 +534,7 @@
 ;; the image again from the records.
 
 (defn- clash-pairs
-  "The membership candidates a reader can read as nogood members."
+  "The membership candidates a reader can be taken as nogood members."
   [kb] (count (:membership @(reasoning/nogood-candidates kb))))
 
 (defn- belief-census

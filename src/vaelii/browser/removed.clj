@@ -4,7 +4,7 @@
   "The sentexes the browser last removed from each KB, so a removal can be put back.
 
   A retraction is the browser's one write that loses content: an assert can be retracted
-  and an edit edited back, but a retracted sentence exists afterwards only in the reader's
+  and an edit edited back, but a retracted sentence exists afterwards only in the user's
   memory.  So every removal the browser makes is noted here once its write returns — the
   sentence as the editor prints it, its context and its strength — and the newest
   `max-kept` per KB are kept.  `/removed` lists them, and putting one back is an assert of
@@ -14,7 +14,7 @@
   the process that made the removal, and it must not be written into the KB it
   describes, so it is an EDN file per KB under `~/.vaelii/removed/` (the `vaelii.removed.dir`
   property moves it, and the test profile sets it).  A file is
-  replaced whole through a rename, so a reader never sees half of one.  A KB the catalog
+  replaced whole through a rename, so a user never sees half of one.  A KB the catalog
   never registered has no name that outlives the process, so its list is held in memory,
   one per KB.
 

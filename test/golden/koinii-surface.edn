@@ -37,7 +37,7 @@
   vaelii.koinii.catchup
   {->AtomStore "[[a]]",
    atom-store "[[]]",
-   map->AtomStore "[[m__7997__auto__]]",
+   map->AtomStore "[[m__auto__]]",
    open
    "[[handle goal context store] [handle goal context store initial-replica]]",
    replica-of "[[consumer]]",
@@ -56,8 +56,8 @@
    join "[[medium channel agent-id] [medium channel agent-id opts]]",
    justify "[[handle ground target-handle]]",
    local "[[kb]]",
-   map->LocalMedium "[[m__7997__auto__]]",
-   map->WireMedium "[[m__7997__auto__]]",
+   map->LocalMedium "[[m__auto__]]",
+   map->WireMedium "[[m__auto__]]",
    open-queries "[[handle]]",
    pose-query "[[handle question]]",
    query "[[handle goal context]]",

@@ -107,7 +107,7 @@
 (deftest a-clasp-past-its-deadline-is-killed-with-its-children-and-reads-as-unavailable
   ;; The stub ignores `--time-limit` and sleeps in a child, as a wedged clasp would.  The
   ;; 500 ms deadline starts once the stub has written both pids, and the solve's future is
-  ;; bounded at 15 s, so a missing watchdog reads as `::hung` instead of stalling 30 s.
+  ;; bounded at 15 s, so a missing watchdog means `::hung` instead of stalling 30 s.
   (tu/with-requirement (not tu/windows?) "the stub is a #!/bin/sh script, which Windows does not exec"
     (let [dir  (.toFile (Files/createTempDirectory "vaelii-clasp-stub" (make-array FileAttribute 0)))
           pids (io/file dir "pids")
@@ -155,7 +155,7 @@
   ;; last, every one of them a map of freshly marshaled atom-label strings.  What
   ;; retention may not do is change the answer, so the two facts `finalize` needs from
   ;; the models it never sees — the optimum cost, and whether any model came back
-  ;; optimality-proven — are folded in as they pass rather than read off what was kept.
+  ;; optimality-proven — are folded in as they pass rather than derived from what was kept.
   (let [keep' #'clingo/keep-model
         m     (fn [atoms cost opt?] {:atoms atoms :cost cost :optimal? opt?})
         fold  (fn [retain ms]

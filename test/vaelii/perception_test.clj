@@ -20,7 +20,7 @@
 
 (def ^:private PCP 'CxTra)
 
-;; Each reader answers a boolean, so a failing `is` prints the question and not the KB.
+;; Each view context answers a boolean, so a failing `is` prints the question and not the KB.
 (tu/deftest-kb the-theory-is-opt-in-below-cxuniverse
   (testing "the theory sees the upper ontology through CxUniverse"
     (is (tu/holds-sees PCP 'CxUniverse)))

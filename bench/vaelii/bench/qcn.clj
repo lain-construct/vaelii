@@ -103,7 +103,7 @@
     (println "triples are exact (structural, TRUSTED); wall-clock is the fastest of 3 runs — read the ratios, not the values.\n")
     ;; JIT warmup, discarded: the first fixpoint in a JVM pays for compiling the loop, and
     ;; without this it lands entirely on whichever driver is timed first at the smallest
-    ;; size — which reads as that driver being several times slower than it is.
+    ;; size — which means that driver being several times slower than it is.
     (bench-one "warmup" containment-tree space/rcc8 40)
     (bench-one "warmup" interval-chain iv/allen 40)
     (doseq [[label load calc]

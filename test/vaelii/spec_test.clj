@@ -74,7 +74,7 @@
   ;; spec) only while it is *stated*.  `vaelii.impl.spec`'s docstring names this set;
   ;; this is what makes the two agree.
   ;;
-  ;; Read off `vaelii.core`'s own arglists, so a public that grows an option map, or
+  ;; Taken from `vaelii.core`'s own arglists, so a public that grows an option map, or
   ;; arrives carrying one, lands here on its own rather than waiting to be noticed.
   ;; Fails in both directions: specify one of these and it leaves the set, so the
   ;; docstring is edited in the same change.
@@ -85,10 +85,12 @@
                       (comp (filter (comp opts? val)) (map key) (remove specced))
                       (ns-publics 'vaelii.core))]
     (is (= '#{abduce add-evaluatable answer-sets argue assert-many bulk-assert-facts! check clear-caches
-              compare-tacticians conflicts contradictions copy-term copy-terms digests edit!
-              edit-with-consequences! export! export-text! fork import!
-              kb-quality load-foreign! load-text! merge-term! merge-terms! preview query-status
-              remove-term! remove-terms! rename-term! rename-terms! replace-facts! search-tree}
+              compare-tacticians conflicts contradictions copy-term copy-terms
+              digests edit! edit-with-consequences! export! export-text! find-by-semantic-key
+              fork import! kb-quality load-foreign! load-text! merge-term! merge-terms! preview
+              query-status remove-term! remove-terms! rename-term! rename-terms! replace-facts!
+              resolve-equality-requirement search-tree semantic-key semantic-key-digest
+              semantic-key-facts theory-root}
            gap)
         "the opts-taking publics `public-syms` does not reach — named in its docstring")))
 

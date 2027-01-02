@@ -403,7 +403,7 @@
 
 (deftest a-kb-only-fn-refuses-a-connection
   ;; The rows are every arity of every public fn in the KB-only modules whose first
-  ;; parameter is `kb`, read off `ns-publics`, so a fn added without the check is a row
+  ;; parameter is `kb`, derived from `ns-publics`, so a fn added without the check is a row
   ;; that fails.  The connection names a port no daemon listens on: the refusal comes
   ;; before any engine or network call, and the other arguments are never read.
   (let [conn    (vc/client "localhost" 1 {:token nil})
@@ -569,8 +569,8 @@
           (is (= [true true] [stopped (realized? called)]) label))))))
 
 (deftest a-lagged-wire-reply-is-not-dropped-in-silence
-  ;; `:lagged` is the one field a feed reader must not ignore (docs/feed.md): non-zero,
-  ;; the ring dropped events and the reader owes the KB a resync.  Unset, `:on-lagged`
+  ;; `:lagged` is the one field a feed view context must not ignore (docs/feed.md): non-zero,
+  ;; the ring dropped events and the view context owes the KB a resync.  Unset, `:on-lagged`
   ;; made that number disappear; it now reaches the log at `:warn`.
   (let [[medium poll] (scripted-wire
                        (fn [n] (if (= 1 n)
@@ -634,7 +634,7 @@
 
 (tu/deftest-kb an-agent-cannot-sign-anothers-name-in-a-speech-act
   ;; `speaker-of` reads the speaker off the reply's own sentence; the entry point records the
-  ;; creator off the handle.  For the two to agree — the invariant every reader relies on
+  ;; creator off the handle.  For the two to agree — the invariant every view context relies on
   ;; — a handle may assert a speech act only when it names itself as the speaker.
   (let [atlas (join! kb 'AgentAtlas)
         _     (join! kb 'AgentBoreas)

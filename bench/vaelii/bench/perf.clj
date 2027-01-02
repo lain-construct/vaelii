@@ -36,7 +36,7 @@
   baseline large enough to already carry the cost being measured divides that cost out of
   the answer: `clash-arbitration` at 100 vs 800 could not tell a healthy engine from one
   re-deriving every standing pair, because 100 pairs' worth of the per-pair cost was
-  sitting in the denominator.  Both failures read as a *comfortable pass*.  So when
+  sitting in the denominator.  Both failures mean a *comfortable pass*.  So when
   adding a check, pick the small size to be a size at which the thing being measured has
   barely started.
 
@@ -54,7 +54,7 @@
   runs — `retract-merge-scaling` and `taxonomy-edge-arbitration` read their bounds off
   full runs for this reason.
 
-  **A bound is read off two measurements, not off one — and never off a guess.**  A
+  **A bound is derived from two measurements, not off one — and never off a guess.**  A
   plausible-looking number nobody measured states its claim in the same shape as every
   measured bound beside it, and no reader downstream can tell the two apart: not a failing
   check, not a changelog line, not the next person deciding whether a ratio is healthy.  So
@@ -165,8 +165,7 @@
 (defn- fresh-kb
   "An empty KB on its own space, so one check cannot leave state in another's."
   []
-  ;; `clear-records!` keeps the space's recorded reasoner set, which refuses the next
-  ;; open naming none once a check called `add-reasoner`
+  ;; `clear-records!` keeps the space's recorded reasoner set, which refuses the next open naming none once a check called `add-reasoner`
   (mem/drop-record-space! 9)
   (let [k (v/open-kb {:space 9 :recover? false :backend *backend*})]
     (p/clear-records! (:records k))
@@ -405,7 +404,7 @@
 
   **The trigger `settle` runs on every membership it moves** with pruning on:
   `special/subsumed-mint-blocks` asks which mints the membership makes redundant.  The
-  mints are read off the mint set by term, so a term holding none costs a map lookup
+  mints are derived from the mint set by term, so a term holding none costs a map lookup
   whatever else names it.  The mint about `PMWOther` keeps the mint set non-empty, and
   the lookup runs only over a non-empty set."
   [n]
@@ -455,7 +454,7 @@
 
   **The re-draw a departed membership owes** (`special/withheld-releases`): the settle
   draws the 40 facts' mints again and keeps the memberships the departure can have
-  withheld, which `may-release` reads off `pmd_kind`'s closure once per term."
+  withheld, which `may-release` derives from `pmd_kind`'s closure once per term."
   [n]
   (binding [argument/*assertive-arg-types?*  true
             checks/*prune-subsumed-mints?* true]
@@ -605,7 +604,7 @@
 
 (defn- holds-pass-over-declared-predicates
   "The declaring super-predicates of each of n predicates, each under its own `(arg
-  pdpRel_i 1 pdp_kind)`, read as a holds pass reads them (`res/constraining-predicates`
+  pdpRel_i 1 pdp_kind)`, taken as a holds pass reads them (`res/constraining-predicates`
   with one memo map for the pass), per 100 predicates.  The pass finds its memo for the
   kind without reading the n-predicate declaring set."
   [n]
@@ -626,7 +625,7 @@
 
   **The by-context read of the mint withdrawal** (`special/withdrawal-candidates`): the
   edge shows every context under `sub` what `super` holds, so the mints stated there are
-  asked again.  They are read off the mint family's context leaves, so no membership
+  asked again.  They are derived from the mint family's context leaves, so no membership
   stated beside them is read.  Each reading wires a fresh `super`, untimed but for the
   edge."
   [n]
@@ -752,7 +751,7 @@
   "100 `try-assert`s of a fact of a predicate bound to length 2 and marked `irreflexive`
   and `anti_symmetric`, beside n stored tuples of it that share argument 1 with the timed
   ones.  Each write asks the three fact checks `checks/fact-clash-checks` names: the
-  length read off the binding, the self-tuple marks, and the one converse the tuple's
+  length derived from the binding, the self-tuple marks, and the one converse the tuple's
   arguments name.  None of them walks the predicate's extent or argument 1's posting."
   [n]
   (let [kb (fresh-kb)]
@@ -1260,6 +1259,31 @@
        (do (v/assert kb (list pr x) 'CxPerf {})
            (nanos (v/assert kb (list 'not (list pr x)) 'CxPerf {})))))))
 
+(defn- settle-beside-backward-declarations
+  "n backward rules, each with its own declared type, and one assert of an unrelated
+  membership settling beside them.  The inherited-clash discovery reads the rules a term
+  reaches (`provers/x-closure`) and the cached declared types
+  (`provers/backward-arg-types`), not the n rules."
+  [n]
+  (let [kb (fresh-kb)
+        m  {:strength :monotonic}]
+    (v/assert kb '(genl sbw_top thing) 'CxPerf m)
+    (v/assert kb '(arg sbw_unrelated 1 sbw_top) 'CxPerf m)
+    (v/assert kb '(unary_predicate sbw_unrelated) 'CxPerf m)
+    (v/with-deferred-settle kb
+      (doseq [i (range n)
+              :let [p (symbol (str "sbwP" i)) q (symbol (str "sbwQ" i))
+                    t (symbol (str "sbw_t" i))]]
+        (v/assert kb (list 'genl t 'sbw_top) 'CxPerf m)
+        (v/assert kb (list 'binary_predicate p) 'CxPerf m)
+        (v/assert kb (list 'binary_predicate q) 'CxPerf m)
+        (v/assert kb (list 'arg p 1 t) 'CxPerf m)
+        (v/assert kb (list 'set/backwardRule
+                           (list 'implies (list q '?x '?y) (list p '?x '?y)))
+                  'CxPerf m)))
+    (doall (for [i (range 60)]
+             (nanos (v/assert kb (list 'sbw_unrelated (symbol (str "SBW" i))) 'CxPerf {}))))))
+
 (defn- inherited-clash-arbitration
   "n standing inherited clashes, and an assert of an unrelated fact settling beside them.
   Each clash is a stored `:default` `(bigP lo2_i lo_i)` against the monotonic
@@ -1515,7 +1539,7 @@
   namespace.  A settle that enumerated every stored negated body looking for a believed
   positive twin would be Θ(N²) here even though not one of these bodies has a twin; the
   opposed family (`kv/opposed-adds`) holds exactly the doubly-stored bodies, so this
-  pays one count read.  The two checks fail for opposite reasons — this one if the
+  pays one count fetch.  The two checks fail for opposite reasons — this one if the
   *discovery* stops being incremental, its twin if the *pairing* does — and a fix aimed at
   either can regress the other, which is why both are here."
   [n]
@@ -1711,12 +1735,14 @@
   `subsumption-seeds` builds one per call.  A read of every stored key grows with n, and a
   membership test per term of the upward closure and of the licensing families does not."
   [n]
-  (let [kb  (rule-key-kb n)
-        tax (reasoning/taxonomy kb)]
+  (let [kb      (rule-key-kb n)
+        tax     (reasoning/taxonomy kb)
+        stored? (reads/stored-rule-key-test (:index kb))]
     (doall
      (for [_ (range 100)]
        (nanos (dotimes [_ reads-per-reading]
-                ((#'special/rule-reads-above kb tax (reads/stored-rule-key-test (:index kb)))
+                ((#'special/rule-reads-above
+                  kb tax (provers/forward-rule-key-test kb stored?) stored?)
                  'prk_super_t)))))))
 
 (defn- negative-seeds-beside-rule-keys
@@ -1937,7 +1963,7 @@
   settle relabelled** and never to what is stored.  Two plausible implementations break
   that and neither breaks a test: snapshotting the believed set and diffing it is O(KB)
   per write, and answering a standing query by re-running its goal makes every mutation
-  cost a query per listener.  Both read as a per-assert cost that grows with the load,
+  cost a query per listener.  Both mean a per-assert cost that grows with the load,
   which is what this separates from a per-region one.
 
   The listeners discard their events on purpose — what is being measured is the engine's
@@ -1960,7 +1986,7 @@
   That shape is what separates the two implementations of the report.  Every reading it
   takes is off the vocabulary — an extent per predicate, the rule postings per predicate,
   the genl closure per type — and the one that is *easy* to write instead scans the record
-  store to find the rules, which reads as O(sentexes) and grows with the square.  A
+  store to find the rules, which means O(sentexes) and grows with the square.  A
   quality report that costs what the KB costs is one nobody runs on the KB that needs it,
   and nothing but a load says which was written."
   [n]
@@ -2431,7 +2457,7 @@
 
   A move reaches the nogoods whose candidates it moves (docs/nmtms.md, \"The nogood families\"),
   so a write places at most one nogood at one reader again.  A write placing every reader's
-  nogood again reads as growth."
+  nogood again means growth."
   [n]
   (let [kb (fresh-kb)
         M  {:strength :monotonic}
@@ -2467,7 +2493,7 @@
 
   The placement pass places the nogoods whose candidates the write moves, here the loser's
   nogood, and keeps every other placement (docs/nmtms.md, \"The nogood families\").  A pass
-  placing every standing nogood again reads as growth."
+  placing every standing nogood again means growth."
   ([n] (standing-nogood-write n {}))
   ([n first]
    (let [kb (fresh-kb)
@@ -2526,7 +2552,7 @@
   Each write makes a determinant pair at the reader, which the settle places; each family reads
   its candidates stated in the reader's ancestor set (`decide/handles-at`, docs/nmtms.md, \"The
   candidate journal\").  The ternary tuples are `:monotonic`, so they clash hard.  A family
-  reading its whole candidate set at the reader reads as growth."
+  reading its whole candidate set at the reader means growth."
   [n]
   (let [kb (fresh-kb)
         M  {:strength :monotonic}
@@ -2752,7 +2778,7 @@
 
   An edge re-checks only the `except`s stated in a context of `super`'s ancestor set that `sub`
   did not see before (`special/recheck-except-ancestors`).  `CxGseSub` already sees every such
-  context, so the edge re-checks none of the n.  The excepts in force at a reader are read off
+  context, so the edge re-checks none of the n.  The excepts in force at a reader are derived from
   the raw ancestor set (`tax/context-move`'s raw stratum)."
   ([n] (genlcx-edge-beside-seen-excepts n false))
   ([n genlcx-except?]
@@ -2911,8 +2937,7 @@
                      (let [x (symbol (str "PDfe" r "N" i))]
                        (v/assert kb (list 'dfe_p x) c M)
                        (v/assert kb (list 'dfeLink x 'PDfeY) c M)))
-                   ;; the batch's asserts are not timed: only the closing settle's drain
-                   ;; and re-chain, which run after the body
+                   ;; the batch's asserts are not timed: only the closing settle's drain and re-chain, which run after the body
                    (vreset! spent 0))
                  @spent))))))
 
@@ -3401,7 +3426,7 @@
   "`placement-walk-settles` with a leaf type of its own per term, eight rounds.  The
   settle's walks to one root share the route lengths of the types above the leaves
   (`tax/reach-support`'s router), so each type is entered once per root and threshold,
-  and a nogood's two walks cost their leaves' edges and the path read off the lengths."
+  and a nogood's two walks cost their leaves' edges and the path derived from the lengths."
   [w]
   (placement-walk-settles w 1 false 8))
 
@@ -3481,7 +3506,7 @@
   determinants: half `(P PTAh PTXi i)` and half `(P PTYi PTBh i)`, so each hub's argument
   root holds n/20 tuples and neither argument of a new determinant narrows the read alone.
 
-  A tuple reads the stored tuples of its own determinant, one trie read of `(P a b ?v)`
+  A tuple reads the stored tuples of its own determinant, one trie fetch of `(P a b ?v)`
   (`tuple/note-tuple!`), and neither argument's posting nor the predicate's extent, so
   the write is flat in n (docs/nmtms.md, \"The nogood families\")."
   [n]
@@ -3694,7 +3719,7 @@
   "One `genl` edge and one `disjoint` over fresh types, beside n `orthogonal`s each over two
   subtypes of a separated pair, so the KB carries n placed one-member clashes.
 
-  The related-types index reads an `orthogonal` again only where its argument's ancestor
+  The related-types index fetches an `orthogonal` again only where its argument's ancestor
   set moved, or where the settle relabels a separation over a type at or above one of its
   arguments (`related/reread-separated!`), so neither write reads a standing `orthogonal`
   or places one again (docs/nmtms.md, \"Declarations over related types\")."
@@ -3742,7 +3767,7 @@
   "An assert of a tuple `(pct a b)` under an `anti_symmetric` mark, beside n stored `pct`
   tuples, none of them its converse.
 
-  The converse family reads the converse the tuple's own arguments name, one trie read of
+  The converse family reads the converse the tuple's own arguments name, one trie fetch of
   `(pct b a)` per converse functor (`tuple/opposing-converses` through
   `tuple/stored-converse-claims`), and keeps no stored tuple;
   a read that walked the functor's tuples, or the tuples sharing an argument, grows with n."
@@ -3758,7 +3783,7 @@
   "An assert of a fact naming nothing, beside n negative facts with no positive twin.
 
   Each settle asks whether any body is stored in both polarities before it places a
-  negation pair (`chain/place-nogoods!`).  The opposed family answers with one count read
+  negation pair (`chain/place-nogoods!`).  The opposed family answers with one count fetch
   (`reads/stores-opposed?`); a walk over the denied bodies under `[:false]` costs one
   step per denial, per settle."
   [n]
@@ -3775,7 +3800,7 @@
 
   The edge exposes `CxPGX` to the fresh context, so the placement pass reads the negation
   members stated there (`special/drain-context-moves!`' `:reach`, its `:below`).  The
-  opposed family keys them by context first (`[:opposed-in ctx]`), one leaf read per
+  opposed family keys them by context first (`[:opposed-in ctx]`), one leaf fetch per
   exposed context; keyed context last, the read visits every opposed body."
   [n]
   (let [kb (fresh-kb)
@@ -4075,7 +4100,7 @@
   relation's generation, and each dilemma is a membership nogood placed where it is seen whole
   (docs/nmtms.md, \"The nogood families\"), so an edge that separates nothing moves none.  The
   KB carries a `sibling_disjoint` mark with nothing under it: a memo that re-derived every
-  standing pair while such a mark stands would read as the retired-memo shape.  The dilemmas
+  standing pair while such a mark stands would be taken as the retired-memo shape.  The dilemmas
   are built under one deferred settle."
   [n]
   (let [kb (fresh-kb)]
@@ -4143,7 +4168,7 @@
   The edge binds each member to two arguments, so the arrival stores each member's
   `(binary_predicate P)` (`chain/sync-arity-classes!`) and the settle's refresh holds the
   ternary tuple inert; the retraction withdraws them again.  The cost per member is flat in
-  n, so a walk of anything beyond the metatype's members reads as growth."
+  n, so a walk of anything beyond the metatype's members means growth."
   [n]
   (let [kb (fresh-kb)
         p  (fn [i] (symbol (str "pMetaEdge" i)))]
@@ -6616,7 +6641,7 @@
   "n named intervals, each bounded by two named moments of one chain and holding a slice
   along one monad, the chain stated first; then sixty times, the link past the chain's end
   stated and retracted.  The link pairs the slices at or before its first moment with those
-  at or after its second, each pair's comparisons through an end of the link read off the
+  at or after its second, each pair's comparisons through an end of the link derived from the
   walks from that end (`point-order/*through*`).  Healthy 7.96x; with a walk along the
   chain per comparison that holds, 51x."
   [n]
@@ -6881,7 +6906,7 @@
   "A `sibling_disjoint` clique of n specializations, then sixty more added one at a time,
   member first: each new type already holds an instance (which also holds a type outside
   the clique), and the timed write is the `(genl s root)` edge that puts it in the clique.
-  Whether a type sits under the marked parent is read off the type's own supertype
+  Whether a type sits under the marked parent is derived from the type's own supertype
   closure; the parent's spec closure holds the whole clique and is rebuilt after every
   `genl` edge.  The clique is built under one deferred settle."
   [n]
@@ -6989,6 +7014,24 @@
         (disk/close-dir! path)
         (delete-tree! dir)))))
 
+(defn- fork-live-follow
+  "Per base write applied at a live fork's next read: `apply-events!` over the fork's
+  queued delta.  The fork holds `fork-n` own facts `(plfDog PlfF<i> 0)`; the base gains
+  one fact `(plfDog PlfB<r> 0)` before each timed read, and the read counts the functor.
+  A digest sync that scanned the fork's own index overlay grows with `fork-n`; the
+  changed-handle sync is flat."
+  [fork-n]
+  (let [base (fresh-kb)
+        M    {:strength :monotonic}
+        fact #(list 'plfDog (symbol (str %1 %2)) 0)
+        f    (v/fork base)]
+    (try
+      (dotimes [i fork-n] (v/assert f (fact "PlfF" i) 'CxPerf M))
+      (doall (for [r (range 20)]
+               (do (v/assert base (fact "PlfB" r) 'CxPerf M)
+                   (nanos (v/count-with-functor f 'plfDog)))))
+      (finally (v/close! f) (v/clear! base)))))
+
 (defn- fork-remap
   "Per fork record, a durable fork's reopen over its base rebuilt in the other load order:
   `rebase/follow-base!` and `rebase/fire-arrivals!`, timed together.  The base holds `base-n`
@@ -7066,7 +7109,7 @@
 (defn- release-beside-watched-rules
   "One `release-withheld!` of 40 owed mints, divided by 40, beside n `exceptWhen` rules
   over predicates no mint names, in a `:disk-snapshot` KB closed and opened again, so the
-  watched-rule set is read off the mapped index.
+  watched-rule set is derived from the mapped index.
 
   **The re-check trigger each mint posts** (`special/recheck-on-predicate`): a write
   queues re-checks only when some rule is watched, and asks the set's count, not its
@@ -7110,8 +7153,8 @@
   is a `pus_dog` and holds n binary facts over n predicates, with subsumed mints pruned.
 
   **The subsumption question each mint asks** (`checks/subsumed-mint`): `(pus_kind PusX)`
-  is withheld while `(pus_dog PusX)` is believed, and the candidate subtypes are read off
-  the term's unary predicate set.  Read off the predicates holding the term at argument 1, the n
+  is withheld while `(pus_dog PusX)` is believed, and the candidate subtypes are derived from
+  the term's unary predicate set.  Taken from the predicates holding the term at argument 1, the n
   binary predicates are n `genl?` tests per mint and read here as growth."
   [n]
   (binding [argument/*assertive-arg-types?*  true
@@ -7164,7 +7207,7 @@
 
   The placed sentexes are records and the image carries the candidate index (docs/nmtms.md, \"A
   nogood placed as a conclusion\"), so the write places no nogood again.  An install leaving the
-  first write to place every reader's nogood reads as growth."
+  first write to place every reader's nogood means growth."
   [n]
   (let [dir  (doto (perf-disk-dir) (delete-tree!) (.mkdirs))
         path (.getAbsolutePath dir)
@@ -7215,7 +7258,7 @@
   "200 premises of n arguments each, written through a bulk sink at their strengths on a
   disk record store with no hot cache; each reading marks all 200 again at the same
   strengths.  The slots record every mark, so a reading reads 200 slots and pages no
-  record.  A mark that pages each record reads here as growth in n, the record's size."
+  record.  A mark that pages each record fetches here as growth in n, the record's size."
   [n]
   (let [dir (doto (perf-disk-dir) (delete-tree!) (.mkdirs))
         s   (drs/open-record-store (.getAbsolutePath dir) {:cache-capacity 0})]
@@ -7872,7 +7915,7 @@
 
   A cover moving, and the edges from its parts to its whole, place again the kept terms
   with a denial and a membership at or below the cover's whole or a moved edge's lower end
-  (`membership/sync-memberships`), read off the index's terms by type: none of the n.
+  (`membership/sync-memberships`), derived from the index's terms by type: none of the n.
   Placing every kept term with a denial grows with n."
   [n]
   (let [kb (fresh-kb)
@@ -8130,6 +8173,15 @@
     :max-ratio 3.0
     :run       clash-arbitration}
 
+   ;; Both ends measured 2026-12-27 by a probe: healthy 0.66x and 0.93x (2.27 against 1.50
+   ;; ms at n=100 vs 800); with `provers/backward-arg-types` scanning per settle, 4.37x and 4.21x.
+   {:name      :settle-beside-backward-declarations
+    :group     :clashes
+    :claim     "8x the backward rules and argument declarations costs under 2x per unrelated assert — the discovery reads the rules a term reaches, not every rule in the KB"
+    :sizes     [100 800]
+    :max-ratio 2.0
+    :run       settle-beside-backward-declarations}
+
    {:name      :constraint-exposure-shared-arg
     :group     :tuples
     :claim     "asserting into a declared-asymmetric slot costs what the region holds, not what the KB does"
@@ -8248,7 +8300,7 @@
 
    ;; **Both ends measured 2026-10-17 by calling the check in one JVM, not under `lein
    ;; perf`.**  Above: 1.07x and 0.98x (0.38 against 0.38 ms/op).  Below, the candidate
-   ;; subtypes read off every predicate holding the term at argument 1: 7.89x (0.38
+   ;; subtypes derived from every predicate holding the term at argument 1: 7.89x (0.38
    ;; against 3.01 ms/op).
    {:name      :mint-beside-binary-predicates
     :group     :argtypes
@@ -8692,7 +8744,7 @@
    ;; The stored claims keep entries with no nogood, so a settle publishes nothing for
    ;; them and the healthy reading is the carry's map walk: 2.37x and 2.12x alone, 0.28
    ;; to 0.32 against 0.67 ms/op.  Asking every entry again when the region holds a
-   ;; handle with no record reads 26.71x alone, 4.18 against 111 ms/op.  The bound is
+   ;; handle with no record fetches 26.71x alone, 4.18 against 111 ms/op.  The bound is
    ;; about four times the healthy reading, and under the defective one.
    {:name      :inherited-entry-retraction
     :group     :clashes
@@ -8830,7 +8882,7 @@
 
    {:name      :negation-opposed-check-denials
     :group     :clashes
-    :claim     "16x the negative facts with no positive twin costs under 2x per unrelated assert: the opposed-body check is one count read"
+    :claim     "16x the negative facts with no positive twin costs under 2x per unrelated assert: the opposed-body check is one count fetch"
     :sizes     [1000 16000]
     :max-ratio 2.0
     :run       negation-opposed-check-denials}
@@ -9010,6 +9062,13 @@
     :sizes     [4 64]
     :max-ratio 2.0
     :run       #(fork-follow 1000 1600 %)}
+
+   {:name      :fork-live-follow
+    :group     :index
+    :claim     "a live follower applying a base write at the fork's next read costs the same at 1,600 fork records as at 100 — the digest sync touches the changed handles"
+    :sizes     [100 1600]
+    :max-ratio 2.0
+    :run       fork-live-follow}
 
    {:name      :fork-follow-base-size
     :group     :index
@@ -9487,7 +9546,7 @@
    ;; supersession entry changed since the last settle (`settle/settle-finish`), so a
    ;; retraction naming no merged term carries no per-merge term: `--only` read 0.774 ->
    ;; 0.199 ms/op (0.26x) on 2026-09-28, against 5.66x with every superseded handle
-   ;; handed to that reconcile.  **The bound is read off FULL runs**, where a warm JVM
+   ;; handed to that reconcile.  **The bound is derived from FULL runs**, where a warm JVM
    ;; halves the small size's reading and the ratio inflates from the denominator alone
    ;; (5.66x alone against 11.22x in place, same tree): 11.22x with the superseded set
    ;; re-read each settle, against 32.12x with its reconcile re-examining every entry.
@@ -9569,7 +9628,7 @@
     :max-ratio 4.0
     :run       except-merge-scaling}
 
-   ;; Read off both ends under `--only`, 2026-09-28: 0.328 -> 10.018 ms/op (30.52x, load
+   ;; Taken from both ends under `--only`, 2026-09-28: 0.328 -> 10.018 ms/op (30.52x, load
    ;; average 13) and 0.355 -> 14.672 (41.33x, load average 47) with every settle reading
    ;; each reader's withdrawal again; 0.259 -> 0.192 (0.74x) and 0.258 -> 0.201 (0.78x,
    ;; load average 12) with a settle reading none.  3x sits between them, with room for a
@@ -9581,7 +9640,7 @@
     :max-ratio 3.0
     :run       assert-over-standing-excepts}
 
-   ;; Read off both ends under `--only`, 2026-09-29: 0.294 -> 8.964 ms/op (30.48x) with
+   ;; Taken from both ends under `--only`, 2026-09-29: 0.294 -> 8.964 ms/op (30.48x) with
    ;; each pass walking every rule's whole refusal set for the lift, mint and constraint
    ;; entries, against 0.201 -> 0.181 (0.90x) with the passes reading the kind index.
    {:name      :assert-beside-naf-refusals
@@ -9591,7 +9650,7 @@
     :max-ratio 2.0
     :run       assert-beside-naf-refusals}
 
-   ;; Read off both ends under `--only`, 2026-09-30: 0.137 -> 0.091 ms/op (0.66x).  A
+   ;; Taken from both ends under `--only`, 2026-09-30: 0.137 -> 0.091 ms/op (0.66x).  A
    ;; reader asking every firing of the rule read 0.13 -> 1.03 ms across 200 -> 12800.
    {:name      :guarded-firings-read-below
     :group     :exceptions
@@ -9600,10 +9659,10 @@
     :max-ratio 2.0
     :run       guarded-firings-read-below}
 
-   ;; Read off both ends under `--only`, 2026-09-30: 13.065 -> 129.743 ms/op (9.93x) with
+   ;; Taken from both ends under `--only`, 2026-09-30: 13.065 -> 129.743 ms/op (9.93x) with
    ;; the pass re-joining the rule its seed re-chain queued, against 5.573 -> 5.960
    ;; (1.07x) with the queue read right after the sweep.  What stays is the next pass's
-   ;; narrowing, a record read per firing, so 4x leaves it room.
+   ;; narrowing, a record fetch per firing, so 4x leaves it room.
    {:name      :released-refusal-beside-guarded-firings
     :group     :exceptions
     :claim     "a retraction releasing a firing that places a blocker costs under 4x per 16x the firings the blocked rule holds — no pass re-joins the rule over its whole extent"
@@ -9611,7 +9670,7 @@
     :max-ratio 4.0
     :run       released-refusal-beside-guarded-firings}
 
-   ;; Read off both ends under `--only`, 2026-09-28: 1.402 -> 12.857 ms/op (9.17x) with
+   ;; Taken from both ends under `--only`, 2026-09-28: 1.402 -> 12.857 ms/op (9.17x) with
    ;; an un-merge re-examining every displaced spelling, against 0.542 -> 0.359 (0.66x)
    ;; with the reconcile narrowed to the sentexes naming a term of the class that moved
    ;; (`special/reconcile-removed-supersession!`).  3x sits between them, with room for a
@@ -9623,7 +9682,7 @@
     :max-ratio 3.0
     :run       unmerge-over-standing-merges}
 
-   ;; Read off both ends under `--only`, 2026-09-28: 1.515 -> 11.591 ms/op (7.65x) with
+   ;; Taken from both ends under `--only`, 2026-09-28: 1.515 -> 11.591 ms/op (7.65x) with
    ;; each merge's reconcile reading the batch's whole touched set, against 0.328 -> 0.212
    ;; (0.65x) with the write path leaving the touched set to the batch's settle.  3x sits
    ;; between them.
@@ -9858,7 +9917,7 @@
    ;; would divide out of this ratio is not a per-pair term (the per-pair term is the whole
    ;; reading) but the fixed cost of the call, and at 25 pairs that is already small.
    ;;
-   ;; **What a ratio cannot see here**, since a green run should not be read as more than
+   ;; **What a ratio cannot see here**, since a green run should not be taken as more than
    ;; it is: `nm/sort-by-content-key` builds the key once per report, a *constant*
    ;; factor over building it per comparison, and both shapes are n log n, so this is
    ;; blind to losing it.  And the regression that
@@ -10037,7 +10096,7 @@
    ;; The mint pairs a `genlCx` edge leaving draws again.  Flat by construction: the
    ;; contexts `sub` no longer sees hold one mint at both n.  Calibrated from both ends
    ;; under a load average of 43: healthy 1.07x (34.2 against 36.6 ms/op), and with the
-   ;; pairs read off every context holding a mint, 2.96x (63.8 against 188.6 ms/op).
+   ;; pairs derived from every context holding a mint, 2.96x (63.8 against 188.6 ms/op).
    {:name      :genlcx-edge-leaving-beside-distant-mints
     :group     :argtypes
     :claim     "16x the mints in a context a genlCx edge does not reach costs under 2x per edge retracted"
@@ -10176,7 +10235,7 @@
    ;; a third of the defect.
    ;;
    ;; **What the span does not separate**, since the readings are tenths of a millisecond
-   ;; and a green run should not be read as more than it is: an append that finds the
+   ;; and a green run should not be taken as more than it is: an append that finds the
    ;; log's end by walking the frame-length chain instead of asking the file its length
    ;; reads **1.77x** over this 8x span — a real linear term, but one whose per-record
    ;; share at 8,000 frames is still small next to the frame write, so it passes.  The
@@ -10556,7 +10615,7 @@
    ;; Both ends measured 2026-10-02 in one warm JVM each, beside another 40 GB JVM.
    ;; Above: 0.83x and 0.56x (1.32 ms against 1.09; 1.60 against 0.90).  Below, the
    ;; closure of every candidate rebuilt, the whole reach set compared and every
-   ;; candidate's record read on each write, 2.72x and 5.67x (6.80 ms against 18.51; 4.25
+   ;; candidate's record fetch on each write, 2.72x and 5.67x (6.80 ms against 18.51; 4.25
    ;; against 24.12).
    {:name      :candidate-write
     :group     :placement
@@ -10606,7 +10665,7 @@
     :run       decided-warm-read}
 
    ;; Both ends measured 2026-10-05.  With the bound predicates rebuilt from every binding
-   ;; on each read, FAIL; read off the functor's closure, PASS.  2.0 is the file's bound
+   ;; on each read, FAIL; derived from the functor's closure, PASS.  2.0 is the file's bound
    ;; for a flat claim.
    {:name      :arity-exempt-read
     :group     :argtypes
@@ -10623,7 +10682,7 @@
     :run       declared-length-beside-unseen-declarations}
 
    ;; A scan of every standing firing per except, in place of the target's consequence
-   ;; closure, reads as growth here.  2.0 is the file's bound for a flat claim.
+   ;; closure, means growth here.  2.0 is the file's bound for a flat claim.
    {:name      :except-beside-unrelated-firings
     :group     :exceptions
     :claim     "16x the standing firings that do not rest on its target costs under 2x per except asserted and retracted"
@@ -10818,7 +10877,7 @@
     :run       genl-edge-beside-lazy-reader-members}
 
    ;; Both ends measured 2026-10-01.  Healthy 0.89x (1.076 ms against 0.954).  With every
-   ;; candidate tuple's record read and its functor's binding asked per tuple, 3.86x
+   ;; candidate tuple's record fetch and its functor's binding asked per tuple, 3.86x
    ;; (1.269 ms against 4.894).  2.0 is the file's bound for a flat claim.
    {:name      :held-shape-first-withdrawal
     :group     :placement
@@ -11109,7 +11168,7 @@
     :run       second-route-over-a-deep-chain}
 
    ;; The retract re-chains no consequence: the network kept the loser IN, so its firings
-   ;; stand, and the placed nogoods over it are read off the term index.  Measured 1.02x,
+   ;; stand, and the placed nogoods over it are derived from the term index.  Measured 1.02x,
    ;; and 1.01x over unary consequences.
    {:name      :dissolving-beside-loser-consequences
     :group     :placement

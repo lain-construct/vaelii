@@ -11,7 +11,7 @@
   A different deployment shape from koinii's default (N agents funnelling writes through
   one single-writer daemon — `docs/koinii.md`, *The deployment shape*).  There the
   daemon IS the shared KB and dereference is a plain read; here each seat is its own
-  reader with its own store, and the shared reference point is a commit, not a socket.
+  view context with its own store, and the shared reference point is a commit, not a socket.
   Complements, not rivals: the daemon for live co-writing, this for disconnected or
   independently-replicated seats.
 
@@ -264,7 +264,7 @@
 
 (defn- believed-handles
   "The handles this seat **believes**: `v/handles` (storage) narrowed by `leaf?`, the belief
-  filter the extent readers spell `{:believed? true}`.  Every commit identity is built from
+  filter the extent read functions spell `{:believed? true}`.  Every commit identity is built from
   this enumeration, since two seats compare a commit id to agree they hold the same thing,
   and a seat holds what it believes.  A stored-but-defeated sentex or a conclusion whose
   support was withdrawn (`docs/nmtms.md`) would make the id a function of a seat's
@@ -279,7 +279,7 @@
   `(sentexHandle n)` inside a sentence digests the record it names, `v/digest`), and a KB
   exported, pulled and recovered on another seat carries it across.
 
-  Scope is every BELIEVED sentex, premises and forward-derived alike, read as CONTENT
+  Scope is every BELIEVED sentex, premises and forward-derived alike, taken as CONTENT
   (context/polarity/sentence, not provenance).  A stored-but-defeated sentex is **not** a
   leaf, so two seats agree exactly when their believed sets match: the pull flow guarantees
   that, and independently built seats meet it only if they derived to the same extent (same
@@ -404,7 +404,7 @@
       (cond-> {:locator  (locator-of kb handle)
                ;; the stored `:sentence` IS the asserted form for BOTH signs — a negative
                ;; sentex keeps its `(not …)` in `:sentence` (docs/storage.md), and the sign
-               ;; is read off that head — so `handle-of` finds it by this field unchanged.
+               ;; is derived from that head — so `handle-of` finds it by this field unchanged.
                ;; The field travels raw: it is not re-wrapped in `not`, which would
                ;; double-negate a negative fact into a positive one that resolves to
                ;; nothing (`:not-received`).
@@ -463,7 +463,7 @@
 
 (def ^:private request-refusals
   "The `ex-info` `:type`s `v/handle-of` raises about the **request**, not the knowledge:
-  `:shape` (a payload the engine will not read as one sentence) and `:unsupported-context`
+  `:shape` (a payload the engine will not take as one sentence) and `:unsupported-context`
   (a query context, which names no stored sentex).  Any OTHER exception out of that read is
   this seat's problem and is re-thrown, since reporting a broken store as a hostile peer
   would launder a real failure."
@@ -477,7 +477,7 @@
   stored before an `argIsa` was declared would fail it while the seat holds and believes
   that record.  So ask the entry point the resolution goes through: where `handle-of`
   consents, its nil stands as \"I do not hold that\".  Nothing a seat can STORE trips the
-  refusal, so a genuine marker never reads as malformed."
+  refusal, so a genuine marker never means malformed."
   [kb sentence context]
   (try
     {:handle (v/handle-of kb sentence context)}

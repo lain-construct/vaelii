@@ -28,7 +28,7 @@ The namespaces, most qualitative first:
 | `vaelii.impl.duration` | intervals | how *long* one lasts, and how long two overlap | [duration.md](duration.md) |
 
 The interval and point algebras are relation algebras over the constraint-network engine
-in [qcn.md](qcn.md), which documents the reader, the entailment reading and the prover
+in [qcn.md](qcn.md), which documents the view context, the entailment reading and the prover
 shape for both. `startOf` / `endOf` relate an interval to its two bounding instants, which
 is where the metric layers attach and where a calendar term's fields supply the instants.
 
@@ -143,7 +143,7 @@ leaving `#{:finishes :finished-by :equal}`: no base predicate is entailed, and
 
 **A calendar term is a node.** A term the calendar gives an extent, such as `(MonthFn 2000
 1)` or a `DatetimeRangeFn` range, is a node of the interval network beside the named
-intervals. `interval/calendar-relations`, a reader of the node set alone, relates every
+intervals. `interval/calendar-relations`, a consumer of the node set alone, relates every
 two of them in one frame by their fields (`calendar/relation`), with no support. It runs
 over a goal's nodes too, so a stated `(before Breakfast (MonthFn 2000 1))` entails
 `(before Breakfast (MonthFn 2000 3))`. A goal's calendar term cannot make a satisfiable
@@ -169,7 +169,7 @@ base relations, jointly exhaustive and pairwise disjoint:
 Three **derived** predicates are each the complement of one base relation, and over a
 jointly exhaustive triple a complement is a negation:
 
-| Predicate | Denotation | Reads as |
+| Predicate | Denotation | Means |
 |-----------|-----------|----------|
 | `instantNotAfter` | before, equal | at or before, the ≤ of time |
 | `instantNotBefore` | after, equal | at or after, the ≥ |
@@ -219,7 +219,7 @@ when a fact or a goal mentions it, and a thing any of whose points is a node bri
 start and end in with it.
 
 **The terms fix an order nobody states.** `timepoint/constraints-over` is the point
-network's node-set reader, a function of the node set alone:
+network's node-set view context, a function of the node set alone:
 
 - one thing's points: `ES ≤ S ≤ LS`, `EE ≤ E ≤ LE`, `ES ≤ EE`, `LS ≤ LE`, over the ones
   present. `S < E` is the KB-reading narrowing's pair (`timepoint/extent-constraints`),
@@ -232,7 +232,7 @@ network's node-set reader, a function of the node set alone:
   `(EndFn (YearFn 2008))` falls before `(InstantFn 2009 1 20 12 0 0)` and `(EndFn (YearFn
   1999))` equals `(StartFn (YearFn 2000))`. A calendar term's bounds are sharp: its earliest
   and latest start are its start.
-- times with one bound (`timepoint/open-functions`): a point on the bounded side of
+- times with one bound (`datetime/open-functions`): a point on the bounded side of
   `(IntervalBeforeFn W)` or `(IntervalAfterFn W)` is W. A point on the other side lies at or
   before (a start) or at or after (an end) every other point, and strictly so against a
   calendar moment.
@@ -242,7 +242,7 @@ network's KB-reading narrowing reads the believed memberships and the symbol thi
 its nodes. `timepoint/moment-constraints` equates each covered symbol's six points with it,
 and the membership's handle supports the pair. `timepoint/extent-constraints` orders an
 uncovered thing's start before its end, and the handles of the `(arg StartFn 1 temporal)`
-and `(arg EndFn 1 temporal)` declarations visible from the reader context and of the
+and `(arg EndFn 1 temporal)` declarations visible from the view context and of the
 thing's believed `(temporal X)` membership support that pair.
 So stating that `(StartFn Noon)` and `(EndFn Noon)` are `Noon` is consistent for a believed
 `(time_point Noon)`, and retracting the membership withdraws a conclusion drawn through the
@@ -303,7 +303,7 @@ those nodes are readings of its start and end beside its own point terms, an end
 comparison is the intersection of the comparisons of every reading, and a pair's support
 adds the stated endpoint facts. Each comparison is
 read on its own, so the reading is sound but not sharp, as the metric one is. All of them
-are read off one closed point network and one support-carrying pass
+are derived from one closed point network and one support-carrying pass
 ([defenses.md](defenses.md#the-point-narrowing-reads-one-closed-network-not-a-goal-per-comparison)).
 An unsatisfiable component of the point network makes the interval network unsatisfiable
 too, supported by that component's culprits. The intervals whose endpoints lie in the
@@ -346,9 +346,9 @@ four comparisons: the stated bounds' facts and the point facts behind them. An
 `overlapDuration` answer the reading narrows rests on that support
 ([duration.md](duration.md#what-a-computed-duration-rests-on)). A forward rule's join on an
 Allen literal does not read it: a rule on an Allen literal fires on what the interval
-network entails ([qcn.md](qcn.md#a-network-can-have-a-second-reader)).
+network entails ([qcn.md](qcn.md#a-network-can-have-a-second-view-context)).
 
-**An Allen fact orders the points.** The point network's stated-fact reader
+**An Allen fact orders the points.** The point network's stated-fact view context
 (`point/allen-fact-constraints`) reads each believed Allen fact between two symbols visible
 from the context. `(P A B)` narrows each of the four endpoint comparisons of A and B to the
 union, over P's denotation, of the ordering `stp/endpoint-signature` gives it, and each
@@ -365,9 +365,9 @@ What it does not do:
 - **A moment has no Allen reading of its own.** The interval network's point narrowing
   skips a symbol a `time_point` membership covers and a term moment. A degenerate interval
   at another interval's boundary fits no Allen signature. A ground Allen goal naming a
-  moment still answers through the pair reader (`order-relations`), read off the point
+  moment still answers through the pair view context (`order-relations`), derived from the point
   network.
-- **A composed Allen relation does not reach the points.** The reader takes stored Allen
+- **A composed Allen relation does not reach the points.** The view context takes stored Allen
   facts and not the interval network, which reads the point network, so building one never
   builds the other. The point network composes the stated facts' endpoint comparisons
   itself; what the interval network composes beyond what four comparisons express stays
@@ -412,7 +412,7 @@ chain.
 A mint compares the minted time's points with every sibling's, and binds those points as
 `*focus*`. A comparison naming a focus point holds when the walk from that point reaches
 the other node, or when the calendar places a moment the one side reaches at or before a
-moment reaching the other. The other node's side is read off a summary of its region
+moment reaching the other. The other node's side is derived from a summary of its region
 (`summarize!`): the calendar extremes of everything a walk from it reaches, and whether a
 link on the way is **one-sided**. A one-sided link is one that its far end does not read
 back: a meet's link, or a point term's own link to a moment it names. Without one, a node
@@ -512,7 +512,7 @@ bound X's existence to the interval from the start of the `startDate` to the end
 `endDate`, open at the end when no `endDate` is stated. No rule concludes `timeOf` from
 the two bounds, because `timeOf` is functional and no constructor names the interval
 between two instants.
-The existence checks read the bounds with one reader, `existence/existence-bound-facts`:
+The existence checks read the bounds with one view context, `existence/existence-bound-facts`:
 each believed `startDate` and `endDate` visible from the reading context, a spec such as
 `birthDate` included, and each `timeOf` stated as a premise. The rule that a time is its
 own time concludes a `timeOf` for every time, and that conclusion bounds no existence.
@@ -693,7 +693,7 @@ assertible, and `ContextPartsProver` answers both ([inference.md](inference.md))
 CxStory (YearFn 2000))` is `CxStory` and its time is `(YearFn 2000)`. The prover reads the
 monad off the `natFormula` map alone, which the mint writes once, so a context that is not
 a slice is its own monad. It reads the time from the believed `(cxTimeOf c ?t)` facts the
-reader sees and the map, answered beside one another. Two differing times are a
+view context sees and the map, answered beside one another. Two differing times are a
 contradiction. A context that states no time covers an unknown
 time, and the answer is empty. `(cxTimeOf CxRealWorld Forever)` makes CxRealWorld cover
 all time, so a fact of an existence-bounded predicate stated there is defeated, and a fact
@@ -722,7 +722,7 @@ lists `Forever` only when a stated fact relates something to it.
 
 ### Reading a fact through its context's time
 
-A stored positive fact in a context `F` is visible at a reader `R` only where the time `F`
+A stored positive fact in a context `F` is visible at a view context `R` only where the time `F`
 covers and the time `R` covers overlap. `res/matches-visible` applies the filter after the
 `except` and `defeat` filter, to a positive literal only: a rule and a negation are not
 filtered. `F`'s time is `cx-time-of`'s answer for `F` as `R` reads it. `R`'s time is
@@ -734,7 +734,7 @@ cannot place, such as two named times with no stated relation, overlaps, so an u
 pair hides no fact.
 
 The filter is a read. It relabels nothing, stores nothing and places no defeat. The fact
-keeps its JTMS label and its justifications, and a reader whose time does not overlap
+keeps its JTMS label and its justifications, and a view context whose time does not overlap
 answers unknown. `believed?` at the fact's own context still answers true, and `why` still
 names the justifications. A forward firing is placed only where every antecedent fact's
 time overlaps the placement's (`chain/place-conseq`), so a rule does not fire on a fact
@@ -745,11 +745,11 @@ The filter applies only where a stored `cxTimeOf` fact names a time other than `
 times are all `Forever`, such as the shipped `CxRealWorld`'s. The check reads one count,
 and a second when the KB stores a `cxTimeOf`, then skips every read of it
 (`res/time-filter-active?`).
-The times are read once per read. The reader that resolves a query context attaches `R`'s
+The times are read once per read. The read function that resolves a query context attaches `R`'s
 time to the read copy (`res/with-reader-times`), because an unwritten slice reifies to a
 `cx/` constant that holds no `natFormula` map to read it from. `matches-visible` reads
 each fact context's time once per literal. The literal cache key carries the reader-times
-hint, since an unwritten slice of CxUniverse reads as `no-match` and two such slices
+hint, since an unwritten slice of CxUniverse means `no-match` and two such slices
 differ only in the hint. On a KB that states a context time, a read that hits the literal
 cache pays the filter nothing. A cache miss after a write pays about 0.09 ms for a
 one-fact read against 0.05 ms with the filter off, and a whole `ask?` about 0.12 ms
@@ -758,7 +758,7 @@ against 0.09 ms. The read of `R`'s time costs about 0.03 ms per query.
 ### Reading a membership through the value's existence
 
 A stored positive fact whose predicate is existence-bounded at an argument position
-([above](#the-time-a-thing-occupies)) is visible at a reader `R` only where `R`'s time
+([above](#the-time-a-thing-occupies)) is visible at a view context `R` only where `R`'s time
 overlaps the existence factors of that argument's value visible from `R`. The positions
 come from `existence/existence-bounded-positions` read at `R`. The factors come from
 `existence/existence-factors` read at `R`; no visible bound is no restriction (`Forever`).
@@ -782,13 +782,13 @@ The default `(slice time)` is `(CxTimeFn CxMonad time)`. It reads the same as
 `(CxTimeFn CxUniverse time)` when the declaration and the bound are in CxUniverse. The
 monad limit stands: there is no implicit `genlMonad` edge to CxUniverse, and a slice sees
 the bound through its own context's ancestor set. A bound stated in a deployment context
-below the declaring context therefore bounds the membership for a reader that sees that
-context and not for a sibling reader that does not.
+below the declaring context therefore bounds the membership for a view context that sees that
+context and not for a sibling view context that does not.
 
 The check is scoped to the cost of a read. `read-context` reads one count for the mark
 presence check on the shipped KB (`existence/existence-marks-stored?`), and reads `R`'s
 time once (`provers/cx-time-of`, about 0.005 ms). The filter `existence/read-filter` caches the
-classification of a predicate, the reader's time, each value's factors and each value's
+classification of a predicate, the view context's time, each value's factors and each value's
 visibility per read; the literal cache caches the classification and factor matches across
 reads. A match whose predicate has no existence-bounded position pays the positive-fact
 test and one cached positions lookup, with no taxonomy lookup and no meet, which answers
@@ -808,7 +808,7 @@ memberships and the declaration, and only where the two memberships' contexts co
 that meet (`nat/times-meet?`). Some time one covers meets some time the other covers
 under `existence/meet-pieces`. A context that states no time covers `Forever`, which meets
 every time. A membership in a slice whose time the other does not meet is no clash, and
-a stated `genlCx` that lets one reader see both slices places none either.
+a stated `genlCx` that lets one view context see both slices places none either.
 `checks/disjoint-problems` asks the same of a write: `assert` stores a membership whose
 opposing membership holds in a slice that shares no time with it. `(genl disjoint
 diachronicallyDisjoint)` makes every `disjoint` pair diachronically disjoint, and a
@@ -1079,11 +1079,10 @@ pair and the moment of each `happens` fact, the three reads
 names, so two values that hold together only at moments no fact names are not reported.
 `:kind` is `:disjoint` when a `disjoint`, `disjoint_metatype`, `sibling_disjoint`,
 `partition` or `separating` declaration separates the two types, and `:diachronic` when
-only a `diachronicallyDisjoint` declaration does. A `disjoint_metatype` whose members are
-time-varying has the same shape: the members of `stuff_type_by_state_of_matter` are
-`solid`, `liquid`, `gas` and `plasma`, and a portion of stuff is solid at one moment and
-liquid at the next. A portion of stuff holds one at each, and both at once only where the
-two membership fluents overlap.
+only a `diachronicallyDisjoint` declaration does. abstract.txt separates `solid`, `liquid`,
+`gas` and `plasma` pairwise by `diachronicallyDisjoint`. A portion of stuff is solid at one
+moment and liquid at the next. It holds one at each, and both at once only where the two
+membership fluents overlap.
 `vaelii.core/all-membership-fluent-violations kb context` audits every binary fluent
 function with a filler believed in `context`, as `{f #{violation…} …}`.
 
@@ -1143,8 +1142,8 @@ metric constraint stated over instants narrow an Allen relation between interval
 `overlapDuration` compute a real overlap instead of a bound. [stp.md](stp.md) documents that
 boundary, which runs one way: metric narrows qualitative.
 
-The interval algebra declares the metric narrowing as its calculus's second reader
-([qcn.md](qcn.md), "A network can have a second reader"), so a KB that writes down two
+The interval algebra declares the metric narrowing as its calculus's second view context
+([qcn.md](qcn.md), "A network can have a second view context"), so a KB that writes down two
 meetings' endpoints and the gap between them answers `(before Standup Review)` with no
 interval relation stated, and a forward rule resting on that answer is withdrawn when any
 fact behind it is retracted. The interval algebra takes a second narrowing from the point
@@ -1278,7 +1277,7 @@ time-keyed **contexts** by field nesting; the clock answers **sentences** about 
 is one of `subintervalOf`'s four, because `b`'s fields being a prefix of `a`'s is the same
 claim as `a`'s bounds lying inside `b`'s. For a range the comparator tests that bound
 containment directly. The context producer never asks the clock, the
-clock never materializes a `genlCx` edge, and the two share the field reader in
+clock never materializes a `genlCx` edge, and the two share the field view context in
 `vaelii.impl.datetime`.
 
 #### What the clock does not reach
@@ -1303,7 +1302,7 @@ clock never materializes a `genlCx` edge, and the two share the field reader in
   own pair", above); an open goal and a forward rule's join read the network alone.
 - **Three edges of the calendar itself.** A term whose end would leave the four-digit year
   has no endpoints, so `(endOf (YearFn 9999) ?i)` answers nothing. A date the calendar does
-  not have is stricter here than in the containment reader, which bounds a day at 31
+  not have is stricter here than in the containment view context, which bounds a day at 31
   whatever the month: `(DayFn 2000 2 30)` nests inside February by fields and has no
   endpoints. Leap seconds are not represented: a minute is sixty seconds.
 
@@ -1321,7 +1320,7 @@ offset at each bound from the zone's `java.time` rules.
   prover, the point network's calendar moments and the context ordering relate it only to
   another term in no zone, and an absolute term only to another absolute one
   (`datetime/paired-extents`). So whether `(DatetimeFn "1999-12-31T21-08:00")` lies inside
-  `(DatetimeFn "2000-01-01")` is unknown, and the day is not read as UTC.
+  `(DatetimeFn "2000-01-01")` is unknown, and the day is not taken as UTC.
 - **No endpoint terms.** An `InstantFn` moment is in no zone, so the clock answers no
   `startOf` or `endOf` for an absolute term. Its `StartFn` and `EndFn` are moments of the
   point network, ordered against the points of other absolute terms.
@@ -1333,5 +1332,5 @@ offset at each bound from the zone's `java.time` rules.
   00:00 to 01:00 on 4 November 2018, so that day is 23 hours from 03:00 UTC, and from 24:00
   back to 23:00 on 16 February 2019, so that day is 25 hours. An identifier the zone
   database does not hold names no interval either.
-- A fractional second reads as it does in no zone, so `(DatetimeFn
+- A fractional second means it does in no zone, so `(DatetimeFn
   "2000-01-15T13:00:00.5Z")` is the half second that begins at 13:00:00 UTC.

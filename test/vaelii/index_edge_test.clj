@@ -239,7 +239,7 @@
           (is (contains? (v/indexable-terms (v/sentex kb nest)) c)
               "while the same compound nested inside a literal keeps its key")
           (is (= #{nest} (reads/as-stored-with-term (:index kb) c))
-              "so the raw index read holds the nesting alone"))
+              "so the raw index fetch holds the nesting alone"))
         (testing "and the public read is exact anyway, at every floor"
           (doseq [floor [0 1 2]]
             (is (= #{bare nest} (at floor #(ids c)))
@@ -264,7 +264,7 @@
   ;; The count, not just the answer: each ground fact keys itself, so at floor 0 the
   ;; distinct-token count grows with the records over a fixed vocabulary and at floor 1
   ;; it does not.  Measured on the sentexes rather than the backend, since that is where
-  ;; the policy lives and every index reads it.
+  ;; the policy lives and every index fetches it.
   (tu/with-terms [pint A B C CxTerm]
     (let [facts (doall (for [x [A B C], y [A B C] :when (not= x y)]
                          (v/sentex kb (v/assert kb (list pint x y) CxTerm))))

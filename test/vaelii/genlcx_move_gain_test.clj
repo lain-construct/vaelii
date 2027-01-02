@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: SSPL-1.0
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.genlcx-move-gain-test
-  "A `genlCx` move's sweeps read per group of readers by what the group gains
+  "A `genlCx` move's sweeps read per group of view contexts by what the group gains
   (`tax/context-move`'s `:gains`, `special/move-groups`), and hold what the whole sweep
   holds (`checks/*whole-move-sweeps?*`).
 
@@ -18,8 +18,8 @@
     other half of a functional clash, a declared fact, and a membership a stored mint is
     subsumed by;
   - **a parent stating a mark, a declaration or a `genl` edge**, which makes a pair or a
-    meeting of facts the readers already saw (`plain-gain?` refuses the gain side);
-  - **an `except`** the readers see, which can hide a fact of the gain;
+    meeting of facts the view contexts already saw (`plain-gain?` refuses the gain side);
+  - **an `except`** the view contexts see, which can hide a fact of the gain;
   - **a defeat** the edge gives a conflict to place;
   - **a membership** the edge shows, which convicts a declared fact under the
     constraint-only reading (the argument holds);
@@ -32,13 +32,19 @@
   the judge then disagrees on a world that needs it."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
+            [taoensso.trove :as trove]
             [vaelii.core :as v]
+            [vaelii.impl.capabilities :as cap]
             [vaelii.impl.checks :as checks]
             [vaelii.impl.decide.argument :as argument]
+            [vaelii.impl.graph :as graph]
             [vaelii.impl.jtms :as jtms]
             [vaelii.impl.memory :as mem]
+            [vaelii.impl.observe :as observe]
             [vaelii.impl.protocols :as p]
+            [vaelii.impl.settle :as settle]
             [vaelii.impl.special :as special]
+            [vaelii.impl.taxonomy :as tax]
             [vaelii.impl.types.reasoning :as reasoning]
             [vaelii.test-util :as tu])
   (:import [java.util Random]))
@@ -73,6 +79,61 @@
 (defn- close! [{:keys [kb space]}]
   (try (v/close! kb)
        (finally (mem/drop-record-space! space) (mem/drop-index-space! space))))
+
+(deftest a-settle-shares-only-the-walk-over-the-current-context-graph
+  (let [{:keys [kb] :as world} (run-world [] [] false)
+        base  '{CxReader #{CxParent}}
+        wider (update base 'CxReader conj 'CxOther)
+        walks (atom 0)
+        reach graph/reach-all
+        rounds (atom 0)
+        walk  (fn [reader fwd usable?]
+                (reset! walks 0)
+                (with-redefs [graph/reach-all (fn [starts adj]
+                                                (when (= starts [reader]) (swap! walks inc))
+                                                (reach starts adj))]
+                  (let [m (#'tax/move-gains {:genlCx {:fwd fwd}} #{reader} #{}
+                                            [reader 'CxParent] #{} usable?)]
+                    [@walks (:seen m) (:gain (first (:groups m)))])))
+        probe (partial walk 'CxReader)
+        all   (constantly true)
+        step  (deref #'settle/settle*)]
+    (try
+      (with-redefs-fn
+        {#'settle/settle*
+         (fn [k]
+           (swap! rounds inc)
+           (testing "the first move walks both graphs, the next only the one without the edge"
+             (is (= '[2 #{CxReader CxParent CxUniverse} #{CxParent}] (probe base all)))
+             (is (= '[1 #{CxReader CxParent CxUniverse} #{CxParent}] (probe base all))))
+           (testing "an equal but distinct forward map starts a fresh cache"
+             (let [twin (with-meta base {:copy true})]
+               (is (= [2 1] (repeatedly 2 #(first (probe twin all)))))))
+           (testing "a new parent changes the full walk, a new visibility check changes only the gain"
+             (is (= '[2 #{CxReader CxParent CxOther CxUniverse} #{CxParent}] (probe wider all)))
+             (is (= '[1 #{CxReader CxParent CxOther CxUniverse} #{CxParent CxOther}]
+                    (probe wider (fn [_ p] (not= p 'CxOther))))))
+           (testing "losing the parent walks again even on a graph visited earlier"
+             (is (= '[2 #{CxReader CxParent CxUniverse} #{CxParent}] (probe base all))))
+           (testing "an oversized set stays local and the old graph is dropped"
+             (with-redefs-fn {#'tax/move-ancestor-limit 3}
+               #(do (is (= 2 (first (probe wider all))))
+                    (is (= 2 (first (probe wider all))))
+                    (is (= 2 (first (probe base all))))
+                    (is (= 1 (first (probe base all)))))))
+           (testing "two view contexts of the same graph share one allowance"
+             (let [both (assoc base 'CxSecond '#{CxParent})]
+               (with-redefs-fn {#'tax/move-ancestor-limit 3}
+                 #(is (= [2 2 1 2]
+                         (mapv (fn [r] (first (walk r both all)))
+                               '[CxReader CxSecond CxReader CxSecond]))))))
+           (testing "the next settle begins with the same graph and view context as this one ends with"
+             (is (= 2 (first (probe base all)))))
+           (step k))}
+        #(dotimes [_ 2] (settle/settle kb)))
+      (is (= 2 @rounds))
+      (is (= [2 2] (repeatedly 2 #(first (probe base all)))) "no sharing outside a settle")
+      (finally (close! world)))))
 
 ;; ---- reading -----------------------------------------------------------
 
@@ -239,9 +300,9 @@
     (let [base (into base-l [['(declS C0 C1) 'CxL M]])]
       (is (= [] (disagreements base (chain-edit [['(arg declS 1 kind_t) 'CxW M]])))))))
 
-(deftest an-except-the-readers-see-agrees
+(deftest an-except-the-view-contexts-see-agrees
   (let [n (count base-l)]
-    (testing "an except in the lower context of a fact the readers already see, whose
+    (testing "an except in the lower context of a fact the view contexts already see, whose
               converse the edge shows"
       (is (= [] (disagreements (into base-l [['(aboveR B3 A3) 'CxUniverse M] [:except n 'CxL]])
                                (chain-edit [['(aboveR A3 B3) 'CxW M]])))))
@@ -249,7 +310,7 @@
       (is (= [] (disagreements (conj base-l [:except 19 'CxL])
                                (chain-edit [['(aboveR B3 A3) 'CxW M]])))))))
 
-(deftest an-except-no-reader-under-sub-sees-agrees
+(deftest an-except-no-view-context-under-sub-sees-agrees
   (let [base (into base-l [['(genlCx CxFar CxUniverse) 'CxUniverse M]
                            ['(plainR Fx Fy) 'CxFar nil]
                            [:except 6 'CxFar]])]
@@ -389,8 +450,8 @@
   [['(anti_symmetric aboveR) '(aboveR I2 I0) '(aboveR I0 I2)]
    ['(functional fnR) '(fnR A1 I0) '(fnR A1 I2)]])
 
-(deftest a-merge-lands-at-the-most-general-reader-in-every-order
-  ;; The edge `(genlCx hi CxL1)` gives the two readers different gains, so they are two
+(deftest a-merge-lands-at-the-most-general-view-context-in-every-order
+  ;; The edge `(genlCx hi CxL1)` gives the two view contexts different gains, so they are two
   ;; groups, and `lo` sees the merge `hi` holds.  The second spelling of the pair is
   ;; there because an unordered iteration of `#{CxH4 CxK4}` visits the lower context first
   (doseq [[mark f0 f1] merge-pairs
@@ -548,9 +609,150 @@
                          (fn [& _] (when-not checks/*whole-move-sweeps?* []))}
           #(is (seq (disagreements base edit))))))))
 
+(deftest a-batch-shares-only-the-same-masked-walk
+  (let [{:keys [kb] :as world} (run-world [] [] false)
+        fwd  '{CxReader #{CxLeft CxRight CxOther}}
+        rel  {:fwd fwd :gen 1}
+        l    '[CxReader CxLeft]
+        r    '[CxReader CxRight]
+        off  #{l r}
+        b    (tax/move-batch kb off :test)
+        ok?  (:usable? b)
+        read-gains (fn [g e mask pred]
+                     (#'tax/move-gains {:genlCx g} #{'CxReader} #{} e mask pred))
+        probe (fn [g e batch pred]
+                (let [n (atom 0)
+                      reach graph/reach-all
+                      want (read-gains g e (:edges batch) pred)]
+                  (with-redefs [graph/reach-all (fn [starts adj]
+                                                  (when (= starts '[CxReader]) (swap! n inc))
+                                                  (reach starts adj))]
+                    (is (= want (read-gains g e batch pred))))
+                  @n))]
+    (try
+      (binding [tax/*move-ancestors* nil]
+        (testing "two moves under one mask reuse the second walk only"
+          (is (= 2 (probe rel l b ok?)))
+          (is (= 1 (probe rel r b ok?))))
+        (testing "a different predicate, an extra excluded edge, and a separate batch walk locally"
+          (is (= 2 (probe rel r b (fn [_ p] (not= p 'CxOther)))))
+          (is (= 2 (probe rel '[CxReader CxOther] b ok?)))
+          (let [other (tax/move-batch kb off :test)]
+            (is (= 2 (probe rel r other (:usable? other))))))
+        (testing "each snapshot key expires the walk independently"
+          (is (= 1 (probe rel l b ok?)))
+          (observe/note-change (:clock kb))
+          (is (= 2 (probe rel l b ok?)))
+          (is (= 1 (probe rel l b ok?)))
+          (is (= 2 (probe (assoc rel :gen 2) r b ok?)))
+          (is (= 2 (probe rel l b ok?)))
+          (is (= 2 (probe (assoc rel :fwd (assoc fwd 'CxOther #{'CxAbove})) l b ok?))))
+        (testing "an oversized walk is not retained"
+          (with-redefs-fn {#'tax/move-ancestor-limit 1}
+            #(is (= [2 2] (mapv (fn [e] (probe rel e b ok?)) [l r]))))))
+      (finally (close! world)))))
+
+(deftest a-denial-between-two-forces-changes-the-second-gain
+  (let [{:keys [kb] :as world} (run-world [] '[[(genlCx CxReader CxLeft) CxUniverse]
+                                               [(genlCx CxReader CxRight) CxUniverse]
+                                               [(genlCx CxReader CxOther) CxUniverse]] false)]
+    (try
+      (let [edges  '#{[CxReader CxLeft] [CxReader CxRight]}
+            frozen (observe/new-clock)
+            batch  (assoc (tax/move-batch kb edges :test) :clock frozen)
+            tick   (observe/change-clock frozen)
+            move   (fn [parent mask] (#'special/context-move* kb #{} 'CxReader parent mask nil))
+            left   (move 'CxLeft batch)
+            right  (move 'CxRight batch)
+            local  (move 'CxRight edges)
+            before @(:gains left)]
+        (is (= '#{CxLeft CxRight} (:gain (first before))))
+        (let [h (v/assert kb '(not (genlCx CxReader CxOther)) 'CxElsewhere)]
+          (is (= tick (observe/change-clock frozen)) "the denial is visible before the clock ticks")
+          (is (not ((:usable? batch) 'CxReader 'CxOther)))
+          (is (= '#{CxLeft CxRight CxOther} (:gain (first @(:gains right)))))
+          (is (= @(:gains local) @(:gains right)))
+          (is (= @(:displaced local) @(:displaced right)))
+          (v/retract! kb h)
+          (is (= before @(:gains (move 'CxLeft batch))))))
+      (finally (close! world)))))
+
+(defn- displaced-by-pairs
+  "`move-gains`' `:displaced`, comparing every pair of the contexts a view context meets."
+  [fwd under [sub super]]
+  (let [walk    (fn [skip r]
+                  (graph/reach-all [r] (fn [n] (remove #(= skip [n %])
+                                                       (#'tax/with-root-parents n (get fwd n #{}))))))
+        after   (memoize (partial walk nil))
+        without (memoize (partial walk [sub super]))
+        gain    (fn [r] (into #{} (remove (without r)) (after r)))
+        gainers (into #{} (filter (comp seq gain)) under)]
+    (into #{}
+          (filter (fn [p]
+                    (let [k (into #{} (for [c (after p)
+                                            :when (and (not= c p) (or ((gain p) c) (gainers c)))
+                                            x (after c)
+                                            :when ((without p) x)]
+                                        x))]
+                      (and (seq k)
+                           (not-any? #(and (not= % p) (every? (without %) k)) k)))))
+          under)))
+
+(deftest the-displaced-view-contexts-match-a-comparison-of-every-pair
+  (let [rnd   (java.util.Random. 403)
+        nodes '[CxA CxB CxC CxD CxE CxF CxUniverse]
+        sizes (for [_ (range 600)
+                    :let [fwd   (reduce (fn [m _] (let [a (nodes (.nextInt rnd 6)) b (nodes (.nextInt rnd 7))]
+                                                    (cond-> m (not= a b) (update a (fnil conj #{}) b))))
+                                        {} (range (+ 4 (.nextInt rnd 8))))
+                          sub   (first (keys fwd))
+                          edge  [sub (first (fwd sub))]
+                          under (into #{} (filter #(contains? (graph/reach-all [%] (fn [n] (get fwd n #{}))) sub)) nodes)
+                          want  (displaced-by-pairs fwd under edge)]]
+                (do (is (= want (:displaced (#'tax/move-gains {:genlCx {:fwd fwd}} under #{} edge #{} (constantly true))))
+                        (pr-str fwd edge))
+                    [(count want) (- (count under) (count want))]))]
+    (is (< 50 (count (filter (comp pos? first) sizes))) "graphs with a displaced view context")
+    (is (< 50 (count (filter (comp pos? second) sizes))) "graphs with one that keeps its place")))
+
+(deftest contexts-in-a-cycle-share-one-walk-without-the-edge
+  (let [ring   (mapv #(symbol (str "CxN" %)) (range 8))
+        fwd    (into '{CxP #{CxS CxN0} CxS #{CxN0}} (map (fn [a b] [a #{b}]) ring (rest (cycle ring))))
+        reach  graph/reach-all
+        asked? (atom false)
+        walked (atom #{})]
+    (with-redefs [graph/reach-all (fn [starts adj]
+                                    (reset! asked? false)
+                                    (let [seen (reach starts adj)]
+                                      (when @asked? (swap! walked into starts))
+                                      seen))]
+      (is (= #{} (:displaced (#'tax/move-gains {:genlCx {:fwd fwd}} '#{CxP} #{} '[CxP CxS] #{}
+                                               (fn [_ _] (reset! asked? true)))))))
+    (is (= 1 (count (filter @walked ring))) "every context of the cycle sees the others, so the first one held answers for all")))
+
+(deftest a-batch-kept-local-by-a-denial-is-logged-once
+  (let [{:keys [kb] :as world} (run-world [] '[[(genlCx CxReader CxLeft) CxUniverse]
+                                               [(genlCx CxReader CxRight) CxUniverse]
+                                               [(genlCx CxReader CxOther) CxUniverse]] false)
+        edges  '#{[CxReader CxLeft] [CxReader CxRight]}
+        lines  (fn []
+                 (let [seen  (atom [])
+                       batch (tax/move-batch kb edges :drain)]
+                   (binding [trove/*log-fn* (fn [_ns _coords _level id payload]
+                                              (when (= id ::tax/batch-walks-local)
+                                                (swap! seen conj (:data (force payload)))))]
+                     (doseq [parent '[CxLeft CxRight]]
+                       @(:gains (#'special/context-move* kb #{} 'CxReader parent batch nil))))
+                   @seen))]
+    (try
+      (is (= [] (lines)) "a batch that shares its walks logs nothing")
+      (v/assert kb '(not (genlCx CxReader CxOther)) 'CxElsewhere)
+      (is (= [{:caller :drain :edges 2}] (lines)) "two moves, one line, no edge named")
+      (finally (close! world)))))
+
 (deftest the-gain-guard-is-needed
-  ;; with the guard broken, a mark stated where the edge brings the reader is read as a
-  ;; plain fact, and the pair it convicts among the facts the reader already saw goes
+  ;; with the guard broken, a mark stated where the edge brings the view context is taken as a
+  ;; plain fact, and the pair it convicts among the facts the view context already saw goes
   ;; unmerged.  The mark is stated before the edge, so its own arrival merged nothing.
   (let [base (into base-l [['(genlCx CxW CxUniverse) 'CxUniverse M]
                            ['(anti_symmetric aboveS) 'CxW nil]
@@ -560,3 +762,79 @@
     (is (contains? (get (reads-of base edit #(= 'equals (first %))) 'CxL) '(equals C0 C1)))
     (with-redefs-fn {#'special/plain-gain? (fn [_ _ _] true)}
       #(is (seq (disagreements base edit))))))
+
+(defn- whole-store-blocks
+  "Ask every context edge as newly believed, as on a cold restart."
+  [kb]
+  (let [asked (volatile! #{})
+        answer (special/subsumed-mint-blocks kb (delay (throw (ex-info "forced moved" {})))
+                                             #{} asked (constantly true) false 100)]
+    (is (seq @asked))
+    answer))
+
+(deftest a-whole-store-with-no-surplus-still-withdraws
+  (doseq [asserted? [false true]]
+    (let [base  (into upper [['(genlCx CxX CxUniverse) 'CxUniverse M]
+                             ['(declR X Y) 'CxX M]])
+          edit  (cond-> [['(sub_kind_t X) 'CxX M]]
+                  asserted? (conj ['(kind_t X) 'CxX M]))
+          world (binding [checks/*prune-subsumed-mints?* false] (run-world base edit false))]
+      (try
+        (binding [argument/*assertive-arg-types?* true
+                  checks/*prune-subsumed-mints?* true]
+          (let [calls (atom 0)
+                plan  @#'special/edge-mint-plan
+                ans   (with-redefs-fn {#'special/edge-mint-plan
+                                       (fn [& args] (swap! calls inc) (apply plan args))}
+                        #(whole-store-blocks (:kb world)))]
+            (is (zero? @calls))
+            (is (nil? (:surplus ans)))
+            (is (= (if asserted? 0 1) (count (:withdrawn ans)) (count (:blocked ans))))))
+        (finally (close! world))))))
+
+(defn- check-surplus-hints [kb jid]
+  (let [j       (jtms/justification (reasoning/tms kb) jid)
+        handles (vec (distinct (cons (:consequence j) (take 2 (:antecedents j)))))
+        hints   (atom [])
+        missing Integer/MAX_VALUE
+        ids     (lazy-cat [missing jid] (throw (ex-info "read past first chunk" {})))]
+    (with-redefs-fn {#'special/mint-hint-chunk 2
+                     #'cap/prefetcher (fn [_] (fn [hs] (swap! hints conj (vec hs))))}
+      (fn []
+        (is (true? (#'special/some-surplus? kb ids)))
+        (is (= [handles] @hints) "no second chunk, even with a missing support")
+        (reset! hints [])
+        (is (true? (#'special/some-surplus? kb [missing missing jid])))
+        (is (= [[] handles] @hints) "an empty first chunk must not hide a later hit")))))
+
+(deftest a-stale-placement-still-needs-the-edge-test
+  (let [base  (for [[s c] '[[(genlCx CxX CxUniverse) CxUniverse]
+                            [(genlCx CxY CxUniverse) CxUniverse]
+                            [(genlCx CxP CxX) CxUniverse]
+                            [(genlCx CxP CxY) CxUniverse]
+                            [(genlCx CxR CxX) CxUniverse]
+                            [(genlCx CxR CxY) CxUniverse]
+                            [(genl y_kind thing) CxUniverse]
+                            [(arg yRel 1 y_kind) CxY]
+                            [(yRel I0 Z) CxX]
+                            [(y_kind I0) CxP]]]
+                [s c M])
+        edit  [['(genlCx CxP CxR) 'CxUniverse M]]
+        world (with-redefs [special/surplus-placements (constantly nil)]
+                (run-world base edit false))]
+    (try
+      (binding [argument/*assertive-arg-types?* true
+                checks/*prune-subsumed-mints?* true]
+        (doseq [whole? [false true]]
+          (let [calls (atom 0)
+                plan  @#'special/edge-mint-plan
+                ans   (binding [checks/*whole-move-sweeps?* whole?]
+                        (with-redefs-fn {#'special/edge-mint-plan
+                                         (fn [& args] (swap! calls inc) (apply plan args))}
+                          #(whole-store-blocks (:kb world))))]
+            (when-not whole? (is (pos? @calls) "stale split must plan edges"))
+            (is (= (if whole? 1 0) (count (:surplus ans))))
+            (when whole? (check-surplus-hints (:kb world) (first (:surplus ans))))
+            (is (empty? (:withdrawn ans)))
+            (is (empty? (:blocked ans))))))
+      (finally (close! world)))))

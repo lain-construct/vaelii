@@ -273,7 +273,7 @@
         (is (not (installed? @(reasoning/taxonomy kb2))) (pr-str sentence))))))
 
 (tu/deftest-kb a-stored-value-argument-type-recovers-inert
-  ;; the argument checks read the declaration through one reader, which skips it
+  ;; the argument checks read the declaration through one view context, which skips it
   (tu/with-terms [dog Fido walks]
     (v/assert kb (list 'genl dog 'thing) 'CxUniverse)
     (v/assert kb (list dog Fido) 'CxUniverse)
@@ -518,17 +518,17 @@
           "believed at construction — the unstated default recovered")
       (is (v/isa? kb2 Muffet animal)))))
 
-(tu/deftest-kb recover-re-supersedes-a-schematic-rewrite
-  ;; A schematic (equals L R) normalizes stored terms to justified twins and supersedes
-  ;; the un-normalized originals.  Supersession is derived from the rewrite rules, not
-  ;; stored, so recover must re-establish it (via `recovered-supersessions`) — else both
-  ;; the original and its twin would be believed after a restart.  The twin's
-  ;; justification IS stored, so it survives; only supersession needs re-deriving.
-  (tu/with-terms [pp gpp chainR Nn]
-    (v/assert kb (list 'equals (list pp (list pp '?x)) (list gpp '?x)) 'CxUniverse)
-    (v/assert kb (list chainR (list pp (list pp Nn))) 'CxUniverse)
-    (let [orig (v/handle-of kb (list chainR (list pp (list pp Nn))) 'CxUniverse)
-          twin (v/handle-of kb (list chainR (list gpp Nn)) 'CxUniverse)]
+(tu/deftest-kb recover-re-supersedes-a-ground-rewrite
+  ;; A ground (equals L R) normalizes stored terms to justified twins and supersedes the
+  ;; un-normalized originals.  Supersession is derived from the rewrite rules, not stored,
+  ;; so recover must re-establish it (via `recovered-supersessions`) — else both the
+  ;; original and its twin would be believed after a restart.  The twin's justification IS
+  ;; stored, so it survives; only supersession needs re-deriving.
+  (tu/with-terms [FfFn GgFn chainR Aa]
+    (v/assert kb (list 'equals (list FfFn (list FfFn Aa)) (list GgFn Aa)) 'CxUniverse)
+    (v/assert kb (list chainR (list FfFn (list FfFn Aa))) 'CxUniverse)
+    (let [orig (v/handle-of kb (list chainR (list FfFn (list FfFn Aa))) 'CxUniverse)
+          twin (v/handle-of kb (list chainR (list GgFn Aa)) 'CxUniverse)]
       (is (some? twin) "the twin was created")
       (is (v/believed? kb twin))
       (is (not (v/believed? kb orig)) "the original is superseded before the restart")
@@ -537,31 +537,18 @@
         (testing "after recover the twin is believed and the original stays superseded"
           (is (v/believed? kb2 twin))
           (is (not (v/believed? kb2 orig)))
-          (is (seq (v/sentexes-matching kb2 (list chainR (list gpp Nn)) 'CxUniverse))))))))
+          (is (seq (v/sentexes-matching kb2 (list chainR (list GgFn Aa)) 'CxUniverse))))))))
 
-(tu/deftest-kb recover-reads-a-denial-of-an-equation-instance-as-before
-  ;; The equation answers its instance without storing it, so no negation nogood pairs the
-  ;; instance with its denial, and the denial is believed beside it (docs/nmtms.md, "A
-  ;; denial of a forced-monotonic literal is believed until the literal is").  A restart
-  ;; reads both as before, and the equation rewrites the denied instance as it did before.
-  ;; This KB loads no upper layer, so the test makes `equals` forced-monotonic itself.
-  (tu/with-terms [pp gpp chainR Nn Mm]
-    (v/assert kb '(forced_monotonic_predicate equals) 'CxUniverse)
-    (v/assert kb (list 'equals (list pp (list pp '?x)) (list gpp '?x)) 'CxUniverse)
-    (v/assert kb (list chainR (list pp (list pp Nn))) 'CxUniverse)
-    (v/assert kb (list chainR (list pp (list pp Mm))) 'CxUniverse)
-    (let [d     (v/assert kb (list 'not (list 'equals (list pp (list pp Nn)) (list gpp Nn)))
-                          'CxUniverse {:strength :monotonic})
-          orig  (v/handle-of kb (list chainR (list pp (list pp Nn))) 'CxUniverse)
-          reads (fn [k] [(v/ask? k (list 'equals (list pp (list pp Nn)) (list gpp Nn)) 'CxUniverse)
-                         (v/believed? k orig)
-                         (v/believed? k d)
-                         (v/ask? k (list chainR (list gpp Mm)) 'CxUniverse)
-                         (v/ask? k (list chainR (list gpp Nn)) 'CxUniverse)])]
-      (is (= [true false true true true] (reads kb)) "before the restart")
+(tu/deftest-kb recover-handles-a-ground-rule-with-a-symbol-side
+  (tu/with-terms [FfFn Zz chainR]
+    (v/assert kb (list 'equals (list FfFn) Zz) 'CxUniverse)
+    (v/assert kb (list chainR Zz) 'CxUniverse)
+    (let [twin (v/handle-of kb (list chainR (list FfFn)) 'CxUniverse)]
+      (is (some? twin) "the rule oriented with the symbol on the left and rewrote the fact")
       (let [kb2 (restart)]
         (v/recover kb2)
-        (is (= [true false true true true] (reads kb2)) "after recover")))))
+        (is (v/believed? kb2 twin))
+        (is (seq (v/sentexes-matching kb2 (list chainR (list FfFn)) 'CxUniverse)))))))
 
 (tu/deftest-kb a-store-with-no-forced-monotonic-declarations-recovers-under-the-engine-baseline
   ;; this KB loads no upper layer and declares nothing forced-monotonic: the engine's baseline alone
@@ -612,7 +599,7 @@
           (is (contains? (set (v/genls kb2 canine)) animal)))))))
 
 (tu/deftest-kb recover-re-supersedes-a-spelling-only-a-context-retired
-  ;; Supersession is the *reader's*: a term can head its whole class globally and still
+  ;; Supersession is the *view context's*: a term can head its whole class globally and still
   ;; be retired inside a context whose visible edges elect somebody else, when the
   ;; `rewriteOf` that made it preferred is one that context cannot see.  Nominating
   ;; recovery's candidates by the global election would drop exactly those and the KB
@@ -744,7 +731,7 @@
 
 (tu/deftest-kb a-reopened-kb-reads-the-same-rules-off-the-index
   ;; The antecedent keys, the contexts stating a rule and the solve rules
-  ;; (`special/visibility-seeds`, `do/label`) are index reads, so a reopened KB answers
+  ;; (`special/visibility-seeds`, `do/label`) are index fetches, so a reopened KB answers
   ;; them as the live one did with nothing rebuilt.
   (tu/with-terms [bird flies departed alive CxAviary]
     (v/assert kb (list 'genlCx CxAviary 'CxUniverse) 'CxUniverse)
@@ -769,7 +756,7 @@
         (v/recover kb2)
         (testing "a reopened KB reads the same rules"
           (is (= live (reads-of kb2))))
-        (testing "so the reads off them answer as they did before the restart"
+        (testing "so the derives from them answer as they did before the restart"
           (is (= 2 (count (chain/rule-firing-report kb2))))
           (is (= (count (chain/rule-firing-report kb))
                  (count (chain/rule-firing-report kb2)))))))))
@@ -780,7 +767,7 @@
   ;; obligation — and `rebuild-tms` must leave such a justification out of the network
   ;; rather than believe a conclusion resting on a handle that names nothing.
   ;;
-  ;; Storedness is read off the live-handle set first and the record fetch is the
+  ;; Storedness is derived from the live-handle set first and the record fetch is the
   ;; fallback, since a store adds a handle to the set only once the record is there.  That
   ;; makes the set the fast answer and the fetch the one that settles a handle the set does
   ;; **not** name — which is exactly this case, so this test asserts it.

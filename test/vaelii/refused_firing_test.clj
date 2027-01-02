@@ -120,7 +120,7 @@
             ctx))
 
 (deftest a-firing-a-monotonic-blocker-blocks-is-stored-with-a-guard-defeat
-  (testing "the conclusion and its defeat are stored, hidden at the reader, and nothing is recorded"
+  (testing "the conclusion and its defeat are stored, hidden at the view context, and nothing is recorded"
     (tu/with-cleared-kb [kb tu/isolated-fresh]
       (skip-rule! kb)
       (v/assert kb '(rskip RM1) ctx {:strength :monotonic})

@@ -152,7 +152,7 @@
 (tu/deftest-kb a-registry-read-refuses-two-believed-rows
   ;; `trust-of` and `set-trust!` both read one row out of a *set* of matches, and
   ;; `sentexes-matching` promises the set and not an order: over two rows a bare `first`
-  ;; would answer with whichever the index enumerated, so the trust a reader sees and the
+  ;; would answer with whichever the index enumerated, so the trust a view context sees and the
   ;; row an overwrite retracts would follow the order the registry was written in.
   (let [admin (admin)]
     (id/register-agent kb admin 'AgentAtlas "Atlas" 1)
@@ -206,7 +206,7 @@
     (let [d (try (id/load-seed-context kb 'CxNoSuchKoiniiSeed)
                  nil
                  (catch ExceptionInfo e (ex-data e)))]
-      (is (= :koinii/missing-seed (:type d)) "refused by name rather than read as empty")
+      (is (= :koinii/missing-seed (:type d)) "refused by name rather than be taken as empty")
       (is (= "kb/koinii/CxNoSuchKoiniiSeed.txt" (:resource d))
           "naming the classpath resource the build did not ship"))))
 

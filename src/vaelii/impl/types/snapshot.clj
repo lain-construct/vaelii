@@ -44,7 +44,7 @@
   (snapshot-read [x opts]
     "The sections to write, as a map of heap arrays, or nil when the structure holds none.
     `opts` carries what an implementer needs to build them — the roots take `:remap`, an
-    `int[]` from the in-RAM dictionary's term ids to the durable ones; the trie reads
+    `int[]` from the in-RAM dictionary's term ids to the durable ones; the trie fetches
     nothing out of it.")
   (snapshot-install! [x sections]
     "Install sections read back from an image, replacing whatever the structure held.  A

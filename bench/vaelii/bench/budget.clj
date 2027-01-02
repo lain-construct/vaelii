@@ -133,7 +133,7 @@
       (instance? ClassLoader x)))
 
 (def ^:private store-fields
-  "How many entries a map may hold and still be read as a store's **own fields** rather
+  "How many entries a map may hold and still be taken as a store's **own fields** rather
   than as its contents.  `unhandled` descends through the first looking for a handle to
   drop and never through the second: a `DiskRecordStore`'s three `:kinds` and a
   `DiskKvBackend`'s nine slots are small and are where the handles sit; a term index is
@@ -188,7 +188,7 @@
   of our own types, and a small map's values — functions dropped, since a function is
   opaque to `vals` anyway and walking one is the hazard `data-roots` names.
 
-  A map is descended only while it is small enough to read as a store's **own fields**
+  A map is descended only while it is small enough to be taken as a store's **own fields**
   rather than as its contents (`store-fields`); a type is descended whatever its arity,
   because a `deftype`'s fields are its shape and there are never many."
   [x]
@@ -565,7 +565,7 @@
   The hot-record cache is an LRU of `vaelii.disk.cache` records per kind
   (`config/disk-cache-capacity`, default 65,536).  Below that count it fills one-for-one
   with the extent and a fit calls it linear; above it, it does not move.  Sampled across
-  the cap it reads as linear anyway, and the row that cannot exceed tens of megabytes was
+  the cap it means linear anyway, and the row that cannot exceed tens of megabytes was
   multiplied out to **39.15 GB** at 100M — 12% of a total, entirely invented.  A constant
   is not something to infer from samples, so the cap is read from the config it lives in,
   and a run whose sizes never reach it refuses the row instead of guessing past it."
@@ -574,7 +574,7 @@
 (defn- ratio ^double [a b] (/ (double b) (max 1.0 (double a))))
 
 (defn- capped-estimate
-  "`[bytes note]` for a row bounded by `cap` records per kind, read off the largest
+  "`[bytes note]` for a row bounded by `cap` records per kind, derived from the largest
   sample — but only once that sample has saturated the cache, which takes **both** the
   sentexes and the justifications past it, since each kind holds its own LRU."
   [cap {:keys [facts justs]} bytes]
@@ -600,7 +600,7 @@
   what makes it a test, and N-2 of them is a stronger test than one.
 
   Affine is the form a two-point growth check has no name for and drops: a fixed
-  baseline plus a per-fact part reads as neither flat nor linear, and `record store, rest`
+  baseline plus a per-fact part means neither flat nor linear, and `record store, rest`
   sat in that gap at 1.65× against facts at 2.75×."
   [pts target]
   (let [tol     (double growth-tolerance)
@@ -648,7 +648,7 @@
                                     (format "%14s" (fmt-bytes (get-in by-backend [b :mapped-total])))))))
   ;; The rows are measured from their own roots, so anything two of them share is counted
   ;; twice; the KB's own retained heap counts it once.  The gap between them is that
-  ;; sharing, and it is printed rather than reconciled away — a row read as a *share* of
+  ;; sharing, and it is printed rather than reconciled away — a row taken as a *share* of
   ;; the total is only as good as this line is small.
   (println (format "    %-38s %s" "  sum of rows"
                    (str/join "  " (for [b backends]
@@ -746,7 +746,7 @@
                                    (str "NOT EXTRAPOLATED — " why))))))))))
   (println (str "\n  Read the four sizes across, then the shape.  A row that tracks the\n"
                 "  vocabulary is flat; one that tracks the extent is linear; one with a fixed\n"
-                "  baseline over it is affine; one bounded by config is read off its cap.  Each\n"
+                "  baseline over it is affine; one bounded by config is derived from its cap.  Each\n"
                 "  shape is confirmed on every step, and a row that fits none is refused rather\n"
                 "  than multiplied out.\n\n"
                 "  The total is a FLOOR even when no row is refused.  The corpus fixes the\n"

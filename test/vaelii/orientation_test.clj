@@ -42,7 +42,7 @@
 
 (def ^:private derived-composition
   "The composition table computed from `by-axes`: lay out three places every way they can
-  sit on the grid, read off the three directions, and record that r1 ∘ r2 admits r3."
+  sit on the grid, derived from the three directions, and record that r1 ∘ r2 admits r3."
   (delay
     (reduce (fn [tbl [a b c]]
               (update-in tbl [(direction-of a b) (direction-of b c)]

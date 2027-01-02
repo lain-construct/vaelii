@@ -597,7 +597,7 @@
     (v/assert kb (list sick Kid) 'CxWell)
     (is (v/ask? kb (list worried Ann) 'CxWell))))
 
-;; ---- a closed extent: (not (P a)) read as negation as failure ----------
+;; ---- a closed extent: (not (P a)) taken as negation as failure ----------
 
 (tu/deftest-kb a-closed-extent-answers-the-negative-from-the-absence-of-a-positive
   ;; "the months of the year are exactly these twelve"
@@ -1161,7 +1161,7 @@
                            (concat (oi/permutations [:grant :member :rule])
                                    (oi/permutations [:grant :defeat :rule]))))
 
-(tu/deftest-kb an-unknown-closed-extent-guard-follows-the-grant-at-each-reader
+(tu/deftest-kb an-unknown-closed-extent-guard-follows-the-grant-at-each-view-context
   ;; The grant and the rule in CxA, the grant's defeat in CxB below it, and in CxC below
   ;; CxA a stored `(not (asleep K))` beside a second defeat: the firing is believed where
   ;; the grant alone answers the literal and is defeated, as `ask?` reads the literal
@@ -1181,10 +1181,10 @@
            (mapv #(v/ask? kb (list concl K) %) [CxA CxB CxC])
            (mapv #(v/ask? kb (list 'unknown (list 'not (list asleep K))) %) [CxA CxB CxC])))))
 
-(tu/deftest-kb a-closed-extent-antecedent-is-read-at-each-reader-below-its-placement
+(tu/deftest-kb a-closed-extent-antecedent-is-read-at-each-view-context-below-its-placement
   ;; CxA holds the grant, both rules and (kid K).  Below it, CxB holds (asleep K), CxC the
   ;; grant's denial, and CxD the denial beside a stored (not (asleep K)).  Under
-  ;; `neg-at-a?` CxA holds the stored negative too, which answers the literal at each reader.
+  ;; `neg-at-a?` CxA holds the stored negative too, which answers the literal at each view context.
   (doseq [neg-at-a? [false true] below-first? [false true]]
     (tu/with-terms [kid asleep conclf conclb K CxA CxB CxC CxD]
       (let [neg    (list 'not (list asleep K))
@@ -1389,6 +1389,182 @@
                                                           (list asleep '?y))))
                             (list flagged '?x))
                    'CxWell {:direction :forward})))))
+
+(tu/deftest-kb a-nested-forall-desugars-to-the-nested-naf
+  (tu/with-terms [person childOf asleep all_kids_asleep relOf qOf pOf rOf outOf A p q r s t pairOf]
+    (testing "a forall under unknown is the same rule as its hand-written nested NAF"
+      (let [sugar (list 'implies
+                        (list 'and (list person '?x)
+                              (list 'unknown
+                                    (list 'forall '?y
+                                          (list 'implies (list childOf '?x '?y)
+                                                (list asleep '?y)))))
+                        (list all_kids_asleep '?x))
+            nested (list 'implies
+                         (list 'and (list person '?p)
+                               (list 'unknown
+                                     (list 'unknown
+                                           (list 'thereExists '?k
+                                                 (list 'and (list childOf '?p '?k)
+                                                       (list 'unknown (list asleep '?k)))))))
+                         (list all_kids_asleep '?p))]
+        (is (= (sx/sentence-of (sx/sentex sugar 'CxWell))
+               (sx/sentence-of (sx/sentex nested 'CxWell))))
+        (is (= (v/assert kb sugar 'CxWell {:direction :forward})
+               (v/assert kb nested 'CxWell {:direction :forward})))))
+    (testing "a forall in an aggregate census body is the same rule as its nested NAF"
+      (let [sugar (list 'implies
+                        (list 'and (list relOf '?x A)
+                              (list 'agg/count '?n '?v
+                                    (list 'and (list qOf '?v '?x)
+                                          (list 'forall '?w
+                                                (list 'implies (list pOf '?w '?v)
+                                                      (list rOf '?w A))))))
+                        (list outOf '?x '?n))
+            nested (list 'implies
+                         (list 'and (list relOf '?p A)
+                               (list 'agg/count '?m '?u
+                                     (list 'and (list qOf '?u '?p)
+                                           (list 'unknown
+                                                 (list 'thereExists '?k
+                                                       (list 'and (list pOf '?k '?u)
+                                                             (list 'unknown (list rOf '?k A))))))))
+                         (list outOf '?p '?m))]
+        (is (= (sx/sentence-of (sx/sentex sugar 'CxWell))
+               (sx/sentence-of (sx/sentex nested 'CxWell))))
+        (is (= (v/assert kb sugar 'CxWell {:direction :forward})
+               (v/assert kb nested 'CxWell {:direction :forward})))))
+    (testing "a forall inside a wrong-arity stored, monotonic or unknown wrapper desugars too"
+      (doseq [[label wrap] [["stored" 'stored]
+                            ["monotonic" 'monotonic]]]
+        (let [sugar (list 'implies
+                          (list 'and (list p '?x)
+                                (list wrap (list q '?x)
+                                      (list 'forall '?y
+                                            (list 'implies (list r '?y) (list s '?y)))))
+                          (list t '?x))
+              nested (list 'implies
+                           (list 'and (list p '?p)
+                                 (list wrap (list q '?p)
+                                       (list 'unknown
+                                             (list 'thereExists '?k
+                                                   (list 'and (list r '?k)
+                                                         (list 'unknown (list s '?k)))))))
+                           (list t '?p))]
+          (is (= (sx/sentence-of (sx/sentex sugar 'CxWell))
+                 (sx/sentence-of (sx/sentex nested 'CxWell))) label)
+          (is (= (v/assert kb sugar 'CxWell {:direction :forward})
+                 (v/assert kb nested 'CxWell {:direction :forward})) label)))
+      (let [sugar (list 'implies
+                        (list 'and (list pairOf '_ '?x)
+                              (list 'unknown (list q '?x)
+                                    (list 'forall '_
+                                          (list 'implies (list r '_) (list s '_)))))
+                        (list t '?x))
+            nested (list 'implies
+                         (list 'and (list pairOf '_ '?p)
+                               (list 'unknown (list q '?p)
+                                     (list 'unknown
+                                           (list 'thereExists '_
+                                                 (list 'and (list r '_)
+                                                       (list 'unknown (list s '_)))))))
+                         (list t '?p))]
+        (is (= (sx/sentence-of (sx/sentex sugar 'CxWell))
+               (sx/sentence-of (sx/sentex nested 'CxWell)))
+            "wrong-arity unknown")
+        (is (= (v/assert kb sugar 'CxWell {:direction :forward})
+               (v/assert kb nested 'CxWell {:direction :forward}))
+            "wrong-arity unknown")))))
+
+(tu/deftest-kb a-nested-forall-binder-is-local
+  (tu/with-terms [person childOf asleep flagged relOf qOf pOf rOf outOf A B C]
+    (let [assert-type (fn [sentence]
+                        (try (v/assert kb sentence 'CxWell {:direction :forward}) nil
+                             (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
+          check-types (fn [sentence] (mapv :type (v/check kb sentence 'CxWell)))]
+      (testing "a forall under unknown whose binder names another antecedent is refused"
+        (let [sentence (list 'implies
+                             (list 'and (list person '?x)
+                                   (list 'unknown
+                                         (list 'forall '?y
+                                               (list 'implies (list childOf '?x '?y)
+                                                     (list asleep '?y))))
+                                   (list asleep '?y))
+                             (list flagged '?x))]
+          (is (= :quantifier-not-local (assert-type sentence)))
+          (is (= [:quantifier-not-local] (check-types sentence)))))
+      (testing "a forall in an aggregate census body whose binder escapes into an exception is refused"
+        (let [sentence (list 'exceptWhen
+                             (list rOf '?w B)
+                             (list 'implies
+                                   (list 'and (list relOf '?x A)
+                                         (list 'agg/count '?n '?v
+                                               (list 'and (list qOf '?v '?x)
+                                                     (list 'forall '?w
+                                                           (list 'implies (list pOf '?w '?v)
+                                                                 (list rOf '?w A))))))
+                                   (list outOf '?x '?n)))]
+          (is (= :quantifier-not-local (assert-type sentence)))
+          (is (= [:quantifier-not-local] (check-types sentence)))))
+      (testing "a forall in an aggregate census body whose binder escapes into another antecedent is refused"
+        (let [sentence (list 'implies
+                             (list 'and (list relOf '?x A)
+                                   (list 'agg/count '?n '?v
+                                         (list 'and (list qOf '?v '?x)
+                                               (list 'forall '?w
+                                                     (list 'implies (list pOf '?w '?v)
+                                                           (list rOf '?w A)))))
+                                   (list rOf '?w B))
+                             (list outOf '?x '?n '?w))]
+          (is (= :quantifier-not-local (assert-type sentence)))
+          (is (= [:quantifier-not-local] (check-types sentence)))))
+      (testing "the handle-exception path refuses the same binder"
+        (let [rule (list 'implies
+                         (list 'and (list relOf '?x A)
+                               (list 'agg/count '?n '?v
+                                     (list 'and (list qOf '?v '?x)
+                                           (list 'forall '?w
+                                                 (list 'implies (list pOf '?w '?v)
+                                                       (list rOf '?w A))))))
+                         (list outOf '?x '?n))
+              h (v/assert kb rule 'CxWell {:direction :forward})
+              meta (list 'exceptWhen (list rOf '?w B) (sx/sentex-handle h))]
+          (is (= :quantifier-not-local
+                 (try (v/assert kb meta 'CxWell) nil
+                      (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))
+          (is (= [:quantifier-not-local] (check-types meta))))))))
+
+(tu/deftest-kb a-malformed-nested-forall-is-refused
+  (tu/with-terms [person asleep flagged]
+    (doseq [[label sentence]
+            [["under unknown"
+              (list 'implies
+                    (list 'and (list person '?x)
+                          (list 'unknown (list 'forall '?y (list asleep '?y))))
+                    (list flagged '?x))]
+             ["in an exception query"
+              (list 'exceptWhen
+                    (list 'unknown (list 'forall '?y (list asleep '?y)))
+                    (list 'implies (list person '?x) (list flagged '?x)))]
+             ["under set/oneJustificationRule"
+              (list 'set/oneJustificationRule
+                    (list 'implies
+                          (list 'and (list person '?x)
+                                (list 'unknown (list 'forall '?y (list asleep '?y))))
+                          (list flagged '?x)))]
+             ["wrong-arity forall under set/oneJustificationRule"
+              (list 'set/oneJustificationRule
+                    (list 'implies
+                          (list 'and (list person '?x) (list 'forall '?y))
+                          (list flagged '?x)))]
+             ["in a priority soft constraint consequent"
+              (list 'set/softConstraint 2
+                    (list 'implies (list person '?x) (list 'forall '?y (list asleep '?y))))]]]
+      (testing label
+        (is (= :not-well-formed
+               (try (v/assert kb sentence 'CxWell {:direction :forward}) nil
+                    (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))
+        (is (= [:not-well-formed] (mapv :type (v/check kb sentence 'CxWell))))))))
 
 (tu/deftest-kb forall-is-not-assertible
   (tu/with-terms [childOf asleep Bob Kid]
@@ -1655,9 +1831,9 @@
         (is (not (v/ask? kb (list rr Aa) CxSubA))))
       (v/retract! kb h))))
 
-;; ---- asked again at every reader below the placement --------------------
+;; ---- asked again at every view context below the placement --------------------
 
-(tu/deftest-kb an-unknown-is-asked-again-at-a-reader-below-the-placement
+(tu/deftest-kb an-unknown-is-asked-again-at-a-view-context-below-the-placement
   ;; CxA: pp & unknown(qq) => rr, (pp Aa).  CxB sees CxA: (ss Aa) and rr & ss => tt.
   (tu/with-terms [pp qq rr ss tt Aa CxA CxB]
     (v/assert kb (list 'genlCx CxB CxA) 'CxUniverse {:strength :monotonic})
@@ -1679,7 +1855,7 @@
         (v/retract! kb h))
       (is (= [true true true true] (reads))))))
 
-(tu/deftest-kb an-exceptWhen-is-asked-again-at-a-reader-below-the-placement
+(tu/deftest-kb an-exceptWhen-is-asked-again-at-a-view-context-below-the-placement
   (tu/with-terms [bird penguin flies Opus CxA CxB]
     (v/assert kb (list 'genlCx CxB CxA) 'CxUniverse {:strength :monotonic})
     (v/assert kb (list 'exceptWhen (list penguin '?x)
@@ -1727,10 +1903,10 @@
                      (:goals (prof/snapshot))
                      (finally (prof/stop)))]
       (is (not-any? #(= qq (first %)) (keys goals))
-          "CxN sees what CxA sees and nothing more, so the guard reads as it does at CxA"))
+          "CxN sees what CxA sees and nothing more, so the guard treats as it does at CxA"))
     (is (v/believed? kb (v/handle-of kb (list rr Aa) CxA) CxN))))
 
-(tu/deftest-kb an-except-and-an-unknown-withdraw-one-firing-at-one-reader-independently
+(tu/deftest-kb an-except-and-an-unknown-withdraw-one-firing-at-one-view-context-independently
   (tu/with-terms [pp qq rr Aa CxA CxB]
     (v/assert kb (list 'genlCx CxB CxA) 'CxUniverse {:strength :monotonic})
     (v/assert kb (list 'implies (list 'and (list pp '?x) (list 'unknown (list qq '?x)))
@@ -1817,7 +1993,7 @@
                   [(if (= 1 (count (:antecedents (v/justification kb jid)))) :g :h) r]))
         (v/justification-verdicts kb f ctx)))
 
-(tu/deftest-kb the-verdicts-name-the-justification-a-guard-defeat-covers-at-each-reader
+(tu/deftest-kb the-verdicts-name-the-justification-a-guard-defeat-covers-at-each-view-context
   (doseq [kind [:except :unknown]]
     (testing kind
       (is (= [{:g :supports :h :supports} {:g :guard :h :supports} #{}]
@@ -2209,7 +2385,7 @@
 
 (tu/deftest-kb a-lookup-budget-keeps-unknown-rather-than-inverting-it
   ;; dropping `UnknownProver` past the cap would not under-report: an empty result for
-  ;; `(unknown S)` reads as "S is derivable" (docs/anytime.md)
+  ;; `(unknown S)` means "S is derivable" (docs/anytime.md)
   (tu/with-terms [flies Tweety]
     (let [g (list 'unknown (list flies Tweety))]
       (is (v/ask? kb g 'CxWell) "S is not derivable, so (unknown S) holds")

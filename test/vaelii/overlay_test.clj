@@ -249,7 +249,7 @@
     (v/clear! base)))
 
 (deftest a-fork-answers-the-bases-excepts-and-defeats
-  ;; The excepts and defeats are read off the index, so a fork reads its base's through
+  ;; The excepts and defeats are derived from the index, so a fork reads its base's through
   ;; the merged contents.
   (let [base (doto (v/open-kb {:backend :memory :space [::except-base] :recover? false})
                (v/clear!))]
@@ -1329,7 +1329,7 @@
 
 (deftest a-durable-base-under-a-moved-key-layout-is-refused-rather-than-mounted
   ;; `open-kb`'s layout check reads the *fork's* directory, so a base named by `:base` opts
-  ;; slips past it — and a mounted index whose key shape moved reads as populated while
+  ;; slips past it — and a mounted index whose key shape moved means populated while
   ;; every query whose keys moved answers nothing.  The repair the layout check makes elsewhere is
   ;; a clear-and-rebuild, which is a write, and a base is mounted read-only: so this arm
   ;; refuses and names the directory to open as a KB of its own first.
@@ -1445,7 +1445,7 @@
         (tu/rm-rf! dir)
         (v/clear! base)))))
 
-;; ---- what the capability entry points read off a fork ----------------------------
+;; ---- what the capability entry points derived from a fork ----------------------------
 ;; A fork's record store is a decorator over two others, so the two OPTIONAL capabilities
 ;; a base may carry have to reach it or be lost at the protocol: the `Tallying` samplers
 ;; `open-kb` asks before the KB has answered anything, and the `Prefetching` hint a
@@ -2457,6 +2457,254 @@
           (v/merge! f)
           (is (empty? (v/sentexes-matching base (list tmp_cat '?x) CxTmpP)))
           (is (empty? (v/sentexes-matching base (list tmp_pet '?x) CxTmpP))))
+        (finally (v/close! f) (tu/drop-space! sp))))))
+
+(deftest two-forks-written-on-two-threads-merge-sequentially-to-both-writes
+  (tu/with-terms [tmp_dog tmp_cat Muffet Tom CxTmpP]
+    (let [[ref rsp] (follow-base)]
+      (try
+        (v/assert ref (list tmp_dog Muffet) CxTmpP {:strength :monotonic})
+        (v/assert ref (list tmp_cat Tom) CxTmpP {:strength :monotonic})
+        (doseq [order [:f1-first :f2-first]]
+          (let [[base sp] (follow-base)
+                f1 (v/fork base)
+                f2 (v/fork base)]
+            (try
+              (let [before (base-snapshot base)
+                    go     (promise)
+                    a      (future @go (v/assert f1 (list tmp_dog Muffet) CxTmpP
+                                                 {:strength :monotonic}))
+                    b      (future @go (v/assert f2 (list tmp_cat Tom) CxTmpP
+                                                 {:strength :monotonic}))]
+                (deliver go true)
+                (let [h1 (deref a 10000 :timeout)
+                      h2 (deref b 10000 :timeout)]
+                  (is (integer? h1))
+                  (is (integer? h2))
+                  (is (not= h1 h2))
+                  (is (= #{(list tmp_dog Muffet)}
+                         (sentences (v/sentexes-matching f1 (list tmp_dog '?x) CxTmpP))))
+                  (is (empty? (v/sentexes-matching f1 (list tmp_cat '?x) CxTmpP)))
+                  (is (= #{(list tmp_cat Tom)}
+                         (sentences (v/sentexes-matching f2 (list tmp_cat '?x) CxTmpP))))
+                  (is (empty? (v/sentexes-matching f2 (list tmp_dog '?x) CxTmpP)))
+                  (is (= before (base-snapshot base)))
+                  (if (= order :f1-first)
+                    (do (v/merge! f1) (v/merge! f2))
+                    (do (v/merge! f2) (v/merge! f1)))
+                  (is (= #{(list tmp_dog Muffet)}
+                         (sentences (v/sentexes-matching base (list tmp_dog '?x) CxTmpP))))
+                  (is (= #{(list tmp_cat Tom)}
+                         (sentences (v/sentexes-matching base (list tmp_cat '?x) CxTmpP))))
+                  (is (= h1 (v/handle-of base (list tmp_dog Muffet) CxTmpP)))
+                  (is (= h2 (v/handle-of base (list tmp_cat Tom) CxTmpP)))
+                  (is (= 2 (long (v/count-in-context base CxTmpP))))
+                  (is (= 2 (long (v/sentex-count base))))
+                  (is (= (beliefs ref) (beliefs base)))
+                  (is (= (premises ref) (premises base)))))
+              (finally (v/close! f1) (v/close! f2) (tu/drop-space! sp)))))
+        (finally (tu/drop-space! rsp))))))
+
+(deftest a-sentence-asserted-in-both-forks-keeps-the-first-merged-handle
+  (tu/with-terms [tmp_dog Rex CxTmpP]
+    (doseq [order [:f1-first :f2-first]]
+      (let [[base sp] (follow-base)
+            f1 (v/fork base)
+            f2 (v/fork base)]
+        (try
+          (let [h1 (v/assert f1 (list tmp_dog Rex) CxTmpP {:strength :monotonic})
+                h2 (v/assert f2 (list tmp_dog Rex) CxTmpP {:strength :monotonic})
+                [first second first-h] (if (= order :f1-first) [f1 f2 h1] [f2 f1 h2])]
+            (is (not= h1 h2))
+            (is (= 1 (:sentexes (v/merge! first))))
+            (let [r2 (v/merge! second)]
+              (is (zero? (:sentexes r2)))
+              (is (= 1 (:overrides r2))))
+            (is (= [[first-h (list tmp_dog Rex)]]
+                   (mapv (juxt :id :sentence) (v/find-sentexes base Rex))))
+            (is (= first-h (v/handle-of base (list tmp_dog Rex) CxTmpP)))
+            (is (= first-h (v/handle-of first (list tmp_dog Rex) CxTmpP)))
+            (is (= first-h (v/handle-of second (list tmp_dog Rex) CxTmpP)))
+            (is (v/believed? base first-h))
+            (is (= 1 (count (v/sentexes-matching base (list tmp_dog '?x) CxTmpP))))
+            (is (= #{(list tmp_dog Rex)}
+                   (sentences (v/sentexes-matching base (list tmp_dog '?x) CxTmpP))))
+            (is (= 1 (long (v/count-in-context base CxTmpP))))
+            (is (= 1 (long (v/sentex-count base))))
+            (is (= 1 (long (v/count-with-functor base tmp_dog)))))
+          (finally (v/close! f1) (v/close! f2) (tu/drop-space! sp)))))))
+
+(deftest contradicting-premises-merged-from-two-forks-match-a-base-holding-both
+  (tu/with-terms [tmpLikes Ann Bob CxTmpP]
+    (let [pos      (list tmpLikes Ann Bob)
+          neg      (list 'not (list tmpLikes Ann Bob))
+          ref-base (fn [forms]
+                     (let [[base sp] (follow-base)]
+                       (try
+                         (doseq [[form opts] forms]
+                           (v/assert base form CxTmpP opts))
+                         {:beliefs (beliefs base) :premises (premises base)}
+                         (finally (tu/drop-space! sp)))))
+          refs     [(ref-base [[pos {}] [neg {:strength :monotonic}]])
+                    (ref-base [[neg {:strength :monotonic}] [pos {}]])]]
+      (doseq [order [:f1-first :f2-first]]
+        (let [[base sp] (follow-base)
+              f1 (v/fork base)
+              f2 (v/fork base)]
+          (try
+            (v/assert f1 pos CxTmpP)
+            (v/assert f2 neg CxTmpP {:strength :monotonic})
+            (if (= order :f1-first)
+              (do (v/merge! f1) (v/merge! f2))
+              (do (v/merge! f2) (v/merge! f1)))
+            (let [hp (v/handle-of base pos CxTmpP)
+                  hn (v/handle-of base neg CxTmpP)]
+              (is (some? hp))
+              (is (some? hn))
+              (is (= 2 (count (v/find-sentexes base Ann))))
+              (is (v/believed? base hn))
+              (is (not (v/believed? base hp)))
+              (is (empty? (v/sentexes-matching base (list tmpLikes '?x '?y) CxTmpP)))
+              (is (= #{neg}
+                     (sentences (v/sentexes-matching base
+                                                     (list 'not (list tmpLikes '?x '?y))
+                                                     CxTmpP)))))
+            (doseq [ref refs]
+              (is (= (:beliefs ref) (beliefs base)))
+              (is (= (:premises ref) (premises base))))
+            (finally (v/close! f1) (v/close! f2) (tu/drop-space! sp))))))))
+
+(deftest the-last-merge-s-record-is-the-base-s-at-a-handle-both-forks-override
+  (tu/with-terms [tmp_dog Muffet Rex CxTmpP]
+    (doseq [order [:strength-last :content-last]]
+      (let [[base sp] (follow-base)
+            fs (v/fork base)
+            fc (v/fork base)]
+        (try
+          (let [h (v/assert base (list tmp_dog Muffet) CxTmpP)]
+            (v/assert fs (list tmp_dog Muffet) CxTmpP {:strength :monotonic})
+            (p/put-sentex (:records fc) ; an override at h with a different sentence
+                          (assoc (p/get-sentex (:records base) h)
+                                 :sentence (list tmp_dog Rex)))
+            (is (= :monotonic (:strength (p/get-sentex (:overlay (:records fs)) h))))
+            (is (= (list tmp_dog Rex) (:sentence (p/get-sentex (:overlay (:records fc)) h))))
+            (let [[first-fork last-fork] (if (= order :strength-last) [fc fs] [fs fc])
+                  record-of (fn [f] (select-keys (p/get-sentex (:overlay (:records f)) h)
+                                                 [:sentence :context :strength]))
+                  first-record (record-of first-fork)
+                  last-record (record-of last-fork)]
+              (v/merge! first-fork)
+              (is (= first-record (select-keys (p/get-sentex (:records base) h)
+                                               [:sentence :context :strength])))
+              (v/merge! last-fork)
+              (is (= last-record (select-keys (p/get-sentex (:records base) h)
+                                              [:sentence :context :strength])))
+              (is (= (if (= order :strength-last) :monotonic :default)
+                     (p/premise-strength (:records base) h)))
+              (is (= h (v/handle-of base (:sentence last-record) CxTmpP)))
+              (is (v/believed? base h))
+              (is (= #{(:sentence last-record)}
+                     (sentences (v/sentexes-matching base (list tmp_dog '?x) CxTmpP))))
+              (is (= 1 (long (v/count-in-context base CxTmpP))))
+              (is (= 1 (long (v/sentex-count base))))))
+          (finally (v/close! fs) (v/close! fc) (tu/drop-space! sp)))))))
+
+(deftest a-retraction-and-an-override-at-one-handle-keep-their-merge-order-outcome
+  (tu/with-terms [tmp_dog Muffet CxTmpP]
+    (doseq [order [:retract-first :override-first]]
+      (let [[base sp] (follow-base)
+            fa (v/fork base)
+            fb (v/fork base)]
+        (try
+          (let [h (v/assert base (list tmp_dog Muffet) CxTmpP)]
+            (v/retract! fa h)
+            (v/assert fb (list tmp_dog Muffet) CxTmpP {:strength :monotonic})
+            (if (= order :retract-first)
+              (do (v/merge! fa) (v/merge! fb))
+              (do (v/merge! fb) (v/merge! fa)))
+            (if (= order :retract-first)
+              (testing "retraction merged first"
+                (let [r (p/get-sentex (:records base) h)]
+                  (is (= (list tmp_dog Muffet) (:sentence r)))
+                  (is (= :monotonic (:strength r)))
+                  (is (v/believed? base h))
+                  (is (= h (v/handle-of base (list tmp_dog Muffet) CxTmpP)))
+                  (is (= #{(list tmp_dog Muffet)}
+                         (sentences (v/sentexes-matching base (list tmp_dog '?x) CxTmpP))))
+                  (is (= 1 (long (v/count-in-context base CxTmpP))))))
+              (testing "override merged first"
+                (is (nil? (p/get-sentex (:records base) h)))
+                (is (nil? (v/handle-of base (list tmp_dog Muffet) CxTmpP)))
+                (is (empty? (v/sentexes-matching base (list tmp_dog '?x) CxTmpP)))
+                (is (zero? (long (v/count-in-context base CxTmpP))))
+                (is (zero? (long (v/sentex-count base)))))))
+          (finally (v/close! fa) (v/close! fb) (tu/drop-space! sp)))))))
+
+(deftest a-sibling-fork-writing-during-a-merge-keeps-its-write-and-applies-the-merge
+  (tu/with-terms [tmp_dog tmp_cat Muffet Tom CxTmpP]
+    (let [[base sp] (follow-base)
+          f1 (v/fork base)
+          f2 (v/fork base)]
+      (try
+        (v/assert f1 (list tmp_dog Muffet) CxTmpP {:strength :monotonic})
+        (let [entered (promise)
+              release (promise)
+              orig    ostore/rebase!
+              mt      (future
+                        (with-redefs [ostore/rebase!
+                                      (fn [rs refill]
+                                        (deliver entered true)
+                                        @release
+                                        (orig rs refill))]
+                          (v/merge! f1)))]
+          (try
+            (is (= true (deref entered 5000 :timeout))) ; the merge wrote the base and paused
+            (let [h2 (v/assert f2 (list tmp_cat Tom) CxTmpP {:strength :monotonic})]
+              (is (integer? h2))
+              (is (= #{(list tmp_dog Muffet)}
+                     (sentences (v/sentexes-matching f2 (list tmp_dog '?x) CxTmpP))))
+              (is (= #{(list tmp_cat Tom)}
+                     (sentences (v/sentexes-matching f2 (list tmp_cat '?x) CxTmpP))))
+              (is (= 2 (long (v/count-in-context f2 CxTmpP))))
+              (is (empty? (v/sentexes-matching base (list tmp_cat '?x) CxTmpP))))
+            (finally (deliver release true)))
+          (is (= 1 (:sentexes (deref mt 5000 :timeout)))))
+        (is (= 1 (:sentexes (v/merge! f2))))
+        (is (= #{(list tmp_dog Muffet)}
+               (sentences (v/sentexes-matching base (list tmp_dog '?x) CxTmpP))))
+        (is (= #{(list tmp_cat Tom)}
+               (sentences (v/sentexes-matching base (list tmp_cat '?x) CxTmpP))))
+        (is (= 2 (long (v/count-in-context base CxTmpP))))
+        (is (= 2 (long (v/sentex-count base))))
+        (finally (v/close! f1) (v/close! f2) (tu/drop-space! sp))))))
+
+(deftest a-fork-reused-after-merge-follows-the-base-and-merges-again
+  (tu/with-terms [tmp_dog tmp_cat Muffet Tom Rex CxTmpP]
+    (let [[base sp] (follow-base)
+          f (v/fork base)]
+      (try
+        (let [h1 (v/assert f (list tmp_dog Muffet) CxTmpP {:strength :monotonic})]
+          (is (= 1 (:sentexes (v/merge! f))))
+          (is (empty? (p/sentex-ids (:overlay (:records f)))))
+          (is (empty? (p/justification-ids (:overlay (:records f)))))
+          (is (= #{(list tmp_dog Muffet)}
+                 (sentences (v/sentexes-matching f (list tmp_dog '?x) CxTmpP))))
+          (is (= h1 (v/handle-of f (list tmp_dog Muffet) CxTmpP)))
+          (is (= 1 (long (v/count-in-context f CxTmpP))))
+          (v/assert base (list tmp_cat Tom) CxTmpP {:strength :monotonic})
+          (is (= #{(list tmp_cat Tom)}
+                 (sentences (v/sentexes-matching f (list tmp_cat '?x) CxTmpP))))
+          (let [h2 (v/assert f (list tmp_dog Rex) CxTmpP {:strength :monotonic})]
+            (is (= 3 (long (v/count-in-context f CxTmpP))))
+            (is (= 1 (:sentexes (v/merge! f))))
+            (is (empty? (p/sentex-ids (:overlay (:records f)))))
+            (is (= #{(list tmp_dog Muffet) (list tmp_dog Rex)}
+                   (sentences (v/sentexes-matching base (list tmp_dog '?x) CxTmpP))))
+            (is (= #{(list tmp_cat Tom)}
+                   (sentences (v/sentexes-matching base (list tmp_cat '?x) CxTmpP))))
+            (is (= 3 (long (v/count-in-context base CxTmpP))))
+            (is (= h1 (v/handle-of base (list tmp_dog Muffet) CxTmpP)))
+            (is (= h2 (v/handle-of base (list tmp_dog Rex) CxTmpP)))))
         (finally (v/close! f) (tu/drop-space! sp))))))
 
 (deftest a-write-inside-a-reading-applies-pending-base-deltas

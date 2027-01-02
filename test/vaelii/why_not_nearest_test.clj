@@ -4,7 +4,7 @@
   "`why-not`'s `{:nearest n}`: which rule nearly fired, and what it was still waiting for.
 
   `:not-stored` is the emptiest answer the entry point has — no handle, no support, no defeat —
-  and it is the one a reader whose rule was *supposed* to conclude the goal gets.  What
+  and it is the one a view context whose rule was *supposed* to conclude the goal gets.  What
   they need next is the antecedent they have not asserted, and these tests are about
   getting that named.
 
@@ -136,7 +136,7 @@
       (is (not (contains? (v/why-not kb (list goal A B) CxOff {:nearest 0}) :nearest))))))
 
 (tu/deftest-kb a-nearest-that-is-not-a-count-is-refused-rather-than-read-as-no-request
-  ;; `{:nearest "3"}` read as no request answered the ordinary `:not-stored`, which is
+  ;; `{:nearest "3"}` taken as no request answered the ordinary `:not-stored`, which is
   ;; exactly what a goal no rule concludes gives — the silence the key check refuses for a
   ;; misspelt key, here for a mistyped value.  Zero stays the request for nothing.
   (tu/with-terms [p goal A B CxOff]

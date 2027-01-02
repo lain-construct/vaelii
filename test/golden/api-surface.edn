@@ -277,6 +277,7 @@
   describe "[[kb term] [kb term context] [kb term context opts]]",
   describe-opt-keys [:limit],
   digest "[[kb handle] [kb sentence context]]",
+  digest-handles "[[kb digest]]",
   digest? "[[x]]",
   digests "[[kb handles] [kb handles opts]]",
   direct-genls "[[kb t] [kb t context]]",
@@ -299,6 +300,7 @@
   export-text! "[[kb dir] [kb dir opts]]",
   exposed-clashes "[[kb]]",
   filed-violations "[[kb]]",
+  find-by-semantic-key "[[kb key] [kb key opts]]",
   find-sentexes "[[kb term]]",
   find-sentexes-all "[[kb terms]]",
   find-terms "[[kb q] [kb q opts]]",
@@ -397,6 +399,8 @@
   representative "[[kb term] [kb term context]]",
   request-stop! "[[kb]]",
   reset-settle-stats! "[[kb]]",
+  resolve-equality-requirement
+  "[[kb requirement] [kb requirement opts]]",
   rests-on "[[j]]",
   resume "[[partial budget]]",
   retract! "[[kb handle] [kb handle opts]]",
@@ -407,6 +411,11 @@
   search-tree "[[kb goal] [kb goal context] [kb goal context opts]]",
   search-tree-opt-keys [:max-depth :max-ms :node-budget :strategy],
   sees? "[[kb k y]]",
+  semantic-key "[[kb sentence context] [kb sentence context opts]]",
+  semantic-key-digest
+  "[[kb sentence context] [kb sentence context opts]]",
+  semantic-key-facts
+  "[[kb sentence context] [kb sentence context opts]]",
   sentence-of "[[sx]]",
   sentex "[[kb handle]]",
   sentex-count "[[kb]]",
@@ -442,6 +451,8 @@
   term-expression "[[kb term]]",
   term-role "[[term]]",
   terms "[[kb]]",
+  theory-digests "[[kb]]",
+  theory-root "[[kb] [kb opts]]",
   try-assert
   "[[kb sentence] [kb sentence context] [kb sentence context opts]]",
   types "[[kb] [kb context]]",

@@ -36,7 +36,7 @@
             [vaelii.test-util :as tu]))
 
 (defn- arg-reads-at-width
-  "The argument-family index reads (`:argument-root` + `:argument-slot`) that answering the
+  "The argument-family index fetches (`:argument-root` + `:argument-slot`) that answering the
   broad query `(broadRel A ?y)` costs under `lead`, over an isolated KB whose `broadRel`
   has `width` sub-predicates and whose `A` holds two believed postings.  Builds the KB
   outside the instrument and measures only the realized retrieval — `doall`, so `:scoped`'s
@@ -79,7 +79,7 @@
   ;; Written after measuring, and it says less than it first looked like it would: this
   ;; file's own two bindings already decide everything its query shape reads, and no
   ;; switch outside them moves the number.  `*arg-root-retrieval*` is the one that looks
-  ;; like it should — it is what moves a read off `:argument-root`, the family summed
+  ;; like it should — it is what moves a read from `:argument-root`, the family summed
   ;; above — and it decides whether the `:arg-roots` path runs for a ground argument STUCK
   ;; BEHIND A VARIABLE.  `(lscBroadRel LscA ?y)` binds its first argument, so it is not that shape
   ;; and the switch never applies.

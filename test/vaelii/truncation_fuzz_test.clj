@@ -63,7 +63,7 @@
   kb)
 
 (defn- contents
-  "Every stored sentex as `[sentence context]` strings — read off the **records**, not
+  "Every stored sentex as `[sentence context]` strings — derived from the **records**, not
   through belief, since a truncated store may open with nothing recovered and still be
   perfectly readable."
   [kb]

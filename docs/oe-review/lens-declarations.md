@@ -98,7 +98,7 @@ Source: [`docs/oe-defenses.md` § `transitiveInArg` points the way Cyc's does](.
 >
 > **Instead:** each name carries the direction of the Cyc predicate it matches, and a test asserts the direction each carries along `genl`.
 >
-> **Why:** readers arrive from Cyc's documentation. A predicate whose name matches Cyc's and whose direction is opposite gets used backwards, and the result is a KB that derives the wrong memberships with no error. Apart from Cyc, this direction is also the one most readers expect the name to mean.
+> **Why:** people arrive from Cyc's documentation. A predicate whose name matches Cyc's and whose direction is opposite gets used backwards, and the result is a KB that derives the wrong memberships with no error. Apart from Cyc, this direction is also the one most people expect the name to mean.
 
 ### D06: defence: An event's doer is causal, and an intentional doer is an agent
 
@@ -134,7 +134,7 @@ Source: [README.md](README.md#principles-with-no-upstream-chapter).
 
 Source: [README.md](README.md#principles-with-no-upstream-chapter).
 
-> arg derives; a write is never refused. A test asserting an :arg-type / :arg-genl conviction must test the constraint-only reading (check), not the default.
+> A test of an `:arg-type` or `:arg-genl` conviction must use the constraint-only reading. For example, call `tu/check-or-conviction` inside `tu/without-entailing`. The default reading derives types. `v/check` alone can miss a conviction that holds a stored fact inert.
 
 ### B13: one test fixture per filler kind
 
@@ -273,7 +273,7 @@ Source: [`docs/taxonomy.md` § Two argument constraints](../taxonomy.md#two-argu
 > the first, a `type_relation_predicate` the second
 
 > **A position the predicate does not have** — `(arg parentOf 5 animal)` where
->   `parentOf` is declared binary. The constraint would never fire, so it reads as
+>   `parentOf` is declared binary. The constraint would never fire, so it means
 >   enforced while enforcing nothing.
 
 ### Y11: taxonomy.md: What is cached; what each constraint does in each arrival order
@@ -381,7 +381,7 @@ Pass:
 
 ### DC4: a metatype whose genl chain forbids the term's arity
 
-`core.txt` states `(genl instance_relation_predicate binary_predicate)`, so only an arity-2 predicate can be an `instance_relation_predicate`.
+`core.txt` derives `(genl instance_relation_predicate binary_predicate)` from `(separatedByType binary_predicate relation_kind)`, so only an arity-2 predicate can be an `instance_relation_predicate`.
 
 Flag:
 

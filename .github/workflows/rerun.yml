@@ -1,9 +1,9 @@
 name: rerun
 
-# A `/rerun` comment on a pull request reruns the failed jobs of that pull
-# request's runs at its head commit. GitHub lets only an account with write
-# access rerun a run, so without this workflow a contributor whose shard failed
-# on a runner fault waits on a maintainer.
+# A `/rerun` or `/rerunall` comment on a pull request reruns that pull request's
+# failed or cancelled workflow runs at its head commit. GitHub lets only an
+# account with write access rerun a run, so without this workflow a contributor
+# whose shard failed on a runner fault waits on a maintainer.
 #
 # `issue_comment`, not a `/rerun` label: a fork's author cannot label a pull
 # request, and a fork's `pull_request` token is read-only, so it cannot hold
@@ -11,9 +11,13 @@ name: rerun
 # branch and runs with the base repository's token. That token is safe here
 # because the job checks out nothing: no code from the pull request runs beside it.
 #
-# The action calls `reRunWorkflowFailedJobs` on each failed or cancelled run of
-# the pull request's head commit, so one red shard reruns that shard and the
-# `memory` or `disk` job that needs it, and nothing else.
+# `/rerun` posts to the run's `rerun-failed-jobs` endpoint on each failed or
+# cancelled run of the pull request's head commit, so one red shard reruns that
+# shard and the `memory` or `disk` job that needs it, and nothing else.
+# `/rerunall` posts to the run's `rerun` endpoint on the same runs, which reruns
+# every job in them, including the jobs that passed: a summary job such as
+# `weights` downloads the timing artifacts of passed jobs, so rerunning only
+# the failed job downloads the same artifacts again.
 #
 # The pull request's author and the repository's owners, members and
 # collaborators can trigger it. Any other commenter is skipped, because a public
@@ -27,7 +31,7 @@ on:
 
 permissions: {}
 
-# One rerun request per pull request at a time; a second `/rerun` waits for the
+# One rerun request per pull request at a time; a second comment waits for the
 # first rather than racing it on the same runs.
 concurrency:
   group: rerun-${{ github.event.issue.number }}
@@ -39,13 +43,44 @@ jobs:
     if: >-
       github.repository_owner == 'vaelii' &&
       github.event.issue.pull_request &&
-      github.event.comment.body == '/rerun' &&
+      (github.event.comment.body == '/rerun' || github.event.comment.body == '/rerunall') &&
       (github.event.comment.user.login == github.event.issue.user.login ||
        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: write  # reRunWorkflowFailedJobs
+      actions: write  # rerun workflow runs
       pull-requests: read  # pulls.get, for the head commit
     steps:
-      - uses: int128/rerun-workflows-action@f691f1b4f203ad1b3f41ec95c81f2a2308220edd  # v1.19.0
+      - name: Rerun the pull request's runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          case "$BODY" in
+            /rerun) endpoint=rerun-failed-jobs ;;
+            /rerunall) endpoint=rerun ;;
+            *) echo "unexpected command: $BODY" >&2; exit 1 ;;
+          esac
+          sha=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)
+          runs=$(gh api --paginate \
+            "repos/$GH_REPO/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+            --jq '.workflow_runs[]
+                  | select(.status == "completed")
+                  | select(.conclusion == "failure" or .conclusion == "cancelled")
+                  | select(.path != ".github/workflows/rerun.yml")
+                  | "\(.id)\t\(.name)\t\(.conclusion)\t\(.html_url)"')
+          if [ -z "$runs" ]; then
+            echo "no failed or cancelled pull_request runs for $sha"
+            exit 0
+          fi
+          failed=0
+          while IFS=$'\t' read -r id name conclusion url; do
+            echo "rerun $name ($conclusion): $url"
+            gh api -X POST "repos/$GH_REPO/actions/runs/$id/$endpoint" \
+              || { echo "::error::could not rerun $name: $url" >&2; failed=1; }
+          done <<< "$runs"
+          exit "$failed"

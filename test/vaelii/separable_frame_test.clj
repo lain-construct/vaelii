@@ -112,7 +112,7 @@
 
 (deftest a-scoped-frame-answers-what-the-whole-scoped-closure-answers
   ;; the forest above, `genl` edges only a child context sees, and `except`s in a context
-  ;; below it hiding some of them: each reader sees another hierarchy
+  ;; below it hiding some of them: each view context sees another hierarchy
   (let [rnd    (java.util.Random. 1618)
         seen   (atom 0)
         cyclic (atom 0)]
@@ -128,7 +128,7 @@
           (let [hs (vec (keep (fn [_] (try! (list 'genl (pick) (pick)) child)) (range 10)))]
             (doseq [h hs :when (zero? (.nextInt rnd 3))]
               (try! (list 'except (list 'sentexHandle h)) grand)))
-          ;; components: one every reader sees whole, one closed by an edge only the child
+          ;; components: one every view context sees whole, one closed by an edge only the child
           ;; sees, and one whose edge the lowest context excepts
           (cycle! kb (pick) (pick) 'CxUniverse 'CxUniverse)
           (cycle! kb (pick) (pick) 'CxUniverse child)
@@ -146,7 +146,7 @@
     (is (pos? @cyclic) "and hold `genl` components")))
 
 (deftest a-frame-from-an-ancestor-set-answers-what-the-whole-closure-answers
-  ;; the scoped forests again, each question asked from a reader's ancestor set: the cuts
+  ;; the scoped forests again, each question asked from a view context's ancestor set: the cuts
   ;; are held in the closure cache, so an edge that moves between two reads must retire
   ;; them
   (let [rnd  (java.util.Random. 2178)
@@ -206,8 +206,8 @@
 
 (deftest two-ancestor-sets-read-a-component-by-their-own-edges
   ;; `p`, `q` and `r` are one component; `r` → `q` is stated in `other`, which one
-  ;; reader's ancestor set holds and the other's does not.  `t` sits under `r`, and `q`
-  ;; is declared disjoint from `z`: the first reader separates `t` from `z` through `q`,
+  ;; view context's ancestor set holds and the other's does not.  `t` sits under `r`, and `q`
+  ;; is declared disjoint from `z`: the first view context separates `t` from `z` through `q`,
   ;; the second reaches nothing from `r`, whichever asks first
   (tu/with-neutral-kb [kb tu/isolated-fresh]
     (let [[p q r t z]   (map #(tu/fresh-term :type %) '[p_t q_t r_t t_t z_t])
@@ -222,6 +222,6 @@
             ua  (tax/context-up-global tax other)
             ub  (tax/context-up-global tax child)]
         (is (= 3 (count (:scc (:genl @tax)))) "the three types are one component")
-        (is (tax/disjoint? tax t z ua) "the reader seeing `r` → `q` separates `t`")
+        (is (tax/disjoint? tax t z ua) "the view context seeing `r` → `q` separates `t`")
         (is (not (tax/disjoint? tax t z ub)) "and the other does not, after it")
         (is (tax/disjoint? tax t z ua) "nor does its reading move the first")))))

@@ -17,7 +17,7 @@
   so every relabel, sweep and mutation is written once against the interface. The defeat
   classes are one bitmap because the lattice has two elements.
 
-  Concurrency: a `StampedLock` gives a reader beside the writer a consistent snapshot.
+  Concurrency: a `StampedLock` gives a view context beside the writer a consistent snapshot.
   Writers take the write lock. Point reads (`in?`) are optimistic, validated after the fact
   and redone under the shared read lock if a write intervened; iterating reads take the
   shared lock. The lock is non-reentrant, so every protocol method takes it once and calls
@@ -125,13 +125,13 @@
 
 ;; ---- reader/writer coordination -----------------------------------------
 ;;
-;; A `StampedLock` restores the consistent snapshot an incidental reader is owed
+;; A `StampedLock` restores the consistent snapshot an incidental view context is owed
 ;; (docs/storage.md, the single-writer contract) without taxing the engine's own single
 ;; writer.  See the namespace docstring's *Concurrency* note for the shape; the three
 ;; macros are how every method below takes its lock.
 
 (defmacro ^:private with-write
-  "Run `body` holding the write lock — writers serialize here, and a reader
+  "Run `body` holding the write lock — writers serialize here, and a view context
   under a read lock is excluded for the duration."
   [lock & body]
   `(let [^StampedLock l# ~lock, s# (.writeLock l#)]
@@ -710,7 +710,7 @@
         fresh-in (without-held (RoaringBitmap/and fresh in) (.-f-held this))
         was-in   (RoaringBitmap/and region in)
         was-mono (RoaringBitmap/and region mono)]
-    ;; ...and the same record for an open hold, whose readers read the labels as they
+    ;; ...and the same record for an open hold, whose view contexts read the labels as they
     ;; were before its first relabel moved them, and for the open write record — read
     ;; FIRST for the same reason
     (doseq [st [(.get ^AtomicReference (.-hold this)) (observe/recorded this)] :when st]
@@ -1146,7 +1146,7 @@
 (defn before-network
   "`this` as it stood when the open write record opened its entry for it
   (`begin-record!`), as a read-only `Tms`, or `this` itself when the record holds none.
-  A value no move recorded is read off the live network, which no move since changed.
+  A value no move recorded is derived from the live network, which no move since changed.
   Answers the reads the read walk makes: labels, classes, premise marks, nodes, the
   support and dependent ids, justifications, the blocked and forced sets and the
   supersession map.  Every other method throws."
@@ -1359,7 +1359,7 @@
       (throw (IllegalStateException. "the byte image writes and reads HeapColumns only")))))
 
 (defn write-image
-  "Write the whole of dense network `t` to `o`, under a read lock, so a concurrent reader
+  "Write the whole of dense network `t` to `o`, under a read lock, so a concurrent caller
   is not held up and a writer waits for the image to finish."
   [^DenseTms t ^DataOutput o]
   (with-read (.-lock t)

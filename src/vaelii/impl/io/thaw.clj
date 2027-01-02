@@ -7,7 +7,7 @@
   resolves that name and builds an instance of it: a record frame (`Class/forName`, then
   the static `create`), a deftype frame (`Class/forName`, then the first public
   constructor over the fields that follow), and a `Serializable` frame (an
-  `ObjectInputStream` over the bytes that follow).  nippy 3.9.0 checks the third against
+  `ObjectInputStream` over the bytes that follow).  nippy 3.10.1 checks the third against
   `*thaw-serializable-allowlist*` and the first two against nothing at all.
 
   Every file the engine reads is **untrusted input** — a store directory or a dump
@@ -25,15 +25,15 @@
   **The `Serializable` allowlist is bound here rather than inherited.**  nippy's default is
   a safe set, but it lives in a dynamic var an embedding application is invited to
   widen — nippy documents `allow-and-record-any-serializable-class-unsafe` for exactly
-  that migration — and a host that widened it would widen the engine's file readers with
+  that migration — and a host that widened it would widen the engine's file decoders with
   it.  Binding it per read makes the entry point this namespace's rather than the host's.
 
-  **How the first two are checked**, since nippy exposes no hook for them: the readers
+  **How the first two are checked**, since nippy exposes no hook for them: the decoders
   `taoensso.nippy.io` dispatches to are vars, and this namespace installs a checked
-  reader in place of each.  A refusal is thrown from there, which is *before* nippy's own
+  decoder in place of each.  A refusal is thrown from there, which is *before* nippy's own
   `try` — so it travels rather than becoming the `{:nippy/unthawable …}` placeholder a
   failed resolution otherwise reads as, and no class is loaded on the way.  The
-  replacement calls straight through to the reader it replaced unless `with-guard` is in
+  replacement calls straight through to the decoder it replaced unless `with-guard` is in
   force, so a host application thawing its own records in this JVM is unaffected.
 
   **What holds that wrap to the release it was written against** is
@@ -51,7 +51,7 @@
   "The class names a file the engine wrote may state — **none**.
 
   Measured rather than asserted: a store built on each of the four durable backends and
-  a dump written in each variant and codec drive nippy's three class-name readers zero
+  a dump written in each variant and codec drive nippy's three class-name decoders zero
   times.  A dump frame is a field map, a log frame is a positional vector, and every
   leaf a sentence may carry is a type nippy has an id for (`vaelii.impl.checks`'
   `check-encodable` refuses the rest at the public entry point).  So the allowlist is empty, and
@@ -62,13 +62,13 @@
   #{})
 
 (def ^:dynamic *guarding*
-  "Is a thaw inside `with-guard`?  The checked readers below stand in for nippy's own
+  "Is a thaw inside `with-guard`?  The checked decoders below stand in for nippy's own
   process-wide, so this is what keeps the class check the engine's own: false — a host
   application's thaw — calls straight through."
   false)
 
 (defn- refuse-class!
-  "Refuse the class name a frame states, naming it and which reader met it."
+  "Refuse the class name a frame states, naming it and which decoder met it."
   [reader ^String class-name]
   (throw (ex-info (str "a frame names the class " class-name
                        " — a vaelii dump or store never carries a class name (its frames"
@@ -79,7 +79,7 @@
                    :allowed allowed-classes})))
 
 (defn- serializable-allowed?
-  "The predicate nippy's `Serializable` reader asks before it opens an
+  "The predicate nippy's `Serializable` decoder asks before it opens an
   `ObjectInputStream` over the bytes a frame carries.  A predicate rather than a set
   because nippy calls one directly (`taoensso.nippy.impl/serializable-allowed?`), which
   is what lets the refusal name the class here instead of arriving as a quarantined
@@ -96,11 +96,11 @@
 
   The class check reaches into three of nippy's **internals**: the vars
   `taoensso.nippy.io/read-record` and `taoensso.nippy.io/read-deftype`, wrapped in place
-  below, and nippy's own call to `taoensso.nippy.impl/serializable-allowed?`, which is
-  what lets a `Serializable` frame be refused by name rather than arrive as a placeholder.
+  below, and the allowlist binding nippy's `taoensso.nippy.impl/thaw-serializable-allowed?`
+  reads — which lets a `Serializable` frame be refused by name rather than as a placeholder.
   A bump that **renames or moves** any of them fails this namespace at load, and that is
   visible enough.  The failure this check exists for is the quiet one: a bump that keeps the
-  vars and stops routing a class name through them — a new reader path, an inlined call —
+  vars and stops routing a class name through them — a new decoder path, an inlined call —
   wraps cleanly, evaluates green, and covers less than it did.  On a **deserialization
   trust boundary** \"the guard silently narrowed\" is the worst available outcome, so the
   version is asserted rather than assumed.
@@ -109,8 +109,8 @@
   nippy re-reads those three attachment points against the new release, confirms that
   every path resolving a class name still passes through them, and only then writes the
   new version here.  One line per upgrade buys a guard that cannot drift without a
-  reader."
-  "3.9.0")
+  decoder."
+  "3.10.1")
 
 (defn resolved-nippy-version
   "The nippy release actually on the classpath, or nil when it cannot be read.
@@ -135,7 +135,7 @@
   known about which nippy the wrap below is wrapping (`:nippy-version-unreadable`); or it
   is readable and names **another release** (`:nippy-version-moved`).  Both refuse,
   because a class-name check that cannot say which nippy release it is guarding checks
-  nothing, and both messages say what the reader has to do next."
+  nothing, and both messages say what the decoder has to do next."
   [expected]
   (let [found (resolved-nippy-version)]
     (cond
@@ -151,14 +151,14 @@
                            " written against " expected " — re-read"
                            " taoensso.nippy.io/read-record,"
                            " taoensso.nippy.io/read-deftype and nippy's call to"
-                           " taoensso.nippy.impl/serializable-allowed?, confirm that every"
+                           " taoensso.nippy.impl/thaw-serializable-allowed?, confirm that every"
                            " path resolving a class name still routes through them, then"
                            " move `expected-nippy-version` to " found)
                       {:type :nippy-version-moved :expected expected :found found}))
 
       :else found)))
 
-;; ---- the two readers nippy checks against nothing -----------------------
+;; ---- the two decoders nippy checks against nothing -----------------------
 ;; Installed once, at load.  `defonce` on the originals, so reloading this namespace in
 ;; a REPL does not wrap a wrapper: what is captured the first time is nippy's own.
 
@@ -167,7 +167,7 @@
 
 ;; Read by nothing: the value is the install having happened, and requiring this
 ;; namespace is what runs it.  `defonce` rather than a bare `do`, so a REPL reload
-;; replaces neither reader.
+;; replaces neither decoder.
 #_{:clj-kondo/ignore [:unused-private-var]}
 (defonce ^:private installed
   (do
@@ -187,7 +187,7 @@
     true))
 
 (defmacro ^:private with-guard
-  "Run `body` with the class-name check closed: the two checked readers armed, and the
+  "Run `body` with the class-name check closed: the two checked decoders armed, and the
   `Serializable` allowlist bound to this namespace's.  One binding frame, so a caller
   that opens the entry point once for a run of frames pays one push and one pop."
   [& body]
@@ -197,7 +197,7 @@
 
 (defn- refusal
   "The `:disallowed-class` refusal in `t`'s cause chain, or nil.  `nippy/thaw` catches
-  what a reader throws and re-throws it as its own \"Thaw failed\" `ex-info` with the
+  what a decoder throws and re-throws it as its own \"Thaw failed\" `ex-info` with the
   original as the cause — a fair report of a *damaged* file and the wrong one for a
   refusal, which is a claim about the file's content and carries the class name in its
   `ex-data`.  So the chain is walked and the refusal raised as itself."

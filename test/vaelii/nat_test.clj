@@ -55,7 +55,7 @@
           (is (= before (count (v/sentexes-matching kb (list 'natFormula '?k '?e) 'CxUniverse)))))))))
 
 (tu/deftest-kb a-reified-constant-is-held-to-no-length-by-its-spelling
-  ;; a minted name (`nat/a0IQ…`) reads as camelCase, and the mint of a function whose
+  ;; a minted name (`nat/a0IQ…`) means camelCase, and the mint of a function whose
   ;; result is `unary_predicate` asserts `(unary_predicate nat/K)` under `:naming :strict`
   (tu/with-terms [PropertyFn Tom Red Green Pink likesProperty]
     (doseq [s [(list 'reifiable_function PropertyFn) (list 'unary_function PropertyFn)
@@ -273,6 +273,14 @@
             [:direct :upper] [#{[false false]} #{[false false]}]}
            (into {} (map (juxt identity readings)) [[:direct] [:upper] [:lower] [:direct :upper]])))))
 
+(tu/deftest-kb a-collision-merge-is-drawn-again-at-the-first-route-lost-and-gone-at-the-last
+  ;; one run read after each removal, so a merge lost too early shows
+  (doseq [ops [[:renames :direct :upper :lower] [:direct :upper :lower :renames]]]
+    (let [read-after (fn [n]
+                       (collision-merge-reading kb (into ops (take n) [[:retract :direct] [:retract :upper]])))]
+      (is (= [[true true] [true true] [false false]] (mapv read-after (range 3)))
+          (str (first ops) " first")))))
+
 (tu/deftest-kb a-collision-resolves-to-the-constant-the-repair-would-keep
   ;; an import can store two constants for one expression, which no equality repairs;
   ;; the read answers with the survivor a merge would keep, in both arrival orders
@@ -385,7 +393,7 @@
                            :orphan?    (nat/orphan? kb k)
                            :retracts   (count (nat/bookkeeping-handles kb k))
                            :stored     (count stored)
-                           ;; the contract the two readers exist to keep together
+                           ;; the contract the two view contexts exist to keep together
                            :coherent?  (or (not (nat/orphan? kb k))
                                            (= stored (set (nat/bookkeeping-handles kb k))))})))
             fwd     (reading Es)
@@ -962,7 +970,7 @@
             (str "the rewrite payload, mark first: " mark-first?))))))
 
 (tu/deftest-kb an-open-commuted-rewrite-pattern-binds-in-both-engines
-  ;; The stored row's application reads as its own lhs, so an open application pattern
+  ;; The stored row's application means its own lhs, so an open application pattern
   ;; is answered by proposing its variables and re-reading the instance canonically.
   (doseq [mark-first? [true false]]
     (tu/with-terms [PairFn pairOf Ada Bea Cid Duo picked]
@@ -1714,21 +1722,21 @@
           top  (v/assert kb rule 'CxUniverse)
           low  (v/assert kb rule CxLow)
           goal (list favoriteFood Ann (list FruitFn '?tree))]
-      (testing "a reader that cannot see the declaration: the rule is held, the goal answers nothing"
+      (testing "a view context that cannot see the declaration: the rule is held, the goal answers nothing"
         (is (= [true false] [(names? kb top FruitFn) (names? kb top fruitOf)]))
         (is (= [false :inert] ((juxt :believed? :reason) (v/why-not kb top))))
         (is (not (v/ask? kb (list ripe AppleTree) 'CxUniverse)))
         (is (= #{} (answers kb :dfs goal ['?tree]) (answers kb :inference goal ['?tree]))))
       (testing "the held rule is respelled where its context and the declaration's meet"
         (is (v/ask? kb (list ripe AppleTree) CxSide)))
-      (testing "a reader below the declaration's context: the rule is respelled, the goal answers"
+      (testing "a view context below the declaration's context: the rule is respelled, the goal answers"
         (is (= [false true] [(names? kb low FruitFn) (names? kb low fruitOf)]))
         (is (v/ask? kb (list ripe AppleTree) CxLow))
         (is (= #{{'?tree AppleTree}} (answers kb :dfs goal ['?tree] CxSide)
                (answers kb :inference goal ['?tree] CxLow)))))))
 
 (def ^:private meet-variants
-  "The rule's context, the `genlCx` edge step and the readers' answers in `meet-readers`
+  "The rule's context, the `genlCx` edge step and the view contexts' answers in `meet-readers`
   order with the edge and after it leaves.  Fixed edges: CxSide, CxLow under CxUniverse,
   CxBoth under CxLow; the declaration is in CxSide."
   {:low  {:rule :low  :edge [:low :side]  :with [true false true false]  :without [false false false false]}
@@ -2627,7 +2635,7 @@
 
 (tu/deftest-kb a-rival-a-context-edge-brings-into-view-withdraws-the-merge
   ;; CxJane holds Jane's fact; the edge puts CxStory, where the placeholder merged with
-  ;; Mary, under CxJane, so a reader sees both constants
+  ;; Mary, under CxJane, so a view context sees both constants
   (tu/with-terms [FriendFn bestFriendOf Ann Mary Jane Tom likes CxStory CxJane]
     (let [terms [FriendFn bestFriendOf Ann Mary Jane Tom likes CxStory]
           _     (friend-kb kb terms [:decl :use :mary])
@@ -2826,7 +2834,7 @@
 
 (defn- clashing-fillers
   "The filler pairs of the functional nogoods `kb` holds over `pred`, each as a set,
-  read off the contradictions and the conflicts alike."
+  derived from the contradictions and the conflicts alike."
   [kb pred]
   (into #{} (comp (filter #(= :functional (:kind %)))
                   (map (fn [c] (into #{} (keep #(let [s (:sentence %)]
@@ -2990,9 +2998,9 @@
         (is (contains? (get-in run [:after :believed]) [(list 'caresFor 'Bob k) 'CxUniverse]))
         (is (not (contains? (get-in run [:after :believed]) ['(caresFor Bob Mary) 'CxUniverse])))))))
 
-;; ---- an application resolves under the reader's merges ---------------------
+;; ---- an application resolves under the view context's merges ---------------------
 
-(deftest an-application-resolves-under-the-merges-the-reader-sees
+(deftest an-application-resolves-under-the-merges-the-view-context-sees
   (testing "a merge in a sibling does not reach an application read in a context that does not see it"
     (is (= [false false]
            (on-own-kb (fn [kb]
@@ -3002,7 +3010,7 @@
                         (v/assert kb '(sameAs Apple Pomme) 'CxSide)
                         [(v/ask? kb '(likes Tom (FruitFn Pomme)) 'CxAgentAnn)
                          (v/ask? kb '(likes Tom Pomme) 'CxAgentAnn)])))))
-  (testing "a merge in the reader's own context reaches the application as it reaches the symbol"
+  (testing "a merge in the view context reaches the application as it reaches the symbol"
     (is (= [true true]
            (on-own-kb (fn [kb]
                         (v/assert kb '(reifiable_function FruitFn) 'CxUniverse)
@@ -3159,7 +3167,7 @@
     (v/assert kb (list 'functionCorrespondingPredicate CapitalFn capitalOf 2) CxAtlas)
     (v/assert kb (list locatedIn Embassy (list CapitalFn Bolivia)) CxWorld)
     (v/assert kb (list capitalOf Bolivia LaPaz) CxAtlas {:strength :monotonic})
-    (testing "the atlas reads the correspondence: the application reads as its value"
+    (testing "the atlas reads the correspondence: the application means its value"
       (v/assert kb (list locatedIn Embassy (list CapitalFn Bolivia)) CxAtlas)
       (is (v/ask? kb (list locatedIn Embassy LaPaz) CxAtlas))
       (is (v/same-class? kb (nat-read/dedup-constant kb (list CapitalFn Bolivia)) LaPaz CxAtlas)))

@@ -27,7 +27,7 @@
     ;; stays in CxPtsA rather than lifting to CxUniverse.
     (tu/with-cleared-kb [kb tu/isolated-fresh]
       (v/assert kb '(transitive ptrans) 'CxPtsA)
-      (testing "the declaring context sees it, every reader agreeing"
+      (testing "the declaring context sees it, every view context agreeing"
         (is (v/ask? kb '(transitive ptrans) 'CxPtsA)
             "the stored mark answers the ground goal")
         (is (contains? (set (map #(get % '?p) (v/ask kb '(transitive ?p) 'CxPtsA)))
@@ -35,7 +35,7 @@
             "and the open enumeration includes it"))
       (testing "a context that cannot see the declaration does not"
         (is (not (v/ask? kb '(transitive ptrans) 'CxPtsB))
-            "the ground prove is scoped to the vantage, not read off a global predicate set")
+            "the ground prove is scoped to the vantage, not derived from a global predicate set")
         (is (not (contains? (set (map #(get % '?p)
                                       (v/ask kb '(transitive ?p) 'CxPtsB)))
                             'ptrans))

@@ -32,7 +32,7 @@
     write_capable_software_tool information digital_artifact hosted_object media_resource
     image video tool_invocation tool_receipt ip_address ipv4_address ipv6_address])
 
-;; Each reader answers a boolean, so a failing `is` prints the question and not the KB.
+;; Each view context answers a boolean, so a failing `is` prints the question and not the KB.
 (defn- declared-positions
   "The count of `arg` and `quotedArg` declarations of `p` that `ctx` reads."
   [p ctx]

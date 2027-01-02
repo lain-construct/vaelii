@@ -48,25 +48,29 @@ from the config, from whether libclingo loaded, and from the program's size.
 
 A solver is optional. A KB that never calls `set-solver :asp`, `do/label`, `classify` or
 `bravely`/`cautiously` runs on the in-process `local-solver` and needs nothing installed.
-The edge solver takes either backend, and both is better.
+The edge solver takes either backend. The executable answers every solve, and the library
+is optional.
 
-- **The executable** runs as a subprocess: ASPIF on stdin, `--outf=2` JSON on stdout. It
-  is `clasp`, found on `PATH`, or the executable `VAELII_CLASP_BIN` (or
-  `-Dvaelii.clasp.bin=…`) names. The `clingo` executable takes clasp's flags and writes
-  the same JSON, so it serves in clasp's place. An in-process native crash would take the
-  JVM with it, so a long-running process wants this backend. A solve reads the subprocess
-  on three `future` threads, which are non-daemon and idle out after 60 s, so a program
-  that solves and returns from `main` exits up to 60 s later unless it calls
-  `shutdown-agents`.
-- **The library** is `libclingo`, loaded in-process through raw JNA: no JNI, no generated
-  bindings, no clingo Java library. JNA finds it on `jna.library.path`, or at the name or
-  absolute path `-Dvaelii.clingo.lib=…` gives. It is the faster backend on small programs,
-  which is the common case here.
+- **The executable is the baseline install.** It runs as a subprocess: ASPIF on stdin,
+  `--outf=2` JSON on stdout. It is `clasp`, found on `PATH`, or the executable
+  `VAELII_CLASP_BIN` (or `-Dvaelii.clasp.bin=…`) names. The `clingo` executable takes
+  clasp's flags and writes the same JSON, so it serves in clasp's place. An in-process
+  native crash would take the JVM with it, so a long-running process wants this backend. A
+  solve reads the subprocess on three `future` threads, which are non-daemon and idle out
+  after 60 s, so a program that solves and returns from `main` exits up to 60 s later
+  unless it calls `shutdown-agents`.
+- **The library is an optional install.** `libclingo` loads in-process through raw JNA: no
+  JNI, no generated bindings, no clingo Java library. JNA finds it on `jna.library.path`,
+  or at the name or absolute path `-Dvaelii.clingo.lib=…` gives. It is faster on small
+  programs: AUTO mode routes a program at or below 3000 bytes to it, and a larger one to
+  the executable when the executable runs. A machine with no library solves every program
+  through the executable.
 
-| Platform | Executable | Library |
+| Platform | Executable (baseline) | Library (optional) |
 |---|---|---|
 | macOS (Homebrew) | `brew install clingo` installs `clasp` and `clingo` | the same install puts `libclingo.dylib` in `/opt/homebrew/lib` |
 | Debian, Ubuntu | `apt-get install clasp` (Ubuntu universe) | no package; build clingo from source, which installs `libclingo.so` |
+| the vaelii container image | `clasp` is installed | none |
 | any platform with Python 3 | `pip install clingo`, then a wrapper script that runs `python3 -m clingo "$@"`, named by `VAELII_CLASP_BIN` | none: the wheel's `_clingo` module is a Python extension, not `libclingo` |
 
 No Ubuntu suite packages `clingo` or `libclingo`. Windows has no tested install.
@@ -154,7 +158,7 @@ program, and raise `VAELII_ASP_TIME_LIMIT` with it when the solve would then run
 60 seconds on the slowest machine that runs it. The core-guided strategy below proves a
 weighted cover of that shape in fewer conflicts than the default does.
 
-A search the limit stops reads as one the time limit stops: `:interrupted`, or
+A search the limit stops means one the time limit stops: `:interrupted`, or
 `:best-effort` for a `:label` solve holding a model. Neither backend flags it. clasp
 reports `More: yes`, a search that did not exhaust its space, and libclingo sets neither
 the exhausted bit nor the interrupted one. A `:sat` solve stops at its first model with
@@ -237,7 +241,7 @@ An interrupted solve that found no model reports `:interrupted`, and **that is n
 answer**. A backend's result is an answer set at `:optimum` or `:sat`, and in `:label`
 mode a best model reached before the interrupt is `:best-effort`, an answer
 whose optimality is unproven. `:interrupted` and `:unknown` carry no witness, and every
-reader maps an atom's absence to *defeated* or *not kept* — read as an answer, an empty
+answer decoder maps an atom's absence to *defeated* or *not kept* — taken as an answer, an empty
 result would defeat every contested assumption and label every choice head false.
 
 ### Refuse rather than degrade, whenever a backend is present
@@ -262,7 +266,7 @@ at `:error` and named in `:error` for a caller that can act on it. The brave/cau
 classification behind `classify` and `label-dilemmas` refuses with `:solver-failed` rather
 than return a world nobody computed — `label-dilemmas` by raising that same `:error`, since
 an empty defeat set is otherwise the perfectly good answer *keep everything*. `do/label` in
-`:one` or `:sat` mode is the one reader that does not refuse when a model was found first:
+`:one` or `:sat` mode is the one view context that does not refuse when a model was found first:
 it returns that model with `:best-effort? true`, a valid labeling whose optimality the
 interrupt left unproven. `label-dilemmas` is unaffected — `edge-solver` treats
 `:best-effort` as undecided, so no wall clock moves a belief.
@@ -289,7 +293,7 @@ Two throws are not caught this way. A `VirtualMachineError` (`OutOfMemoryError`,
 interrupt that was meant to stop the caller still reaches the writing thread (what an
 interrupt does to a writing thread: [api.md](api.md)).
 
-The imperative readers are not mid-arbitration, so they still throw: a refusal there
+The imperative read functions are not mid-arbitration, so they still throw: a refusal there
 adds no work and says more than a result would.
 
 ## The encoding

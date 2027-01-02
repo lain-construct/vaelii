@@ -210,7 +210,7 @@
     (testing "an unknown handle"
       (is (= :not-stored (:reason (v/why-not kb 99999999)))))))
 
-(tu/deftest-kb why-not-of-a-sentence-reads-the-context-the-reader-inherits-it-from
+(tu/deftest-kb why-not-of-a-sentence-reads-the-context-the-view-context-inherits-it-from
   ;;   CxUniverse
   ;;     └─ CxGen      (dog Muffet), believed there
   ;;          └─ CxSpec   stores nothing
@@ -221,7 +221,7 @@
     (v/assert kb (list 'genlCx CxGen 'CxUniverse) 'CxUniverse)
     (v/assert kb (list 'genlCx CxSpec CxGen) 'CxUniverse)
     (let [h (v/assert kb (list dog Muffet) CxGen)]
-      (testing "a believed sentence the reader inherits"
+      (testing "a believed sentence the view context inherits"
         (is (true? (:believed? (v/why-not kb (list dog Muffet) CxSpec))))
         (is (= h (:handle (v/why-not kb (list dog Muffet) CxSpec)))))
       (testing "reported under the context that stores it"
@@ -229,7 +229,7 @@
     (testing "a sentence no visible context stores is still :not-stored"
       (is (= :not-stored (:reason (v/why-not kb (list dog 'NoSuchThing) CxSpec)))))))
 
-(tu/deftest-kb why-not-of-a-sentence-reads-the-readers-own-belief
+(tu/deftest-kb why-not-of-a-sentence-reads-the-view-context-s-own-belief
   (tu/with-terms [prefers User Pnpm CxUser CxProject CxTask]
     (v/assert kb (list 'genlCx CxUser 'CxUniverse) 'CxUniverse)
     (v/assert kb (list 'genlCx CxProject CxUser) 'CxUniverse)
@@ -256,13 +256,13 @@
         (is (true? (:believed? (v/why-not kb (list prefers User Pnpm) CxUser))))
         (is (true? (:believed? (v/why-not kb h))))))))
 
-(tu/deftest-kb why-not-of-a-sentence-names-a-defeat-placed-at-the-reader
+(tu/deftest-kb why-not-of-a-sentence-names-a-defeat-placed-at-the-view-context
   (tu/with-terms [prefers User Pnpm CxUser CxTask]
     (v/assert kb (list 'genlCx CxUser 'CxUniverse) 'CxUniverse)
     (v/assert kb (list 'genlCx CxTask CxUser) 'CxUniverse)
     (let [h (v/assert kb (list prefers User Pnpm) CxUser)
           d (v/assert kb (list 'not (list prefers User Pnpm)) CxTask {:strength :monotonic})]
-      (testing "the defeat in force at the reader takes the inherited fact out of belief there"
+      (testing "the defeat in force at the view context takes the inherited fact out of belief there"
         (is (false? (v/ask? kb (list prefers User Pnpm) CxTask)))
         (is (false? (v/believed? kb h CxTask))))
       (testing "the sentence arity reports the defeat at the queried context"

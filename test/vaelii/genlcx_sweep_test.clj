@@ -2,39 +2,39 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.genlcx-sweep-test
   "What a `(genlCx sub super)` edge's merge sweep must still derive, now that it sweeps
-  only the readers the edge changed the ancestor set of.
+  only the view contexts the edge changed the ancestor set of.
 
   `equate-under-context-edge-via` hands `context-down(sub)` to both twins' `derive`, so a
-  reader outside that set is not visited.  The argument for that is in
+  view context outside that set is not visited.  The argument for that is in
   `derive-functional-equalities`' docstring; what a test can hold is the behaviour the
   argument predicts, and the cases here are the ones that separate the narrowing from a
   wrong one:
 
-  - **a reader wired under `sub` before the edge, holding nothing of its own.**  This is
+  - **a view context wired under `sub` before the edge, holding nothing of its own.**  This is
     the case `tax/context-move`'s `:seen` covers and `context-up(super)` misses as a
-    candidate set.  Narrowing *candidates* that way loses the merge; narrowing *readers*
-    keeps it, because that reader is in `context-down(sub)`.  A change that confuses the
+    candidate set.  Narrowing *candidates* that way loses the merge; narrowing *view contexts*
+    keeps it, because that view context is in `context-down(sub)`.  A change that confuses the
     two fails here.
-  - **a reader seeing a half `sub` cannot.**  The case that separates `context-down(sub)`
+  - **a view context seeing a half `sub` cannot.**  The case that separates `context-down(sub)`
     from `sub` alone, and the only one here that does: a merge derived at `sub` is stored
-    there and inherited by every reader below, so `same-class-in?` reads the same either
-    way — unless the reader's own other branch holds a half `sub` never sees, which is
+    there and inherited by every view context below, so `same-class-in?` reads the same either
+    way — unless the view context's own other branch holds a half `sub` never sees, which is
     what this one arranges.
   - **the same, three contexts deep.**  `context-down` is a closure, so a chain below
     `sub` is in it; a narrowing that took `sub`'s direct children would pass the case
     above and fail this one.
-  - **a reader that an `except` has cut out of `context-down(sub)`.**  It cannot see the
+  - **a view context that an `except` has cut out of `context-down(sub)`.**  It cannot see the
     branch the edge joins, so it must *not* merge, while its unexcepted sibling in the
-    same position must.  This is where a reader set read off the raw closure rather than
+    same position must.  This is where a view context set derived from the raw closure rather than
     the visibility-filtered one would show.
   - **a forced budget truncation.**  The budget bounds candidates and this bounds
-    readers; the two are asserted here to not interact.
+    view contexts; the two are asserted here to not interact.
   - **a pair `super` already sees, made to clash below it.**  The candidates are the
     facts stored where `sub` sees and `super` does not; a mark or a `genl` edge stated
     there puts the facts `super` sees back among them.
 
   `genlcx_sweep_cost_test` holds the other half — that the count does not grow with
-  readers the edge did not reach, which is the property the narrowing exists for."
+  view contexts the edge did not reach, which is the property the narrowing exists for."
   (:require [clojure.test :refer [deftest is testing]]
             [vaelii.core :as v]
             [vaelii.impl.resolution :as res]
@@ -62,8 +62,8 @@
   (v/assert kb (list pred a v2) right {:strength :monotonic})
   kb)
 
-(deftest a-reader-wired-under-sub-before-the-edge-still-gains-the-merge
-  ;; The case `tax/context-move`'s `:seen` covers and `context-up(super)` misses: the reader
+(deftest a-view-context-wired-under-sub-before-the-edge-still-gains-the-merge
+  ;; The case `tax/context-move`'s `:seen` covers and `context-up(super)` misses: the view context
   ;; holds nothing itself, and both halves reach it only once the edge lands.
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [parentOf Tom MumA MumB CxLeft CxRight CxSub CxRead]
@@ -73,17 +73,17 @@
       (is (not (merged-at? kb MumA MumB CxRead))
           "before the edge no context sees both halves")
       (v/assert kb (list 'genlCx CxSub CxRight) 'CxUniverse)
-      (testing "the edge reaches the reader below sub, not only sub"
+      (testing "the edge reaches the view context below sub, not only sub"
         (is (merged-at? kb MumA MumB CxRead))
         (is (merged-at? kb MumA MumB CxSub)))
       (testing "and no context whose ancestor set the edge left alone"
         (is (not (merged-at? kb MumA MumB CxLeft)))
         (is (not (merged-at? kb MumA MumB CxRight)))))))
 
-(deftest a-reader-seeing-a-half-sub-cannot-derives-the-merge-itself
+(deftest a-view-context-seeing-a-half-sub-cannot-derives-the-merge-itself
   ;; The case that says the swept set is `context-down(sub)` and not `sub` alone.  Every
   ;; other case here would survive a sweep narrowed to `sub`, because a merge derived
-  ;; there is *stored* there and every reader below inherits it — `same-class-in?` cannot
+  ;; there is *stored* there and every view context below inherits it — `same-class-in?` cannot
   ;; tell the two apart.  Here it can: CxRead inherits from CxSub and from CxExtra, and
   ;; only CxExtra holds the first half, so the pair is jointly visible at CxRead and at no
   ;; context above it.  A sweep that skipped CxRead would leave nothing to inherit.
@@ -97,12 +97,12 @@
       (v/assert kb (list parentOf Tom MumB) CxRight {:strength :monotonic})
       (is (not (merged-at? kb MumA MumB CxRead)) "no context sees both halves yet")
       (v/assert kb (list 'genlCx CxSub CxRight) 'CxUniverse)
-      (testing "the reader below sub derives it, being the only context that sees the pair"
+      (testing "the view context below sub derives it, being the only context that sees the pair"
         (is (merged-at? kb MumA MumB CxRead)))
-      (testing "and sub itself does not, never having seen the half in the reader's branch"
+      (testing "and sub itself does not, never having seen the half in the view context's branch"
         (is (not (merged-at? kb MumA MumB CxSub)))))))
 
-(deftest the-reader-chain-below-sub-is-a-closure-not-a-child-set
+(deftest the-view-context-chain-below-sub-is-a-closure-not-a-child-set
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [parentOf Tom MumA MumB CxLeft CxRight CxSub CxR1 CxR2 CxR3]
       (two-branch-kb kb CxLeft CxRight parentOf Tom MumA MumB)
@@ -113,8 +113,8 @@
       (is (every? #(merged-at? kb MumA MumB %) [CxR1 CxR2 CxR3])
           "three deep below sub, all of them in context-down(sub)"))))
 
-(deftest an-excepted-reader-is-outside-the-swept-set-and-does-not-merge
-  ;; `context-down` filters by each candidate's own forward walk, so a reader that hides
+(deftest an-excepted-view-context-is-outside-the-swept-set-and-does-not-merge
+  ;; `context-down` filters by each candidate's own forward walk, so a view context that hides
   ;; its own edge to `sub` drops out — and must, since it cannot see the joined branch.
   (tu/with-neutral-kb [kb tu/fresh]
     (tu/with-terms [parentOf Tom MumA MumB CxLeft CxRight CxSub CxHidden CxPlain]
@@ -128,13 +128,13 @@
         (is (not (contains? (set (tax/context-down (reasoning/taxonomy kb) CxSub)) CxHidden))
             "and out of it after"))
       (v/assert kb (list 'genlCx CxSub CxRight) 'CxUniverse {:strength :monotonic})
-      (testing "the excepted reader cannot see the joined branch, so it holds no merge"
+      (testing "the excepted view context cannot see the joined branch, so it holds no merge"
         (is (not (merged-at? kb MumA MumB CxHidden))))
       (testing "its unexcepted sibling in the same position does"
         (is (merged-at? kb MumA MumB CxPlain))))))
 
-(deftest the-candidate-budget-and-the-reader-set-do-not-interact
-  ;; The budget cuts a prefix of the FACTS; the reader set cuts the CONTEXTS each
+(deftest the-candidate-budget-and-the-view-context-set-do-not-interact
+  ;; The budget cuts a prefix of the FACTS; the view context set cuts the CONTEXTS each
   ;; surviving fact is re-derived at.  A cut budget must still derive one merge per
   ;; candidate it kept, and still file exactly one truncation notice.
   (let [pairs 12

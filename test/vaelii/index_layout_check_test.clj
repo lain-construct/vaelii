@@ -136,7 +136,7 @@
 
 (deftest a-crash-mid-rebuild-reads-as-stale-and-not-as-a-fresh-directory
   ;; the crash window the mark exists for: an absent layout version over an index the rebuild just
-  ;; cleared is empty, which without the mark reads as `:unwritten` — a fresh
+  ;; cleared is empty, which without the mark means `:unwritten` — a fresh
   ;; directory needing no rebuild, over records that are all still there
   (let [dir (tu/tmpdir "vaelii-layout-")
         root (str dir "/index")]

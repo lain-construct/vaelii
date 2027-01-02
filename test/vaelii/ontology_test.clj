@@ -213,7 +213,7 @@
     (v/assert kb (list 'agentHasTool PenguinT Jetpack) CxJet)
     (v/assert kb (list 'penguin PenguinV) CxJet {:strength :monotonic})
     (v/assert kb (list 'agentHasTool PenguinV Jetpack) CxJet)
-    (testing "the jetpack stays a machine: having it is not read as having software"
+    (testing "the jetpack stays a machine: having it is not taken as having software"
       (is (not (v/isa? kb Jetpack 'software_tool CxJet)))
       (is (not (v/isa? kb Jetpack 'computer_program CxJet))))
     (testing "and nothing about the penguins or the jetpack is left a dilemma or a clash"
@@ -452,7 +452,7 @@
   ;; A function comes with the predicate relating its arguments to its value
   ;; (`functionCorrespondingPredicate` or `functionCorrespondingBinaryPredicate`,
   ;; docs/nat.md), so a rule can be written over the
-  ;; predicate without building the function's term.  Read off the engine's text
+  ;; predicate without building the function's term.  Taken from the engine's text
   ;; contexts, as the test below reads them; koinii's contexts are the app's vocabulary
   ;; and are not read.
   (let [files (->> (file-seq (io/file "resources/kb"))
@@ -469,7 +469,7 @@
         (str "functions declaring no corresponding predicate: " (pr-str (sort (remove corr fns)))))))
 
 (deftest every-position-of-a-shipped-arity-above-one-is-declared
-  ;; Read off the text files rather than a loaded KB, because the claim is about what the
+  ;; Taken from the text files rather than a loaded KB, because the claim is about what the
   ;; contexts *write*: an author declaring (arity P n) for n above 1, or a class that
   ;; fixes such an n, owes a type for every one of the n positions — `check` reads only
   ;; what is declared, so an undeclared position admits any term and a bad index or a
@@ -491,7 +491,14 @@
         mono     (keep #(when (and (seq? %) (= 'set/monotonic (first %)) (seq? (second %)))
                           (second %))
                        sents)
-        edges    (filter #(and (= 'genl (first %)) (= 3 (count %))) mono)
+        wholes   (into {} (keep (fn [s] (when (and (#{'separatedByType 'partitionedByType} (first s))
+                                                   (= 3 (count s)))
+                                          [(nth s 2) (second s)])))
+                       mono)
+        edges    (concat (filter #(and (= 'genl (first %)) (= 3 (count %))) mono)
+                         (keep (fn [s] (when-let [w (and (= 2 (count s)) (get wholes (first s)))]
+                                         (list 'genl (second s) w)))
+                               mono))
         metas    (loop [m classes]
                    (let [m' (into m (keep (fn [[_ a b]] (when-let [n (get m b)]
                                                           (when-not (contains? m a) [a n]))))
@@ -658,8 +665,8 @@
 (tu/deftest-kb empty-and-nonempty-state-typeGenl-so-the-audit-does-not-report-them
   ;; empty and nonempty are at_least_metatype (above) with no stated typeGenl until
   ;; CxUniverse states (typeGenl empty thing) and (typeGenl nonempty thing) beside their
-  ;; declaration — vacuous, since thing is already a genl of every type, and inert,
-  ;; since typeGenl has no inference path.
+  ;; declaration — vacuous, since thing is already a genl of every type, and they conclude
+  ;; no genl edge, since the rule stating typeGenl's meaning is inert (vaelii#362).
   (testing "the two typeGenl facts are present"
     (is (v/ask? kb '(typeGenl empty thing) 'CxUniverse))
     (is (v/ask? kb '(typeGenl nonempty thing) 'CxUniverse)))
@@ -668,12 +675,12 @@
       (is (= :audited (:status r)))
       (is (not (contains? (:violations r) 'empty)))
       (is (not (contains? (:violations r) 'nonempty)))))
-  (testing "typeGenl is read by nothing, so the two facts conclude no new genl edge"
+  (testing "the rule stating typeGenl's meaning is inert (vaelii#362), so the two facts conclude no new genl edge"
     (let [spec (pr/entry 'typeGenl)]
       (is (= [:none] (:storage spec))
-          "typeGenl stores a fact for a reader only, never for inference")
+          "typeGenl has no storage of its own (the typeGenl entry in predicates.clj says what reads a fact)")
       (is (false? (:checked spec))
-          "typeGenl has no structural well-formedness arm — no engine reads it"))))
+          "typeGenl has no structural well-formedness arm"))))
 
 (tu/deftest-kb successor-type-order-reads-as-typegenl-with-the-arguments-swapped
   (testing "the ladder's two steps are stated"
@@ -706,7 +713,7 @@
   deliberately NOT here: they constrain a relation's OWN argument or classify the relation
   itself, and the type they name is checked from the DATA context that asserts a tuple —
   every data context sits below CxUniverse and sees the whole upper layer."
-  '#{genl disjoint typeGenl genlInverse intersection partitionedByType
+  '#{genl disjoint typeGenl genlInverse intersection partitionedByType separatedByType
      covering separating partition orthogonal})
 
 (tu/deftest-kb no-authored-type-relation-names-a-term-its-own-context-cannot-see
@@ -722,7 +729,7 @@
   ;; cannot violate an assert-time check: open-world, docs/taxonomy.md) and lands in a context
   ;; that cannot read its own subject.
   ;;
-  ;; Read off the text files the starter actually loads (`upper/` into CxUniverse, `middle/`
+  ;; Taken from the text files the starter actually loads (`upper/` into CxUniverse, `middle/`
   ;; into each file's context, `vaelii.host.starter`) because the claim is about what those
   ;; contexts *write*, not what the engine derives. Unary declarations live in the defining
   ;; text contexts too; the loader adds no global type homes. The loaded KB still answers
@@ -1410,7 +1417,7 @@
     (testing "a partition answers a covering query and a separating query"
       (is (true? (v/ask? kb (list 'covering whole_kind part_a part_b) 'CxUniverse)))
       (is (true? (v/ask? kb (list 'separating whole_kind part_a part_b) 'CxUniverse))))
-    (testing "and a cover is not read as a partition"
+    (testing "and a cover is not taken as a partition"
       (v/assert kb (list 'covering whole_kind part_a part_c) 'CxUniverse)
       (is (not (v/ask? kb (list 'partition whole_kind part_a part_c) 'CxUniverse))))
     (testing "the coverage inference reads the partition as it did before"
@@ -1476,12 +1483,6 @@
     [disjoint keyword predicate CxUniverse "keyword genl unrepresented_term, predicate genl relation; unrepresented_term genl linguistic, relation genl logical; separating nowhere_never logical linguistic quantitative"]
     [disjoint boolean predicate CxUniverse "boolean genl unrepresented_term, predicate genl relation; unrepresented_term genl linguistic, relation genl logical; separating nowhere_never logical linguistic quantitative"]
     [disjoint character predicate CxUniverse "character genl unrepresented_term, predicate genl relation; unrepresented_term genl linguistic, relation genl logical; separating nowhere_never logical linguistic quantitative"]
-    [disjoint glass_stuff stone CxUniverse "disjoint_metatype stuff_type_by_substance"]
-    [disjoint metal_stuff glass_stuff CxUniverse "disjoint_metatype stuff_type_by_substance"]
-    [disjoint metal_stuff stone CxUniverse "disjoint_metatype stuff_type_by_substance"]
-    [disjoint metal_stuff wood CxUniverse "disjoint_metatype stuff_type_by_substance"]
-    [disjoint wood glass_stuff CxUniverse "disjoint_metatype stuff_type_by_substance"]
-    [disjoint wood stone CxUniverse "disjoint_metatype stuff_type_by_substance"]
     [genl reifiable_function function CxUniverse "partition function reifiable_function unreifiable_function"]
     [genl unreifiable_function function CxUniverse "partition function reifiable_function unreifiable_function"]
     [genl fixed_order_type unary_predicate CxUniverse "partition unary_predicate fixed_order_type variable_order_type"]
@@ -1689,7 +1690,7 @@
 ;; concluded the last.
 
 (tu/deftest-kb a-function-is-not-a-truth-valued-relation
-  ;; (partition relation function truth_valued_relation), read off a function stated as
+  ;; (partition relation function truth_valued_relation), derived from a function stated as
   ;; one and off a relation denied the other part; three-partitions-divide-relation
   ;; asserts the separation half.  A denial of the forced-monotonic truth_valued_relation
   ;; is believed while no (truth_valued_relation X) is stored.
@@ -1989,7 +1990,7 @@
         "a broad partOf fact is not a tangiblePartOf one")))
 
 (tu/deftest-kb a-sub-situation-is-a-part-and-a-shared-time-makes-none
-  ;; subSituationOf is transitive and below partOf.  Parthood is not read off time: two
+  ;; subSituationOf is transitive and below partOf.  Parthood is not derived from time: two
   ;; situations occupying one time are not thereby parts of one another.
   (tu/with-terms [Inning Game Series Rally Afternoon]
     (doseq [s [Inning Game Series Rally]]
@@ -2070,7 +2071,7 @@
 
 ;; ---- parthood invariants ----------------------------------------------------
 ;; A parthood relation is either non-proper, and then reflexive, or proper, and then below
-;; properPartOf.  "Proper" is read off the genl edge to properPartOf, whose definition is
+;; properPartOf.  "Proper" is derived from the genl edge to properPartOf, whose definition is
 ;; settled, and never off a relation's name.  A spec of partOf carrying neither is
 ;; unclassified, and the classification never defaults one to proper.
 

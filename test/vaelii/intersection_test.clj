@@ -321,7 +321,7 @@
 
 (defn- support-of
   "The justifications of `goal` in CxUniverse as a set of `[informant antecedents]`, by
-  content.  A rule informant reads as its sentence."
+  content.  A rule informant is its sentence."
   [kb goal]
   (let [content #(some-> (v/sentex kb %) v/sentence-of)]
     (into #{}
@@ -578,7 +578,7 @@
                   (v/violations kb))
         "and its firing is not void")))
 
-;; ---- the forward reading, at every reader and in every arrival order ------
+;; ---- the forward reading, at every view context and in every arrival order ------
 ;; These tests read belief through `ask?` alone, whether a firing is stored or not.
 ;; `only_kind` reaches the two parts through the combined kind alone; `both_kind` also
 ;; around it, through `side_a` and `side_b`.  `CxExcept` excepts `both_kind`'s edge to the
@@ -633,7 +633,7 @@
         (get world step)))
 
 (defn- ix-snapshot
-  "Whether each reader answers each membership: `{[reader term type] bool}`."
+  "Whether each view context answers each membership: `{[reader term type] bool}`."
   [kb {:keys [comb part-a part-b probe only both only-x both-x stated-x half-x twice-x probe-x
               base cx-except cx-denial]}]
   (into {}
@@ -705,7 +705,7 @@
       (is (= [true true false true true false]
              (for [r [(:base t) (:cx-except t) (:cx-denial t)] k [:edge-both :edge-only]]
                (snap [r k])))
-          "the except withdraws both_kind's edge and the denial only_kind's, each at its reader")
+          "the except withdraws both_kind's edge and the denial only_kind's, each at its view context")
       (is (= [true false]
              [(snap [(:base t) (:probe-x t) (:comb t)]) (snap [(:base t) (:probe-x t) (:probe t)])])
           "the membership rule concludes at :monotonic from :monotonic parts, so the clash takes probe_kind OUT")
@@ -716,7 +716,7 @@
           "the denial leaves only_kind no route to either part"))))
 
 (defn- check-retractions
-  "For each step of `steps`, retracting it from the canonical build reads as the
+  "For each step of `steps`, retracting it from the canonical build means the
   canonical build without it, and the forward reading holds after it while the
   intersection stands.  Retracting `:both-edge` retracts the except naming it."
   [steps]
@@ -737,11 +737,11 @@
       (when-not (= s :ix)
         (is (empty? (forward-reading-breaks after t)) (str "after retracting " s))))))
 
-(deftest the-forward-reading-holds-at-every-reader-in-sampled-orders
+(deftest the-forward-reading-holds-at-every-view-context-in-sampled-orders
   (check-orders 1 7)
   (check-retractions [:both-edge]))
 
-(deftest ^:slow the-forward-reading-holds-at-every-reader-in-every-order-and-retraction
+(deftest ^:slow the-forward-reading-holds-at-every-view-context-in-every-order-and-retraction
   (check-orders 24 11)
   (check-retractions canonical-steps))
 
@@ -766,7 +766,7 @@
                                (v/retract! kb h))
                              (ix-snapshot kb t))))))]))
 
-(deftest a-tagged-rule-reads-as-the-untagged-rule-at-every-reader
+(deftest a-tagged-rule-reads-as-the-untagged-rule-at-every-view-context
   (let [orders (take 2 (sampled-orders 1 7))]
     (is (= (form-snapshots :untagged orders [:both-edge])
            (form-snapshots :tagged orders [:both-edge])))))
@@ -1040,7 +1040,7 @@
 
 (defn- check-cover-retractions
   "For each conclusion shape of `shapes` and each premise of `premises`, retracting the
-  premise after either arrival order reads as never asserting it."
+  premise after either arrival order means never asserting it."
   [kb shapes premises]
   (doseq [shape shapes k premises]
     (let [never (placements-below-a-cover kb shape (filterv #(not= k %) (first cover-orders)) nil)]
@@ -1128,7 +1128,7 @@
       (is (= (expect order) before)
           (str order " the firing arriving beside a guard-defeated stored justification is placed"))
       (is (= never after)
-          (str order " retracting the blocker reads as never asserting it")))))
+          (str order " retracting the blocker means never asserting it")))))
 
 (defn- refusal-count
   "How many refusals `kb`'s record holds for rule `rh`."
@@ -1173,7 +1173,7 @@
       (is (= [true 1] before)
           "the firing over A2 was refused before the cover existed, so its refusal stays")
       (is (= never after)
-          "retracting the covering premises reads as never asserting them"))))
+          "retracting the covering premises means never asserting them"))))
 
 (tu/deftest-kb a-guard-defeated-justification-drops-nothing
   ;; The guard-defeated firing over A1 has the lower content key; the believed firing

@@ -38,7 +38,7 @@
         (testing "step 1 — a conclusion nobody asserted"
           (is (nat-int? h1) "the shipped flight rule concluded it into the sandbox")
           (is (v/believed? kb h1))
-          (is (not (v/premise? kb h1)) "derived, not something the reader wrote")
+          (is (not (v/premise? kb h1)) "derived, not something the view context wrote")
           (is (seq (:support (tu/why-root kb h1))) "and it has a proof"))
 
         (v/assert kb penguin sbx)
@@ -75,8 +75,8 @@
   (some-> (get-in resp [:headers "Set-Cookie"]) (str/split #";") first))
 
 (defn- sandbox-of
-  "The sandbox the page says it is writing to — read off the page, not computed, so the
-  test is checking what a reader would see."
+  "The sandbox the page says it is writing to — derived from the page, not computed, so the
+  test is checking what a user would see."
   [body]
   (some-> (re-find #"CxSandbox[0-9a-f]+" body) symbol))
 
@@ -106,7 +106,7 @@
   (vec (reductions (fn [b op] (step app cookie op b)) start-body ops)))
 
 (defn- text-of
-  "The page as a reader sees it — tags stripped, whitespace flattened.  A rendered
+  "The page as a view context sees it — tags stripped, whitespace flattened.  A rendered
   sentence is a nest of role-coloured links, so a test asking what the page *says* has to
   ask it of the text and not of the markup."
   [body]
@@ -239,7 +239,7 @@
           (str op " must not be drivable from another site")))
     (is (= before (tu/sentex-ids kb)) "and none of them wrote")))
 
-(tu/deftest-kb two-readers-run-it-independently
+(tu/deftest-kb two-users-run-it-independently
   (let [app    (web/app kb)
         before (tu/sentex-ids kb)
         a      (open-session app)
@@ -248,8 +248,8 @@
     (try
       (let [ba (step app (:cookie a) "start" (:body a))]
         (dorun (run-through app (:cookie b) (:body b) ["start" "except"]))
-        (testing "one reader reaching step 2 does not move the other off step 1"
-          (is (v/believed? kb (carried ba)) "the first reader's conclusion still stands")
+        (testing "one view context reaching step 2 does not move the other off step 1"
+          (is (v/believed? kb (carried ba)) "the first view context's conclusion still stands")
           (is (nil? (v/handle-of kb penguin (:sandbox a)))
               "and nothing crossed between the sandboxes")))
       (finally

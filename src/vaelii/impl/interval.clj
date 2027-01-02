@@ -141,7 +141,7 @@
    :compose  compose
    :converse converse-set})
 
-;; ---- the second readers: metric bounds, point facts and the calendar -----
+;; ---- the second view contexts: metric bounds, point facts and the calendar -----
 
 (defn- node?
   "A term the interval network takes as a node: a symbol that is not a variable, or a term

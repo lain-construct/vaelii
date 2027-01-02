@@ -50,7 +50,7 @@
   (testing "and the reverse direction is deliberately loose"
     ;; `serve/ops` also carries the writes and anything the browser reaches directly, so
     ;; an op with no access wrapper is a choice rather than a bug — asserted here only so
-    ;; that the one-directional check above reads as intended.
+    ;; that the one-directional check above means intended.
     (is (seq (remove (set access/read-ops) (keys serve/ops))))))
 
 ;; ---- dispatch: a KB and a remote access agree ----------------------------

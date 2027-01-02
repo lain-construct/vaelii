@@ -20,7 +20,7 @@
 #
 # The columns, and why each one is in the row rather than derivable:
 #
-#   started    ISO 8601 local time, the column a reader scans
+#   started    ISO 8601 local time, the column a view context scans
 #   epoch      the same instant, sortable and diffable without a date parser
 #   seconds    wall clock; a run killed halfway is `interrupted`, not a fast pass
 #   kind       lint | test | perf | matrix | reflect
@@ -33,9 +33,9 @@
 #              tree moves under a 35-minute matrix, and the verdict belongs to
 #              the tree that was compiled
 #   dirty      files under REVISION_PATHS uncommitted when it started.  A green
-#              row over a dirty tree answers for no commit at all, and a reader
+#              row over a dirty tree answers for no commit at all, and a view context
 #              cannot tell without this column
-#   subject    the revision's commit subject, so a reader placing a row in the
+#   subject    the revision's commit subject, so a view context placing a row in the
 #              history does not have to go to git for every one
 #   summary    the run's own closing figures — check counts, test and assertion
 #              totals, configurations
@@ -43,7 +43,7 @@
 #   format     RUNLOG_FORMAT, the version of this row's shape.  The ledger is
 #              read by vaelii-top, which lives in another repository
 #              (vaelii-tools), so the shape is a contract nothing here can see
-#              break.  A reader keys on column NAMES, so appending a column
+#              break.  A view context keys on column NAMES, so appending a column
 #              leaves the format where it is; renaming or removing one, or
 #              changing what a value means, raises it.  A row with no value
 #              reads as format 1.
@@ -85,7 +85,7 @@ runlog_start() {
 
 # Tabs and newlines are the record separator, so a subject or summary carrying
 # one would silently add a column or a row.  Squashed to spaces here rather than
-# quoted, because every reader of a TSV that quotes is a reader that has to
+# quoted, because every view context of a TSV that quotes is a view context that has to
 # unquote.
 runlog_clean() {
   printf '%s' "$1" | tr '\t\n\r' '   ' | sed 's/  */ /g; s/^ //; s/ $//'
@@ -107,7 +107,7 @@ runlog_record() {
   secs=$(( $(date '+%s') - RUNLOG_EPOCH ))
 
   mkdir -p "$(dirname "$RUNLOG_FILE")" 2>/dev/null || return 0
-  # The header goes in once, when the file is created.  A reader keys on the
+  # The header goes in once, when the file is created.  A view context keys on the
   # column names rather than on position, so adding a column later does not
   # need the old rows rewritten — it needs this line to have been there.
   [[ -s "$RUNLOG_FILE" ]] || printf '%s\n' "$RUNLOG_COLUMNS" >>"$RUNLOG_FILE" 2>/dev/null || return 0
@@ -126,7 +126,7 @@ runlog_record() {
 }
 
 # A ledger with no `format` column names eleven columns, and a row this writer
-# appends carries twelve: a reader keying on the header would drop the twelfth.
+# appends carries twelve: a view context keying on the header would drop the twelfth.
 # So the header, and only the header, is replaced once, the first time this
 # writer meets one.  The rows stay as written.  Matched exactly against the
 # known eleven-column header, so a header this file did not write is left alone.

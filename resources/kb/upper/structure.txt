@@ -3,7 +3,7 @@
 ;; one, and each constructor's corresponding predicate. Loaded into CxUniverse with the rest of
 ;; kb/upper/. See docs/nat.md, "A data structure is a structural term".
 
-(comment data_structure "A finite collection a term spells out element by element: a list, a multiset, a finite set or a map. Its elements are the term's arguments, so a reader sees them without a fact per element.")
+(comment data_structure "A finite collection a term spells out element by element: a list, a multiset, a finite set or a map. Its elements are the term's arguments, so a view context sees them without a fact per element.")
 (unary_predicate data_structure)
 (set/monotonic (eternal_predicate data_structure))
 (set/monotonic (genl data_structure nowhere_never))
@@ -51,7 +51,7 @@
 
 (comment ListFn
          "(ListFn . ?items) denotes the list of ?items in the order written. (ListFn) is the empty list.")
-(implementationNote ListFn "An unreifiable_function application: it stays a structural term whose arguments a reader can see, and nothing is minted for it.")
+(implementationNote ListFn "An unreifiable_function application: it stays a structural term whose arguments a person can see, and nothing is minted for it.")
 (unreifiable_function ListFn)
 (unbounded_arity_function ListFn)
 (arityMin ListFn 0)

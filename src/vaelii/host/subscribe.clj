@@ -49,7 +49,7 @@
 (defn- now [] (System/currentTimeMillis))
 
 (defn- claim-park!
-  "Take one of this daemon's parking permits; true when there was one to take.  Read off
+  "Take one of this daemon's parking permits; true when there was one to take.  Taken from
   `max-parked` inside the swap rather than compared outside it, so two polls arriving
   together cannot both see the last permit."
   [reg]
@@ -70,7 +70,7 @@
            :delivered (inc (:delivered sub)))))
 
 (defn- since
-  "What a subscription owes a reader at `cursor`: the events past it, the cursor to send
+  "What a subscription owes a view context at `cursor`: the events past it, the cursor to send
   next, and how many were dropped before this one could read them.  `:delivered` counts
   every event the subscription has ever been handed, so the oldest the ring still holds
   sits at `delivered - (count events)`."
@@ -343,7 +343,7 @@
   subscription watches, how far it has been delivered, and how many events are waiting on
   its ring.  The listener functions are left out, for `core/watchers`' reason.
   `:delivered` is how many events the subscription has been handed and `:pending` how
-  many its ring still holds; neither is the *reader's* position, which lives on the
+  many its ring still holds; neither is the *view context's* position, which lives on the
   client.  Reaps first, like the other three."
   [reg]
   (reap reg (now))

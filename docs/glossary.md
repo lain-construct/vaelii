@@ -45,8 +45,9 @@ it instead of a continuation closure. See [anytime.md](anytime.md).
 query operators `agg/count` / `agg/sum` / `agg/min` / `agg/max` / `agg/avg` —
 namespaced like `set/*Rule`, the bare words being ordinary vocabulary.
 `(agg/count ?n ?v Body)` binds `?n` to a
-reduction over the distinct `?v` satisfying `Body`, evaluated at level 6. `?v`
-is projected out, one answer or none, nothing stored. A conjunctive `Body` is **joined**,
+reduction over the distinct `?v` satisfying `Body`, evaluated at level 6; variables after
+`Body` are **uniquifiers** that join `?v` in the distinct tuple `(?v ?k1 …)`. `?v` is
+projected out, one answer or none, nothing stored. A conjunctive `Body` is **joined**,
 its conjuncts sharing `?v` — so *how many of Bob's children are
 asleep* is one witness satisfying both. In a rule antecedent the
 aggregate runs once per binding the generators supply, which is where GROUP BY
@@ -207,7 +208,7 @@ asks the context the sentex is stored in. The withdrawal reading at `C` applies 
 defeats in force at `C` and no except (`exc/withdrawn-fn`). The settle's passes, the
 computed `genlCx` edges and `belief-status`'s `:withdrawn?` read it. Belief is computed
 from current state, never accumulated, so the same knowledge in any order yields the same
-beliefs. See [nmtms.md](nmtms.md#a-read-with-no-reader).
+beliefs. See [nmtms.md](nmtms.md#a-read-with-no-view-context).
 
 **Belief (an agent's)** ![kb](../.github/badges/cat-kb.svg): A different question
 with the same word — `(believes Alice P)` proves `P` in Alice's own context and says
@@ -337,8 +338,9 @@ reading of one. See [qcn.md](qcn.md).
 `"sha256:"` and 64 lowercase hex characters, a SHA-256 over its context, sign and canonical
 sentence, with each `(sentexHandle n)` inside digested as the record `n` names. Two KBs
 holding one sentex compute one digest for it at whatever handles they hold it.
-`core/digest` computes one, and a delta carries the digest of each reference it holds. No
-index is keyed by a digest, so a digest finds no sentex. See
+`core/digest` computes one, and a delta carries the digest of each reference it holds. The
+`:content-digest` index family keys the theory records' base content digests
+([sync.md](sync.md#the-digest-index)); a digest is not a handle locator. See
 [storage.md](storage.md#content-digests).
 
 **Context** ![kb](../.github/badges/cat-kb.svg): The theory a sentex holds
@@ -412,8 +414,8 @@ meta-sentex that removes `H` from belief at its own context and every context th
 sees it, read at read time; it sweeps nothing. Only the engine derives one: a placed
 nogood stores one for its unique weakest member, and a guard that holds below a firing's
 placement stores one for the firing's conclusion, which removes that one firing. A
-nogood's defeat is in force at a reader while one of its `nogood` justifications
-convicts `H` with the classes that reader reads; a **Defeat-dependency cycle** is broken
+nogood's defeat is in force at a view context while one of its `nogood` justifications
+convicts `H` with the classes that view context reads; a **Defeat-dependency cycle** is broken
 in content order.
 `assert` refuses `defeat` in any literal (`:derived-only`). Contrast **`except`**, which a
 user asserts and which also sweeps the firings resting on `H` placed at or below it. See [nmtms.md](nmtms.md).
@@ -541,7 +543,7 @@ that a membership `(s x)` and a `genl` path from `s` to `q` with no `:monotonic`
 beside it conclude under the informant `edgeReading`, stored only while a membership
 nogood of `x` climbs the path: beside a denial of `(q x)`, a membership a separation
 holds apart from `q`, or deniers of every part of a cover of `q`. Those members undercut
-it at either strength where a reader sees them believed. See
+it at either strength where a view context sees them believed. See
 [inference.md](inference.md#an-edges-reading).
 
 **Edge solver** ![asp](../.github/badges/cat-asp.svg): A `Solver` that decides a
@@ -575,11 +577,12 @@ worse than no prediction. See [api.md](api.md), [operations.md](operations.md).
 the one equivalence closure, `sameAs` without OWL's individuals restriction. A
 `functional` clash derives an `equals`. See [equality.md](equality.md).
 
-**Equational rewriting** ![kb](../.github/badges/cat-kb.svg): An `(equals L R)`
-carrying **variables**, oriented into a rewrite `L → R` by a reduction order so
-normalization terminates. Stored and queried terms meet at one normal form, so
-two spellings of a term reach the same answers without storing both. See
-[equational.md](equational.md).
+**Equational rewriting** ![kb](../.github/badges/cat-kb.svg): A ground `(equals L R)`
+or `(sameAs L R)` with a compound side, oriented into a rewrite `L → R` by a reduction
+order so normalization terminates. Stored and queried terms meet at one normal form, so
+two spellings of a term reach the same answers without storing both. An open equation
+carrying variables is refused `:not-ground`; function reasoning over variables uses
+`functionCorrespondingPredicate` and rules. See [equational.md](equational.md).
 
 **Equivalence closure** ![kb](../.github/badges/cat-kb.svg): The cached partition
 (member → class, class → members and representative) that `rewriteOf`, `sameAs`,
@@ -621,7 +624,7 @@ arbitrate. Undercutting defeat. See [exceptions.md](exceptions.md).
 nogood's own `contradicts` and `defeat`, which rest on the loser they hide, read that
 loser at its network label when only the nogood's own reading hides it, so the
 placement does not hide itself. Any other `defeat` of the loser hides them. An `except` of
-the loser hides them at a reader that sees the except, and leaves the defeat in force in
+the loser hides them at a view context that sees the except, and leaves the defeat in force in
 the walk over the placed defeats.
 See [nmtms.md](nmtms.md#a-nogood-placed-as-a-conclusion).
 
@@ -636,7 +639,7 @@ cardinality being its own stored count. See [indexing.md](indexing.md).
 **Facet** ![kb](../.github/badges/cat-kb.svg): One of the ten keywords a grammar term's `:facets` field holds —
 `:cached`, `:derived`, `:migrates`, `:arbitrable`, `:reach`, `:query-only`, `:answers`,
 `:retriggers`, `:convicts`, `:inert`. A closed vocabulary, so a facet cannot come to mean
-whatever its first user assumed, and the term's class is read off it rather than off prose
+whatever its first user assumed, and the term's class is derived from it rather than off prose
 written beside it. See [predicates.md](predicates.md).
 
 **Feed (change feed)** ![tms](../.github/badges/cat-tms.svg): `watch` — a listener
@@ -657,7 +660,7 @@ event `initiates` one and `terminates` another. See [time.md](time.md).
 sugar rather than a mechanism: `(forall ?y (implies Body Head))` is ¬∃?y (Body ∧ ¬Head),
 which in a closed world canonicalizes into the nested NAF
 `(unknown (thereExists ?y (and Body (unknown Head))))`. The binder is local to it;
-the vacuous case (no `?y` satisfies `Body`) reads true. See [naf.md](naf.md).
+the vacuous case (no `?y` satisfies `Body`) evaluates to true. See [naf.md](naf.md).
 
 **Forced-monotonic set** ![tms](../.github/badges/cat-tms.svg): The predicates whose
 literals go OUT only by retraction: never the loser of a nogood, and a denial of one the
@@ -790,7 +793,7 @@ nor an `except` moves its target's label, so an IN datum is not always believed
 
 **`indeterminate_term`** ![kb](../.github/badges/cat-kb.svg): The extensible
 category of terms that stand for some object without determining which. A skolem
-constant is its built-in first member, read off the `SkolemFn` expression it was minted
+constant is its built-in first member, derived from the `SkolemFn` expression it was minted
 from; a further kind joins with `(genl NewKind indeterminate_term)`. A member is not a
 determinate filler for a `predAllSpecified` audit, and the unique-name assumption is
 suspended for it until a merge identifies it. Membership is what the KB holds, not what a
@@ -806,7 +809,7 @@ applications, differing in whether the KB *believes* what it stores.
 
 - An **inert rule** — `set/inertRule`, or `{:direction :inert}` — is believed,
   indexed and browsable, and chains in neither direction. It is a rule kept as
-  **documentation**, written down where a reader looks for it while the code is what
+  **documentation**, written down where a view context looks for it while the code is what
   actually runs it. The shipped ontology holds one for each computation the engine does
   in code and names a rule for (the argument-type mints), and for each rule whose running
   would form a cycle or store one fact per value. An `implementationNote` on the term such
@@ -871,7 +874,7 @@ content: `{:added :removed :moved :belief-changed}`, keyed on the canonical sent
 its context and its strength and never on a handle — so a KB reloaded from its own
 text export diffs empty. `:moved` is one sentence in a different context and
 `:belief-changed` one stored in both and believed in one, which is what a defeated
-default reads as. Premises and derived sentexes alike, told apart by `:premise?`;
+default means. Premises and derived sentexes alike, told apart by `:premise?`;
 justifications, provenance and handles are not compared. See [api.md](api.md).
 
 **Kind** ![kb](../.github/badges/cat-kb.svg): The EDN kind of a **Value** — `string`, `number` with
@@ -1008,7 +1011,7 @@ weakest member where one is weakest on defeat-class; never thrown. See
 **`non_atomic_expression`** ![kb](../.github/badges/cat-kb.svg): The `reflection.txt` collection of expressions
 with parts, written `(op a…)` — an operator applied to arguments. `formula` and
 `non_atomic_term` are below it and disjoint: a predication when `op` is a predicate, and
-a **NAT** when it is a function. Documentary: no reader classifies a compound argument by
+a **NAT** when it is a function. Documentary: no view context classifies a compound argument by
 its shape, so an `arg` or `quotedArg` declaration naming it stores and convicts nothing.
 See [argtypes.md](argtypes.md).
 
@@ -1057,17 +1060,17 @@ See [nmtms.md](nmtms.md).
 **`orthogonal`** ![kb](../.github/badges/cat-kb.svg): States three things together: the
 two types are not disjoint, the first is not a `genl` of the second, and the second is not
 a `genl` of the first. It does not say that anything is an instance of both, and it
-exempts the pair from no separation. Symmetric. A separation of the pair a reader sees,
+exempts the pair from no separation. Symmetric. A separation of the pair a view context sees,
 a `genl` edge between the two, or the one type named twice contradicts it. The clash is
 read by strength: two `:default` statements are a dilemma, and a `:monotonic` separation
 or edge defeats a `:default` declaration. It is also the declared witness of
 the `:orthogonal` subsumption status. `siblingDisjointException` is a `genl` of it, so a
-stored exception answers `(orthogonal a b)` and is read as one. See
+stored exception answers `(orthogonal a b)` and is taken as one. See
 [taxonomy.md](taxonomy.md).
 
 ## P
 
-**`partitionedByType`** ![kb](../.github/badges/cat-kb.svg): `(partitionedByType ?whole ?classifier)` says that the members of a classifier partition a whole, e.g. `(partitionedByType tangible origin_type)` for `made` and `natural`. core.txt rules place each member under the whole and separate every two members. No rule draws the coverage half, so a `partition` stated beside the fact carries it. See [taxonomy.md](taxonomy.md).
+**`partitionedByType`** ![kb](../.github/badges/cat-kb.svg): `(partitionedByType ?whole ?classifier)` says that the members of a classifier partition a whole, e.g. `(partitionedByType tangible origin_type)` for `made` and `natural`. `(genl partitionedByType separatedByType)` lets the `separatedByType` rules place each member under the whole and separate every two members. No rule draws the coverage half, so a `covering` stated beside the fact carries it. See [taxonomy.md](taxonomy.md).
 
 **`partOf`** ![kb](../.github/badges/cat-kb.svg): `(partOf ?part ?whole)` says that one thing is a part of another, of any kind. `partOf` is transitive and reflexive, both its positions declare `thing`, and the KB states that it is not antisymmetric. `tangiblePartOf`, `permanentPartOf`, `partOfRegion`, `subSituationOf` and `subintervalOf` are below it by `genl`, so a fact of any of the five answers `partOf`. A `partOfRegion` or `subintervalOf` tuple the RCC-8 or interval network entails answers `partOf` too, and a proper one answers `properPartOf`. Its proper reading is `properPartOf`. Every spec of `partOf` is reflexive or below `properPartOf`. See [taxonomy.md](taxonomy.md).
 
@@ -1102,7 +1105,7 @@ are placed by readiness rather than by cost. The cost model reads the count-awar
 See [inference.md](inference.md#conjunctive-query-planning-vaeliiimplplan).
 
 **Polarity** ![kb](../.github/badges/cat-kb.svg): Which of the two literals a
-predication makes — positive, or negative under a `not`. Read off the head `not` of
+predication makes — positive, or negative under a `not`. Taken from the head `not` of
 the stored sentence (`sentex/negative?`) and kept in the index. **Not** belief, which is
 IN/OUT and a separate question. See [canonicalization.md](canonicalization.md).
 
@@ -1144,7 +1147,7 @@ a member of some member of a classifier
 **Predicate extent** ![backend](../.github/badges/cat-backend.svg): The count trie
 `[:predicate-extent … [pred ctx]]` — every fact by functor, any arity, either polarity,
 with the contexts that state one as its node's children — read via
-`sentexes-with-functor` / `count-with-functor`, and scoped to a reader's ancestor set
+`sentexes-with-functor` / `count-with-functor`, and scoped to a view context's ancestor set
 through `sentexes-with-args`. See [indexing.md](indexing.md).
 
 **Predication** ![kb](../.github/badges/cat-kb.svg): A predicate applied to terms — `(dog Muffet)`, `(P ?x)`.
@@ -1174,7 +1177,7 @@ so the record shapes stay fixed. Belief never reads it. See
 answering strategy declaring `applicable?`, `est-bindings`, a `cost` tier,
 `completeness`, and `solve`. Transitivity, disjointness, the predicate metadata and the
 evaluables are all provers; `add-prover` extends the set. **None of them expands a
-rule** — which is what lets a closed-world reader run the registry from inside a relabel
+rule** — which is what lets a closed-world view context run the registry from inside a relabel
 loop, and what makes `ask`'s cost a property of the goal rather than of the rule graph.
 See [inference.md](inference.md).
 
@@ -1360,7 +1363,7 @@ function of the facts alone, so it is repeatable.
 [scenario.md](scenario.md).
 
 **Scoped defeat** ![tms](../.github/badges/cat-tms.svg): A nogood's member a placed `defeat`
-hides. Every defeat is scoped: the member keeps its IN label in the network, and a reader
+hides. Every defeat is scoped: the member keeps its IN label in the network. A view context
 at or below the nogood's **Vantage** where the defeat is in force does not believe the
 loser or whatever rests only on it. See
 [nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage).
@@ -1380,7 +1383,7 @@ context `[:context-root]`, functor `[:predicate-extent]`, and argument-position
 other two are count tries ending in the context. See [indexing.md](indexing.md).
 
 **`seeAlso`** ![kb](../.github/badges/cat-kb.svg): A curation cross-reference —
-`(seeAlso a b)` points a reader from term `a` to term `b`. **Directional**: the reverse is
+`(seeAlso a b)` points a view context from term `a` to term `b`. **Directional**: the reverse is
 a separate assertion, never an implied one. Documentation vocabulary beside `comment`,
 read by a browser and by no inference path. See [predicates.md](predicates.md).
 
@@ -1400,6 +1403,8 @@ readable form for display and matching. A `core.txt` collection too, `sentence`.
 *sentence* plus the *context* it holds in. Every sentex is in exactly one
 context; a rule is a sentex too. See [contexts.md](contexts.md).
 
+**`separatedByType`** ![kb](../.github/badges/cat-kb.svg): `(separatedByType ?whole ?classifier)` says that each member of a classifier is a subtype of a whole and that no instance of one member is ever an instance of another, at any time. It claims no coverage, so an instance of the whole in no member violates nothing. A core.txt generator places each member under the whole, a core.txt rule concludes `(disjoint_metatype ?classifier)`, which separates every two members, and `(genlInverse separatedByType typeGenl)` answers each fact as `(typeGenl ?classifier ?whole)`. `(genl partitionedByType separatedByType)` makes every partition by a classifier a separation by it. See [taxonomy.md](taxonomy.md).
+
 **`settle`** ![tms](../.github/badges/cat-tms.svg): The post-chaining fixpoint
 that relabels belief, resolves each nogood on defeat-class, and re-evaluates
 queued `exceptWhen` exceptions until the blocked set stops moving. See
@@ -1413,7 +1418,7 @@ belief-following, and raising contradictions through the same JTMS/ASP path as
 
 **`siblingDisjointException`** ![kb](../.github/badges/cat-kb.svg): Exempts one pair of
 types from the separation marks — a `sibling_disjoint` parent, a `disjoint_metatype`, a
-`partition` or `separating` declaration — pair-local and read at the reader. A stated
+`partition` or `separating` declaration — pair-local and read at the view context. A stated
 `disjoint` is no mark, so a `disjoint` over the pair or over a supertype of each
 contradicts it. Symmetric. `core.txt` states
 `(genl siblingDisjointException orthogonal)`: an exception states an `orthogonal` pair, and
@@ -1508,7 +1513,7 @@ its justification under `:subsumptions`; absent for a firing that matched every 
 its own key. Two firings that pair the same facts with different literals differ in them,
 so they are two justifications. See [nmtms.md](nmtms.md).
 
-**`successorTypeOrder`** ![kb](../.github/badges/cat-kb.svg): `(successorTypeOrder ?lower ?higher)` says that `?higher` is the next order up the metatype-order ladder from `?lower`, e.g. `(successorTypeOrder type metatype)`. `core.txt` states `(genlInverse successorTypeOrder typeGenl)`, so each fact answers the `typeGenl` goal with its arguments swapped. Inert like `typeGenl`. See [taxonomy.md](taxonomy.md).
+**`successorTypeOrder`** ![kb](../.github/badges/cat-kb.svg): `(successorTypeOrder ?lower ?higher)` says that `?higher` is the next order up the metatype-order ladder from `?lower`, e.g. `(successorTypeOrder type metatype)`. `core.txt` states `(genlInverse successorTypeOrder typeGenl)`, so each fact answers the `typeGenl` goal with its arguments swapped. That edge is its one inference path. See [taxonomy.md](taxonomy.md).
 
 **Superseded** ![tms](../.github/badges/cat-tms.svg): The TMS state an equality
 merge puts a stale spelling in — stored but not believed and not matching,
@@ -1567,7 +1572,8 @@ connective-free content, so any sentex is findable by any term it contains
 (`find-sentexes`). Numbers, strings, and variables are dropped. Every *symbol* is a
 key at every depth; a ground **compound** is one between `*min-indexed-depth*` and
 `max-indexed-compound`, and outside those it costs `find-sentexes` a narrowing on its
-atoms plus a verify rather than a key. See [indexing.md](indexing.md).
+atoms plus a verify rather than a key. A `(sentexHandle n)` compound is keyed at every
+depth, including depth 0. See [indexing.md](indexing.md).
 
 **Term-name set** ![backend](../.github/badges/cat-backend.svg): The set of *names*
 the term index is keyed by — the KB's vocabulary — held as one index key beside the
@@ -1577,7 +1583,7 @@ it and leaves with the last. See [indexing.md](indexing.md).
 
 **`termsRelated`** ![kb](../.github/badges/cat-kb.svg): A curation grouping —
 `(termsRelated t1 t2 …)`, unbounded-arity, saying the named terms form one cluster so a
-reader meeting one is pointed at the rest. Documentation vocabulary beside `comment` and
+view context meeting one is pointed at the rest. Documentation vocabulary beside `comment` and
 `seeAlso`, read by `describe`'s definitional block and by no inference path. See
 [predicates.md](predicates.md).
 
@@ -1619,7 +1625,7 @@ See [sign.md](sign.md).
 
 **`type_type_by_order`** ![kb](../.github/badges/cat-kb.svg): The `disjoint_metatype` that partitions `fixed_order_type` by order — `type`, `metatype`, and `meta_metatype` its disjoint cells. See [taxonomy.md](taxonomy.md).
 
-**`typeGenl`** ![kb](../.github/badges/cat-kb.svg): Higher-order `genl` — `(typeGenl ?classifier ?genl)` says every instance of `?classifier` is a `genl` of `?genl`. Inert — declared, read by no inference path. See [taxonomy.md](taxonomy.md).
+**`typeGenl`** ![kb](../.github/badges/cat-kb.svg): Higher-order `genl` — `(typeGenl ?classifier ?genl)` says every instance of `?classifier` is a spec of `?genl`. The rule stating its meaning is inert, and the `typeGenl` entry in `src/vaelii/impl/predicates.clj` says what reads a `typeGenl` fact. See [taxonomy.md](taxonomy.md).
 
 ## U
 
@@ -1658,7 +1664,7 @@ quantifier's variable. Ground/closed only and never stored. See [naf.md](naf.md)
 **Unmentioned** ![inference](../.github/badges/cat-inference.svg): A predicate a goal
 names that no stored sentex and no registry prover mentions. `query-status`, `why-not`'s
 sentence arity and the first step of `ask-within` / `prove-within` report one under
-`:unmentioned`, with `:stored-in` the contexts that store it out of the reader's view or
+`:unmentioned`, with `:stored-in` the contexts that store it out of the view context's view or
 `nil` when the KB names it nowhere. The test is of stored vocabulary, not belief. See
 [troubleshooting.md](troubleshooting.md#a-query-answers-nothing).
 
@@ -1679,9 +1685,9 @@ answers both argument readings. See [argtypes.md](argtypes.md).
 **Vantage** ![tms](../.github/badges/cat-tms.svg): A most general context that sees every
 member of a nogood, and for a definitional clash its grounds too, with no `except`
 hiding one of them. The settle places the nogood's **`contradicts`**, and the
-loser's **`defeat`**, in each vantage. A reader at or below a vantage reads the
+loser's **`defeat`**, in each vantage. A view context at or below a vantage reads the
 placement with its own classes, and a member a defeat in force there hides is that
-reader's **Scoped defeat**. See [nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage).
+view context's **Scoped defeat**. See [nmtms.md](nmtms.md#a-defeat-is-scoped-to-its-vantage).
 
 **Variable** ![kb](../.github/badges/cat-kb.svg): A `?x` symbol standing for an unknown. Canonically renumbered
 (`?var0`, `?var1`, …) in a stored rule, with the author's spelling kept in
@@ -1712,7 +1718,7 @@ and report: the two that say bounded work did not cover everything —
 `:context-edge-exposure-truncated`, filed eagerly from an assert rather than
 a settle, over merges a `genlCx` edge's ancestor set did not reach; and
 `:genl-edge-revival-truncated`, over merges a revived `genl` edge's subtree walk did not
-reach; a `:non-confluent` pair of equations; and the provers' own —
+reach; and the provers' own —
 `:aggregate` for an extent that will not reduce, and `:qualitative-inconsistency`,
 `:metric-temporal-inconsistency` and `:sign-inconsistency` for a conflicted region, whose
 `:sentence` is the `(contradicts …)` placed over it. An entry about a term, a pair or a

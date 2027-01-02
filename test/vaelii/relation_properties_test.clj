@@ -4,12 +4,12 @@
   "The four relation properties, enforced rather than declared, and
   `negates` beside them:
 
-  * **`irreflexive`** — a self tuple `(P a a)` is a one-member nogood each reader
+  * **`irreflexive`** — a self tuple `(P a a)` is a one-member nogood each view context
     decides: a `:default` one is OUT where the mark is read, a `:monotonic` one is a
     hard clash in `conflicts`.
   * **`anti_symmetric`** — a believed converse `(P b a)` of two symbols merges the two
     arguments, deriving `(equals a b)`; a converse of two arguments no merge reconciles
-    is a two-member nogood each reader decides.
+    is a two-member nogood each view context decides.
   * **`anti_transitive`** — the two-step chain and the direct step are convicted
     **together**, as the one nogood whose members are three rather than two
     (docs/nmtms.md).  Its classification and `(disjoint transitive anti_transitive)` are
@@ -81,7 +81,7 @@
                   s (v/sentexes-with-functor kb f)]
               (tu/handle-free kb [(:sentence s) (:context s)]))))
 
-(tu/deftest-kb a-self-tuple-under-a-descended-mark-is-placed-and-no-reader-decides-it
+(tu/deftest-kb a-self-tuple-under-a-descended-mark-is-placed-and-no-view-context-decides-it
   ;;   CxUniverse  (irreflexive before)
   ;;     └─ CxS    (genl beforeStrict before)  (beforeStrict Alice Alice) default
   (tu/with-terms [before beforeStrict Alice CxS]
@@ -96,7 +96,7 @@
         (let [[c] (v/sentexes-with-functor kb 'contradicts)]
           (is (every? (set (mapcat :antecedents (v/supporting-justifications kb (:id c))))
                       [self mark edge]))))
-      (testing "no reader decides the self tuple, and the defeat hides it at CxS"
+      (testing "no view context decides the self tuple, and the defeat hides it at CxS"
         (is (false? (v/believed? kb self CxS))))
       (testing "retracting the edge takes the placed sentexes out"
         (v/retract! kb edge)
@@ -110,7 +110,7 @@
                              :tuple #(v/assert kb self U)}
                          #(believed-at? kb self U))]
       (is (= #{[false {:conflicts #{} :contradictions #{}}]} rs)
-          "stored in both orders, OUT at the reader that reads the mark, and reported nowhere"))
+          "stored in both orders, OUT at the view context that reads the mark, and reported nowhere"))
     (testing "check reports nothing, since nothing is refused"
       (v/assert kb (list 'irreflexive before) U)
       (is (empty? (v/check kb (list before Alice Alice) U))))
@@ -118,7 +118,7 @@
       (v/assert kb (list before Alice Bob) U)
       (is (believed-at? kb (list before Alice Bob) U)))))
 
-(tu/deftest-kb a-mark-stated-beside-its-excepted-derivation-convicts-at-the-excepting-reader
+(tu/deftest-kb a-mark-stated-beside-its-excepted-derivation-convicts-at-the-excepting-view-context
   ;;   CxUniverse  (injective_predicate ageRel) monotonic; a core.txt rule derives (functional ageRel)
   ;;     └─ CxHid  (ageRel Tom 1) default  (ageRel Tom 2) monotonic  (except (injective_predicate ageRel))
   ;; CxHid reads no mark while the derivation alone states it.  The mark stated as well
@@ -181,7 +181,7 @@
 (defn- merged?
   "Is the antisymmetric-derived `(equals a b)` stored and believed — the merge landed?
   `ask?` on the equality is not the read: a closed goal is rewritten to the
-  representative before lookup, so the belief of the derived sentex is read off its
+  representative before lookup, so the belief of the derived sentex is derived from its
   handle directly, the way `equality_test` reads a migrated twin."
   [kb a b ctx]
   (let [[lo hi] (sort [a b])
@@ -267,7 +267,7 @@
 
 (tu/deftest-kb an-antisymmetric-converse-no-merge-can-reconcile-is-a-nogood-in-every-order
   ;; Two numbers a converse forces equal, which no merge can make one thing: a two-member
-  ;; nogood each reader decides from the members' classes.
+  ;; nogood each view context decides from the members' classes.
   (doseq [[label [c12 c21] want] [["the :default member loses" [:default :monotonic]
                                    [[false true] {:conflicts #{} :contradictions #{}}]]
                                   ["two :default members are a dilemma" [:default :default]
@@ -286,10 +286,10 @@
                            #(vector (believed-at? kb (list atOrAbove 1 2) U)
                                     (believed-at? kb (list atOrAbove 2 1) U))))))))))
 
-(tu/deftest-kb a-converse-pair-is-decided-at-the-joint-reader-and-nowhere-above-it
+(tu/deftest-kb a-converse-pair-is-decided-at-the-joint-view-context-and-nowhere-above-it
   ;; One direction in `CxA`, the other in `CxB`, and `CxJ` below both: `CxJ` reads the
   ;; nogood and takes the `:default` member OUT, and `CxA` reads no converse, whatever
-  ;; the order the facts and the reader's edges arrive in.  The mark is
+  ;; the order the facts and the view context's edges arrive in.  The mark is
   ;; decontextualized, so every context reads it.
   (tu/with-terms [atOrAbove CxA CxB CxJ]
     (v/assert kb (list 'genlCx CxA U) U)

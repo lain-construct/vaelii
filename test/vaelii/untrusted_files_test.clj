@@ -92,9 +92,9 @@
       (is (= "java.time.LocalDate" (:class d)))
       (is (= :serializable (:reader d))))))
 
-(deftest the-entry-point-refuses-what-the-readers-would-refuse
+(deftest the-entry-point-refuses-what-the-parsers-would-refuse
   ;; The two halves are one decision.  `check-encodable` probes a leaf's class through
-  ;; the same thaw the durable readers run, so a value that would not read back off disk
+  ;; the same thaw the durable view contexts run, so a value that would not read back off disk
   ;; never gets stored — rather than storing here and refusing one restart later, which
   ;; is the by-backend asymmetry that check exists to close.
   (tu/with-neutral-kb [kb tu/fresh]
@@ -111,7 +111,7 @@
 
 (deftest a-host-applications-own-thaw-is-untouched
   ;; The entry point is armed for the duration of the engine's own reads and no longer: the
-  ;; checked readers stand in for nippy's process-wide, so a library that closed one
+  ;; checked decoders stand in for nippy's process-wide, so a library that closed one
   ;; globally would break a host that thaws its own records in the same JVM.
   (is (= (->Probe 7) (nippy/thaw (nippy/freeze (->Probe 7))))
       "a bare nippy thaw still builds the record")
@@ -183,13 +183,13 @@
         "a nippy other than the expected one refuses, which fails the namespace and the build")
     (is (= "0.0.0-not-the-expected-one" (:expected d)))
     (is (= (safe/resolved-nippy-version) (:found d))
-        "and the refusal names both versions, so the reader knows which way the ground moved"))
+        "and the refusal names both versions, so the view context knows which way the ground moved"))
   (testing "the message says what a bumper is supposed to do, not merely that it stopped"
     (let [msg (try (safe/check-nippy-version! "0.0.0-not-the-expected-one")
                    (catch clojure.lang.ExceptionInfo e (.getMessage e)))]
       (doseq [point ["taoensso.nippy.io/read-record"
                      "taoensso.nippy.io/read-deftype"
-                     "taoensso.nippy.impl/serializable-allowed?"]]
+                     "taoensso.nippy.impl/thaw-serializable-allowed?"]]
         (is (.contains ^String msg point)
             (str "the refusal names the attachment point to re-read: " point))))))
 
@@ -227,9 +227,9 @@
             (is (= :manifest-too-large (:type e)))
             (is (= big (:file e)))
             (is (= dfiles/manifest-bytes (:max e)))))
-        (testing "and the dump reader is held to it, since meta.edn is read first"
+        (testing "and the dump parser is held to it, since meta.edn is read first"
           (is (= :manifest-too-large (:type (ex-data-of #(import/read-meta (.getPath d)))))))
-        (testing "so is discovery, which reads the manifest of every directory it walks"
+        (testing "so is discovery, which parses the manifest of every directory it walks"
           (is (= :manifest-too-large (:type (ex-data-of #(catalog/classify d)))))))
       (finally (tu/rm-rf! d)))))
 
@@ -247,7 +247,7 @@
                (tu/rm-rf! d)))))
 
 (deftest an-index-sentinel-over-the-bound-is-read-under-the-bound
-  ;; Both sentinels state a value the reader would accept, padded past the bound.  The
+  ;; Both sentinels state a value the view context would accept, padded past the bound.  The
   ;; layout version is a cache's, so past the bound it proves nothing and reads `:stale`
   ;; (a rebuild), as a torn one does; the records identity decides which store an index
   ;; answers for, so it is refused by name.
@@ -267,11 +267,11 @@
     (try
       (let [cut (.getPath (io/file d "meta.edn"))]
         (spit cut "{:format :vaelii/export :format-version")
-        (testing "the reader names the refusal and the file rather than raising the reader's EOF"
+        (testing "the parser names the refusal and the file rather than raising the parser's EOF"
           (let [e (ex-data-of #(import/read-edn-manifest cut))]
             (is (= :malformed-manifest (:type e)))
             (is (= cut (:file e))))))
-      (testing "a text KB's digests file is read through the same reader"
+      (testing "a text KB's digests file is read through the same parser"
         (let [digests (.getPath (io/file d "digests.edn"))]
           (spit (io/file d "CxA.txt") "(genl dog animal)\n")
           (spit digests "{\"CxA.txt\" {0 [")

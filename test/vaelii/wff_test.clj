@@ -31,7 +31,7 @@
 
 (tu/deftest-kb a-genl-cycle-is-refused-at-every-strength
   ;; The cycle check reads reachability and no strength: a cycle condenses into one
-  ;; component every reader shares, so a `:default` edge closes one as a `:monotonic` one does.
+  ;; component every view context shares, so a `:default` edge closes one as a `:monotonic` one does.
   (doseq [[down up] [[:monotonic :default] [:default :default]
                      [:default :monotonic] [:monotonic :monotonic]]]
     (tu/with-terms [mortal organism]

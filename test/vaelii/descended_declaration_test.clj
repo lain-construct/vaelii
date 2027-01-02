@@ -5,7 +5,7 @@
   `constraint-descension-test` leaves open.
 
   That namespace tests the descension where it is *asserted*: an edge written by a
-  caller, a mark read off a super, a refusal that names the declaration that convicted.
+  caller, a mark derived from a super, a refusal that names the declaration that convicted.
   Each test here is a place where the same descension has to happen and the ingredient
   arrives by another entry point, or where reading it right is only visible in a count or a key:
 
@@ -128,7 +128,7 @@
 
 ;; ---- the exception trigger fans up the predicate hierarchy --------------
 ;;
-;; `arg` read as an inference makes a fact evidence of a membership nobody wrote, so a
+;; `arg` taken as an inference makes a fact evidence of a membership nobody wrote, so a
 ;; fact can flip an `exceptWhen` with nothing on the excepted type having been asserted.
 ;; `except-recheck-test` asserts that channel where the declaration is on the fact's own
 ;; functor.  The declaration descends too — a `fatherOf` tuple is a `parentOf` tuple and
@@ -176,7 +176,7 @@
       (is (= 1980 (:existing (first vs))))
       ;; `:pred` is what the report prints for "which declaration was broken", and the
       ;; one clash has to name a predicate that carries the mark rather than the
-      ;; sentence's own functor — which carries none, and is what a reader falling back
+      ;; sentence's own functor — which carries none, and is what a view context falling back
       ;; to `(nm/functor …)` would print
       (is (contains? #{parentYearOf ancestorYearOf} (:pred (first vs)))
           (str "the clash names one of the two marked predicates, got "
@@ -192,7 +192,7 @@
 ;; `:pred` is what a report prints when it says which declaration was broken, and the
 ;; only case where it differs from the sentence's own functor is a mark read up the
 ;; hierarchy.  `settle` falls back to `(nm/functor …)` when a violation carries none, so
-;; every reader agreed with the producer for as long as the two could only differ here.
+;; every view context agreed with the producer for as long as the two could only differ here.
 
 (tu/deftest-kb a-descended-functional-clash-names-the-marked-super
   (tu/with-terms [parentYearOf fatherYearOf Tom]

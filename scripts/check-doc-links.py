@@ -9,7 +9,7 @@ before resolving. Code-fence contents are skipped so example links don't count.
 The **#fragment is checked too**, against the headings the target file actually
 offers (`anchors_of`), and a bare `#anchor` against the linking file's own. A renamed
 heading is the one link failure that leaves no trace: the file still resolves, so the
-reader lands at the top of a long page and concludes they misread the pointer. Cheap
+person lands at the top of a long page and concludes they misread the pointer. Cheap
 to check and invisible otherwise, which is the combination worth a ratchet.
 
 Also scans source files (src/**/*.clj{,c,s}) for the `See docs/foo.md`
@@ -23,7 +23,7 @@ dead-link fixtures.
 vaelii is a self-contained repo, so every relative link must resolve inside
 it. --public-docs is a release check: it additionally flags any link whose target
 escapes the repo root — a leak out of the standalone release into a sibling
-checkout that a public reader would not have.
+checkout that a public view context would not have.
 """
 import os, re, sys
 
@@ -150,7 +150,7 @@ for path in md_files():
             links += 1
             # The fragment is CHECKED, not dropped. A heading rename leaves the file
             # resolving and the link landing at the top of it — a link that half
-            # works, which is the kind a reader blames themselves for.
+            # works, which is the kind a view context blames themselves for.
             frag = target.split('#', 1)[1] if '#' in target else ""
             target = target.split('#', 1)[0].split('?', 1)[0].strip()
             if not target:

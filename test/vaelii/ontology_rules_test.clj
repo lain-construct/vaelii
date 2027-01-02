@@ -38,9 +38,256 @@
     (is (v/ask? kb (list 'locatedIn Piston Garage) CxParts) "two parthood steps down")
     (is (= [{'?w Garage}] (v/query kb (list 'locatedIn Piston '?w) CxParts)))
     (is (seq (v/prove kb (list 'locatedIn Piston '?w) CxParts)))
+    (is (= #{{'?x Car} {'?x Engine} {'?x Piston}}
+           (set (v/query kb (list 'locatedIn '?x Garage) CxParts)))
+        "a goal open at the part reads the stored locatedIn facts")
     (is (= #{{'?p Car} {'?p Engine} {'?p Piston}}
            (set (v/query kb (list 'owns Ada '?p) CxParts))))
     (is (not (v/ask? kb (list 'locatedIn Garage Piston) CxParts)))))
+
+(defn- clash-names?
+  "Does a standing `contradictions` or `conflicts` nogood's side name a term in `terms`?"
+  [kb terms]
+  (boolean (some #(some (set terms) (flatten (map :sentence (:sides %))))
+                 (concat (v/contradictions kb) (v/conflicts kb)))))
+
+(tu/deftest-kb a-separately-owned-part-is-not-owned-with-its-whole
+  (tu/with-terms [CxLease Ann Car1 Engine1 Battery1]
+    (v/assert kb (list 'genlCx CxLease 'CxMereology) 'CxUniverse)
+    (doseq [s [(list 'person Ann) (list 'vehicle Car1) (list 'tangible Engine1)
+               (list 'tangible Battery1) (list 'tangiblePartOf Engine1 Car1)
+               (list 'tangiblePartOf Battery1 Car1) (list 'owns Ann Car1)
+               (list 'not (list 'owns Ann Battery1))]]
+      (v/assert kb s CxLease {:strength :monotonic}))
+    (testing (str "a car sold with a leased traction battery: every fact is known-true, so a"
+                  " strict owns rule would clash with the denial, and the default yields to it")
+      (is (not (v/ask? kb (list 'owns Ann Battery1) CxLease)) "the leased battery is not the buyer's")
+      (is (not (clash-names? kb [Ann Battery1])) "and no clash is reported")
+      (is (v/ask? kb (list 'owns Ann Engine1) CxLease) "a second part is still the buyer's"))))
+
+(tu/deftest-kb a-default-denial-of-a-part-is-an-exception-not-a-tie
+  (tu/with-terms [CxLease Ann Car1 Battery1]
+    (v/assert kb (list 'genlCx CxLease 'CxMereology) 'CxUniverse)
+    (doseq [s [(list 'person Ann) (list 'vehicle Car1) (list 'tangible Battery1)
+               (list 'tangiblePartOf Battery1 Car1) (list 'owns Ann Car1)]]
+      (v/assert kb s CxLease {:strength :monotonic}))
+    (v/assert kb (list 'not (list 'owns Ann Battery1)) CxLease {:strength :default})
+    (testing (str "the denial is a default, so only the exception's ?part-itself arm, through"
+                  " tangiblePartOf's reflexivity, keeps the owns default from tying with it")
+      (is (not (v/ask? kb (list 'owns Ann Battery1) CxLease)) "the leased battery is not the buyer's")
+      (is (v/ask? kb (list 'not (list 'owns Ann Battery1)) CxLease) "the denial is believed")
+      (is (not (clash-names? kb [Ann Battery1])) "and no clash is reported"))))
+
+(defn- narrower-slice-denial!
+  "States the whole's owns in CxLease and Ann's denial of the battery in its 2020 slice at
+  `strength`, and returns the 2020 slice."
+  [kb strength CxLease Ann Car1 Battery1]
+  (v/assert kb (list 'genlCx CxLease 'CxMereology) 'CxUniverse)
+  (doseq [s [(list 'person Ann) (list 'vehicle Car1) (list 'tangible Battery1)
+             (list 'tangiblePartOf Battery1 Car1) (list 'owns Ann Car1)]]
+    (v/assert kb s CxLease {:strength :monotonic}))
+  (let [slice (list 'CxTimeFn CxLease '(YearFn 2020))]
+    (v/assert kb (list 'not (list 'owns Ann Battery1)) slice {:strength strength})
+    slice))
+
+(tu/deftest-kb a-monotonic-denial-in-a-narrower-slice-wins-there-by-strength
+  (tu/with-terms [CxLease Ann Car1 Battery1]
+    (let [slice (narrower-slice-denial! kb :monotonic CxLease Ann Car1 Battery1)
+          o (list 'owns Ann Battery1)]
+      (testing (str "the denial is stated only in a slice of the context the whole's owns is"
+                    " stated in, so it wins over the inherited default by strength in that slice"
+                    " and every context that sees it, and the whole's context still concludes"
+                    " the part is the buyer's")
+        (is (v/ask? kb o CxLease) "the battery is the buyer's in CxLease")
+        (is (v/ask? kb o (list 'CxTimeFn CxLease '(YearFn 2021))) "and in a slice outside the denial's")
+        (is (not (v/ask? kb o slice)) "not in the slice the denial is stated in")
+        (is (not (v/ask? kb o (list 'CxTimeFn CxLease '(MonthFn 2020 3)))) "nor in a slice inside it")
+        (is (not (clash-names? kb [Ann Battery1])) "and no clash is reported")))))
+
+(tu/deftest-kb a-default-denial-in-a-narrower-slice-holds-the-default-back-there
+  (tu/with-terms [CxLease Ann Car1 Battery1]
+    (let [slice (narrower-slice-denial! kb :default CxLease Ann Car1 Battery1)
+          o (list 'owns Ann Battery1)]
+      (testing (str "the denial is a default, so the exception, which holds in the slice below"
+                    " the placement, keeps the inherited owns default from tying with it there;"
+                    " its ?mid binds to the battery itself through the reflexive pair"
+                    " (tangiblePartOf Battery1 Battery1), which the prover answers")
+        (is (v/ask? kb o CxLease) "the battery is the buyer's in CxLease")
+        (is (v/ask? kb o (list 'CxTimeFn CxLease '(YearFn 2021))) "and in a slice outside the denial's")
+        (is (not (v/ask? kb o slice)) "not in the slice")
+        (is (not (v/ask? kb o (list 'CxTimeFn CxLease '(MonthFn 2020 3)))) "nor in a slice inside it")
+        (is (v/ask? kb (list 'not o) slice) "the denial is believed in the slice")
+        (is (not (clash-names? kb [Ann Battery1])) "and no clash is reported")))))
+
+(tu/deftest-kb a-default-denial-of-a-middle-whole-in-a-narrower-slice-holds-back-its-parts
+  (tu/with-terms [CxLease Ann Car1 Battery1 Cell1]
+    (let [slice (narrower-slice-denial! kb :default CxLease Ann Car1 Battery1)]
+      (doseq [s [(list 'tangible Cell1) (list 'tangiblePartOf Cell1 Battery1)
+                 (list 'tangiblePartOf Cell1 Car1)]]
+        (v/assert kb s CxLease {:strength :monotonic}))
+      (testing (str "the battery's denial holds in the slice, so the cell, a part of the battery,"
+                    " is not the buyer's there: the firing from the battery as the whole is"
+                    " guarded by the exception, whose ?mid binds to the battery itself through"
+                    " the reflexive pair (tangiblePartOf Battery1 Battery1)")
+        (is (v/ask? kb (list 'owns Ann Cell1) CxLease) "the cell is the buyer's in CxLease")
+        (is (not (v/ask? kb (list 'owns Ann Cell1) slice)) "not in the slice")
+        (is (not (v/ask? kb (list 'owns Ann Cell1) (list 'CxTimeFn CxLease '(MonthFn 2020 3))))
+            "nor in a slice inside it")))))
+
+(def ^:private slice-default-denial-ops
+  "The premises `slice-default-denial-reading` orders: the `genlCx` edge, the part and owns
+  facts in CxLease, and the default denial in the slice."
+  [:genlCx :part :owns :denial])
+
+(defn- slice-default-denial-reading
+  "The `[owns in CxLease, owns in the slice, the denial in the slice, a clash naming Ann or
+  Battery1]` reading of `narrower-slice-denial!`'s scenario: the type facts are stated first
+  in CxLease, then the premises `ops` names in that order; when `retract` names a premise,
+  its sentence is retracted before the reading.  Each run uses fresh terms and retracts
+  everything it asserted."
+  [kb ops retract]
+  (tu/with-terms [CxLease Ann Car1 Battery1]
+    (let [slice (list 'CxTimeFn CxLease '(YearFn 2020))
+          o     (list 'owns Ann Battery1)
+          ss    {:genlCx [(list 'genlCx CxLease 'CxMereology) 'CxUniverse {:strength :monotonic}]
+                 :part   [(list 'tangiblePartOf Battery1 Car1) CxLease {:strength :monotonic}]
+                 :owns   [(list 'owns Ann Car1) CxLease {:strength :monotonic}]
+                 :denial [(list 'not o) slice {:strength :default}]}
+          hs    (volatile! [])]
+      (doseq [s [(list 'person Ann) (list 'vehicle Car1) (list 'tangible Battery1)]]
+        (vswap! hs conj (v/assert kb s CxLease {:strength :monotonic})))
+      (doseq [k ops
+              :let [[s c o] (ss k)]]
+        (vswap! hs conj (v/assert kb s c o)))
+      (when retract
+        (let [[s c _] (ss retract)]
+          (when-let [h (v/handle-of kb s c)]
+            (v/retract! kb h))))
+      (let [r [(v/ask? kb o CxLease)
+               (v/ask? kb o slice)
+               (v/ask? kb (list 'not o) slice)
+               (clash-names? kb [Ann Battery1])]]
+        (doseq [h (rseq @hs)] (when (v/sentex kb h) (v/retract! kb h)))
+        r))))
+
+(tu/deftest-kb ^:slow a-default-denial-in-a-narrower-slice-holds-in-every-arrival-order-and-on-retraction
+  (let [want  [true false true false]
+        built (fn [ops] (slice-default-denial-reading kb ops nil))]
+    (testing "every arrival order of the four premises"
+      (is (= #{want}
+             (into #{} (map #(slice-default-denial-reading kb % nil))
+                   (tu/orders slice-default-denial-ops)))))
+    (testing "retracting a premise matches a KB built without it"
+      (doseq [p slice-default-denial-ops]
+        (is (= (built (remove #{p} slice-default-denial-ops))
+               (slice-default-denial-reading kb slice-default-denial-ops p))
+            (str "retracting " p))))))
+
+(tu/deftest-kb a-default-denial-in-a-narrower-slice-holds-with-the-premises-in-reverse-order
+  (is (= [true false true false]
+         (slice-default-denial-reading kb (reverse slice-default-denial-ops) nil))))
+
+(def ^:private reflexive-guard-ops
+  "The premises `reflexive-guard-reading` orders: the `transitive` and `reflexive`
+  declarations of a temporary `partOf`, the `genlCx` edge, the guarded rule, the owns and
+  part facts in CxLease, and the default denial in CxBelow."
+  [:transitive :reflexive :genlCx :rule :owns :part :denial])
+
+(defn- reflexive-guard-reading
+  "The `[owns in CxLease, owns in CxBelow, the denial in CxBelow, a clash naming Ann or
+  Battery1]` reading of a temporary `ownsOf` rule guarded by an `exceptWhen` over a
+  temporary transitive, reflexive `partOf`: the premises `ops` names are stated in that
+  order, and when `retract` names one its sentence is retracted before the reading.  Each
+  run uses fresh terms and retracts everything it asserted."
+  [kb ops retract]
+  (tu/with-terms [CxLease CxBelow Ann Car1 Battery1 partOf ownsOf]
+    (let [o     (list ownsOf Ann Battery1)
+          inner (list 'set/defaultRule
+                      (list 'set/forwardRule
+                            (list 'implies
+                                  (list 'and (list ownsOf '?p '?whole)
+                                        (list partOf '?part '?whole))
+                                  (list ownsOf '?p '?part))))
+          rule  (list 'exceptWhen
+                      (list 'thereExists '?mid
+                            (list 'and (list partOf '?part '?mid)
+                                  (list partOf '?mid '?whole)
+                                  (list 'not (list ownsOf '?p '?mid))))
+                      inner)
+          ss    {:transitive [(list 'transitive partOf) 'CxUniverse {:strength :monotonic}]
+                 :reflexive  [(list 'reflexive partOf) 'CxUniverse {:strength :monotonic}]
+                 :genlCx     [(list 'genlCx CxBelow CxLease) 'CxUniverse {:strength :monotonic}]
+                 :rule       [rule CxLease {:direction :forward}]
+                 :owns       [(list ownsOf Ann Car1) CxLease {:strength :monotonic}]
+                 :part       [(list partOf Battery1 Car1) CxLease {:strength :monotonic}]
+                 :denial     [(list 'not o) CxBelow {:strength :default}]}
+          hs    (volatile! [])]
+      (doseq [k ops
+              :let [[s c opts] (ss k)]]
+        (vswap! hs conj (v/assert kb s c opts)))
+      (when retract
+        (let [h (if (= retract :rule)
+                  (v/handle-of kb inner CxLease)
+                  (let [[s c _] (ss retract)] (v/handle-of kb s c)))]
+          (when h (v/retract! kb h))))
+      (let [r [(v/ask? kb o CxLease)
+               (v/ask? kb o CxBelow)
+               (v/ask? kb (list 'not o) CxBelow)
+               (clash-names? kb [Ann Battery1])]]
+        (doseq [h (rseq @hs)] (when (v/sentex kb h) (v/retract! kb h)))
+        r))))
+
+(tu/deftest-kb ^:slow a-reflexive-guard-defeat-holds-in-every-arrival-order-and-after-each-retraction
+  (let [want  [true false true false]
+        built (fn [ops] (reflexive-guard-reading kb ops nil))
+        order [:transitive :reflexive :rule :denial]
+        fixed [:genlCx :owns :part]]
+    (testing "every arrival order of the declarations, the rule and the denial"
+      (is (= #{want}
+             (into #{} (map #(reflexive-guard-reading kb (concat % fixed) nil))
+                   (tu/orders order)))))
+    (testing "retracting a premise matches a KB built without it"
+      (doseq [p reflexive-guard-ops]
+        (is (= (built (remove #{p} reflexive-guard-ops))
+               (reflexive-guard-reading kb reflexive-guard-ops p))
+            (str "retracting " p))))))
+
+(tu/deftest-kb a-reflexive-guard-defeat-holds-with-the-premises-in-reverse-order
+  (is (= [true false true false]
+         (reflexive-guard-reading kb (reverse reflexive-guard-ops) nil))))
+
+(tu/deftest-kb a-part-inside-a-separately-owned-part-is-not-owned-with-the-outer-whole
+  (tu/with-terms [CxLease Ann Lessor1 Car1 Battery1 Cell1]
+    (v/assert kb (list 'genlCx CxLease 'CxMereology) 'CxUniverse)
+    (doseq [s [(list 'person Ann) (list 'organization Lessor1) (list 'vehicle Car1)
+               (list 'tangible Battery1) (list 'tangible Cell1)
+               (list 'tangiblePartOf Battery1 Car1) (list 'tangiblePartOf Cell1 Battery1)
+               (list 'tangiblePartOf Cell1 Car1)
+               (list 'owns Ann Car1) (list 'not (list 'owns Ann Battery1))
+               (list 'owns Lessor1 Battery1) (list 'not (list 'owns Lessor1 Car1))]]
+      (v/assert kb s CxLease {:strength :monotonic}))
+    (testing (str "a cell of the leased battery, stated a part of the car outright too: for Ann the"
+                  " battery is between the car and the cell, and for Lessor1 the battery is the owned whole")
+      (is (not (v/ask? kb (list 'owns Ann Cell1) CxLease)) "the cell is not the buyer's")
+      (is (v/ask? kb (list 'owns Lessor1 Cell1) CxLease) "the cell is the lessor's")
+      (is (not (clash-names? kb [Ann Lessor1 Battery1 Cell1])) "and no clash is reported"))))
+
+(tu/deftest-kb a-part-shared-by-two-separately-owned-wholes-is-owned-from-each
+  (tu/with-terms [CxLease Ann Lessor1 Car1 Engine1 Battery1 Cell2]
+    (v/assert kb (list 'genlCx CxLease 'CxMereology) 'CxUniverse)
+    (doseq [s [(list 'person Ann) (list 'organization Lessor1) (list 'vehicle Car1)
+               (list 'tangible Engine1) (list 'tangible Battery1) (list 'tangible Cell2)
+               (list 'tangiblePartOf Engine1 Car1) (list 'tangiblePartOf Battery1 Car1)
+               (list 'tangiblePartOf Cell2 Battery1) (list 'tangiblePartOf Cell2 Engine1)
+               (list 'owns Ann Car1) (list 'owns Ann Engine1) (list 'not (list 'owns Ann Battery1))
+               (list 'owns Lessor1 Battery1) (list 'not (list 'owns Lessor1 Car1))]]
+      (v/assert kb s CxLease {:strength :monotonic}))
+    (testing (str "a cell of both the leased battery and the engine Ann owns: owns is not"
+                  " exclusive, so the cell is concluded Ann's from the engine and the lessor's"
+                  " from the battery")
+      (is (v/ask? kb (list 'owns Ann Cell2) CxLease) "the cell is the buyer's, from the engine")
+      (is (v/ask? kb (list 'owns Lessor1 Cell2) CxLease) "the cell is the lessor's, from the battery")
+      (is (not (clash-names? kb [Ann Lessor1 Engine1 Battery1 Cell2])) "and no clash is reported"))))
 
 (tu/deftest-kb a-generated-rule-is-not-exempt-from-the-subsumption-reading
   ;; The reading does not spare a rule for having been generated by a generator: a
@@ -121,9 +368,9 @@
   ;;
   ;; The rigidity-kind transfer pairs are review findings too.  Seven pair two rules concluding
   ;; disjoint rigidity kinds of one relation, which fire together only where the facts
-  ;; already give it two kinds, and core.txt acknowledges them.  The eighth pairs
-  ;; CxNormalPhysicalConditions' metal-is-solid and mercury-is-liquid defaults, and the
-  ;; metal rule states mercury as its exception.
+  ;; already give it two kinds, and core.txt acknowledges them.  CxNormalPhysicalConditions'
+  ;; metal-is-solid and mercury-is-liquid defaults make no pair: solid and liquid are
+  ;; diachronicallyDisjoint, not disjoint, and the metal rule states mercury as its exception.
   (let [live        (rule-clashes-everywhere kb #{:rule-clash})
         pairs       (rule-clashes-everywhere kb #{:rule-clash-review})
         kinds       (frequencies (map :kind (concat live pairs)))
@@ -162,13 +409,13 @@
         definitions (remove #(or (rigidity? %) (arity-copy? %) (policy-copy? %) (class-copy? %)) acked)]
     (is (empty? live)
         (str "live clashes: " (pr-str (mapv (juxt :kind :sentences) live))))
-    (is (= {:negation 13 :disjoint 99 :functional 10} kinds)
+    (is (= {:negation 13 :disjoint 98 :functional 10} kinds)
         (str "clashes: " (pr-str (mapv (juxt :kind :sentences) (concat live pairs)))))
     (is (every? #(or (:excepted %) (:acknowledged %)) (filter #(= :negation (:kind %)) pairs))
         "negation clashes are excepted or acknowledged")
     (is (every? :excepted (remove #(or (rigidity? %) (policy-copy? %) (class-copy? %) (:inert %))
                                   (filter #(= :disjoint (:kind %)) pairs)))
-        "the one other disjoint pair with a live rule, a metal solid and mercury liquid, is excepted")
+        "every other disjoint pair with a live rule is excepted")
     (is (= 9 (count (filter #(and (:inert %) (some (fn [s] (and (#{'fixed_arity_predicate 'fixed_arity_function 'unbounded_arity_predicate 'unbounded_arity_function} (first (nth s 2)))
                                                                 (symbol? (second (nth s 2)))))
                                                    (:sentences %))) pairs)))
@@ -278,7 +525,7 @@
           (str "the arity table has no other pairs: " (pr-str (mapv :sentences other-pairs))))
       (is (empty? (remove #(some copies (:sentences %)) (about 'unary_predicate)))
           (str "nor do the classes: " (pr-str (mapv :sentences (about 'unary_predicate)))))
-      ;; A floor read as a guard in an antecedent constrains which relations a rule reaches,
+      ;; A floor taken as a guard in an antecedent constrains which relations a rule reaches,
       ;; and a pair over that rule's conclusion belongs to the conclusion's reading.  So the
       ;; floors are checked where a rule concludes one.
       (let [concludes (fn [f] (filter (fn [p] (and (some #(some #{f} (flatten (list (last %))))

@@ -22,7 +22,7 @@
             [vaelii.test-util :as tu]))
 
 (defn- by-definition
-  "The candidates a `genlCx` record `sx` names, read off `tax/context-down` of its `sub`."
+  "The candidates a `genlCx` record `sx` names, derived from `tax/context-down` of its `sub`."
   [kb sx]
   (set (for [c (tax/context-down (reasoning/taxonomy kb) (second (:sentence sx)))
              h (reads/as-stored-mints-in (:index kb) c)]

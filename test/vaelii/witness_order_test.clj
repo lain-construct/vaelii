@@ -147,7 +147,7 @@
           [dups content]         (duplicate-attempts load! true)
           [ref-dups ref-content] (duplicate-attempts load! false)]
       (agree [content ref-content] "rules seeded beside their facts")
-      (is (pos? ref-dups) "the reference enumerates some firing twice, so the count reads something")
+      (is (pos? ref-dups) "the reference enumerates some firing twice, so the count fetches something")
       (is (zero? dups) "and the suppressed run places each justification once")
       (is (some #(= (list spans A D) (first %)) (:sentexes content))
           "the chain reaches through the recursive rule to the last one"))))

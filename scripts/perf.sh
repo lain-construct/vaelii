@@ -37,7 +37,7 @@ cd "$ROOT" || exit 1
 # shellcheck source=scripts/lib/runlog.sh
 . "$ROOT/scripts/lib/runlog.sh"
 
-# `--owed[=<ref>]` runs the checks the change since <ref> reaches, read off
+# `--owed[=<ref>]` runs the checks the change since <ref> reaches, derived from
 # scripts/perf-owed.py, and `-n` prints them and the code selecting each without running.
 # The ref defaults to the merge base with the upstream branch.
 OWED=0; OWED_BASE=(); DRY=0; REACH=0; PASS=()

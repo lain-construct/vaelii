@@ -106,7 +106,7 @@
                                (tu/premise-ids kb))}))
 
 (defn- believed-handles
-  "The believed datums of the KB's network — what a step's flips are read off.  The TMS
+  "The believed datums of the KB's network — what a step's flips are derived from.  The TMS
   rather than a query, because the claim is about labels and a retrieval would filter them
   again by context."
   [kb]

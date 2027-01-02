@@ -8,7 +8,7 @@
   Unit tests over a raw taxonomy: handles are bare integers, and belief is the set
   `refresh-beliefs` is handed.  The oracle filters the active edges by visibility first,
   builds the `closures` reference from them, and checks every scoped read from every
-  reader after every edit of a random sequence.
+  view context after every edit of a random sequence.
 
   The context lattice used throughout ((genlCx Sub Super) = Sub sees Super):
 
@@ -28,7 +28,7 @@
 (def ^:private lattice-handles
   "The handles of the context lattice's own supporters — `refresh-beliefs`
   reconciles every relation at once, so a believed set that omits these would
-  deactivate the lattice out from under the reader's ancestor set."
+  deactivate the lattice out from under the view context's ancestor set."
   #{901 902 903 904 905 906})
 
 (defn- lattice
@@ -49,13 +49,13 @@
   (let [t (lattice)]
     (tax/add-genl t 'dog 'animal 1 'CxA)
     (tax/add-genl t 'cat 'animal 2 'CxB)
-    (testing "a reader seeing every asserting context gets nil — the global path"
+    (testing "a view context seeing every asserting context gets nil — the global path"
       (is (nil? (tax/visible-ctxs t :genl 'CxW)))
       (is (nil? (tax/visible-ctxs t :genl 'CxD))))
-    (testing "a reader seeing some of them gets exactly those"
+    (testing "a view context seeing some of them gets exactly those"
       (is (= '#{CxA} (tax/visible-ctxs t :genl 'CxA)))
       (is (= '#{CxB} (tax/visible-ctxs t :genl 'CxB))))
-    (testing "a reader seeing none gets the empty set, not nil"
+    (testing "a view context seeing none gets the empty set, not nil"
       (is (= #{} (tax/visible-ctxs t :genl 'CxO)))
       (is (= #{} (tax/visible-ctxs t :genl 'CxZ))))
     (testing "no context, or a variable, is unscoped"
@@ -67,7 +67,7 @@
 (deftest visible-ctxs-follows-the-census-and-the-ancestor-set
   (let [t (lattice)]
     (tax/add-genl t 'dog 'animal 1 'CxA)
-    (testing "a new asserting context the reader does not see scopes it"
+    (testing "a new asserting context the view context does not see scopes it"
       (is (nil? (tax/visible-ctxs t :genl 'CxW)) "W saw every asserting context")
       (tax/add-genl t 'fish 'animal 2 'CxE)
       (is (= '#{CxA} (tax/visible-ctxs t :genl 'CxW))
@@ -95,14 +95,14 @@
   (let [t (lattice)]
     (tax/add-genl t 'dog 'animal 1 'CxA)
     (tax/add-genl t 'animal 'thing 2 'CxB)
-    (testing "a reader seeing both contexts composes the chain"
+    (testing "a view context seeing both contexts composes the chain"
       (is (= '#{dog animal thing} (tax/genls t 'dog 'CxW))))
-    (testing "a reader seeing only the first link stops there"
+    (testing "a view context seeing only the first link stops there"
       (is (= '#{dog animal} (tax/genls t 'dog 'CxA)))
       (is (= '#{animal dog} (tax/specs t 'animal 'CxA))))
-    (testing "a reader seeing only the second link never leaves the node"
+    (testing "a view context seeing only the second link never leaves the node"
       (is (= '#{dog} (tax/genls t 'dog 'CxB))))
-    (testing "a reader seeing neither sees a bare node"
+    (testing "a view context seeing neither sees a bare node"
       (is (= '#{dog} (tax/genls t 'dog 'CxO)))
       (is (= '#{animal} (tax/specs t 'animal 'CxO))))
     (testing "the unscoped read is unchanged"
@@ -135,7 +135,7 @@
     (tax/add-genl t 'dog 'animal 1 'CxA)
     (tax/add-genl t 'animal 'dog 2 'CxA)
     (tax/add-genl t 'cat 'thing 3 'CxB)          ; a second asserting context, so a
-    (tax/restore-depths t)                            ; reader seeing only A is scoped
+    (tax/restore-depths t)                            ; view context seeing only A is scoped
     (is (= '#{CxA} (tax/visible-ctxs t :genl 'CxA)) "scoping is engaged")
     (testing "the closure walks the cycle"
       (is (= '#{dog animal} (tax/genls t 'dog 'CxA)))
@@ -143,7 +143,7 @@
     (testing "and the reachability agrees with the closure it claims to answer"
       (is (tax/genl? t 'dog 'animal 'CxA))
       (is (tax/genl? t 'animal 'dog 'CxA)))
-    (testing "as does the witness, which is the third reader of the same question"
+    (testing "as does the witness, which is the third view context of the same question"
       (is (= [[1 'CxA]] (tax/reach-support t :genl 'dog 'animal 'CxA)))
       (is (= [[2 'CxA]] (tax/reach-support t :genl 'animal 'dog 'CxA))))
     (testing "a shared component is a reason to keep walking, never an answer"
@@ -153,7 +153,7 @@
       (is (nil? (tax/reach-support t :genl 'dog 'animal 'CxB))))))
 
 (deftest a-scoped-read-follows-belief-per-context
-  ;; The edge is supported from A and B; the census stays belief-blind, so reader A
+  ;; The edge is supported from A and B; the census stays belief-blind, so view context A
   ;; stays on the scoped path after A's supporter is defeated.
   (let [t (lattice)]
     (tax/add-genl t 'dog 'animal 1 'CxA)
@@ -163,7 +163,7 @@
     (tax/refresh-beliefs t (into lattice-handles #{2})) ; A's supporter defeated
     (is (not (tax/genl? t 'dog 'animal 'CxA)))
     (is (tax/genl? t 'dog 'animal 'CxB))
-    (is (tax/genl? t 'dog 'animal 'CxW) "a reader seeing B still answers")
+    (is (tax/genl? t 'dog 'animal 'CxW) "a view context seeing B still answers")
     (tax/refresh-beliefs t (into lattice-handles #{1 2}))
     (is (tax/genl? t 'dog 'animal 'CxA) "and revival brings A back")))
 
@@ -190,7 +190,7 @@
     (tax/add-genl t 'chihuahua 'dog 2 'CxB)
     (testing "the subtype edge is invisible from A, so A cannot convict chihuahua"
       (is (not (tax/disjoint? t 'chihuahua 'cat 'CxA))))
-    (testing "a reader seeing both the declaration and the edge convicts"
+    (testing "a view context seeing both the declaration and the edge convicts"
       (is (tax/disjoint? t 'chihuahua 'cat 'CxW)))
     (testing "the declaration alone is not enough"
       (is (not (tax/disjoint? t 'chihuahua 'cat 'CxB))))))
@@ -241,7 +241,7 @@
 
 (deftest the-closure-cache-bound-evicts-without-changing-answers
   ;; at the profile's floor the cache evicts on nearly every read from alternating
-  ;; readers
+  ;; view contexts
   (caches/set-limit :taxonomy-closures 16)
   (try
     (let [t (lattice)]
@@ -278,7 +278,7 @@
     (finally (caches/set-limit :taxonomy-closures nil))))
 
 (deftest a-scope-seeing-every-context-a-closure-rests-on-reads-the-global-closure
-  ;; CxA is a scoped reader (CxB asserts too), and dog's closure rests on CxA alone.
+  ;; CxA is a scoped view context (CxB asserts too), and dog's closure rests on CxA alone.
   (let [t (lattice)]
     (tax/add-genl t 'dog 'animal 1 'CxA)
     (tax/add-genl t 'animal 'thing 2 'CxA)
@@ -287,7 +287,7 @@
     (testing "the global set object, not a copy"
       (is (= '#{dog animal thing} (tax/genls t 'dog 'CxA)))
       (is (identical? (tax/genls-global t 'dog) (tax/genls t 'dog 'CxA))))
-    (testing "a reader missing one of those contexts walks"
+    (testing "a view context missing one of those contexts walks"
       (is (= '#{dog} (tax/genls t 'dog 'CxB)))
       (is (= '#{cat animal thing} (tax/genls t 'cat 'CxW)))
       (is (= '#{cat} (tax/genls t 'cat 'CxA))))
@@ -364,13 +364,13 @@
           (tax/refresh-beliefs t (into lattice-handles
                                        (filter (fn [_] (.nextBoolean rnd)))
                                        (keys @live))))
-        ;; every reader, every node, against the filtered reference
+        ;; every view context, every node, against the filtered reference
         (doseq [reader readers]
           (let [ref (reference-scoped t reader)]
             (doseq [n nodes]
               (is (= (get (:up ref) n #{n}) (tax/genls t n reader))
                   (str "genls of " n " from " reader))
-              ;; a reader's scoped closure is a subset of the global one
+              ;; a view context's scoped closure is a subset of the global one
               (is (set/subset? (tax/genls t n reader) (tax/genls-global t n))
                   (str "genls of " n " from " reader " inside the global closure"))
               (is (= (get (:down ref) n #{n}) (tax/specs t n reader))
@@ -483,7 +483,7 @@
 ;; ---- the disjointness witnesses ---------------------------------------------
 ;; Each witness is one derivation's supporting contexts; `disjoint?` is the reference.
 
-(deftest a-witness-is-seen-by-exactly-the-readers-that-see-the-clash
+(deftest a-witness-is-seen-by-exactly-the-view-contexts-that-see-the-clash
   (doseq [seed (range 3)]
     (let [t       (lattice)
           rnd     (java.util.Random. (+ 200 seed))
@@ -513,7 +513,7 @@
 ;; ---- the unscoped reads ---------------------------------------------------
 ;; A nil or variable context reads every supporter, and visibility is monotone, so each
 ;; unscoped read holds every scoped read of the same question, and equals the scoped read
-;; of a reader that sees every context.
+;; of a view context that sees every context.
 
 (deftest an-unscoped-read-is-the-union-of-the-scoped-ones
   (let [t       (doto (lattice)

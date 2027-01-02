@@ -259,7 +259,7 @@ do. Across the wire it does not exist at all: `:watch` takes the daemon's write 
 ([operations.md](operations.md)), so every settle that finished before it returned is
 outside the subscription and every one that starts after it is inside — an exact boundary,
 which is what a cursor needs to mean anything. In process there is no such monitor to take,
-and the answer for a late registrant is the one a lagged wire reader gets: re-read the KB
+and the answer for a late registrant is the one a lagged wire view context gets: re-read the KB
 and start from what it says. A feed is how belief *moves*, never how it is first learned.
 
 ## What does not arrive
@@ -329,7 +329,7 @@ Token 0 is gone from that last listing because the line above dropped it, and th
 standing query's row carries the goal and the context it was registered with.
 `:pending` is **what its ring still holds**, not what the caller has left to read: a
 poll copies events forward and removes none, so three delivered and three pending is a
-subscription nobody has fallen behind on. The reader's position is the cursor, which
+subscription nobody has fallen behind on. The caller's position is the cursor, which
 lives on the client and is a thing the daemon has no way to know.
 
 The daemon registers an ordinary listener of its own per subscription; that listener
@@ -349,7 +349,7 @@ event, so a caller stores one integer and compares nothing. `poll` answers the e
 the cursor it was handed, plus the cursor to send next time.
 
 **The ring is bounded, and falling off it is said out loud.** `max-events` (256) is the
-slack a reader has between polls; past it the oldest event goes and the *count* of what
+slack a view context has between polls; past it the oldest event goes and the *count* of what
 went is reported as `:lagged` on the next poll. That field is present on every reply, zero
 and all — a client that forgets to read it is a client that cannot have one. This is the
 decision the feature stands on: a feed with a silent gap is strictly worse than polling,
@@ -392,7 +392,7 @@ after it is inside.
 
 **A remote listener cannot run on the writing thread**, and that is the one respect in
 which it is better off than the in-process one: it cannot slow the writer. What runs on
-the writing thread is a swap and a `notifyAll`; the reader is a separate request, and the
+the writing thread is a swap and a `notifyAll`; the read is a separate request, and the
 synchronous contract above is deliberately not simulated across the wire.
 
 **What a subscription costs, and what bounds it.** One listener and one ring of at most

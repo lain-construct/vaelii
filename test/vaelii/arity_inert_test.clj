@@ -3,8 +3,8 @@
 (ns vaelii.arity-inert-test
   "A relation's length against one definition, and what the KB does with it.
 
-  The readers of a relation's length (`arity/relation-length`, `kb/relation-arity`) are
-  held to a definition read off the believed bindings.  A stored tuple whose argument
+  The view contexts of a relation's length (`arity/relation-length`, `kb/relation-arity`) are
+  held to a definition derived from the believed bindings.  A stored tuple whose argument
   count breaks its functor's length is in the `:out` forced set, and each two exact
   bindings stored in CxUniverse whose lengths differ, of one predicate or of two along a
   `genl` edge, are one placed `contradicts` in CxUniverse (docs/taxonomy.md, \"Arity\").
@@ -125,10 +125,11 @@
         "with the membership denied")))
 
 (deftest ^:slow a-length-a-void-firing-withholds-stays-withheld-after-recover
-  (tu/with-neutral-kb [kb #(doto (tu/empty-kb) (tu/load-core!))]
-    (is (= [[false false] [true true]]
-           [(matched-release-reading kb [:edge :member :tuple] [:recover])
-            (matched-release-reading kb [:edge :decl :member :tuple] [:recover])]))))
+  (tu/with-entailing
+    (tu/with-neutral-kb [kb #(doto (tu/empty-kb) (tu/load-core!))]
+      (is (= [[false false] [true true]]
+             [(matched-release-reading kb [:edge :member :tuple] [:recover])
+              (matched-release-reading kb [:edge :decl :member :tuple] [:recover])])))))
 
 (deftest a-forced-declaration-of-the-matched-type-releases-the-length-in-either-order
   (tu/with-entailing
@@ -137,7 +138,7 @@
              (mapv #(matched-release-reading kb % [:decl])
                    [[:edge :decl :member :tuple] [:edge :member :tuple :decl]]))))))
 
-;; ---- the readers of a relation's length against one definition -----------------------
+;; ---- the view contexts of a relation's length against one definition -----------------------
 ;;
 ;; One function answers "what length binds P": `arity/relation-length`, which the
 ;; argument-position check, the inert-tuple test, `admitsArgnum` and `kb/relation-arity` (its
@@ -275,15 +276,15 @@
              {:exact (first exact)})))))))
 
 (defn- length-readers
-  "What each reader answers for `q`: `kb/relation-arity` an exact length or nil,
+  "What each view context answers for `q`: `kb/relation-arity` an exact length or nil,
   `relation-length` `{:exact n}` or `{:min m}` or nil."
   [kb q]
   {:kb-relation-arity (kb/relation-arity kb q)
    :relation-length   (not-empty (select-keys (arity/relation-length kb q) [:exact :min]))})
 
 (defn- length-disagreements
-  "Every disagreement between a reader and the definition over the predicates of `env`
-  and `extra`.  No reader takes a context, so one reading per predicate answers every
+  "Every disagreement between a view context and the definition over the predicates of `env`
+  and `extra`.  No read function takes a context, so one reading per predicate answers every
   context."
   [kb {:keys [ps ks]} extra]
   (for [[qi q] (concat (map-indexed vector ps) (map (fn [t] [t t]) extra))
@@ -327,14 +328,14 @@
           (swap! out update :order conj world))))
     @out))
 
-(deftest the-readers-of-a-relation-s-length-agree-with-its-definition
+(deftest the-view-contexts-of-a-relation-s-length-agree-with-its-definition
   (doseq [[ncx n] [[1 4] [4 3]]]
     (let [{:keys [ds order after]} (length-sweep (+ 6101 ncx) ncx n 2)]
       (is (= [] ds) (str ncx " contexts"))
       (is (= [] order) (str ncx " contexts: an answer that depends on arrival order"))
       (is (= [] after) (str ncx " contexts: after retractions")))))
 
-(deftest ^:slow the-readers-of-a-relation-s-length-agree-with-its-definition-over-many-worlds
+(deftest ^:slow the-view-contexts-of-a-relation-s-length-agree-with-its-definition-over-many-worlds
   (doseq [[seed ncx] [[6201 1] [6202 4]]]
     (let [{:keys [ds order after]} (length-sweep seed ncx 60 3)]
       (is (= [] (take 3 ds)) (str ncx " contexts"))
@@ -588,10 +589,10 @@
                                (= (oracle kb) (held kb))]))))
     (is (= #{[false true]} @answers))))
 
-(deftest a-reader-stops-reading-the-bindings-above-once-two-lengths-show
+(deftest a-view-context-stops-reading-the-bindings-above-once-two-lengths-show
   ;; q binds nothing and sits under a chain of twenty predicates bound to one argument
-  ;; with one bound to two at its top: two lengths above leave q unbound, which the
-  ;; reader learns from two of the twenty-one bindings
+  ;; with one bound to two at its top. Two lengths above leave q unbound, which the
+  ;; view context learns from two of the twenty-one bindings
   (tu/with-neutral-kb [kb tu/isolated-fresh]
     (let [q     (tu/fresh-term :predicate 'rel)
           chain (vec (repeatedly 20 #(tu/fresh-term :predicate 'rel)))
@@ -754,7 +755,7 @@
             (v/assert kb (list 'arity relA 2) 'CxUniverse M))
           (is (not-any? #{#{hu hw}} @asked)))))))
 
-(deftest a-reader-reads-each-pair-of-monotonic-bindings-as-hard
+(deftest a-view-context-reads-each-pair-of-monotonic-bindings-as-hard
   (tu/with-neutral-kb [kb tu/isolated-fresh]
     (descension-pairs kb)
     (is (= 6 (count (filter #(= :arity-descension (:kind %)) (v/conflicts kb)))))

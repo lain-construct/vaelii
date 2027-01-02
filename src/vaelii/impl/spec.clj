@@ -3,12 +3,11 @@
 (ns vaelii.impl.spec
   "Opt-in `clojure.spec` contracts for the public `vaelii.core` API.
 
-  The engine already validates the *content* of what it stores — naming invariants,
-  well-formedness, disjointness (`vaelii.impl.naming` / `vaelii.impl.wff`).  These
-  specs guard the other side: the *shape* of the arguments a caller passes, the
-  option and budget maps especially, so a typo like `{:strength :monotone}` or a
-  string where a millisecond count belongs is rejected at the entry point with a spec
-  explanation rather than surfacing as a downstream error.
+  The engine validates the *content* of what it stores — naming invariants,
+  well-formedness, disjointness (`vaelii.impl.naming` / `vaelii.impl.wff`).  These specs
+  guard the *shape* of the arguments a caller passes, the option and budget maps
+  especially: a typo like `{:strength :monotone}` or a string where a millisecond count
+  belongs is rejected at the entry point with a spec explanation.
 
   Nothing here runs unless a caller opts in with
   `(clojure.spec.test.alpha/instrument public-syms)` — instrumentation is a
@@ -26,22 +25,23 @@
   (`genls`, `context-up`, …) are specced too, since a wrong-arity call to one of
   them is exactly the kind of mistake instrumentation should surface early.
 
-  **Thirty-three publics that take an option map are outside it**, and instrumenting says
+  **Thirty-nine publics that take an option map are outside it**, and instrumenting says
   nothing about their arguments: the batch writes (`assert-many`, `bulk-assert-facts!`,
   `edit!`, `replace-facts!`), the term operations (`rename-terms!`, `merge-terms!`,
   `copy-terms`, `remove-terms!` and each one-term form), the fork and the two consequence
-  readers over it (`fork`, `preview`, `edit-with-consequences!`), the store transfers
+  view contexts over it (`fork`, `preview`, `edit-with-consequences!`), the store transfers
   (`import!`, `export!`, `export-text!`, `load-text!`, and `load-foreign!`, whose options
-  belong to the reader plugin), the batch digest read (`digests`), the two search-back
+  belong to the format plugin), the batch digest read (`digests`), the two search-back
   reads (`search-tree`, `compare-tacticians`) and the truncation report (`query-status`),
   the evaluatable-prover registration (`add-evaluatable`), the four-valued epistemic-status
   read (`argue`), the two clash reports, whose one option leaves their grounds off
-  (`conflicts`, `contradictions`), and `answer-sets`, `check`, `abduce`, `kb-quality`, `clear-caches`.
-  A test in
-  `vaelii.spec-test` holds that list against `vaelii.core`'s own arglists, so the
-  gap is a set somebody has to edit rather than a claim that goes stale in silence:
-  a public that grows an option map, or arrives with one, fails that test until it
-  is either specced here or named there."
+  (`conflicts`, `contradictions`), the root
+  read (`theory-root`), the semantic-key family (`semantic-key`, `semantic-key-digest`,
+  `semantic-key-facts`, `find-by-semantic-key`, `resolve-equality-requirement`), and
+  `answer-sets`, `check`, `abduce`, `kb-quality`, `clear-caches`.
+  A test in `vaelii.spec-test` holds that list against `vaelii.core`'s own arglists: a
+  public that grows an option map, or arrives with one, fails until it is either specced
+  here or named there."
   (:require [clojure.spec.alpha :as s]
             [vaelii.impl.predicates :as pr]
             [vaelii.impl.strength :as strength]))
@@ -134,7 +134,7 @@
 (s/def ::prop-kind (pr/prop-kinds))
 
 ;; ---- the sentex-map return contract -------------------------------------
-;; `query` / `sentex` / the extent readers return sentex records, which are maps.
+;; `query` / `sentex` / the extent read functions return sentex records, which are maps.
 ;; The *stable* contract is the map shape below — `:id` and `:context` are always
 ;; present; a literal adds `:sentence`, and a rule `:antecedent` / `:consequent` /
 ;; `:direction` in its place (`core/sentence-of` builds a rule's `implies` form).
@@ -480,7 +480,7 @@
   `clojure.spec.test.alpha/instrument` / `unstrument`.  This is the single-item
   shape-carrying surface: everything that takes a handle, context, level, strength
   or direction, the option and budget maps those carry, plus the taxonomy and
-  equality reads.  The eighteen opts-taking publics it does **not** reach are named in
+  equality reads.  The thirty-nine opts-taking publics it does **not** reach are named in
   this namespace's docstring and asserted by `vaelii.spec-test`."
   '[vaelii.core/open-kb
     vaelii.core/assert

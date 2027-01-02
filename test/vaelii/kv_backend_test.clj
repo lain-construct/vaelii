@@ -437,7 +437,7 @@
           (reset! fetches 0)
           (is (nil? (v/handle-of counted (list rel '?x '?y) CxCtx)))
           (is (zero? @fetches)
-              "one leaf read answered it — a match would have read all forty"))
+              "one leaf fetch answered it — a match would have read all forty"))
         (testing "and a ground sentence is still found, off the same leaf"
           (reset! fetches 0)
           (is (some? (v/handle-of counted (list rel 'Tmpleft7 'Tmpright7) CxCtx))))))))

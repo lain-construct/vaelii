@@ -2,7 +2,7 @@
 ;; Copyright © 2026 Vaelii LLC and the Vaelii contributors.
 (ns vaelii.impl.levels
   "The lookup-to-query stack: eight levels of escalating interpretive machinery over
-  the same goal, from a raw index read to full backward chaining.
+  the same goal, from a raw index fetch to full backward chaining.
 
   Every layer the engine already has is a *point on a ladder* — the trie knows
   nothing but paths, `raw-match` adds unification, `matches-visible` adds context
@@ -210,7 +210,7 @@
   sentence, belief-filtered, with the symmetric mirror probed.  No inheritance of any
   kind — the context is an exact trie token and a type predicate is not fanned out.
 
-  Withdrawal is read as `context` reads it: a handle scoped-defeated at a vantage
+  Withdrawal is taken as `context` reads it: a handle scoped-defeated at a vantage
   `context` sees, or resting only on one, is dropped (`exc/withdrawn-fn`)."
   [kb goal context]
   (let [hid (exc/withdrawn-fn kb context)]
@@ -228,7 +228,7 @@
   reader-scoped filter belongs to this level rather than the one above.  A fact stated
   above an equality merge is believed where it lives — its own context was told nothing
   — while a context below the merge sees both it and the twin migration placed there,
-  so an unfiltered fan-out hands back one fact twice, under two names the reader knows
+  so an unfiltered fan-out hands back one fact twice, under two names the view context knows
   denote one thing (`res/without-retired`, docs/equality.md).  That is an artifact of
   the fan-out, not something the fan-out found.
 
@@ -237,7 +237,7 @@
   level and gone at the next — that difference is level 4's contribution made visible,
   and `an-excepted-fact-is-the-one-answer-that-falls-out-of-the-stack` asserts it.
 
-  A scoped defeat **is** here: the view context is the reader, and a handle defeated at a
+  A scoped defeat **is** here: the view context is the view context, and a handle defeated at a
   vantage it sees, or resting only on one, is dropped from every ancestor's answer
   (`exc/withdrawn-fn`)."
   [kb goal context]
@@ -278,7 +278,7 @@
     (if (empty? tp)
       stored
       ;; Behind a `delay`, so a closure with nothing to say never builds the set — and
-      ;; read off `:sentence` on the derived side, which `derived-result` has already
+      ;; derived from `:sentence` on the derived side, which `derived-result` has already
       ;; computed as exactly this key (`substitute` over an idempotently-resolved
       ;; binding map).  Only the stored side pays, and only once a derived answer has
       ;; arrived to be checked against it.

@@ -15,7 +15,7 @@
 
   * **Deterministic.**  Each of `plan`'s three draw streams owns a `java.util.Random`
     seeded from the plan seed and its own constant (`stream-seeds`), so the same
-    parameters give the same KB whichever order a reader realizes the streams in — a
+    parameters give the same KB whichever order a view context realizes the streams in — a
     shape can be reproduced from the numbers alone, and a run compared against a rerun.
   * **Stratified.**  Predicates are split into layers: facts populate layer 0, and a rule
     concluding a layer-k predicate draws its antecedents only from layers below k.  The
@@ -163,7 +163,7 @@
   observed.  (Within one stream the order is the seq's own and is fixed.)
 
   The offsets are the SplitMix64 mixing constants, written as the signed longs they are
-  (the reader parses a positive hex literal that wide as a `BigInt`): distinct, odd and
+  (the view context parses a positive hex literal that wide as a `BigInt`): distinct, odd and
   high-entropy, so two streams of one plan and one stream of two adjacent seeds do not
   alias."
   {:memberships -7046029254386353131        ; 0x9E3779B97F4A7C15
@@ -238,7 +238,7 @@
                                  (nth ctxs (mod i (count ctxs)))])
                         (range facts))
      ;; **Direction and defeasibility are two draws, not two thresholds on one index.**
-     ;; Read off `(< i n)` they would be perfectly correlated: at any settings where
+     ;; Taken from `(< i n)` they would be perfectly correlated: at any settings where
      ;; `defeasible` ≤ `forward`, every defeasible rule would also be a forward one, and
      ;; no settings at all would produce a defeasible *backward* rule — a shape the corpus
      ;; could not exercise however the knobs were turned.  Two percentage draws from the

@@ -39,7 +39,7 @@
 
 (defn store-records
   "The Postgres location a `:pg-snapshot` store directory names, as `{:host :port :db
-  :schema}`, read off its `index/records.edn`; nil when it names none."
+  :schema}`, derived from its `index/records.edn`; nil when it names none."
   [dir]
   (let [f (io/file dir "index" "records.edn")]
     (when (.exists f)

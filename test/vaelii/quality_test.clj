@@ -49,7 +49,7 @@
           (is (not (contains? (handles (:never q)) fires))))
         (testing "a rule nothing matched never fired"
           (is (contains? (handles (:never q)) never)))
-        (testing "a rule whose *support* was retracted also reads as never fired — the
+        (testing "a rule whose *support* was retracted also means never fired — the
                   census counts currently-supported firings, and firings-ever is a
                   different question nothing here answers"
           (is (contains? (handles (:never q)) undone)))
@@ -62,7 +62,7 @@
                   it were"
           (is (= 3 (:firings q))
               "two from the live rule, one from the rule whose conclusion is defeated"))
-        (testing "each listed rule reads as its author wrote it, not as it is stored"
+        (testing "each listed rule appears as its author wrote it, not as it is stored"
           (is (= (list 'implies (list ghost '?x) (list glows '?x))
                  (:sentence (first (filter #(= never (:handle %)) (:never q))))))
           (is (= 'CxUniverse
@@ -91,7 +91,7 @@
       (is (= 0.0 (gini [0 0 0])) "no extent at all is not skew")
       (is (= 0.0 (gini [5 5 5 5])) "every predicate the same size"))
     (testing "one predicate holding everything is (n-1)/n — 1.0 only in the limit, so a
-              small vocabulary cannot reach it and the number must not be read as if it did"
+              small vocabulary cannot reach it and the number must not be taken as if it did"
       (is (= 0.75 (gini [0 0 0 10])))
       (is (< 0.99 (gini (conj (vec (repeat 999 0)) 1000)))))
     (testing "hand-computed: sorted [1 2 3 4] gives (2*30 - 5*10) / (4*10)"
@@ -265,7 +265,7 @@
 (tu/deftest-kb taxonomy-coverage-excludes-a-sub-relation-edge-between-unbounded-arity-relations
   ;; `(genl partition covering)` is an edge between two relations, not two types: neither
   ;; has an exact arity, so the unique-arity exclusion above does not reach them, and
-  ;; counting them made a true sub-relation edge read as a two-node island.
+  ;; counting them made a true sub-relation edge taken as a two-node island.
   (tu/with-terms [root_type leaf_type covers splits]
     (v/assert kb (list 'genl leaf_type root_type) 'CxUniverse)
     (doseq [relation [covers splits]]
@@ -279,7 +279,7 @@
 ;; ---- the options, and the emitter ----------------------------------------
 
 (tu/deftest-kb an-option-nothing-reads-and-a-bound-that-is-not-one-are-refused
-  (testing "a misspelt bound reads as no bound at all, which for a cap means uncapped"
+  (testing "a misspelt bound means no bound at all, which for a cap means uncapped"
     (let [e (try (v/kb-quality kb {:limt 5}) (catch clojure.lang.ExceptionInfo e e))]
       (is (= :unknown-option (:type (ex-data e))))
       (is (str/includes? (.getMessage ^Exception e) ":limt"))))
@@ -405,7 +405,7 @@
 
 (tu/deftest-kb an-inherited-arity-strands-a-declaration-and-the-entry-names-the-super
   ;; the descended half: `fatherOf` declares no length of its own, so the entry has to
-  ;; name the predicate the length was read off or an author goes looking for a
+  ;; name the predicate the length was derived from or an author goes looking for a
   ;; declaration nobody wrote
   (tu/with-terms [parentOf fatherOf a_type]
     (v/assert kb (list 'genl a_type 'thing) 'CxUniverse)
@@ -517,7 +517,7 @@
                             " constrains argument 3 of fatherOf, which takes 2 arguments"
                             " through parentOf"))
         "the reason is the message the census carried, printed rather than re-derived —
-         and an inherited length reads as one taken through the super rather than as a
+         and an inherited length means one taken through the super rather than as a
          declaration nobody wrote")
     (is (str/includes? md (str "the fix is to correct the position, to declare the arity"
                                " the author meant,\nor to mark the predicate"
@@ -566,7 +566,7 @@
         (is (= general (:by e)))
         (is (= 'CxUniverse (:context e)))
         (is (= (list 'implies (list dog_kind '?y) (list flies '?y)) (:sentence e))
-            "each rule reads as its author wrote it, not as it is stored")
+            "each rule appears as its author wrote it, not as it is stored")
         (is (= '{?x ?y} (:substitution e))
             "σ in the two authors' own names — the covering rule's ?x is the covered
              rule's ?y — and not in the ?var0 numbering both are stored under")
@@ -574,7 +574,7 @@
         (is (false? (:truncated? q)))))))
 
 (tu/deftest-kb the-consequent-fan-runs-one-way-and-only-one
-  ;; The half a reader expects to be symmetric and is not.  A rule concluding the SUBTYPE
+  ;; The half a view context expects to be symmetric and is not.  A rule concluding the SUBTYPE
   ;; covers one concluding the supertype — `(dog_kind X)` answers every goal
   ;; `(animal_kind ?x)` would — and the reverse covers nothing, because concluding
   ;; `animal_kind` says nothing about dogs.
@@ -777,7 +777,7 @@
 (tu/deftest-kb the-generalized-functional-mark-is-a-clash-in-waiting-too
   ;; #56, and the same fixture as the row above with the mark spelled the other way.
   ;; `(functionalInArg parentOf 2)` says exactly what `(functional parentOf)` says about
-  ;; exactly this slot, so a KB that spells it that way must read as clash-prone rather
+  ;; exactly this slot, so a KB that spells it that way must be taken as clash-prone rather
   ;; than clash-free — the detector read `:props` alone and answered for one spelling.
   (tu/with-terms [parentOf fatherOf motherOf begat bore]
     (v/assert kb (list 'functionalInArg parentOf 2) 'CxUniverse)
@@ -1019,13 +1019,13 @@
     (testing "a tail covering it prunes the pair"
       (let [h (v/assert kb (list 'argAndRest measures 2 gauge) 'CxUniverse)]
         (is (zero? (:pair-count (clashes kb)))
-            "a gauge is not a record, read off argAndRest as off arg")
+            "a gauge is not a record, derived from argAndRest as off arg")
         (v/retract! kb h)))
     (testing "and so does args, through the twin the shared interface rule stores"
       (tu/load-interface! kb)
       (v/assert kb (list 'args measures gauge) 'CxUniverse)
       (is (zero? (:pair-count (clashes kb)))
-          "a gauge is not a record, read off args as off arg"))))
+          "a gauge is not a record, derived from args as off arg"))))
 
 (tu/deftest-kb a-genlArg-typed-antecedent-is-not-read-and-so-not-pruned
   ;; The scope boundary of the reading above, asserted as a limitation rather than fixed.
@@ -1230,7 +1230,7 @@
              (:mismatch (refusal (conj (vec (butlast rows))
                                        (assoc (last rows) :title "  "))
                                  arms)))))
-    (testing "two rows under one heading, where a reader cannot tell the sections apart"
+    (testing "two rows under one heading, where a view context cannot tell the sections apart"
       (is (= :duplicate-title
              (:mismatch (refusal (conj (vec (butlast rows))
                                        (assoc (last rows) :title (:title (first rows))))

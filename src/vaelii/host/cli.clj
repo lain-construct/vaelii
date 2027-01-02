@@ -51,6 +51,7 @@
             [taoensso.trove :as trove]
             [vaelii.core :as v]
             [vaelii.host.run :as run-file]
+            [vaelii.host.slow-sentexes :as slow-sentexes]
             [vaelii.host.starter :as starter]
             [vaelii.host.sync :as sync]
             [vaelii.impl.config :as config]
@@ -68,11 +69,11 @@
   sentence the flag-with-no-value refusal beside it exists for, reached from the
   other side — and a misspelt `--dir` would open the in-memory KB, gone at exit."
   #{"--dir" "--strength" "--depth" "--variant" "--compression" "--format"
-    "--context" "--nearest"})
+    "--context" "--nearest" "--top" "--limit"})
 
 (def ^:private bare-flags
   "Every flag spelling the driver binds to `true`, taking no value."
-  #{"--help" "--memory" "--starter" "--verify" "--trust" "--sync"})
+  #{"--help" "--memory" "--starter" "--verify" "--trust" "--sync" "--no-belief"})
 
 (defn parse-opts
   "Split raw args into `[positionals opts]`.  `--k v` becomes `{:k v}`, a bare flag
@@ -109,12 +110,12 @@
                                     {:type :unknown-option :mismatch :missing-value :flag a})))))))))
 
 (defn read-arg
-  "One argv string as data: the EDN it reads as (a sentence, a context symbol, a handle) and
-  the **raw string** when it reads as none, which is what a filesystem path is
+  "One argv string as data: the EDN it means (a sentence, a context symbol, a handle) and
+  the **raw string** when it means none, which is what a filesystem path is
   (`/var/lib/vaelii` is not a symbol).  **One argument is one form**: `edn/read-string`
   drops a second form, so `assert '(dog Muffet) (cat Felix)' CxWell` would store the dog
   and exit 0; a second form is refused (`:bad-args`, as a wrong operand count is).  A
-  string that reads as no form, or as none because it is empty, stays the string.  `cmd`
+  string that means no form, or as none because it is empty, stays the string.  `cmd`
   names the command in the refusal and is the `:op` every `:bad-args` throw carries."
   [cmd s]
   (let [r     (PushbackReader. (StringReader. (str s)))
@@ -140,12 +141,12 @@
 ;; ---- the command table ---------------------------------------------------
 ;; `dispatch` takes args **already parsed to data** (a sentence is a list, a context a
 ;; symbol, a handle a long), so `-main` (which edn-reads each argv string) and the REPL
-;; (which reads forms off the line) share one implementation.
+;; (which parses forms off the line) share one implementation.
 
 (defn- in-content-order
   "An answer **set**, in a printed content order.  `match`, `query` and `ask` answer with a
   set, which has no order of its own, so two loads of the same knowledge would print
-  differently and a diff of the outputs would read as a KB change; `types` and `contexts`
+  differently and a diff of the outputs would be taken as a KB change; `types` and `contexts`
   are sorted for that reason.  `prove` is **not** here: it answers one solution per
   derivation in DFS order, which is part of what a proof says."
   [answers]
@@ -155,6 +156,42 @@
   "`diff`'s answer: the two text KBs its operands name, compared by content."
   [args]
   (v/kb-diff (str (nth args 0)) (str (nth args 1))))
+
+(defn open-kb-from
+  "Build the KB a run operates on from the parsed `opts`: `:dir` -> durable disk (recovered,
+  with the reasoners the store records registered), else in-memory, which `:memory` also
+  names explicitly, so `--memory --dir <path>` is refused.  `:starter` loads the shipped
+  schema.  **A `--dir` whose parent does not exist is refused** (`:unknown-source`) and
+  nothing is created, since the store creates every missing path component and a mistyped
+  path would answer a read with `[]` at exit 0.  The CLI creates the KB's own directory and
+  nothing above it, which is how a new KB is made from the shell.  A throw from the
+  `:starter` load closes the KB before it propagates."
+  [{:keys [dir starter memory] :as _opts}]
+  (when (and memory dir)
+    (throw (ex-info (str "--memory and --dir " dir " contradict — a memory KB has no"
+                         " directory.  Drop one: --dir for the durable KB, --memory"
+                         " (or neither) for the in-process one.")
+                    {:type :unknown-option :mismatch :conflict :flags ["--memory" "--dir"]})))
+  (when dir
+    (let [f      (.getAbsoluteFile (File. (str dir)))
+          parent (.getParentFile f)]
+      (when (and (not (.exists f)) parent (not (.exists parent)))
+        (throw (ex-info (str "no KB at --dir " dir ": it does not exist, and neither does its"
+                             " parent " (.getPath parent) ".  The CLI creates a new KB's own"
+                             " directory and nothing above it, so a mistyped path is refused"
+                             " rather than answered from an empty store.  Check the path, or"
+                             " create the parent first (mkdir -p " (.getPath parent) ").")
+                        {:type :unknown-source :path (str dir) :missing (.getPath parent)})))))
+  (let [kb (if dir
+             (v/open-kb {:backend (or (v/store-backend dir) :disk-log) :dir dir
+                         :reasoners :stored})
+             (v/open-kb {}))]
+    (when starter
+      (try (starter/load-sources kb [:starter])
+           (catch Throwable t
+             (try (v/close! kb) (catch Throwable c (.addSuppressed t c)))
+             (throw t))))
+    kb))
 
 (def command-table
   "Every command word, in the order `--help` prints it: `[word min max operands gloss run]`,
@@ -216,6 +253,18 @@
    ;; the one command that answers in prose: `show` prints the Markdown string as written
    ["quality"     0 0   ""                              "a report on the knowledge: unfired rules, skew, depth, coverage"
     (fn [kb _ _] (v/quality-report (v/kb-quality kb)))]
+   ["slow-sentexes" 0 0 ""                              "top N slowest premise retract and assert times (--top N, --limit N, --no-belief)"
+    (fn [kb _ o]
+      (slow-sentexes/report
+       (slow-sentexes/measure kb {:limit (:limit o)
+                                  :belief? (not (:no-belief o))})
+       (or (:top o) slow-sentexes/default-top)))]
+   ["theory-root" 0 1   "[<dir>]"                       "the theory root, counts and engine identity, as EDN"
+    (fn [kb [dir] _]
+      (if dir
+        (let [k (open-kb-from {:dir (str dir)})]
+          (try (v/theory-root k) (finally (v/close! k))))
+        (v/theory-root kb)))]
    ["load"        1 1   "<path>"                        "assert a text KB: a Cx*.txt file, or a directory of them"
     (fn [kb [path] _] (dissoc (v/load-text! kb (str path)) :elapsed-ms))]
    ;; a dump (the KB's state) and a text KB (its premises) are two entry points
@@ -299,6 +348,7 @@
    "export"      #{:variant :compression :format}
    "describe"    #{:context}
    "why-not"     #{:nearest}
+   "slow-sentexes" #{:top :limit :no-belief}
    "upgrade"     #{:verify :trust :sync}
    "run"         #{:depth :format}})
 
@@ -329,6 +379,12 @@
   (check-arity! cmd args)
   (when-let [d (:depth opts)] (count-option "--depth" d))
   (when-let [n (:nearest opts)] (count-option "--nearest" n))
+  (doseq [[flag k] [["--top" :top] ["--limit" :limit]]]
+    (when-let [v (get opts k)]
+      (when-not (pos? (count-option flag v))
+        (throw (ex-info (str flag " takes a positive whole number, given " (pr-str (str v)))
+                        {:type :unknown-option :mismatch :bad-value
+                         :flag flag :value (str v)})))))
   (case cmd
     ;; This command takes a **goal** or a **handle** (one integer operand is a handle, as
     ;; `why`'s is), and `--nearest` belongs to the goal alone: a stored handle has no near
@@ -423,6 +479,9 @@
          "  --context <CxName>    describe: the vantage to read from; absent, every context\n"
          "  --nearest <n>         why-not: run a bounded search and name the n rules that\n"
          "                        came closest, with the antecedent each is missing\n"
+         "  --top <n>             slow-sentexes: how many rows each section lists (default 10)\n"
+         "  --limit <n>           slow-sentexes: measure only the first n premise sentexes\n"
+         "  --no-belief           slow-sentexes: skip the kb-wide belief snapshot\n"
          "  --verify              upgrade: recover anyway, and report whether belief changed\n"
          "  --trust               upgrade: keep an image written under other engine source,\n"
          "                        and rebuild only images the records moved behind\n"
@@ -449,48 +508,15 @@
           ;; `--context C` names the vantage a read takes; absent, `?ctx` reads every context
           :ctx      (if-let [c (:context opts)] (symbol (str c)) '?ctx)
           :nearest  (when-let [n (:nearest opts)] {:nearest (count-option "--nearest" n)})
+          :top      (when-let [t (:top opts)] (count-option "--top" t))
+          :limit    (when-let [l (:limit opts)] (count-option "--limit" l))
+          :no-belief (boolean (:no-belief opts))
           :opts     opts})
     (throw (ex-info (str "unknown command: " cmd " — want one of "
                          (str/join ", " commands))
                     {:type :unknown-command :cmd cmd :commands commands}))))
 
 ;; ---- KB construction -----------------------------------------------------
-
-(defn open-kb-from
-  "Build the KB a run operates on from the parsed `opts`: `:dir` -> durable disk (recovered,
-  with the reasoners the store records registered), else in-memory, which `:memory` also
-  names explicitly, so `--memory --dir <path>` is refused.  `:starter` loads the shipped
-  schema.  **A `--dir` whose parent does not exist is refused** (`:unknown-source`) and
-  nothing is created, since the store creates every missing path component and a mistyped
-  path would answer a read with `[]` at exit 0.  The CLI creates the KB's own directory and
-  nothing above it, which is how a new KB is made from the shell.  A throw from the
-  `:starter` load closes the KB before it propagates."
-  [{:keys [dir starter memory] :as _opts}]
-  (when (and memory dir)
-    (throw (ex-info (str "--memory and --dir " dir " contradict — a memory KB has no"
-                         " directory.  Drop one: --dir for the durable KB, --memory"
-                         " (or neither) for the in-process one.")
-                    {:type :unknown-option :mismatch :conflict :flags ["--memory" "--dir"]})))
-  (when dir
-    (let [f      (.getAbsoluteFile (File. (str dir)))
-          parent (.getParentFile f)]
-      (when (and (not (.exists f)) parent (not (.exists parent)))
-        (throw (ex-info (str "no KB at --dir " dir ": it does not exist, and neither does its"
-                             " parent " (.getPath parent) ".  The CLI creates a new KB's own"
-                             " directory and nothing above it, so a mistyped path is refused"
-                             " rather than answered from an empty store.  Check the path, or"
-                             " create the parent first (mkdir -p " (.getPath parent) ").")
-                        {:type :unknown-source :path (str dir) :missing (.getPath parent)})))))
-  (let [kb (if dir
-             (v/open-kb {:backend (or (v/store-backend dir) :disk-log) :dir dir
-                         :reasoners :stored})
-             (v/open-kb {}))]
-    (when starter
-      (try (starter/load-sources kb [:starter])
-           (catch Throwable t
-             (try (v/close! kb) (catch Throwable c (.addSuppressed t c)))
-             (throw t))))
-    kb))
 
 (defn- sync-line
   "One change of `upgrade --sync`'s step-by-step sync as a progress line on stderr."
@@ -723,17 +749,31 @@
                  ": " status)))
     (cond refused 1 (seq short) 3 :else 0)))
 
+(defn- theory-root-from-shell
+  "`theory-root`'s arm of `without-a-kb`: an optional `<dir>` operand names the store;
+  without one, `--dir`, `--memory` or `--starter` name the KB the run opens."
+  [[dir] opts]
+  (when (and dir (or (:dir opts) (:memory opts) (:starter opts)))
+    (throw (ex-info (str "theory-root takes its store dir as the operand or --dir, not both")
+                    {:type :unknown-option :mismatch :conflict
+                     :flags (vec (concat [(str "operand " dir)]
+                                         (keep #(when (% opts) (str "--" (name %)))
+                                               [:dir :memory :starter])))})))
+  (let [kb (open-kb-from (if dir {:dir (str dir)} opts))]
+    (try (show (v/theory-root kb)) 0 (finally (v/close! kb)))))
+
 (def ^:private without-a-kb
   "The commands `run` answers without opening the run's KB, each with the fn that answers it
   from `[args opts]`, prints the answer and returns the exit status.  Opening a `--dir` KB
   takes the directory's single-writer lock, so a command that reads no KB would be refused
   whenever a daemon owns the directory.  `upgrade` opens and closes a store of its own
   (`upgrade!`); `diff` reads two text KBs into KBs of their own; `run` opens the KB its file
-  names.  `--dir`, `--memory` and `--starter` name the run's KB and change nothing the
-  first two print."
-  {"upgrade" (fn [args opts] (show (upgrade-from-the-shell args opts)) 0)
-   "diff"    (fn [args _opts] (show (diff-text-kbs args)) 0)
-   "run"     run-from-the-shell})
+  names; `theory-root` opens the store its operand or flags name.  `--dir`, `--memory` and
+  `--starter` name the run's KB and change nothing the first two print."
+  {"upgrade"     (fn [args opts] (show (upgrade-from-the-shell args opts)) 0)
+   "diff"        (fn [args _opts] (show (diff-text-kbs args)) 0)
+   "run"         run-from-the-shell
+   "theory-root" theory-root-from-shell})
 
 (defn run
   "Parse `argv`, open the KB, run the command and print its result; return the exit status.
@@ -781,7 +821,8 @@
       1)))
 
 (defn -main
-  "Run one command (`run`) and leave with its exit status."
+  "Run one command (`run`) and leave with its exit status, stopping the agent pool, whose
+  idle threads keep the process alive for 60 s after a solve."
   [& argv]
   ;; `alter-var-root` rather than a `binding`: the durable store's compaction and fsync
   ;; lines come off the durability scheduler's own thread, which no thread-local binding
@@ -790,5 +831,6 @@
   (when-not (v/log-level) (v/set-log-level :info))
   (alter-var-root #'trove/*log-fn* on-stderr)
   (let [status (run argv)]
-    (when-not (zero? status)
+    (if (zero? status)
+      (shutdown-agents)
       (System/exit status))))

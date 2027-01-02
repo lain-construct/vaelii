@@ -1,7 +1,7 @@
 ;; Defines `jdk-major`, `bash`, `heap-cap` and `test-jvm-opts`, which the `~` forms below read.
 (load-file (str (.getParent (java.io.File. *file*)) "/project-env.clj"))
 
-(defproject com.vaelii/vaelii "0.38.0"
+(defproject com.vaelii/vaelii "0.39.0"
   :description "Vaelii — a contextualized common-sense knowledge base with a
                 count-aware trie index, forward/backward inference,
                 and JTMS truth maintenance, over an in-memory or on-disk store."
@@ -28,8 +28,8 @@
   ;; 2.9 because `:preserve-eval-meta` below needs it: on 2.9 the key is silently
   ;; ignored and every `lein run` prints the reflection warning it exists to suppress.
   :min-lein-version "2.10.0"
-  :dependencies [[org.clojure/clojure "1.12.7"]
-                 [com.taoensso/nippy "3.9.0"]
+  :dependencies [[org.clojure/clojure "1.12.8"]
+                 [com.taoensso/nippy "3.10.1"]
                  [com.taoensso/trove "1.2.0"]
                  [metosin/reitit-ring "0.11.0"]
                  [ring/ring-core "1.15.6"]
@@ -42,12 +42,12 @@
                  [net.java.dev.jna/jna "5.19.1"]
                  ;; the dense and columnar index backends, both off by default
                  ;; (docs/density.md)
-                 [org.roaringbitmap/RoaringBitmap "1.6.30"]
+                 [org.roaringbitmap/RoaringBitmap "2.0.0"]
                  [it.unimi.dsi/fastutil-core "8.5.19"]
                  ;; XZ (LZMA2) for the exporter's `:xz`. nippy brings it transitively;
                  ;; naming it is what makes the codec a promise rather than an accident
                  ;; of somebody else's dependency graph (docs/api.md).
-                 [org.tukaani/xz "1.12"]]
+                 [org.tukaani/xz "1.13"]]
   :main ^:skip-aot vaelii.core
   :target-path "target/%s"
   ;; an unhinted interop call names itself at compile time instead of paying a silent
@@ -155,8 +155,13 @@
              ;; commons-codec, the two Jackson dataformats, JNA and both SLF4J jars lost
              ;; theirs, and Apache-2.0 §4(d) and MIT both require the text to travel
              ;; with a redistribution (the Docker image ships this jar). Distinct texts
-             ;; are concatenated and a text already present is not repeated.
+             ;; are concatenated and a text already present is not repeated. `licenses/`
+             ;; is a resource path here, so the jar carries DEPENDENCIES.md, the licence
+             ;; inventory of every artifact it bundles, and THIRD-PARTY.md beside the
+             ;; upstream notices. 44 of the bundled jars ship no licence file of their
+             ;; own, and the inventory is what names their licences.
              :uberjar {:aot :all
+                       :resource-paths ["licenses"]
                        :dependencies [[org.slf4j/slf4j-nop "2.0.20"]]
                        :uberjar-merge-with
                        {#"^(META-INF/)?(LICENSE|NOTICE)(\.txt|\.md)?$"

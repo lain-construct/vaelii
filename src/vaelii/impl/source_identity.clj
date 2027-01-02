@@ -117,7 +117,7 @@
 ;; ---- the forms digest -------------------------------------------------------
 
 (def ^:private dropped-meta
-  "The reader's position keys, plus `:doc`."
+  "The Clojure reader's position keys, plus `:doc`."
   #{:line :column :end-line :end-column :file :source :doc})
 
 (def ^:private doc-heads
@@ -145,7 +145,7 @@
       (with-meta (apply list v) (meta form)))))
 
 (def ^:private minted
-  "A symbol the reader mints per read: a syntax-quote auto-gensym or an anonymous-fn
+  "A symbol the view context mints per read: a syntax-quote auto-gensym or an anonymous-fn
   argument."
   #"^(.*?)(__\d+__auto__|p\d+__\d+#|rest__\d+#)$")
 
@@ -200,7 +200,7 @@
   (text-bytes (print-canon (mapv canon forms))))
 
 (defn forms-digest
-  "The hex digest of the source `text` with its comments, docstrings and reader positions
+  "The hex digest of the source `text` with its comments, docstrings and Clojure reader positions
   removed."
   ^String [^String text]
   (hex (forms-bytes (read-forms text))))

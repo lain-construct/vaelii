@@ -3,7 +3,7 @@
 (ns vaelii.impl.except
   "The `except` set: which handles a believed `except` hides from a
   reading context, with the meta-except cascade; and the read walk that applies the
-  placed `defeat`s at a reader.  See docs/exceptions.md and docs/nmtms.md."
+  placed `defeat`s at a view context.  See docs/exceptions.md and docs/nmtms.md."
   (:require [vaelii.impl.budget :as budget]
             [vaelii.impl.caches :as caches]
             [vaelii.impl.decide :as decide]
@@ -75,7 +75,7 @@
 (defn visible-exception-index
   "The excepts stated in a context of `view-context`'s ancestor set, as `{target-handle ->
   #{except-handle ...}}`, or nil when none is stated there or `view-context` is a
-  variable: the `except` extent in that set, one record read per except.  Both the hot
+  variable: the `except` extent in that set, one record fetch per except.  Both the hot
   boolean reads and diagnostic exception forest use this one index so they cannot
   disagree about scope.
 
@@ -93,8 +93,8 @@
   "`{handle {:in? bool :in-force? bool}}` for every except reachable from `roots`, each
   evaluated once, so a chain of n excepts costs n reads: an except is in force when it is
   believed and no except of it is (the meta-except cascade, docs/contexts.md).  An except
-  met a second time on one walk reads as not in force.  `ehs-of` is `(fn [handle])`, the
-  excepts naming a handle that the reader sees."
+  met a second time on one walk treats as not in force.  `ehs-of` is `(fn [handle])`, the
+  excepts naming a handle that the view context sees."
   [tms ehs-of roots]
   (let [states (atom {})]
     (letfn [(active? [eh seen]
@@ -189,7 +189,7 @@
                   target->ehs)))))
 
 (defn excepted-handles
-  "The handles a believed `except` in force hides from `view-context`, read off the
+  "The handles a believed `except` in force hides from `view-context`, derived from the
   `except` extent over its ancestor set (docs/contexts.md, \"except\").  Empty when
   nothing is excepted, and for a variable `view-context`, since an except hides its
   target below its own context and not above it.  A caller asking about particular
@@ -233,9 +233,9 @@
 ;; ---- the read walk: the placed defeats applied at read time ---------------------
 ;;
 ;; A placed nogood stores `(defeat (sentexHandle L))` (`chain/place-nogood!`), and a
-;; reader at or below its placement does not believe `L`, nor what rests only on `L`.
-;; Nothing records which reader reads what: each read walks the asked handle's support
-;; at the reader and forces OUT the targets hidden there, with a memo that lives as long
+;; view context at or below its placement does not believe `L`, nor what rests only on `L`.
+;; Nothing records which view context reads what: each read walks the asked handle's support
+;; at the view context and forces OUT the targets hidden there, with a memo that lives as long
 ;; as the predicate one read builds.  See docs/nmtms.md, "A nogood placed as a
 ;; conclusion".
 
@@ -297,7 +297,7 @@
 
 (defn belief-only-antecedent
   "The handle or set justification `j` reads at network label, or nil.
-  A reader's copy has one: `[original equality except]` under informant `except`
+  A view context's copy has one: `[original equality except]` under informant `except`
   (`special/migrate-sentex`) is stored in a context that reads the except, so the equality
   is hidden wherever the copy is read, and that hiding is the copy's reason rather than a
   withdrawal of it. An explicitly recorded source reading can name `:label-only`
@@ -430,7 +430,7 @@
 (defn- cycle-order
   "The cycle members `ms`, `[key f]` pairs, in content order of the handle each key
   removes, then of the defeat itself (`key-loser`), each `(sentexHandle h)` the defeat
-  names read as `h`'s content, so no handle number decides the order."
+  names mean `h`'s content, so no handle number decides the order."
   [recs ms]
   (let [content #(let [s (p/get-sentex recs %)] [(:sentence s) (:context s)])
         named   #(let [s (p/get-sentex recs %)]
@@ -448,7 +448,7 @@
 (defn- close-cycle
   "Break the cycle `ms` (`[key f]` pairs, opened at index `n`) in content order
   (`cycle-order`).  A cycle of at most `enumerated-members` members takes the first
-  assignment in content order, in force first, that every member reads as its own value,
+  assignment in content order, in force first, that every member means its own value,
   with the members removing another loser held at its values.  A larger cycle, or one
   with no consistent assignment, starts every member out of force, and at most 2m + 1
   passes over m members read each member at the current values, until a pass changes no
@@ -531,7 +531,7 @@
           :else (recur members vals' (inc i)))))))
 
 (defn- in-force-once
-  "`(f)`, whether the defeat key `k` (`cycle-order`) is in force at the reader, kept in the
+  "`(f)`, whether the defeat key `k` (`cycle-order`) is in force at the view context, kept in the
   read's memo.  Met again while open it answers false, and held by `close-cycle` it
   answers the value held; either lowers the read's mark.  A value that met a key open
   below its own is kept as provisional (`provisional`) until that lower key closes, so
@@ -568,12 +568,12 @@
                 (in-force-once st k f)))
             :else (do (vswap! memo assoc k r) r)))))))
 
-;; ---- a second route at the reader ----------------------------------------------
+;; ---- a second route at the view context ----------------------------------------------
 
 (def ^:dynamic *routes*
   "The second-route answers of the read that opened the search, a volatile map, while a
   search runs, and nil outside one.  A read nested in the search answers its own second
-  routes into the same map, so a route met again on one path reads as not reaching
+  routes into the same map, so a route met again on one path means not reaching
   (`route-answer`)."
   nil)
 
@@ -592,7 +592,7 @@
   "`(f)`, the answer to the second-route question `k`, memoized for one read in the memo of
   the read that opened the search (`*routes*`, else `st`'s).  `f` runs under
   `tax/*search*`, `:belief` with `with-excepts?` and `:withdrawn` without.  A question met
-  again while it is being answered reads false.  An answer that read false off a question
+  again while it is being answered reads false.  An answer that evaluated false on a question
   still open above it, or that met a defeat the read has open (`marked`), is provisional
   and is not kept, so an answer kept never depends on which question the read asked
   first.  A cache entry computed inside the search is held by the same rule
@@ -706,13 +706,13 @@
   `region` that is no premise (the fixpoint, `jtms/region-in`, reads none of a premise's)
   that rests on a handle of `forced`, or on a `genl` or `genlCx` edge whose support
   reaches one and which a second supporter in `up` states with no forced handle in its support, those
-  handles read at their label, when the firing stands at the reader another way.  A rule
+  handles read at their label, when the firing stands at the view context another way.  A rule
   firing stands when the backward search finds each goal it matched through a reach
-  reached by a claim the reader believes, over edges it believes, and with
+  reached by a claim the view context believes, over edges it believes, and with
   `with-excepts?` a claim and edges it also sees (`firing-stands?`).
   Any other justification stands when every such handle is a witness edge on a path its
-  antecedents name and the reader reaches both ends of each path holding one
-  (`route-reaches?`), since `tax/supporters` lists a second supporter the reader may not
+  antecedents name and the view context reaches both ends of each path holding one
+  (`route-reaches?`), since `tax/supporters` lists a second supporter the view context may not
   believe.  A read inside the search reads its own second routes the same way.
   Nothing is re-derived (docs/nmtms.md, \"Where the layer stops\").  Asks only of a
   justification a forced handle reaches."
@@ -760,7 +760,7 @@
   `except-hidden-fn`'s predicate at one context: IN no longer once each handle of its
   support an except in force names is forced OUT (`jtms/region-in`).  No `defeat` and no
   verdict is read.  With `st`, a read's state, a justification resting on a forced witness
-  edge stands where the reader reaches the path's ends another way (`rerouted`)."
+  edge stands where the view context reaches the path's ends another way (`rerouted`)."
   [tms excepted? h st]
   (let [region (support tms h no-stop)
         forced (into #{} (filter excepted?) region)]
@@ -899,7 +899,7 @@
 (defn genlCx-except-contexts
   "The contexts stating an `except` that reaches the support of a `genlCx` supporter in
   the supporter summary `sups` (`genlCx-excepts`), with the contexts stating an `except`
-  of one of those, transitively, as a sorted set.  The set splits the readers under a
+  of one of those, transitively, as a sorted set.  The set splits the view contexts under a
   moved edge into classes (`tax/context-move`).  When `seen` is given, only `except`s
   stated in a context of `seen` are read."
   ([kb sups] (genlCx-except-contexts kb sups nil))
@@ -941,7 +941,7 @@
   "Is `handle` hidden from at least one context by the excepts alone
   (`except-closure-hidden-fn`)?  It asks the contexts stating an except of the cascade over
   the support (`cascade-contexts`), closed under the maximal common descendants of their
-  pairs (`reader-meets`).  Every reader sees the excepts one of those contexts sees, so
+  pairs (`reader-meets`).  Every view context sees the excepts one of those contexts sees, so
   excepts stated in two sibling contexts are read together below both.  It costs the
   support and not the standing excepts on other targets."
   [kb handle]
@@ -954,7 +954,7 @@
 
 (defn defeated-anywhere?
   "Can a placed defeat remove `handle` from some context's belief: a stored `defeat` names
-  a handle of its support?  One count read per handle of the support, and none on the
+  a handle of its support?  One count fetch per handle of the support, and none on the
   standing defeats on other targets."
   [kb handle]
   (let [idx (:index kb)]
@@ -976,7 +976,7 @@
            (reads/stores-any? idx sx/except-functor) (conj (entry sx/except-functor))))))
 
 (defn supporter-entries
-  "What the taxonomy's whole-KB presence-check callback answers for a reader's belief
+  "What the taxonomy's whole-KB presence-check callback answers for a view context's belief
   (`tax/install-supporter-visibility!`): nil when no `except` and no `defeat` is stored,
   else the entries `[defeat targets]` and `[except targets]`, each a delay of the set of
   handles the stored facts of that functor name.  Two counts on the index."
@@ -992,7 +992,7 @@
 (defn placed-reads?
   "Does a read owe the walk over the placed nogoods (`defeat-hidden-fn`): a `defeat` is
   stored, or a placed `(contradicts …)` beside a stored `except`, which can lower a
-  member's class at the reader that sees it (`conflict-loser?`)."
+  member's class at the view context that sees it (`conflict-loser?`)."
   [kb]
   (let [idx (:index kb)]
     (boolean (or (reads/stores-any? idx sx/defeat-functor)
@@ -1000,7 +1000,7 @@
                       (pos? (reads/stored-count-with-functor idx 'contradicts)))))))
 
 (defn exemption-reads?
-  "Can a placement be exempt at some reader: a `(contradicts …)` is stored beside a
+  "Can a placement be exempt at some view context: a `(contradicts …)` is stored beside a
   `siblingDisjointException` or an equality edge (`exempt-justifications`), or a `defeat`
   beside such an exception (`pair-exempted?`).  The whole-KB presence check of
   `exempting-at?` and of the settle's report."
@@ -1013,15 +1013,15 @@
              (and sib? (reads/stores-any? idx sx/defeat-functor))))))
 
 (defn- forced-reads?
-  "Can a forced-monotonic declaration hide a handle at some reader: a predicate a
+  "Can a forced-monotonic declaration hide a handle at some view context: a predicate a
   declaration makes forced-monotonic outside the baseline set (`decide/declared`) has a
-  rule concluding it, or a rule reading it that some reader of the rule may not see a
+  rule concluding it, or a rule reading it that some view context of the rule may not see a
   declaration beside, or a rule's consequent functor is a variable.  A declaration IN in
-  the network that no stored `except` or `defeat` names is seen by every reader whose
+  the network that no stored `except` or `defeat` names is seen by every view context whose
   ancestor set holds its context, so a rule whose own context's ancestor set holds one is
-  read alike at every reader of it.  The rule's ancestor set is the unscoped one; the
-  reader's is `read-up`'s, scoped while `two-stage?`.  Read over every context and held for one stretch of
-  the change clock: it is the whole-KB presence check of `walk-reads?`, and each reader
+  read alike at every view context of it.  The rule's ancestor set is the unscoped one; the
+  view context's is `read-up`'s, scoped while `two-stage?`.  Read over every context and held for one stretch of
+  the change clock: it is the whole-KB presence check of `walk-reads?`, and each view context
   scopes it (`forced-state`)."
   [kb]
   (let [tax (reasoning/taxonomy kb)]
@@ -1046,17 +1046,17 @@
 
 (defn walk-reads?
   "Does a belief-filtered read owe the walk (`defeat-hidden-fn`): `placed-reads?`, a
-  placement some reader can exempt (`exemption-reads?`), or a forced-monotonic declaration
-  that can hide a handle at some reader (`forced-reads?`)."
+  placement some view context can exempt (`exemption-reads?`), or a forced-monotonic declaration
+  that can hide a handle at some view context (`forced-reads?`)."
   [kb]
   (boolean (or (placed-reads? kb) (exemption-reads? kb) (forced-reads? kb))))
 
 (defn- exempting-at?
-  "Can a placement be exempt at a reader with ancestor set `up`: `exemption-reads?`, a
-  `(contradicts …)` stated in a context of `up`, and an exemption source the reader sees,
+  "Can a placement be exempt at a view context with ancestor set `up`: `exemption-reads?`, a
+  `(contradicts …)` stated in a context of `up`, and an exemption source the view context sees,
   which is a `siblingDisjointException` or an equality relation stated in a context of
   `up`.  Each extent is read by context (`reads/stores-in?`), so the answer is flat in the
-  placements and sources stated where the reader does not see."
+  placements and sources stated where the view context does not see."
   [kb up]
   (let [idx (:index kb)
         in? #(reads/stores-in? idx % up)]
@@ -1065,20 +1065,20 @@
                   (or (in? 'siblingDisjointException)
                       (some in? rewrite/equality-relations))))))
 
-;; The forced-monotonic reading decides which declarations the reader sees (`forced-state`),
+;; The forced-monotonic reading decides which declarations the view context sees (`forced-state`),
 ;; through `in-force?`, whose verdict reads that reading (`forced-member-fn`): the two recur into
 ;; each other.  `verdict-at` and `mark-defeated` recur through a mark's own defeat.
 (declare in-force?)
 
 (defn- forced-state
-  "What the forced-monotonic declarations read at a reader with ancestor set `up`: `:on?`,
+  "What the forced-monotonic declarations read at a view context with ancestor set `up`: `:on?`,
   its forced-monotonic reading (`decide/reader-reading`), which sees a declaration IN in the
   network, stated in a context of `up`, hidden by no except in force there and named by no
-  `defeat` in force at the reader (`in-force?`, read over the baseline set); and
+  `defeat` in force at the view context (`in-force?`, read over the baseline set); and
   `:void?`, whether a predicate declared where it does not see is read by a rule stated in
   `up`, or one it sees declared is concluded by one, or a rule stated in `up` concludes a
   variable functor.
-  The contexts stating a rule on a predicate are read off the antecedent index over every
+  The contexts stating a rule on a predicate are derived from the antecedent index over every
   context and kept by `up`, with no rule record fetched.  `:void?` reads the rules before
   `seen?`, so `in-force?` runs only for a predicate a rule reads or concludes."
   [kb tax tms up excepted?]
@@ -1141,11 +1141,11 @@
 
 (defn- yielding-reads?
   "Can a defeat name a `:monotonic` handle: a body stored in both polarities is a
-  forced-monotonic literal over every reader (`decide/forced-literal?`), and
+  forced-monotonic literal over every view context (`decide/forced-literal?`), and
   `decide/verdict` defeats its denial at any class (`opposed-forced?`).  Held in the
   taxonomy's closure memo across writes while no fact leaves `kb`'s index
   (`note-stored!`'s `:leaving`) and the index and the KB-wide forced-monotonic sets stand:
-  the answer is one for every reader.  A store adds an opposed body and removes none, so a
+  the answer is one for every view context.  A store adds an opposed body and removes none, so a
   held true stays true and a held false asks only the functors stored since (`:fs`)."
   [kb tax]
   (let [memo  (:closure-memo @tax)
@@ -1172,7 +1172,7 @@
 
 (defn- reader-frame
   "What the walk reads at `ctx` that only a move `frames-hold?` reads can change: the
-  reader state without its one-read memo and `:yielding?`, or nil when `ctx` is a variable,
+  view-context state without its one-read memo and `:yielding?`, or nil when `ctx` is a variable,
   the read takes the network reading (`tax/*network-belief*`), or no defeat is stored, no
   except is in force at `ctx` and no placement can be exempt at `ctx` (`exempting-at?`).
   `:closable?` is true when only a defeat stated in a context `ctx` sees can hide a
@@ -1230,16 +1230,16 @@
   (when-let [fr (clock-frame kb ctx)]
     (with-read-memo fr (yielding-reads? kb (:tax fr)))))
 
-;; ---- a pass's reader states ----------------------------------------------------------
+;; ---- a pass's view-context states ----------------------------------------------------------
 ;;
-;; What a frame reads and what retires it: docs/nmtms.md, "A pass's reader states".
+;; What a frame reads and what retires it: docs/nmtms.md, "A pass's view-context states".
 
 (def ^:private declaration-functors
   "The functors of the forced-monotonic declarations (`decide/declared`)."
   ['forced_monotonic_predicate 'forced_monotonic_between_predicates])
 
 (def ^:private frame-functors
-  "The functors whose stored facts, either polarity, a reader frame reads by storage."
+  "The functors whose stored facts, either polarity, a view-context frame reads by storage."
   (into #{sx/defeat-functor sx/except-functor 'contradicts 'siblingDisjointException}
         (concat declaration-functors rewrite/equality-relations)))
 
@@ -1261,11 +1261,11 @@
     (assoc w :base (+ (long base) 128) :fs (conj (into [] (subvec fs 128)) f))))
 
 (defn note-stored!
-  "Count `sx` entering (`stored?`) or leaving the index of `kb` when a reader frame reads
+  "Count `sx` entering (`stored?`) or leaving the index of `kb` when a view-context frame reads
   it by storage (a rule, or a fact whose functor, under one `not`, is in `frame-functors`):
   `:frames`.  The counts are the store's (`observe/except-writes`).  Every fact is counted
   leaving (`:leaving`) and logged by functor entering (`log-stored`), which
-  `yielding-reads?` reads against the reader's forced-monotonic sets.  Called at each index
+  `yielding-reads?` reads against the view context's forced-monotonic sets.  Called at each index
   write of a record: `kb/create-sentex`, `kb/respell-sentex!` and
   `integrate/sentex-removed!`; a write that bypasses them calls `note-rewritten`."
   [kb sx stored?]
@@ -1293,7 +1293,7 @@
   nil)
 
 (defn- frame-inputs
-  "What a reader frame reads off the store and the taxonomy, as one value to compare.
+  "What a view-context frame derives from the store and the taxonomy, as one value to compare.
   KB-wide: the frame at every context reads a part of each."
   [kb]
   (let [tax (reasoning/taxonomy kb)
@@ -1346,7 +1346,7 @@
 
 (def ^:dynamic *reader-states*
   "A volatile a pass that reads many handles binds (`with-reader-states`), holding per KB
-  each context's reader frame while `frames-hold?` and its reader state for one value of
+  each context's view-context frame while `frames-hold?` and its view-context state for one value of
   `observe/change-clock`, or nil."
   nil)
 
@@ -1403,7 +1403,7 @@
     (build-reader-state kb ctx)))
 
 (defn- sees-defeat?
-  "Is a defeat stated in a context of the reader's ancestor set: the contexts `defeat`'s
+  "Is a defeat stated in a context of the view context's ancestor set: the contexts `defeat`'s
   predicate extent lists, intersected with that set, kept in the read's memo.  The extent
   holds both polarities, and no `(not (defeat …))` is stored: `checks/check-no-defeat`
   refuses `defeat` in every asserted literal, a negation included, and the engine stores
@@ -1446,17 +1446,17 @@
       false)))
 
 (defn- mark-hazard?
-  "Does a defeat stated in a context the reader sees name a handle in the support of a
+  "Does a defeat stated in a context the view context sees name a handle in the support of a
   statement of a permuting or `reifiable_function` mark (`mark-key?`)?  A defeat hides a
   `:monotonic` handle only through such a mark: a `respell` justification rests on its
   marks and takes its class from the written row alone (`jtms/class-antecedents`).  Read
   once per read and kept in its memo, from the smaller side by index counts: the defeats
-  stated in contexts of the reader's ancestor set, each target walked up its dependents
+  stated in contexts of the view context's ancestor set, each target walked up its dependents
   (`in-mark-support?`), or the mark statements, each walked down its support with an index
-  read per handle.  The marks are read from every context, since a mark the reader does
+  read per handle.  The marks are read from every context, since a mark the view context does
   not see still sorts the rows it reads (`tax/has-prop?`).  Held per ancestor set for
   one stretch of the change clock (`tax/clock-held`) as well, since each `excepted?`
-  builds a reader state of its own."
+  builds a view-context state of its own."
   [{:keys [tms tax idx recs up memo] :as st}]
   (let [v (get @memo ::mark-hazard ::absent)]
     (if (identical? ::absent v)
@@ -1484,10 +1484,10 @@
       v)))
 
 (defn- region-at
-  "The support of `h` the walk reads at the reader (`support` with `stop?`), or nil when
-  nothing in it can be hidden there: the reader's state is `:closable?` and no defeat is
+  "The support of `h` the walk reads at the view context (`support` with `stop?`), or nil when
+  nothing in it can be hidden there: the view context's state is `:closable?` and no defeat is
   stated in a context it sees (`sees-defeat?`, read before any support handle).  A read
-  there costs the defeat extent's contexts the reader sees, flat in the depth of the
+  there costs the defeat extent's contexts the view context sees, flat in the depth of the
   support and in the defeats stated elsewhere."
   [{:keys [tms closable?] :as st} h stop?]
   (when (or (not closable?) (sees-defeat? st))
@@ -1508,7 +1508,7 @@
   "Each `nogood` justification of the defeat `d` naming `l`, paired with the members of
   the placed nogood it concludes: `[j members contradicts]`, where `contradicts` is the
   `(contradicts …)` at `d`'s context with a `nogood` justification on the same
-  antecedents, read off the term index by `l`.  A defeat several nogoods share has one
+  antecedents, derived from the term index by `l`.  A defeat several nogoods share has one
   pair per nogood, in content order of their `contradicts`."
   [{:keys [kb recs tms]} d l]
   (when-let [js (seq (nogood-justifications tms d))]
@@ -1526,7 +1526,7 @@
                  [j ms h])))))
 
 (defn- mark-defeated
-  "The handles of `region`, a support, that a defeat in force at the reader names and that
+  "The handles of `region`, a support, that a defeat in force at the view context names and that
   lie in the support of a mark a `respell` justification of `region` rests on
   (`jtms/respell-informant`, every antecedent but the first)."
   [{:keys [tms idx up] :as st} region]
@@ -1538,7 +1538,7 @@
           (into #{} (mapcat #(support tms % no-stop)) marks))))
 
 (defn- forced-member-fn
-  "`(fn [h])`: is the handle `h` a forced-monotonic literal under the reader's
+  "`(fn [h])`: is the handle `h` a forced-monotonic literal under the view context's
   forced-monotonic reading (`forced-state`'s `:on?`)?"
   [{:keys [kb recs forced]}]
   (fn [h] (boolean (some-> (p/get-sentex recs h) :sentence
@@ -1552,7 +1552,7 @@
 
 (defn- excepted-rule?
   "Does a believed `exceptWhen` stand against the rule at `rh`: one stored against it,
-  IN in the network, read off the term index once the rule is in the watched-rule set
+  IN in the network, derived from the term index once the rule is in the watched-rule set
   (`provers/rule-exception-entries` reads the same records)."
   [{:keys [tms recs idx]} rh]
   (boolean (and (reads/watched-rule? idx rh)
@@ -1562,11 +1562,11 @@
                       (reads/as-stored-naming-handle idx rh)))))
 
 (defn- forced-void
-  "The ids of the justifications of `x` the reader reads void.  Each is a rule firing valid
-  in the network whose conclusion `x` is a forced-monotonic literal at the reader.  The
-  firing is no `decide/forced-rule?` under the reader's reading, or its rule has an
-  `exceptWhen` the reader believes.  The network reads the antecedents over every reader and
-  the conclusion on the baseline set (`checks/network-void?`), so the reader can see less,
+  "The ids of the justifications of `x` the view context reads void.  Each is a rule firing valid
+  in the network whose conclusion `x` is a forced-monotonic literal at the view context.  The
+  firing is no `decide/forced-rule?` under the view context's reading, or its rule has an
+  `exceptWhen` the view context believes.  The network reads the antecedents over every view context and
+  the conclusion on the baseline set (`checks/network-void?`), so the view context can see less,
   or more, than the network does."
   [{:keys [kb tms recs forced] :as st} x]
   (let [on? (:on? forced)
@@ -1586,12 +1586,12 @@
             js))))
 
 (defn- verdict-at
-  "`decide/verdict` over `members` with the classes the reader reads: the network's, or,
-  where an except in force at the reader reaches the members' support, or a defeat in
+  "`decide/verdict` over `members` with the classes the view context reads: the network's, or,
+  where an except in force at the view context reaches the members' support, or a defeat in
   force there reaches a mark a `respell` justification in it rests on (`mark-defeated`),
   the classes the support carries with those targets forced OUT
   (`jtms/classes-in-region`).  nil when such a target hides a member.  An except naming
-  `spared` is not applied.  The forced-monotonic reading is the reader's
+  `spared` is not applied.  The forced-monotonic reading is the view context's
   (`forced-member-fn`)."
   ([st members] (verdict-at st members nil))
   ([{:keys [tms excepted?] :as st} members spared]
@@ -1609,7 +1609,7 @@
            (let [classes (jtms/classes-in-region tms region in belief-only-antecedent)]
              (decide/verdict #(get classes % :default) forced? (member-sentence st) members))))))))
 
-;; `in-force?` reads whether the reader believes the defeat itself
+;; `in-force?` reads whether the view context believes the defeat itself
 ;; (`believed-in`), and `believed-in` reads which defeats are in force over the support
 ;; it walks: a defeat's own support holds its target, so the two recur into each other.
 ;; `guard-in-force?` reads a guard defeat's blockers through `believed-in` too
@@ -1617,18 +1617,18 @@
 (declare believed-in)
 
 (defn- unseen-fn
-  "`(fn [h])`: does the reader not believe and see the handle `h`: OUT in the network, or
+  "`(fn [h])`: does the view context not believe and see the handle `h`: OUT in the network, or
   IN and not read believed there (`believed-in` with the excepts)?  Each answer is kept in
-  the read's memo (`kept`).  The exemptions read the reader's bindings and equality
+  the read's memo (`kept`).  The exemptions read the view context's bindings and equality
   supporters through it (`decide/exempt-at?`)."
   [{:keys [tms memo] :as st}]
   (fn [h] (kept memo [::unseen h] #(not (and (jtms/raw-in? tms h) (believed-in st h true))))))
 
 (defn- in-force?
-  "Is the defeat at `d` in force at the reader: IN, no except in force hiding it, and IN
-  at the reader through one of its `nogood` justifications whose nogood convicts its
-  target there.  A nogood convicts when the verdict at the reader over its members names
-  the target and no `siblingDisjointException`, equality edge or binding the reader reads
+  "Is the defeat at `d` in force at the view context: IN, no except in force hiding it, and IN
+  at the view context through one of its `nogood` justifications whose nogood convicts its
+  target there.  A nogood convicts when the verdict at the view context over its members names
+  the target and no `siblingDisjointException`, equality edge or binding the view context reads
   removes it (`decide/exempt-at?`).  The justification is read with the defeat's other
   justifications invalid, the excepts in force and the target exempt
   (`placed-belief-only`), a `guard` one never counting.  Given the target `x`, both reads
@@ -1655,12 +1655,12 @@
                                     spared)))))))))))
 
 (defn- conflict-in-force?
-  "Is the placed `(contradicts …)` at `c` a conflict the reader decides against its member
-  `x`: placed for a nogood in a context the reader sees, IN and hidden by no except in
-  force there, a conflict in the network under the reader's forced-monotonic reading
-  (`decide/verdict` answers `:hard`, `forced-member-fn`), the verdict at the reader over
-  its members naming `x` (`verdict-at`, whose classes the reader's excepts lower), and `c`
-  IN at the reader through one of its `nogood` justifications, read as `in-force?` reads a
+  "Is the placed `(contradicts …)` at `c` a conflict the view context decides against its member
+  `x`: placed for a nogood in a context the view context sees, IN and hidden by no except in
+  force there, a conflict in the network under the view context's forced-monotonic reading
+  (`decide/verdict` answers `:hard`, `forced-member-fn`), the verdict at the view context over
+  its members naming `x` (`verdict-at`, whose classes the view context's excepts lower), and `c`
+  IN at the view context through one of its `nogood` justifications, taken as `in-force?` reads a
   defeat's.  A contradicts met again while it is being read
   closes a cycle (`in-force-once`)."
   [{:keys [tms recs up excepted?] :as st} c x]
@@ -1674,7 +1674,7 @@
         (and (contains? up (:context sx)) (jtms/in? tms c)
              (not (excepted? c))
              (seq njs)
-             ;; a conflict in the network, under this reader's forced-monotonic reading: a
+             ;; a conflict in the network, under this view context's forced-monotonic reading: a
              ;; decided nogood's `defeat` governs its loser, and an except of it releases it
              (= :hard (decide/verdict #(or (jtms/defeat-class tms %) :default)
                                       (forced-member-fn st) (member-sentence st)
@@ -1684,8 +1684,8 @@
              (believed-in st c true (into #{} (remove njs) (jtms/supports tms c)))))))))
 
 (defn- conflicts-naming
-  "The placed `(contradicts …)` handles that name `x` and are conflicts the reader decides
-  against it (`conflict-in-force?`).  Read only while an except is in force at the reader:
+  "The placed `(contradicts …)` handles that name `x` and are conflicts the view context decides
+  against it (`conflict-in-force?`).  Read only while an except is in force at the view context:
   a conflict's members are `:monotonic` in the network, and only an except lowers one
   (docs/nmtms.md, \"A nogood placed as a conclusion\")."
   [{:keys [kb recs excepted? conflicts?] :as st} x]
@@ -1699,7 +1699,7 @@
   "What a placed nogood's or a guard's justification `j` removes from belief: `[:defeat
   l]` for the target `l` of the `defeat` it concludes, or of the `defeat` stored in the same context
   under a justification with the same antecedents; `[:conflict c]` for a `(contradicts
-  …)` `c` with no such `defeat`, whose member a reader whose excepts lower its class reads
+  …)` `c` with no such `defeat`, whose member a view context whose excepts lower its class reads
   as defeated (`conflict-in-force?`); nil for another justification."
   [{:keys [tms recs idx]} j]
   (if (= guard-informant (:informant j))
@@ -1722,10 +1722,10 @@
 
 (defn- placed-belief-only
   "`belief-only-antecedent` with the exemption: a placed nogood's justification reads its
-  own loser at its label when nothing but its own reading hides the loser at the reader,
-  so the nogood's conclusions do not rest on the handle they hide.  A `defeat`'s target is
+  own loser at its label when nothing but its own reading hides the loser at the view context.
+  The nogood's conclusions then do not rest on the handle they hide.  A `defeat`'s target is
   exempt when a defeat or a conflict hides it (`by-defeat`) and nothing else does
-  (`by-other`); a conflict's loser at the reader (`verdict-at` over its members) is exempt
+  (`by-other`); a conflict's loser at the view context (`verdict-at` over its members) is exempt
   when conflicts alone hide it (`by-conflict`, `{handle #{contradicts}}`), each of which
   decides against it."
   [st by-defeat by-conflict by-other]
@@ -1747,15 +1747,15 @@
 
 (defn- exempt-justifications
   "The `nogood` justifications of the placed `(contradicts …)` or `defeat` at `x` whose
-  nogood the reader reads no conviction of (`decide/exempt-at?`): an inherited placement
-  whose mark route a `siblingDisjointException` the reader sees exempts, whose two fillers
-  the reader reads as one class, or whose binding the reader does not read as binding the
+  nogood the view context reads no conviction of (`decide/exempt-at?`): an inherited placement
+  whose mark route a `siblingDisjointException` the view context sees exempts, whose two fillers
+  the view context treats as one class, or whose binding the view context is not taken as binding the
   functor.  A defeat several nogoods share loses only the justifications of the exempt
   ones (`member-sets`).
 
   Both read only `nogood` justifications, so a handle with none is answered off the
   network before its record is read: the read walk asks this of every handle of a
-  support, and on a postgres store each record read is a round trip per handle per
+  support, and on a postgres store each record fetch is a round trip per handle per
   membership a mint reads."
   [{:keys [kb tms recs up] :as st} x]
   (when-let [js (seq (nogood-justifications tms x))]
@@ -1770,7 +1770,7 @@
 (defn guard-owners
   "The ids of the justifications among `js` the `guard` justification `g` belongs to: of
   those whose rule and antecedents `g`'s antecedents hold, whose subsumptions `g` carries
-  (`chain/justify-placed!`) and whose bindings `g` carries (read off `recs`; a `g` with no
+  (`chain/justify-placed!`) and whose bindings `g` carries (derived from `recs`; a `g` with no
   bindings matches any), each that no other one of the same rule holds a proper superset
   of the antecedents of.  An edge reading's justification has no rule handle, and is held
   on its antecedents alone.  A guard justification rests on its firing's antecedents, so a
@@ -1804,7 +1804,7 @@
         (jtms/supports tms d)))
 
 (defn- pair-exempted?
-  "Does the reader read no separation of a pair the guard justification `g` records
+  "Does the view context read no separation of a pair the guard justification `g` records
   (`:separated`): a `siblingDisjointException` it believes and sees removes each
   (`tax/believed-exemption`, docs/inherit.md)."
   [{:keys [kb up] :as st} g]
@@ -1827,7 +1827,7 @@
 (defn guard-blockers
   "The antecedents of the `guard` justification `g` that are its blockers: all but the
   target of its defeat and the rule and antecedents of a firing of the target it belongs to
-  (`guard-fired`).  A reader that hides a firing's antecedent may reach its goal by a second
+  (`guard-fired`).  A view context that hides a firing's antecedent may reach its goal by a second
   route (`rerouted`), so only the blockers decide whether an except hides the guard."
   [kb g]
   (let [tms  (reasoning/tms kb)
@@ -1839,7 +1839,7 @@
         (into [] (remove (guard-fired recs g x js)) (:antecedents g))))))
 
 (defn- guard-seen-fn
-  "`(fn [g])`: does the reader believe every blocker of the guard justification `g` of a
+  "`(fn [g])`: does the view context believe every blocker of the guard justification `g` of a
   defeat of `x`, and no pair `g` records exempt there (`pair-exempted?`)?  A
   blocker is an antecedent of `g` other than `x` and the rule and antecedents of a firing
   of `x` that `g` belongs to (`guard-owners`).  The firing's own antecedents are not read:
@@ -1854,7 +1854,7 @@
              (not (pair-exempted? st g)))))))
 
 (defn- guard-in-force?
-  "Is the guard defeat at `d`, naming `x`, in force at the reader: IN, no except in force
+  "Is the guard defeat at `d`, naming `x`, in force at the view context: IN, no except in force
   hiding it, and one of its `guard` justifications seen there (`guard-seen-fn`).  The
   justifications are read inside the defeat's own read and kept in the read's memo for
   `guard-covered`, so a guard defeat whose blocker rests on a firing another guard
@@ -1869,8 +1869,8 @@
                                        seen))))))
 
 (defn- guard-covered
-  "The justifications of `x` a guard defeat in force at the reader covers: those a
-  justification of that defeat belongs to (`guard-owners`), where the reader believes that
+  "The justifications of `x` a guard defeat in force at the view context covers: those a
+  justification of that defeat belongs to (`guard-owners`).  The view context must believe that
   justification's blockers (docs/naf.md, \"A guard below the
   placement places a defeat\")."
   [{:keys [tms idx up memo recs] :as st} x]
@@ -1882,11 +1882,11 @@
         (into #{} (mapcat #(guard-owners recs % js)) gjs)))))
 
 (defn- reader-invalid
-  "`{jid reason}`: the justifications of `x` the reader reads invalid where the network
+  "`{jid reason}`: the justifications of `x` the view context reads invalid where the network
   does not.  `:guard` is one a guard defeat in force there covers (`guard-covered`).
-  `:void` is a firing void under the reader's forced-monotonic reading (`forced-void`),
+  `:void` is a firing void under the view context's forced-monotonic reading (`forced-void`),
   read when that reading can void one.  `:exempt` is a `nogood` justification of a
-  placement the reader exempts (`exempt-justifications`), read when a placement can be
+  placement the view context exempts (`exempt-justifications`), read when a placement can be
   exempt there.  A justification two of them name takes the first in that order.  Each
   answer is kept in the read's memo (`kept`): every walk whose support holds `x` asks it,
   and each of the three reads every justification of `x`."
@@ -1906,23 +1906,23 @@
     (into {} (mapcat #(reader-invalid st %)) handles)))
 
 (defn- support-read
-  "What the walk reads over `h`'s support at the reader: `:in`, the handles of the support
+  "What the walk reads over `h`'s support at the view context: `:in`, the handles of the support
   it believes, or ::all when it hides none of them; `:reasons`, `{x {jid reason}}` for each
-  handle `x` of the support with a justification the reader reads invalid
+  handle `x` of the support with a justification the view context reads invalid
   (`reader-invalid`); and with a set `:in`, `:valid?`, `(fn [j])` reading a justification
   of the support as the fixpoint read it (`jtms/region-valid-fn`).
 
   Each justification `reader-invalid` names is dropped, each of the justification ids
-  `invalid` is dropped, and each target hidden at the reader in `h`'s support is forced
-  OUT: a defeat in force naming it, a placed conflict the reader decides against it
+  `invalid` is dropped, and each target hidden at the view context in `h`'s support is forced
+  OUT: a defeat in force naming it, a placed conflict the view context decides against it
   (`conflicts-naming`), and, with `with-excepts?`, an except in force naming it
   (`jtms/region-in` over the support).  A justification that rests on a forced witness
-  edge reads it at its label where the reader reaches the path's ends another way
-  (`rerouted`).  With no except stated in a context the reader sees, no defeat it sees
+  edge reads it at its label where the view context reaches the path's ends another way
+  (`rerouted`).  With no except stated in a context the view context sees, no defeat it sees
   reaching a permuting mark (`mark-hazard?`) and no denial a defeat can name at
   `:monotonic` (`yielding-reads?`), a `:monotonic` handle is taken at its label, and the
   support is not walked when nothing in it can be hidden there (`region-at`, docs/nmtms.md).
-  With `with-excepts?` false a defeat is read as the belief walk reads it (`in-force?`
+  With `with-excepts?` false a defeat is taken as the belief walk reads it (`in-force?`
   given its target).  An except naming `spared` is not applied."
   [{:keys [tms excepted? up idx forced yielding?] :as st} h with-excepts? invalid spared]
   (budget/check-unit!)
@@ -1956,8 +1956,8 @@
     {:in ::all}))
 
 (defn- believed-in
-  "Does the reader read the handle `h` as unwithdrawn (`with-excepts?` false), or believe it
-  (true): `h` is among the support handles `support-read` reads as believed there."
+  "Does the view context read the handle `h` as unwithdrawn (`with-excepts?` false), or believe it
+  (true): `h` is among the support handles `support-read` means believed there."
   ([st h with-excepts?] (believed-in st h with-excepts? #{} nil))
   ([st h with-excepts? invalid] (believed-in st h with-excepts? invalid nil))
   ([st h with-excepts? invalid spared]
@@ -1965,10 +1965,10 @@
      (or (= ::all in) (contains? in h)))))
 
 (defn- verdicts-of
-  "`{jid reason}` for each justification of `h`, read off `r`, `support-read`'s answer
+  "`{jid reason}` for each justification of `h`, derived from `r`, `support-read`'s answer
   for `h`: `:inert` where the network holds a mint void (`kv/mint-justification?`, read
   off `recs`), `:void` and `:blocked` where it holds any other justification void or
-  blocked, the reader's own reason (`reader-invalid`), `:supports` where every handle it
+  blocked, the view context's own reason (`reader-invalid`), `:supports` where every handle it
   rests on is believed there, else `:antecedent-out`."
   [tms recs {:keys [in reasons valid?]} h]
   (let [own     (get reasons h)
@@ -2001,8 +2001,8 @@
 
   `:unwithdrawn?` is true exactly when `h` is IN, no defeat or conflict in force at `ctx`
   names it (`defeats-of`), and it is a premise or a justification of it reads `:supports`.
-  One walk (`support-read`) at `h`'s stage (`staged-read`) reads both.  One reader's answers
-  share a reader state per context and stage, so a defeat cycle breaks alike in any order."
+  One walk (`support-read`) at `h`'s stage (`staged-read`) reads both.  One view context's answers
+  share a view-context state per context and stage, so a defeat cycle breaks alike in any order."
   [kb]
   (let [tms (reasoning/tms kb)
         sts (volatile! {})
@@ -2089,7 +2089,7 @@
   or nil when no declaration outside the baseline set is stored.  A justification the
   network holds void (`:void`) counts for neither side.  The answer reads the declarations
   and `h`'s justifications only, so the answer is the same before and after a write that moves no
-  declaration and removes none of `h`'s justifications.  The reader state of each context
+  declaration and removes none of `h`'s justifications.  The view-context state of each context
   is kept for the predicate's lifetime."
   [kb]
   (let [tax (reasoning/taxonomy kb)]
@@ -2150,7 +2150,7 @@
   [kb d]
   (defeat-nogoods kb d peek))
 
-;; ---- the reads: belief at a reader -----------------------------------------------
+;; ---- the reads: belief at a view context -----------------------------------------------
 ;;
 ;; believed(C) = in − superseded − defeat-hidden(C) − except-hidden(C), over the records C
 ;; sees; withdrawal leaves the excepts out.  Each is a walk over the asked handle's support,
@@ -2163,8 +2163,8 @@
         :else     (or f g)))
 
 (def ^:dynamic *unscoped-own*
-  "True while a read that names no reader is answered unscoped (`vantage/answers` with
-  nothing to witness, or no reader to fan over): `hidden-fn` of a variable context then
+  "True while a read that names no view context is answered unscoped (`vantage/answers` with
+  nothing to witness, or no view context to fan over): `hidden-fn` of a variable context then
   answers `own-hidden-fn`, so the read believes a handle as its own context does.  False
   for the engine's own unscoped joins, which read the network."
   false)
@@ -2224,7 +2224,7 @@
   "A predicate `(fn [handle])` answering whether `handle`, IN in the network, is not
   believed at the context it is stored in (`reader-hidden-fn` there), or nil when no
   except is stored and the walk reads nothing (`walk-reads?`).  The belief filter of every
-  read that names no reader (docs/nmtms.md, \"A read with no reader\").  The predicate holds
+  read that names no view context (docs/nmtms.md, \"A read with no view context\").  The predicate holds
   one reading per context for its own lifetime."
   [kb]
   (when (or (walk-reads? kb) (reads/stores-any? (:index kb) sx/except-functor))
@@ -2240,7 +2240,7 @@
 
 (defn believed-own?
   "Is `handle` believed at the context it is stored in: IN in the network and not hidden
-  there (`own-hidden-fn`)?  The answer of every read that names no reader."
+  there (`own-hidden-fn`)?  The answer of every read that names no view context."
   [kb handle]
   (boolean (and (jtms/in? (reasoning/tms kb) handle)
                 (not (when-let [hid (own-hidden-fn kb)] (hid handle))))))
@@ -2307,7 +2307,7 @@
   "Drop the `[handle …]` matches whose handle is hidden at `view-context` (`hidden-fn`),
   and answer the **identical seq** when it is empty or hides nothing, which is almost
   every read of almost every KB.  `hidden-fn` is read only for a non-empty answer, so a
-  probe that matches nothing builds no reader state."
+  probe that matches nothing builds no view-context state."
   [kb view-context matches]
   (if-let [hidden? (when (seq matches) (hidden-fn kb view-context))]
     (remove #(hidden? (first %)) matches)

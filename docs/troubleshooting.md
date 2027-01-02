@@ -27,7 +27,7 @@ fix. The mechanism stays in the subsystem's own page and is linked, never restat
 | [An `arg` constraint never convicts](#an-arg-constraint-never-convicts) | it derives instead; under the constraint-only reading, the argument's type is outside the hierarchy |
 | [`prove` returns more than I count](#prove-returns-more-solutions-than-there-are-answers) | one solution per derivation, not per answer |
 | [`do/label` refuses to re-run](#dolabel-refuses-to-re-run) | a previous run's labeling context has been written into, or has lost its marker |
-| [A foreign KB will not load](#a-foreign-kb-will-not-load) | no reader on the classpath |
+| [A foreign KB will not load](#a-foreign-kb-will-not-load) | no format plugin on the classpath |
 | [`open-kb` refuses an unknown backend](#open-kb-refuses-an-unknown-backend) | a `:backend`, `:records`, `:index` or `:tms` opt names something the storage layer doesn't implement — `:axis` says which |
 | [The disk KB will not open](#the-disk-kb-will-not-open) | another process holds the lock, or the directory cannot hold the lock file |
 | [The daemon exits 2](#the-daemon-exits-2-without-serving) | `--listen` names an address and no token is set |
@@ -62,7 +62,7 @@ ancestor sets and how many sentexes hold in it.
 them, so `describe` reads them up that context's `genlCx` ancestor set: `(describe kb 'parentOf
 'CxElsewhere)` reports no declaration at all when no `genlCx` edge names `CxElsewhere`,
 because it does not see CxUniverse, where the one that binds `parentOf` is stated, and a
-reader there is genuinely unconstrained.  If a declaration you expected
+view context there is genuinely unconstrained.  If a declaration you expected
 is absent, that is the first thing to check — it is the same ancestor set `assert` consults when
 it decides whether to refuse ([contexts.md](contexts.md), [argtypes.md](argtypes.md)).
 
@@ -77,7 +77,7 @@ the order they are worth ruling out.
 **The goal names a predicate the KB has never seen.** A misspelt functor answers `()`
 exactly as a true "no" does, and `why-not` reports `:not-stored` for both. `query-status`
 names it under `:unmentioned`, with `:stored-in` the contexts that store it when the
-reader sees none of them, or `nil` when the KB names it nowhere:
+view context sees none of them, or `nil` when the KB names it nowhere:
 
 ```clojure
 (:unmentioned (v/query-status kb '(parentof ?x Bob) 'CxWell {:max-depth 0}))
@@ -122,7 +122,7 @@ and `docs/naming.md` states the convention. [naming.md](naming.md).
 
 Past those: `ask` answers from what is stored or cached and **never expands rules**, so a
 goal only a rule reaches comes back empty from `ask` and answers from `query` with a
-`:max-depth`, or from `prove`. The table of which reader does what is
+`:max-depth`, or from `prove`. The table of which view context does what is
 [api.md](api.md#choosing-a-query-function).
 
 ## A rule does not fire
@@ -316,9 +316,9 @@ others. `(namesObject NsA PathA ObjOne)` and `(namesObject NsA PathB ObjTwo)` di
 argument 2 and are two slots, not one — nothing is owed. Check the determinant before the
 declaration.
 
-**No context sees both tuples.** Two tuples in two contexts are a clash only for a reader
+**No context sees both tuples.** Two tuples in two contexts are a clash only for a view context
 that sees both ([nmtms.md](nmtms.md#the-nogood-families)); ask
-`(contradictions kb context)` from such a reader.
+`(contradictions kb context)` from such a view context.
 
 [taxonomy.md](taxonomy.md) has the shape table; [equality.md](equality.md) has the merge
 rule and the four arrival orders.
@@ -361,12 +361,12 @@ replace. [solving.md](solving.md).
 ## A foreign KB will not load
 
 This build reads its own dump format and nothing else; a corpus or a foreign dialect needs
-a reader on the classpath, which ships as a separate artifact. A found KB is still
+a format plugin on the classpath, which ships as a separate artifact. A found KB is still
 *offered* without one — a KB this build cannot read produces a load that fails saying
 so — so the card appears and the load reports `this build does not read
-cyc-corpus`. That message means the reader is absent, not that the KB is bad.
+cyc-corpus`. That message means the format plugin is absent, not that the KB is bad.
 
-The route to a reader, and what each load costs, is [kbs.md](kbs.md); the extension point it plugs
+The route to a format plugin, and what each load costs, is [kbs.md](kbs.md); the extension point it plugs
 into is [foreign.md](foreign.md). Two things about the development tree specifically: a
 snapshot you are developing is not on Clojars, so put it on the classpath from source with
 `scripts/link-checkouts.sh` or `lein install` it and name that version in an ad-hoc
@@ -388,7 +388,7 @@ even the right response:
 | `:mismatch` | What was wrong | Also carries |
 |---|---|---|
 | `:unknown-name` | the axis names a kind nothing implements — the `:backend` sugar is not in the table ([storage.md](storage.md#backend-selection-two-independent-axes) lists the twelve legal names), or `:records` / `:index` / `:tms` names no implementation | |
-| `:reserved-name` | a spelling refused on purpose — `:disk`, `:pg-disk`, `{:index :disk}` — because it reads as both halves out of core, which no pairing here is | `:instead`, the pairing to take |
+| `:reserved-name` | a spelling refused on purpose — `:disk`, `:pg-disk`, `{:index :disk}` — because it means both halves out of core, which no pairing here is | `:instead`, the pairing to take |
 | `:illegal-pair` | both halves are legal apart and not together: the `:disk-log` index over records it cannot be derived from, or the `:snapshot` image over anything but `:disk`, whose slot fingerprint it is checked against | `:records` and `:index`, the pair as resolved |
 | `:illegal-position` | a legal record kind somewhere it is not written for — `:pg` as a fork's **own** writable half, which keeps tombstones and released premise marks beside its records | `:half` |
 
@@ -498,7 +498,7 @@ to be restarted to answer a question, which matters because a `:disk` KB pays `r
 on the way back up. At `:debug` every chaining run says what it concluded and how long
 it took, every settle says what it cost in passes and what it found, and a dropped
 conclusion is followed by the rule behind it: the `:warn` line names that rule by
-**handle**, which is not a thing a log reader can look up.
+**handle**, which is not a thing a person reading the log can look up.
 
 Two silences are deliberate and neither is a fault to chase. With nothing set the engine
 installs no backend at all, so an application holding its own function in
@@ -543,26 +543,27 @@ so one vocabulary reads both.
 | `:arity` | `try-assert`'s `:violation`: the fact's length breaks the length its relation's binding answers, and `:detail` names the binding; or a binding, `genl` edge or `:monotonic` metatype route would break the length of stored tuples, and `:detail :shapes` names each length with its count; or the sentence is an `except` of a binding (`:detail :excepted`) | [taxonomy.md](taxonomy.md) |
 | `:asymmetric` | a definitional clash with a predicate declared `asymmetric` | [exceptions.md](exceptions.md) |
 | `:bad-algebra` | a two-axis projection table does not cover all nine `[x y]` pairs exactly once | [space.md](space.md) |
-| `:bad-arg` | a `foreign/register` argument is the wrong kind of thing — the kind must be a keyword, the reader a namespace-qualified symbol | [foreign.md](foreign.md) |
+| `:bad-arg` | a `foreign/register` argument is the wrong kind of thing — the kind must be a keyword, the view context a namespace-qualified symbol | [foreign.md](foreign.md) |
 | `:bad-args` | an operation was given the wrong number of arguments — an op over the wire, or a CLI command; `:op` names it either way | [operations.md](operations.md) |
 | `:bad-batch` | a bulk `:batch` size that is not a positive number of records | [storage.md](storage.md) |
 | `:bad-cursor` | a feed cursor that is not a whole number, or is ahead of what the subscription has delivered | [feed.md](feed.md) |
-| `:bad-directive` | a run file's directive cannot be read as written; `:file` and `:line` place it, and `:mismatch` says how: `:unknown-key` (no such directive), `:misplaced` (a directive inside a form), `:bad-value` (the wrong kind of argument), `:conflict` (a second `#base` naming another base), `:cycle` (an `#include` of a file being read) | [operations.md](operations.md#run-files) |
+| `:bad-directive` | a run file's directive cannot be taken as written; `:file` and `:line` place it, and `:mismatch` says how: `:unknown-key` (no such directive), `:misplaced` (a directive inside a form), `:bad-value` (the wrong kind of argument), `:conflict` (a second `#base` naming another base), `:cycle` (an `#include` of a file being read) | [operations.md](operations.md#run-files) |
 | `:bad-foreign-manifest` | a plugin's manifest is not EDN, is not a map, or holds an entry that is not `:kind ns/reader` | [foreign.md](foreign.md) |
 | `:bad-handle` | a handle argument that is not one handle — a collection where one was wanted, or a value that is no handle at all | [api.md](api.md) |
 | `:bad-host` | the daemon's `Host` allowlist does not recognize the header the request carried | [operations.md](operations.md) |
 | `:bad-level` | a `lookup` level or an `escalate` floor outside the stack's range | [levels.md](levels.md) |
 | `:bad-pattern` | a `matchesPattern` pattern argument the regex engine cannot compile, refused at the assert entry point rather than left to fail silently at query time | [defns.md](defns.md) |
 | `:bad-registrant` | a durability registrant's key, value or `:phase` is not one the close sequence reads | [storage.md](storage.md) |
-| `:bad-reply` | the daemon's reply does not read as EDN, or is not a map | [operations.md](operations.md) |
+| `:bad-reply` | the daemon's reply does not parse as EDN, or is not a map | [operations.md](operations.md) |
 | `:bad-snapshot` | an index snapshot file's magic number is not this engine's — the index rebuilds from the records, which are untouched | [storage.md](storage.md) |
-| `:bad-table-entry` | a table and the arms that answer to it do not agree, refused at namespace load: a declaration with a partial cache triple or no arm at all, arms that disagree with what `vaelii.impl.predicates` declares about the functor, a mark family whose spellings disagree about what they sweep, a sweep naming a reach `settle` has no arm for, a switch reader with no row, a backend axis nothing opens, a quality reading nothing renders. `:mismatch` says which. Unlike the other discriminants here, this vocabulary is read by whoever is looking at a failed build rather than branched on by a caller, so the message is the remedy and the words are frozen in `type_contract_test` rather than listed in this row | [predicates.md](predicates.md) |
-| `:bad-token-table` | the token table `VAELII_TOKEN_TABLE` (or `start`'s `:token-table`) names is not a readable file, does not read as EDN, or holds a grant outside `{:principal <symbol> :writes #{<context> …} :admin? <boolean>}`; the daemon does not start, and the message names no token — see [The daemon exits 2 without serving](#the-daemon-exits-2-without-serving) | [operations.md](operations.md#the-token-table) |
+| `:bad-table-entry` | a table and the arms that answer to it do not agree, refused at namespace load: a declaration with a partial cache triple or no arm at all, arms that disagree with what `vaelii.impl.predicates` declares about the functor, a mark family whose spellings disagree about what they sweep, a sweep naming a reach `settle` has no arm for, a switch view context with no row, a backend axis nothing opens, a quality reading nothing renders. `:mismatch` says which. Unlike the other discriminants here, this vocabulary is read by whoever is looking at a failed build rather than branched on by a caller, so the message is the remedy and the words are frozen in `type_contract_test` rather than listed in this row | [predicates.md](predicates.md) |
+| `:bad-token-table` | the token table `VAELII_TOKEN_TABLE` (or `start`'s `:token-table`) names is not a readable file, does not parse as EDN, or holds a grant outside `{:principal <symbol> :writes #{<context> …} :admin? <boolean>}`; the daemon does not start, and the message names no token — see [The daemon exits 2 without serving](#the-daemon-exits-2-without-serving) | [operations.md](operations.md#the-token-table) |
 | `:backed-closed-world` | a closed-extent grant, or an `unknown` over a body, names a predicate a registered `BackingProver` backs; the answer comes from a source the KB does not store, so closed-world negation is refused | [inference.md](inference.md#backed-predicates), [naf.md](naf.md#a-closed-extent-not-p-a-without-a-stored-negative) |
 | `:backed-excluded` | `:max-cost` excludes a `BackingProver` that would answer the goal; the query refuses instead of answering from the stored facts alone | [inference.md](inference.md#backed-predicates), [anytime.md](anytime.md) |
 | `:base-is-overlay` | a fork's own half and its base name one store, so the fork would write its own base | [overlay.md](overlay.md) |
 | `:backup-failed` | a browser backup's `cp` or `pg_dump` exited non-zero; the message carries its output, and the partial backup directory was deleted | [web.md](web.md#backing-up-a-store-kept-in-postgres) |
 | `:belief-built` | `edit-records!` was called on a KB with belief, or one answering from an installed image; it skips the checks, the sweep and the settle belief owes, so it runs on a store opened `{:recover? false}` | [storage.md](storage.md#editing-the-records-of-a-kb-without-belief) |
+| `:belief-mismatch` | the `slow-sentexes` report's belief check found the fork's kb-wide belief differs from the base after an add-back; recorded in `:errors` with `:op` `:belief` | [operations.md](operations.md) |
 | `:body-too-large` | a request body over `VAELII_MAX_BODY_BYTES` | [operations.md](operations.md) |
 | `:budget-exhausted` | a bounded `ask` / `ask?` / `prove` / `provable?` hit its `:max-ms` before the search ran dry, so what it held was a prefix rather than an answer | [anytime.md](anytime.md) |
 | `:canonical-mismatch` | a delta form's reference resolves to a sentex whose content digest differs from the one the delta recorded, or the loading KB reads a different number of references in the form (`:reference`, `:context`, `:expected`, `:actual`); the two KBs canonicalize the sentence differently, as when only one declares the predicate `symmetric` | [storage.md](storage.md#content-digests) |
@@ -575,11 +576,12 @@ so one vocabulary reads both.
 | `:daemon-error` | the daemon refused and its reply carried no `:type` of its own — the client's fallback | [operations.md](operations.md) |
 | `:damaged-dictionary` | a tokenized frame cites a token id the dictionary has no entry for | [storage.md](storage.md) |
 | `:damaged-frame` | a frame inside a log the open reads whole — `tokens.log`, the index's `kv.log`, the operation log — does not decode, and frames follow it; the refusal names the file, the byte offset and the frame | [storage.md](storage.md) |
+| `:dangling-reference` | a theory record's `(sentexHandle n)` names no stored sentex; a theory root hashes asserted content and a dangling reference has no content to resolve to | [sync.md](sync.md#references) |
 | `:definitional-clash` | `try-assert` refused a sentence that would open a clash with believed content, whose argument-type mints would, whose argument holds a separated type, whose complement is believed `:monotonic`, whose length breaks its relation's binding, that is a self tuple of an `irreflexive` relation or a converse of an `anti_symmetric` one, a declaration a stored tuple breaks (an argument declaration, a length binding, a `genl` edge's length, a metatype route, an `irreflexive` mark) or an `except` of a binding, that states a `disjoint` over two types a `genl` path relates or a `genl` edge or cover completing such a path, or that makes a registered calculus's network unsatisfiable; `:violation` names the clash kind and `:clashes-with` the other members | [api.md](api.md#refusing-a-clash) |
 | `:derived-only` | a `defeat` literal in an asserted sentence, its negation, a rule or an `exceptWhen` query; only the engine derives a defeat | [glossary.md](glossary.md#d) |
 | `:diachronic` | a definitional clash between two types declared `diachronicallyDisjoint` whose memberships hold in contexts whose times meet — see [`assert` refused it](#assert-refused-it) | [time.md](time.md#a-diachronically-disjoint-pair) |
 | `:disjoint` | a definitional clash between two disjoint types — see [`assert` refused it](#assert-refused-it) | [exceptions.md](exceptions.md) |
-| `:disjoint-related` | `try-assert`'s `:violation`: a `(disjoint a b)` whose types a `genl` path relates at the write's context or below it, or a `genl` edge or cover completing a path relating a stored, believed `disjoint`'s arguments at a reader seeing both; `:detail` holds `:types` and `:count` | [api.md](api.md#refusing-a-clash) |
+| `:disjoint-related` | `try-assert`'s `:violation`: a `(disjoint a b)` whose types a `genl` path relates at the write's context or below it, or a `genl` edge or cover completing a path relating a stored, believed `disjoint`'s arguments at a view context seeing both; `:detail` holds `:types` and `:count` | [api.md](api.md#refusing-a-clash) |
 | `:disjunction-too-wide` | a disjunctive antecedent over the alternative cap | [canonicalization.md](canonicalization.md) |
 | `:disk-locked` | another JVM holds the directory's single-writer lock — see [The disk KB will not open](#the-disk-kb-will-not-open) | [storage.md](storage.md) |
 | `:duplicate-handle` | a dump names one handle twice, and a handle-preserving import gives each record the id the dump names | [storage.md](storage.md) |
@@ -609,11 +611,12 @@ so one vocabulary reads both.
 | `:lock-unsupported` | the filesystem under a disk KB's directory answered the single-writer lock request with an I/O error, as one with no POSIX advisory locks does — see [The disk KB will not open](#the-disk-kb-will-not-open) | [operations.md](operations.md#the-single-writer-contract) |
 | `:lost-belief` | a rename, merge or copy would take a believed sentex out of belief with no believed image under its substitution, as a merge of two terms an `irreflexive` relation links does; `:handles` names them, and the operation changed nothing | [api.md](api.md#contract-notes-term-operations) |
 | `:malformed-entry` | an index entry stream holds something that is not a `[key value]` pair | [storage.md](storage.md) |
-| `:malformed-manifest` | a `meta.edn` / `format.edn` / `catalog.edn` / an index's `records.edn` the EDN reader cannot parse — cut mid-form, or never EDN | [storage.md](storage.md) |
+| `:malformed-manifest` | a `meta.edn` / `format.edn` / `catalog.edn` / an index's `records.edn` the EDN parser cannot parse — cut mid-form, or never EDN | [storage.md](storage.md) |
 | `:malformed-record` | a tokenized record body holds a code this codec does not write; the open's walk tombstones the record | [storage.md](storage.md) |
-| `:manifest-too-large` | a manifest file longer than the bound the reader allows; a manifest is a handful of keys | [storage.md](storage.md) |
+| `:manifest-too-large` | a manifest file longer than the bound the parser allows; a manifest is a handful of keys | [storage.md](storage.md) |
 | `:mint-rule` | a removal, a direction change or an `except` named the inert rule one argument declaration kind's mints are justified under (`:kind`); the mints rest on it | [argtypes.md](argtypes.md#the-entailment-as-a-justified-datum) |
 | `:missing-adapter` | a **legal** `:sqlite` or `:pg` records axis whose Apache-2.0 sibling is not on the classpath — `:coordinate` names the dependency to add, and the backend is not the thing to change | [storage.md](storage.md) |
+| `:missing-old-record` | a fork remap needed the old record of a named base handle, and its bookkeeping holds only the content (from an older fork), so it cannot reconstruct the old digest | [overlay.md](overlay.md#a-base-changed-below-its-end) |
 | `:missing-resource` | a KB file, ontology layer or text KB is not where it was looked for | [kbs.md](kbs.md) |
 | `:naf-justification` | a dump names a justification with a non-empty `:out`, and a justification here has no out-list | [naf.md](naf.md) |
 | `:naf-not-closed` | an `unknown` antecedent, a computed antecedent (`lessThan`, `matchesPattern`, a value kind such as `string` …) or an aggregate census reads a variable nothing else in the rule binds | [naf.md](naf.md) |
@@ -630,14 +633,15 @@ so one vocabulary reads both.
 | `:not-a-directory` | an export destination, or a disk KB's directory, names a file — or, for the directory, a path under a file | [storage.md](storage.md) |
 | `:not-a-report` | a value handed to the quality renderer is not the map `kb-quality` answers | [quality.md](quality.md) |
 | `:not-assertible` | a `do/` imperative inside a rule, an imperative this build does not carry, or one written with the wrong arguments | [labeling.md](labeling.md) |
+| `:not-canonicalizable` | a value handed to the canonical EDN writer is outside its types: it takes nil, booleans, integers, bignums, doubles, ratios, BigDecimals, strings, keywords, symbols, chars, lists and vectors, maps and sets | [sync.md](sync.md#the-canonical-writer) |
 | `:not-checkable` | `check` was handed a `do/` imperative, which stores nothing and so has nothing to check | [api.md](api.md) |
-| `:not-edn` | a request body does not read as EDN | [operations.md](operations.md) |
+| `:not-edn` | a request body does not parse as EDN | [operations.md](operations.md) |
 | `:not-empty` | an export or import destination already holds content, and each wants a place of its own; a fork takes a newer dump under `import!`'s `:rebase?` | [storage.md](storage.md) |
 | `:not-encodable` | a value in a sentence does not round-trip through the durable log | [storage.md](storage.md) |
 | `:not-found` | the daemon has no route for the path | [operations.md](operations.md) |
 | `:not-ground` | a fact with a variable in it, or an `abduce` with a variable context — see [`assert` refused it](#assert-refused-it) | [nmtms.md](nmtms.md) |
 | `:not-in-process` | the KB is served by a daemon, so its dump is written on that daemon's own host | [catalog.md](catalog.md) |
-| `:not-indexable` | a rule nothing could index or reach — a variable functor, or a rule asked to be stored inert | [indexing.md](indexing.md) |
+| `:not-indexable` | a rule nothing could index or reach — a variable functor in an antecedent or an `exceptWhen` query, or a rule asked to be stored inert | [indexing.md](indexing.md) |
 | `:not-pg-snapshot` | a browser backup was asked of a KB whose records are not in Postgres; the backup is for a `:pg-snapshot` store | [web.md](web.md#backing-up-a-store-kept-in-postgres) |
 | `:not-range-restricted` | a consequent variable no antecedent binds | [nmtms.md](nmtms.md) |
 | `:not-sealed` | a browser backup sealed the KB and the seal did not complete, so the images might not name the records the dump holds; nothing was kept | [web.md](web.md#backing-up-a-store-kept-in-postgres) |
@@ -648,7 +652,7 @@ so one vocabulary reads both.
 | `:owed-record-ahead` | the argument-type pass's owed record was written after the records the store holds — a store restored from an older copy under a newer record; `{:resume? false}` starts the pass again | [argtypes.md](argtypes.md#the-pass-over-a-stored-kb) |
 | `:path-not-served` | a wire `:kb-diff` side is a string naming no KB the server serves, a wire `:export` names a directory, or a browser `/kbs/load` or `/kbs/export` names a `dir`; the server reads or writes no path a request names unless `VAELII_REQUEST_PATHS` is on | [operations.md](operations.md) |
 | `:pattern-too-costly` | a `find-terms` regex read past its per-term or scan-wide character budget | [api.md](api.md) |
-| `:quantifier-not-local` | a bound existential or universal variable appears outside its own quantifier | [aggregate.md](aggregate.md) |
+| `:quantifier-not-local` | a bound existential or universal variable (a nested `thereExists` binder named in an `exceptWhen` query included), or an aggregate's reduction or uniquifier variable, appears outside its own quantifier | [aggregate.md](aggregate.md) |
 | `:quoted-arg-type` | a `quotedArg` constraint convicted an input of a function application inside an argument on its EDN kind as a term; a convicted fact is stored and held inert | [argtypes.md](argtypes.md) |
 | `:reasoner-mismatch` | a store or a dump records one reasoner set and the open or import names another, and two sets derive two beliefs from the same records; name the recorded set or pass `:reasoners :stored` | [storage.md](storage.md#the-reasoner-set) |
 | `:record-edit-unsupported` | an `edit-records!` batch removes an `except`, `defeat` or `exceptWhen` record, whose departure re-posts what the remaining ones name; remove it with `edit!`.  Or an `:add` entry `edit-records!` does not write at record level: a functor other than `genl`, `sense` and `comment`, another arity, a compound argument, a `genl` between predicates or minted constants, a predicate the store marks symmetric, commutative or forced-decontextualized, a context the index does not name, or a sentence stored as an inert record; add it with `edit!` once belief is built | [storage.md](storage.md#editing-the-records-of-a-kb-without-belief) |
@@ -697,7 +701,7 @@ so one vocabulary reads both.
 | `:unknown-term` | a term operation named a term no stored sentex names | [api.md](api.md#contract-notes-term-operations) |
 | `:unknown-tactician` | a strategy names a tactician the ordering table does not hold | [inference.md](inference.md) |
 | `:unminted-nat` | `assert-inert` was handed a reifiable NAT this KB never minted; it never mints, so assert the NAT-bearing fact first | [nat.md](nat.md) |
-| `:unreadable` | a line of an edit batch, or a form of a text KB file, does not read as EDN; `:line` places it, and a text KB's refusal names the `:file` | [web.md](web.md), [kbs.md](kbs.md) |
+| `:unreadable` | a line of an edit batch, or a form of a text KB file, does not parse as EDN; `:line` places it, and a text KB's refusal names the `:file` | [web.md](web.md), [kbs.md](kbs.md) |
 | `:unreadable-store` | the records in that store do not thaw as sentexes — it was written by a build whose record classes differ | [storage.md](storage.md) |
 | `:unrestatable-sentex` | a rename, merge or copy reached a premise with no text form, or an inert one; `:handles` names them, and retracting them first lets it run | [api.md](api.md#contract-notes-term-operations) |
 | `:unrecovered-kb` | the KB is open over a store whose belief was never built, so writes are refused until `recover` runs; with `:hazards [:stale-belief]`, a `:recover? :background` open is rebuilding belief behind an earlier build's image, and writes resume when the rebuild finishes; from `edit-records!` with `:repair reindex`, an `:add` on a store whose index was never built, which its deduplication reads | [storage.md](storage.md) |
@@ -724,9 +728,9 @@ rather than adding to the engine's flat one ([koinii.md](koinii.md)).
 | `:koinii/catchup-thrashing` | catch-up spent its snapshot budget — the subscription is reaped, or the consumer cannot keep up |
 | `:koinii/compression-fixed` | `publish!` requires `:compression :none`, since a published commit's streams are a byte-stable function of the KB |
 | `:koinii/creator-mismatch` | an agent handle was asked to assert under another agent's `:creator` |
-| `:koinii/feed-error` | a catch-up poll failed and said nothing about why — an untyped transport failure, reported rather than read as an empty batch |
+| `:koinii/feed-error` | a catch-up poll failed and said nothing about why — an untyped transport failure, reported rather than taken as an empty batch |
 | `:koinii/foreign-context` | an agent aimed a write at a context that is not its own |
-| `:koinii/identity-unverified` | a `:proof-tier` or `:admin?` claim has no verify-fn bound or did not pass it, a principal claims `:authenticated?` with no grant, or a majority count read a ballot with no attestation |
+| `:koinii/identity-unverified` | a `:proof-tier` or `:admin?` claim has no verify-fn bound or did not pass it, a principal claims `:authenticated?` with no grant, or a majority count fetch a ballot with no attestation |
 | `:koinii/missing-seed` | koinii's seed KB file for a context is not on the classpath |
 | `:koinii/needs-kb` | a `dispute`, `adjudication`, `belief`, `deref` or `identity` fn that takes a KB was handed a `vaelii.client` connection or a medium; run it in the process that holds the KB ([koinii.md](koinii.md#the-deployment-shape)) |
 | `:koinii/no-cursor` | a catch-up poll answered something that is not a resumable cursor |

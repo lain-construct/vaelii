@@ -32,7 +32,7 @@ A source is a description, not a KB. Six kinds:
 | `:core` | the upper layer alone, in CxUniverse | `vaelii.host.core-context` |
 | `:starter` | the shipped schema-only ontology | `vaelii.host.starter` |
 | `:generated` | synthesized from numbers — see [generating one](#generating-a-kb) | `vaelii.host.io.generate` |
-| `:corpus` | a translated sentence corpus (OpenCyc) | a plugin's reader — [foreign.md](foreign.md) |
+| `:corpus` | a translated sentence corpus (OpenCyc) | a plugin's parser — [foreign.md](foreign.md) |
 | `:dump` | a vaelii export dump, with or without its index | `vaelii.impl.io.import` |
 | `:store` | an on-disk KB already in vaelii's own format | opened in place |
 
@@ -41,7 +41,7 @@ hardcoded: every directory on the search path is probed, and the marker its writ
 decides what it is — a corpus `meta.edn` carries the context order it was written in, a
 dump's carries a `:format-version`, and a vaelii store is a `records/` directory the
 record writer has written its own `format.edn` into. Anything else is not a KB and is
-passed over, including a directory whose `meta.edn` does not read as EDN.
+passed over, including a directory whose `meta.edn` does not parse as EDN.
 
 **The records half is the whole marker.** Requiring an `index/` beside it hid exactly the
 stores worth finding: only `:disk-log` keeps a durable index on disk, while `:disk-columnar`,
@@ -83,7 +83,7 @@ for the first `max-discovered` (200) children by name, which is the number that 
 this list no exception to [web.md](web.md)'s "every list caps". A directory of converted
 corpora is exactly what grows past that over time, so the cut is **named** rather than
 taken quietly — on the page, and in the log — because a list that silently ends early
-reads as "this machine has no other KBs". A KB below the cut is listed regardless if the
+means "this machine has no other KBs". A KB below the cut is listed regardless if the
 catalog file names it: an entry written down by hand is never capped, and neither are the
 built-ins.
 
@@ -123,10 +123,10 @@ the recover the caller asked to defer.
 A remapped load rewrites the handles embedded in stored content and **drops** the
 meta-sentexes whose `(sentexHandle H)` will not resolve. The dump-id map is built before
 that pass, so a deleted record's id went on resolving afterwards and both deduction
-readers stored justifications, premise marks and provenance pointing at records that were
+consumers stored justifications, premise marks and provenance pointing at records that were
 no longer there. `forget-deleted` takes those ids out of the id map **and** out of the
-sentex metadata the premise marks are read off, so the reference comes back `nil` and the
-readers drop it through the path they already had.
+sentex metadata the premise marks are derived from, so the reference comes back `nil` and the
+consumers drop it through the path they already had.
 
 Two summary keys, and they are apart because they are different facts:
 
@@ -169,7 +169,7 @@ question about the entries rather than about the writer.
 
 **The catalog holds 16 entries at most** (`max-entries`). A load past that is refused with
 `:too-many-kbs`, whose `:entries` names the keys held, and nothing is evicted: a loaded KB
-is one a reader chose to open, and unloading it unasked loses their work. The generator is
+is one a user chose to open, and unloading it unasked loses their work. The generator is
 the source that reaches the cap, since each of its loads files a new `generated#N`.
 `register!` (a start's KB, an attached daemon) files past the cap.
 
@@ -177,7 +177,7 @@ the source that reaches the cap, since each of its loads files a new `generated#
 job ages out of the registry after an hour and its entry stays, which makes "reads its
 status" a claim with an end: from that point the entry answers from its own fields, so a
 load writes `:done` / `:cancelled` / `:failed` there as it finishes, from both of its ends.
-Two readers make that required rather than tidy — `write-blocked?` refuses a write to a
+Two consumers make that required rather than tidy — `write-blocked?` refuses a write to a
 KB whose entry says `:running`, and `unload!` refuses `:still-stopping` — so an entry left
 holding the placeholder it registered with is a finished KB that is permanently unwritable
 and cannot be taken down, with nothing running and no job to point at.
@@ -188,7 +188,7 @@ long loaders takes:
 | loader | phases | total |
 |--------|--------|-------|
 | `io.generate/load-into` | vocabulary → contexts → types → individuals → rules → facts → chaining | exact, except chaining |
-| a corpus reader's `load-dir!` | topology → hierarchy → schema → memberships → facts | from the corpus's `report.edn` |
+| a corpus plugin's `load-dir!` | topology → hierarchy → schema → memberships → facts | from the corpus's `report.edn` |
 | `io.import/import-dump` | sentexes → justifications → index-entries *or* reindex | from the dump's `meta.edn` |
 
 A load with a total gets a real percentage; one without gets a count and an indeterminate
@@ -223,7 +223,7 @@ conclusions it had already placed, like every other cancelled phase.
 The corpus card sets no derivation cap by default, so a chained corpus load runs to its
 fixpoint; a corpus has no layer count to bound a cascade by. The generator bounds cascade
 depth at its own layer count, and a generator card left without a cap takes
-`vaelii.host.io.generate/defaults`' `:max-derivations`. A cap the reader fills in passes the
+`vaelii.host.io.generate/defaults`' `:max-derivations`. A cap the user fills in passes the
 engine's `:max-derivations`, and a run overshoots it by the last datum's fan-out, since the
 bound is checked between datums.
 
@@ -372,7 +372,7 @@ merged context, is retracted and its rewrite asserted at the same strength, in o
 reported under `:renames` and left as it is, since a re-meaning needs its author to
 restate the premise. With no vocabulary row in any file, `rename!` reads no premise.
 After its load, `starter/load-into` logs at `:warn` each retired symbol a stored sentex
-names, with how many name it (`starter/warn-retired`), at one term-index read per retired
+names, with how many name it (`starter/warn-retired`), at one term-index fetch per retired
 symbol.
 
 No store records the release that wrote it, so every upgrade composes every file.
@@ -520,7 +520,7 @@ curve rather than a number to subtract KBs from.
 
 `footprint` is an **estimate** for one KB, and the only per-KB answer there is: the
 alternative is to unload it and diff the heap, which is not something a page may do to a
-KB somebody is reading. It multiplies the stored sentex count — one O(1) trie read, so
+KB somebody is reading. It multiplies the stored sentex count — one O(1) trie fetch, so
 this is inexpensive enough to run on a page that polls — by what a sentex measured per resident
 component (`resident-bytes-per-sentex`, from the `lein bench-scale` sizing runs):
 ~1,549 B of index, ~279 B of records, ~101 B of truth-maintenance network (the dense
@@ -550,9 +550,9 @@ read rather than about the load.
 
 A half-loaded KB answers about what has landed, which is a *prefix* and not a wrong
 answer — the ordinary open-world condition this engine is built on, where an absent fact
-never means a false one. Reading beside the loader is sound for the same reason a reader
-thread beside the writer is: one writer, and every store mutation lands atomically
-([storage.md](storage.md), the single-writer contract). So what a reader is owed is being
+never means a false one. Reading beside the loader is sound for the same reason a caller on another thread
+beside the writer is: one writer, and every store mutation lands atomically
+([storage.md](storage.md), the single-writer contract). So what a user is owed is being
 *told*, not being refused.
 
 `active-caveat` is what tells them — nil when the active KB is finished and believed,
@@ -602,7 +602,7 @@ Two properties make it a measurement rather than noise:
 
 * **Deterministic.** Each of `plan`'s three draw streams — memberships, rules, facts —
   owns a `java.util.Random` seeded from the plan seed and the stream's own constant, so
-  the same parameters give the same KB whichever order a reader realizes the streams
+  the same parameters give the same KB whichever order a caller realizes the streams
   in. `plan` is pure — the whole KB as data, nothing asserted — and `load-into` asserts
   it.
 * **Stratified.** Predicates are split into layers; facts populate layer 0, and a rule
@@ -619,7 +619,7 @@ invariants require: `gen_type_7`, `GenInd42`, `genRel3`, `CxGenBand0`.
 
 A rule's **direction and its defeasibility are two independent draws**, each a percentage
 against the rule stream's own generator, so the four combinations all occur and the mix is
-a share rather than an exact count. Read off one rule index they would be perfectly
+a share rather than an exact count. Taken from one rule index they would be perfectly
 correlated — at any settings where `defeasible` ≤ `forward`, every defeasible rule would
 also be a forward one, and no settings at all would produce a defeasible *backward* rule.
 

@@ -186,7 +186,7 @@
       (let [{:keys [handles]} (first (v/contradictions kb))]
         (is (every? #(v/believed? kb %) handles) "both sides believed — the dilemma stands")))))
 
-(tu/deftest-kb a-pair-in-two-contexts-is-decided-by-each-reader-that-sees-both
+(tu/deftest-kb a-pair-in-two-contexts-is-decided-by-each-view-context-that-sees-both
   ;;   CxL  (flies Tweety) default        CxR  (not (flies Tweety)) monotonic
   ;;   CxJ sees CxL and CxR, and CxM sees CxL and a default (not (flies Tweety)) in CxD
   ;; The pair in CxL/CxR is decided where both contexts are seen, and nowhere else; the
@@ -198,14 +198,14 @@
     (let [pos (v/assert kb (list flies Tweety) CxL)
           neg (v/assert kb (list 'not (list flies Tweety)) CxR {:strength :monotonic})
           dn  (v/assert kb (list 'not (list flies Tweety)) CxD)]
-      (testing "the reader seeing both takes the default side OUT"
+      (testing "the view context seeing both takes the default side OUT"
         (is (false? (v/believed? kb pos CxJ)))
         (is (true? (v/believed? kb neg CxJ)))
         (is (= [CxJ] (tu/defeat-vantages kb pos CxJ))))
       (testing "a context seeing one side believes it, and the network keeps it IN"
         (is (true? (v/believed? kb pos CxL)))
         (is (true? (v/believed? kb pos))))
-      (testing "the default pair is a dilemma reported at the reader that sees both"
+      (testing "the default pair is a dilemma reported at the view context that sees both"
         (let [r (first (filter #(= #{pos dn} (:nogood %)) (v/contradictions kb)))]
           (is (some? r))
           (is (nil? (:kind r)) "a rebuttal")
@@ -213,7 +213,7 @@
                  (:sentence r)))
           (is (some #(= #{pos dn} (:nogood %)) (v/contradictions kb CxM)))
           (is (not-any? #(= #{pos dn} (:nogood %)) (v/contradictions kb CxL)))))
-      (testing "retracting the denial gives the side back at the reader"
+      (testing "retracting the denial gives the side back at the view context"
         (v/retract! kb neg)
         (is (true? (v/believed? kb pos CxJ)))))))
 
@@ -227,7 +227,7 @@
                   s (v/sentexes-with-functor kb f)]
               (tu/handle-free kb [(:sentence s) (:context s)]))))
 
-(tu/deftest-kb a-negation-pair-is-placed-and-no-reader-decides-it
+(tu/deftest-kb a-negation-pair-is-placed-and-no-view-context-decides-it
   ;;   CxL  (flies Tweety) default        CxR  (not (flies Tweety)) monotonic
   ;;   CxJ sees CxL and CxR
   (tu/with-terms [flies Tweety CxL CxR CxJ]
@@ -239,7 +239,7 @@
           N   [(list 'not (list flies Tweety)) CxR]]
       (testing "the pair's contradicts and the defeat of its default member are stored at CxJ"
         (is (= #{[(list 'contradicts N P) CxJ] [(list 'defeat P) CxJ]} (placed kb))))
-      (testing "the reader reads no verdict of its own on the pair, and the defeat hides the side"
+      (testing "the view context reads no verdict of its own on the pair, and the defeat hides the side"
         (is (false? (v/believed? kb pos CxJ)))
         (is (true? (v/believed? kb pos CxL))))
       (testing "retracting the denial takes the placed sentexes out"

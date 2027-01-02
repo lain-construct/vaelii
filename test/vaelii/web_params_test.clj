@@ -146,7 +146,7 @@
     (is (= 2.0 (:scale (v/cache-profile))))))
 
 (deftest a-continuation-answers-the-empty-fragment-for-a-value-it-cannot-read
-  ;; htmx swaps only a 2xx, so a 400 would leave the sentinel to be fetched again; read as
+  ;; htmx swaps only a 2xx, so a 400 would leave the sentinel to be fetched again; taken as
   ;; the start, an offset of `abc` appended the first page to the list being scrolled
   (let [first-page (GET "/term/rows" {:q "genl" :g "0"})]
     (is (= 200 (:status first-page)))

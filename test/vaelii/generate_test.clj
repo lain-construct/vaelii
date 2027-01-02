@@ -42,7 +42,7 @@
 
 (deftest a-plan-is-the-same-whatever-order-its-streams-are-realized-in
   ;; The three seqs are lazy and *whoever holds the plan* decides the order they are
-  ;; realized in: `load-into` takes memberships, then rules, then facts; a reader of the
+  ;; realized in: `load-into` takes memberships, then rules, then facts; a view context of the
   ;; map takes whichever it asks for first.  Drawn from one shared `Random` each stream's
   ;; values are a function of that order, so "the same numbers describe the same KB"
   ;; would hold only between two callers that happened to read them the same way — and
@@ -155,7 +155,7 @@
                  (count (filter :defeasible rules)))))))))
 
 (deftest direction-and-defeasibility-are-independent-draws
-  ;; Read off one rule index they were two thresholds on the same number, so at any
+  ;; Taken from one rule index they were two thresholds on the same number, so at any
   ;; settings where `:defeasible` ≤ `:forward` every defeasible rule was also a forward
   ;; one — and no settings at all produced a defeasible *backward* rule, a shape the
   ;; corpus therefore could not exercise however the knobs were turned.

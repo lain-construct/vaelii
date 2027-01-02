@@ -36,7 +36,7 @@
       :else                   (if (pos? ee) :overlapped-by :during))))
 
 (defn relation
-  "The Allen base relation between interval terms `a` and `b`, read off their half-open
+  "The Allen base relation between interval terms `a` and `b`, derived from their half-open
   extents in one frame (`dt/paired-extents`), or nil when they have none.  Two aligned
   calendar terms never reach the `:overlaps` and `:overlapped-by` arms, and two ranges can."
   [a b]

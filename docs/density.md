@@ -43,14 +43,14 @@ durable records costs only a rebuild on open.
 | `:disk-memory` | paged from disk | `KvIndexStore` over a map, rebuilt on open | durable records, nothing written for the index |
 | `:disk-dense` | paged from disk | int-postings values, rebuilt on open | Phase 1's index, measured at durable scale |
 | `:disk-columnar` | paged from disk | native int-token trie, rebuilt on open | Phase 2's index, measured at durable scale |
-| `:disk-snapshot` | paged from disk | native int-token trie, mapped from an image | Phase 2's index read back rather than rebuilt — [storage.md](storage.md) |
+| `:disk-snapshot` | paged from disk | native int-token trie, mapped from an image | Phase 2's index fetch back rather than rebuilt — [storage.md](storage.md) |
 | `:disk-log` | paged from disk | `KvIndexStore` over a WAL-backed map | durability; the record side of the density work |
 | `:overlay` | a decorator | a decorator | a fork over a frozen base — [overlay.md](overlay.md) |
 
-The whole test suite runs on any of them: `VAELII_TEST_BACKEND=memory-columnar lein
-test`. `backend_parity_test` runs a scripted KB session across eight configurations the
+The whole test suite runs on any of them:
+`VAELII_TEST_BACKEND=memory-columnar lein test-parallel`. `backend_parity_test` runs a scripted KB session across eight configurations the
 engine carries alone — seven of the eight record×index pairs above plus the overlay
-decorator, with `:disk-snapshot` covered by `index_snapshot_test` instead — in an ordinary `lein test`, so a divergence fails without anyone remembering to. The
+decorator, with `:disk-snapshot` covered by `index_snapshot_test` instead — in the default suite, so a divergence fails without anyone remembering to. The
 `:sqlite` and `:pg` record axes are legal too and are not here: they live in sibling
 adapters that core does not depend on, so their parity is each adapter's own suite
 ([storage.md](storage.md)).
@@ -58,8 +58,8 @@ adapters that core does not depend on, so their parity is each adapter's own sui
 `:backend` names the *storage*. The third resident structure, the truth-maintenance
 network, is orthogonal to it and is selected separately by `:tms` — `:dense`
 (default, Phase 3 below) or `:reference`, either of which works with any backend.
-Plain `lein test` runs the suite through the default dense one;
-`VAELII_TEST_TMS=reference lein test` runs the baseline.
+`lein test-parallel` runs the suite through the default dense one;
+`VAELII_TEST_TMS=reference lein test-parallel` runs the baseline.
 
 ## The measurement that shaped it
 
@@ -298,8 +298,8 @@ tokens, 4,750 of them whole lists. A dictionary of facts, over a vocabulary of h
 vocabulary. It drops a content literal's key for itself and keeps every compound nested inside
 one, so nothing a probe is actually *for* loses its key (`(sentexHandle H)`, the sentence
 inside an `(ist Ctx S)`), and a compound with no key is still found — from the atoms it
-contains, verified against the record ([indexing.md](indexing.md), "Which compounds are
-keys"). Measured on the same corpus at the same two sizes, 17,267 → 51,071 records over a
+contains, verified against the record. A `(sentexHandle H)` compound is keyed at every
+depth, including depth 0 ([indexing.md](indexing.md), "Which compounds are keys"). Measured on the same corpus at the same two sizes, 17,267 → 51,071 records over a
 fixed 511 names:
 
 ```
@@ -351,7 +351,7 @@ frontier as one `(into [] (mapcat f) frontier)` per pattern level, measured at *
 per level over a one-node frontier, and on a narrowing walk that is the largest single
 term in the whole lookup.
 
-The layout is what is left, and it is read as a **marginal** rather than as a ratio. A ratio
+The layout is what is left, and it is taken as a **marginal** rather than as a ratio. A ratio
 over `B/lookup` divides the shared frontier cost into both arms and reports a difference
 smaller than the one that exists — the trap `bench/vaelii/bench/perf.clj` names as a
 baseline already carrying the cost being measured, arriving here as a denominator instead
@@ -489,17 +489,17 @@ behind a `vaelii.impl.jtms-protocol/Tms` protocol, and the dense one coordinates
 `StampedLock`: writers take the write lock — serializing exactly as the reference's
 `swap!` retry does — while point reads (`in?`, one per candidate on the match path) run
 **optimistically**, lock-free in the steady state and validated after the fact, and the
-O(nodes) iterating reads take a shared read lock. That gives the incidental reader — the
+O(nodes) iterating reads take a shared read lock. That gives the incidental view context — the
 web browser beside a REPL's writer, the form the single-writer contract calls supported
 (docs/storage.md) — the consistent snapshot the reference's persistent map gives for free: a
-reader never observes a partially-applied relabel. The lock is not the trade the earlier
+view context never observes a partially-applied relabel. The lock is not the trade the earlier
 unlocked design feared, either, because a bitmap probe under an optimistic read still
 beats a boxed-`Long` hash-set lookup by an order of magnitude — measured ≈19 ns against
-the reference's ≈180 ns per `in?`. Plain `lein test` runs the whole suite through the
-dense network (it is the default), `VAELII_TEST_TMS=reference lein test` the
+the reference's ≈180 ns per `in?`. `lein test-parallel` runs the whole suite through the
+dense network (it is the default), `VAELII_TEST_TMS=reference lein test-parallel` the
 persistent-map baseline; `jtms_dense_oracle_test` compares the two in full after every
 step of randomized operation streams, and `jtms_concurrency_test` holds the
-consistent-snapshot guarantee under a reader-beside-writer stress on both.
+consistent-snapshot guarantee under a caller-beside-writer stress on both.
 
 **A justification is not an object either.** A fact corpus derives about a tenth of a
 justification per node and cannot say what one costs, so the decomposition was taken on a
@@ -518,7 +518,7 @@ Two answers fall out. The belief-relevant fields become **columns keyed by justi
 id** — an int column for the consequence, one `int[]` per antecedent list, a bitmap for
 the strength (two classes again) — and a record is rebuilt only when a caller asks for
 one, which no relabel does. And the **bindings leave the network entirely**: they are read
-only to re-evaluate an `exceptWhen` query or a NAF antecedent per firing, both readers
+only to re-evaluate an `exceptWhen` query or a NAF antecedent per firing, both view contexts
 hold the KB, and the record store has the record durably. `jtms/graph-just` is the
 projection, applied by both representations, so neither keeps a second copy of a
 justification and the two still store equal values. **277 → 85 B each**, and the dense
@@ -782,7 +782,7 @@ Four that cost real time here, and that a fifth dense representation would meet 
   numbers change shape. Size a structure against the corpus that exercises *it*.
 - **Strip-and-remeasure needs a rebuilt baseline.** Stripping a field rebuilds the map,
   and an `into`-grown `PersistentHashMap` differs from an `assoc`-grown one by a few
-  bytes per entry. That constant lands on every row and reads as *negative* cost for the
+  bytes per entry. That constant lands on every row and means *negative* cost for the
   shared-object fields until the baseline is itself a rebuild.
 - **Columns are set, never merged.** A map entry is replaced wholesale, so every one of
   the parallel columns standing in for it has to be told; a column left alone on a re-add

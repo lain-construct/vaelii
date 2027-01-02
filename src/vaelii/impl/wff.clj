@@ -16,7 +16,7 @@
 
 (defn- name-problems
   "One problem per occupant of `xs`, a run of positions that name a type, a predicate or a
-  function, that cannot name one: an individual, read off its spelling, and a value
+  function, that cannot name one: an individual, derived from its spelling, and a value
   (`nm/value?`), which denotes itself.  A compound and a reified `nat/` constant pass.
   `why` ends each message."
   [why xs]
@@ -61,7 +61,7 @@
 (defn genlCx-problems
   "The refusals of the `genlCx` sentence `s`.  The cycle test reads the unscoped closure
   (`tax/genlCx-stored?-global`): a cycle is a property of the whole edge set, which no
-  reader's context changes."
+  view context's context changes."
   [tax [_ sub super :as s] _context]
   (cond-> []
     (not= 3 (count s))        (conj "genlCx takes two arguments")
@@ -406,11 +406,12 @@
 
 (defn equality-problems
   "The well-formedness problems of a `rewriteOf` / `sameAs` / `equals` sentence.  The
-  arguments are symbols, with two exceptions: `(rewriteOf T E)` with a compound `E` is a
-  NAT reify-to-term declaration (docs/nat.md), whose target `T` must be a symbol, and a
-  schematic `(equals L R)` must orient into a terminating rewrite (`rewrite/orient`,
-  docs/equational.md).  A `rewriteOf` is refused as a self-edge, as an edge closing a
-  cycle over the active preferences, and across roles (`rewrite-role`, `roles-clash?`).
+  arguments are symbols, with two exceptions.  `(rewriteOf T E)` with a compound `E` is a
+  NAT declaration (docs/nat.md), whose target `T` must be a symbol.  A ground `(equals L R)`
+  or `(sameAs L R)` over structural NATs or evaluated function terms is a ground rule,
+  admitted when `orient` orders it or both sides are equal.  An open compound equality is
+  left to `checks/check-ground`, which refuses it `:not-ground`.  A `rewriteOf` is refused
+  as a self-edge, as a cycle over the active preferences, and across roles (`roles-clash?`).
   `(sameAs A A)` is accepted."
   [tax [f a b :as s] _context]
   (cond
@@ -419,12 +420,13 @@
       (not= 3 (count s))   (conj "rewriteOf takes two arguments")
       (not (symbol? a))    (conj (str (pr-str a) " must be a term (rewriteOf-to-NAT target)")))
 
-    (rewrite/schematic-equation? s)
+    (rewrite/ground-compound-equation? s)
     (cond-> []
-      (nil? (rewrite/orient a b))
-      (conj (str "cannot orient " (pr-str s) " into a terminating rewrite:"
-                 " it is permutative (no term order can orient it), or a side carries"
-                 " a variable the other lacks")))
+      (and (not= a b) (nil? (rewrite/orient a b)))
+      (conj (str "cannot orient " (pr-str s) " into a terminating ground rewrite")))
+
+    (and (contains? '#{equals sameAs} f) (or (sequential? a) (sequential? b)))
+    []  ; an open compound equality is refused by `checks/check-ground` as :not-ground
 
     :else
     (cond-> []
@@ -552,7 +554,7 @@
   order, and every rule when called with no argument.  A step reads the global closure of
   the node's consequent, since a narrowed one would under-approximate the graph, and its
   `merge-reached` unless the node is `:backward-only?`.  A step from a backward-only node
-  skips a reader holding the predicate in `:closure-only`.  A state is the consequent,
+  skips a view context holding the predicate in `:closure-only`.  A state is the consequent,
   `:backward-only?` and `negative?`, and `closes?` is asked of every successor first.
 
   The chain is `[start [edge pred node read] …]`: each step is the graph edge from its
@@ -637,7 +639,7 @@
   closure `above`: each rule `readers` answers under a predicate of `above`, once, in
   content order, paired with whether it excepts on a predicate of `above`."
   [readers above]
-  ;; each reader once; stored rules' contents are distinct, so the order is content's
+  ;; each view context once; stored rules' contents are distinct, so the order is content's
   (->> (into {} (for [g above, r (readers g)] [(:id r) r]))
        vals
        (nm/sort-by-content-key :content)
@@ -706,7 +708,7 @@
   "The cycle through negation the mark `(reflexive r)` closes, described as
   `negation-cycle` describes one, or nil.  `tax` holds the mark already.  The mark adds
   graph edges from each rule reading a predicate in `genls-global(r)` to each rule storing
-  a merge (`merges?`), so the walk starts at those readers and closes at such a rule.  The
+  a merge (`merges?`), so the walk starts at those view contexts and closes at such a rule.  The
   closure is read unscoped, as the graph reads `genl`.
   `starts-of` maps the closure to the walk's starts (`negation-starts`)."
   [tax readers starts-of r]
